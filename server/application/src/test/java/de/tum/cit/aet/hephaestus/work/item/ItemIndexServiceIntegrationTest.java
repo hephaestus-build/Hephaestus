@@ -121,9 +121,9 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 .containsOnlyKeys(kept.itemId(), removed.itemId())
                 .containsEntry(kept.itemId(), kept);
         assertThat(writer.find(workspace, kept.itemId()))
-                .contains(new ItemIndexService.IndexedItem(kept, false, kept.connectionId()));
+                .contains(new ItemIndexService.IndexedItem(kept, false, kept.connectionId(), true));
         assertThat(writer.find(workspace, removed.itemId()))
-                .contains(new ItemIndexService.IndexedItem(removed, true, removed.connectionId()));
+                .contains(new ItemIndexService.IndexedItem(removed, true, removed.connectionId(), true));
         assertThat(writer.find(workspace, other.itemId())).isEmpty();
     }
 
@@ -346,6 +346,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     private long workspace() {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("item-" + UUID.randomUUID()));
         WorkspaceTestFixtures.connectGitLab(connections, workspace, "https://gitlab.example.com");
+        WorkspaceTestFixtures.providerOf(workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()));
         return workspace.getId();
     }
 }

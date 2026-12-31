@@ -89,8 +89,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         sameServer();
         var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 4L, null, owner, "GITLAB");
         when(items.find(1L, 8L))
-                .thenReturn(Optional.of(new IndexedItem(root, false, owner)))
-                .thenReturn(Optional.of(new IndexedItem(root, true, owner)));
+                .thenReturn(Optional.of(new IndexedItem(root, false, owner, true)))
+                .thenReturn(Optional.of(new IndexedItem(root, true, owner, true)));
         reads(owner, root);
         when(stops.stopAgain(1L, owner, 5L)).thenReturn(true);
 
@@ -110,8 +110,8 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         var before = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 4L, null, 2L, "GITLAB");
         var after = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 4L, null, 3L, "GITLAB");
         when(items.find(1L, 8L))
-                .thenReturn(Optional.of(new IndexedItem(before, false, 2L)))
-                .thenReturn(Optional.of(new IndexedItem(after, false, 3L)));
+                .thenReturn(Optional.of(new IndexedItem(before, false, 2L, true)))
+                .thenReturn(Optional.of(new IndexedItem(after, false, 3L, true)));
         reads(2L, before);
         reads(3L, before);
         when(stops.stopAgain(1L, 2L, 5L)).thenReturn(true);
@@ -128,7 +128,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     void shouldBlockRecoveryWhenAnOldFactNamesNoneOfTheGroupsThatReadTheItem() {
         sameServer();
         var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 4L, null, 3L, "GITLAB");
-        when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false, 3L)));
+        when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false, 3L, true)));
         reads(2L, root);
         reads(3L, root);
         stillIndexed();
@@ -145,7 +145,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     @Test
     void shouldBlockRecoveryWhenTheNamedItemBelongsToAnotherRepository() {
         var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 9L, null, 2L, "GITLAB");
-        when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false, 2L)));
+        when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false, 2L, true)));
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null));
         verifyNoInteractions(stops, monitors, events, unused);
@@ -154,7 +154,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     @Test
     void shouldBlockRecoveryWhenTheFactAndItemNameDifferentGroups() {
         var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 4L, null, 2L, "GITLAB");
-        when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false, 2L)));
+        when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false, 2L, true)));
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, 3L));
         verifyNoInteractions(stops, monitors, events, unused);

@@ -154,6 +154,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -1729,13 +1730,68 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         connections.saveAndFlush(connection);
         clearInvocations(stored);
 
-        assertThat(sourceAccess.permits(pullRef, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
-                .isFalse();
         attempts.forEach(this::assertRefused);
         assertRowNotRead(row);
-        assertUnavailable(pullRef, ItemCaptureCode.ITEM_NOT_VISIBLE);
         assertThat(sources.pin(own, null).item()).isEqualTo(own);
         assertThat(stored.change(row)).isPresent();
+    }
+
+    /** What Hephaestus stored stays, and nothing gives it out until the connection is back. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldNotReadTheRowOfItsOwnItemWhileTheConnectionIsRevoked(IdentityProviderType type) {
+        var fixture = fixture(type);
+        long workspaceId = fixture.workspace().getId();
+        var pullRef = recordedPullRequest(fixture);
+        var issueRef = writer.upsert(new ItemRegistration(
+                workspaceId,
+                ScmItemEvents.ISSUE,
+                progressIssue(fixture, 75, null).id(),
+                Objects.requireNonNull(pullRef.parentId())));
+        var refs = List.of(pullRef, issueRef);
+        var mergedAt = Instant.parse("2026-10-14T10:00:00Z");
+        change(jdbc, workOf(pullRef), Map.of("merged_at", Timestamp.from(mergedAt)));
+        var pinned = refs.stream().map(ref -> sources.pin(ref, null)).toList();
+        assertThat(sources.labels(workspaceId, refs)).containsOnlyKeys(pullRef.itemId(), issueRef.itemId());
+        assertThat(mergeTimes.mergedAt(workspaceId, refs)).isEqualTo(Map.of(pullRef.itemId(), mergedAt));
+        assertThat(refs)
+                .allSatisfy(ref -> assertThat(sources.currentVersion(ref)).isPresent());
+        var connection = connections
+                .findActive(workspaceId, Objects.requireNonNull(IntegrationKind.of(type)))
+                .orElseThrow();
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        connection = connections.saveAndFlush(connection);
+        clearInvocations(stored);
+
+        assertThat(sources.labels(workspaceId, refs)).isEmpty();
+        assertThat(sources.modelLabels(workspaceId, refs)).isEmpty();
+        assertThat(mergeTimes.mergedAt(workspaceId, refs)).isEmpty();
+        for (var snapshot : pinned) {
+            var ref = snapshot.item();
+            assertThat(sourceAccess.permits(ref, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                    .isFalse();
+            assertUnavailable(ref, ItemCaptureCode.ITEM_NOT_VISIBLE);
+            assertNotVisible(() -> sources.currentVersion(ref));
+            var source =
+                    ref.kind().equals(ScmItemEvents.ISSUE) ? IssueContentSource.CORE : PullRequestContentSource.CORE;
+            assertNotVisible(() -> sources.capture(
+                    snapshot, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(source), "3.4.0", 3)));
+            assertRowNotRead(ref.sourceId());
+        }
+
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        connections.saveAndFlush(connection);
+        assertThat(sources.labels(workspaceId, refs)).containsOnlyKeys(pullRef.itemId(), issueRef.itemId());
+        assertThat(sources.pin(pullRef, null).item()).isEqualTo(pullRef);
+    }
+
+    private static void assertNotVisible(ThrowingCallable read) {
+        assertThatThrownBy(read)
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
     }
 
     private void assertRefused(ItemRef item) {
@@ -1749,6 +1805,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private void assertRowNotRead(long row) {
         verify(stored, never()).change(row);
         verify(stored, never()).revision(row);
+        verify(stored, never()).issue(row);
         verify(stored, never()).sources(argThat(ids -> ids != null && ids.contains(row)));
     }
 

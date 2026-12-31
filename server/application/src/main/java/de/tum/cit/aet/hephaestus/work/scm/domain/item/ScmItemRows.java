@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Node;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Reader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
@@ -27,7 +26,6 @@ public class ScmItemRows {
     private final ScmItemQueryRepository items;
     private final StoredWorkReader stored;
     private final IdentityProviderLookup providers;
-    private final ActiveConnections connections;
 
     /** @param work null for a repository */
     public record Row(
@@ -42,6 +40,21 @@ public class ScmItemRows {
      */
     List<Row> find(long workspaceId, List<Long> ids) {
         return ids.isEmpty() ? List.of() : join(items.nodes(workspaceId, ids));
+    }
+
+    /**
+     * {@link #find} of the items whose connection is active and reads the server of their repository. It reads no stored
+     * work of any other item.
+     */
+    List<Row> findConnected(long workspaceId, List<Long> ids) {
+        if (ids.isEmpty()) return List.of();
+        var connected = items.nodes(workspaceId, ids).stream()
+                .filter(node -> node.getConnectedProviderId() != null)
+                .toList();
+        return join(connected).stream()
+                .filter(row -> Objects.equals(
+                        row.item().getConnectedProviderId(), row.repository().providerId()))
+                .toList();
     }
 
     /** The connections that read and monitor the repository of each row now, by the item of the repository. */
@@ -69,18 +82,6 @@ public class ScmItemRows {
     /** The items of an issue or a change in each workspace, for something that happened to a comment on it. */
     public List<Node> commented(long workId) {
         return items.inEachWorkspace(workId);
-    }
-
-    /** Whether the connection of the item is active and reads the server of the item. */
-    boolean isConnected(long workspaceId, Row row) {
-        Long connection = row.item().getConnectionId();
-        if (connection == null) return false;
-        return connections
-                .findActive(workspaceId, connection)
-                .filter(source ->
-                        source.kind().name().equals(row.provider().type().name()))
-                .filter(source -> source.isAt(row.provider().serverUrl()))
-                .isPresent();
     }
 
     /** The repositories that the workspace monitors at the path which the tool gives them now. */

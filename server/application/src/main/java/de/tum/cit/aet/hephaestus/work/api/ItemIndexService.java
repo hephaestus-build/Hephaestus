@@ -123,21 +123,23 @@ public class ItemIndexService {
         var found = new HashMap<Long, IndexedItem>();
         repository
                 .findByWorkspaceIdAndIdIn(workspaceId, List.copyOf(itemIds))
-                .forEach(item -> found.put(
-                        item.getId(), new IndexedItem(ref(item), item.getRemovedAt() != null, item.getConnectionId())));
+                .forEach(item -> found.put(item.getId(), indexed(item)));
         return Map.copyOf(found);
     }
 
     /** The workspace's item, removed or not. */
     @Transactional(readOnly = true)
     public Optional<IndexedItem> find(long workspaceId, long itemId) {
-        return repository
-                .findByIdAndWorkspaceId(itemId, workspaceId)
-                .map(item -> new IndexedItem(ref(item), item.getRemovedAt() != null, item.getConnectionId()));
+        return repository.findByIdAndWorkspaceId(itemId, workspaceId).map(ItemIndexService::indexed);
     }
 
+    /** @param connected whether {@code connectionId} is active and reads repositories */
     public record IndexedItem(
-            ItemRef ref, boolean removed, @Nullable Long connectionId) {}
+            ItemRef ref, boolean removed, @Nullable Long connectionId, boolean connected) {}
+
+    private static IndexedItem indexed(Item item) {
+        return new IndexedItem(ref(item), item.getRemovedAt() != null, item.getConnectionId(), item.isConnected());
+    }
 
     /** The ids of the workspace's items directly below {@code parentId}, removed or not. */
     @Transactional(readOnly = true)
