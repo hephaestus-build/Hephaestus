@@ -30639,7 +30639,7 @@ components:
         status:
           $ref: "#/components/schemas/ConversationTurnStatus"
         surface:
-          $ref: "#/components/schemas/ConversationTurnSurface"
+          $ref: "#/components/schemas/ConversationEntrySurface"
         waitingFor:
           $ref: "#/components/schemas/ConversationTurnWaitingFor"
           description: "Why a queued turn has not started. CAPACITY: a server may\
@@ -30755,14 +30755,6 @@ components:
           - STOPPED
       required:
       - status
-    ConversationTurnSurface:
-      type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name."
-      examples:
-      - APP
-      - SLACK
-      - SYSTEM
     ConversationTurnWaitingFor:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
