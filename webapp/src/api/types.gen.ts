@@ -2376,7 +2376,7 @@ export type ConversationTurn = {
 	 */
 	scopeEpoch: number;
 	status: ConversationTurnStatus;
-	surface: ConversationTurnSurface;
+	surface: ConversationEntrySurface;
 	/**
 	 * Why a queued turn has not started. CAPACITY: a server may start it, and every conversation slot of the deployment is taken, so it starts when one is free. Absent when the turn does not wait, waits for an earlier question of its conversation, or waits for a reason that the server does not know, such as a server without a configured conversation turn capacity.
 	 */
@@ -2454,11 +2454,6 @@ export type ConversationTurnStatusRequest = {
 	 */
 	status: ConversationTurnStatus;
 };
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type ConversationTurnSurface = string;
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
