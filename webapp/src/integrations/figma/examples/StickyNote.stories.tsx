@@ -1,12 +1,10 @@
 import preview from "#.storybook/preview";
-import { caption } from "@/integrations/figma/foundations/caption";
 import { notes } from "@/integrations/figma/foundations/fixtures";
 import { StickyNote } from "@/integrations/figma/items/board/FigJam";
 
 const meta = preview.meta({
 	component: StickyNote,
 	parameters: { layout: "padded" },
-	decorators: [caption("StickyNote")],
 	args: { note: notes[0] },
 });
 export const Default = meta.story({});

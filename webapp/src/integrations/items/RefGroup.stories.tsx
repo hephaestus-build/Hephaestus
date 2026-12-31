@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { RefGroup } from "./RefGroup";
-import { articleRef, merge, people, pull, related } from "./token-examples";
+import { articleRef, merge, people, pull, related } from "./token-fixtures";
 
 const meta = preview.meta({
 	component: RefGroup,

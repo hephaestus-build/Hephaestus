@@ -1,39 +1,27 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { WorkItem } from "@/api/types.gen";
-import { pull, openPull, merge, sam, unavailable } from "@/integrations/items/token-examples";
+import { pull, openPull, merge, sam } from "@/integrations/items/token-fixtures";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
 import type { WorkListItem } from "./work-list-item";
 import { WorkRow, WorkReference } from "./WorkRow";
 
 const change = {
-	type: "PULL_REQUEST",
-	id: 192,
+	id: "change-18",
+	tool: "github",
+	kind: pull.kind,
 	reference: { ...pull, itemId: "change-18", state: undefined },
-	state: "OPEN",
-	isDraft: false,
-	author: { id: 5, login: "sam", reference: { ...sam, origin: pull.origin } },
-	reviewers: [
+	state: "open",
+	labels: [],
+	people: [
 		{
-			state: "REQUESTED",
-			user: {
-				id: 7,
-				login: "lee",
-				reference: {
-					...sam,
-					origin: pull.origin,
-					id: "lee",
-					nativeLabel: "lee",
-					title: "Lee Park",
-				},
-			},
+			role: "author",
+			person: { key: "member.7", name: "Sam", account: { ...sam, origin: pull.origin } },
 		},
 	],
-	createdAt: minutesBefore(185),
-	updatedAt: minutesBefore(18),
-	checks: "FAILURE",
-} satisfies WorkItem;
+	openedAt: minutesBefore(185),
+	lastEventAt: minutesBefore(18),
+} satisfies WorkListItem;
 
 const meta = preview.meta({
 	component: WorkRow,
@@ -44,15 +32,13 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
-	args: { aside: "Requested by Lee Park on Friday" },
+	args: { reason: "requests", aside: "Requested by Lee Park on Friday" },
 	play: async ({ canvas }) => {
 		// The view of the tool loads with its first row.
 		await expect(
 			await canvas.findByText("Review requested", undefined, { timeout: 3000 }),
 		).toBeVisible();
-		await expect(canvas.getByText("Checks failing")).toBeVisible();
 		await expect(canvas.getByText("atlas/web#18")).toBeVisible();
-		await expect(canvas.getByText(/^Updated/u)).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Save the last stop" })).toHaveAttribute(
 			"href",
 			"#work-change-18",
@@ -63,14 +49,12 @@ export const Default = meta.story({
 });
 export const InRepository = meta.story({
 	args: {
-		hideTime: true,
 		hidePlace: true,
-		item: { ...change, reviewDecision: "CHANGES_REQUESTED" },
+		reason: "changes",
 	},
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Changes requested")).toBeVisible();
 		await expect(canvas.getByText("#18")).toBeVisible();
-		await expect(canvas.queryByText(/^Updated/u)).toBeNull();
 		await expect(canvas.queryByText(/atlas\/web/u)).toBeNull();
 	},
 });
@@ -87,7 +71,7 @@ export const InTrail = meta.story({
 	},
 });
 export const Unavailable = meta.story({
-	args: { item: { ...change, reference: unavailable } },
+	args: { item: { ...openPull, availability: "HIDDEN" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("link")).toBeNull();
 		await expect(canvas.queryByText(/last stop|sam|lee|checks/iu)).toBeNull();
@@ -96,6 +80,7 @@ export const Unavailable = meta.story({
 export const LongTitle = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
 	args: {
+		reason: "requests",
 		item: {
 			...change,
 			reference: {
@@ -244,7 +229,6 @@ const waitingRows = [openPull, merge].flatMap((reference) =>
  * as its own state on the line of the number, so a row has two lines.
  */
 export const Waiting = meta.story({
-	args: { hideTime: true },
 	render: (args) => (
 		<ul className="divide-y divide-border">
 			{waitingRows.map(({ item, reason }) => (

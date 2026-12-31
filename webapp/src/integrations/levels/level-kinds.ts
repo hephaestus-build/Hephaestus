@@ -69,19 +69,6 @@ export function partLevel(anchor: string): WorkLevel<"part"> {
 	return { kind: "part", id: anchor };
 }
 
-/** What Hephaestus found on the item or part behind it. */
-export function resultLevel(id: string): WorkLevel<"result"> {
-	return { kind: "result", id };
-}
-
-/**
- * One Hephaestus review of the item behind it, with its runs. A list of reviews opens it with no
- * item behind it: the review names its work itself.
- */
-export function reviewLevel(id: string): WorkLevel<"review"> {
-	return { kind: "review", id };
-}
-
 /** The nearest level of each kind behind a level, so a part knows its item and an item its person. */
 export type WorkLevelContext = Partial<Record<WorkLevelKind, string>>;
 

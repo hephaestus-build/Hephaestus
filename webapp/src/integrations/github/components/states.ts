@@ -1,11 +1,9 @@
 import {
 	AlertIcon,
-	ArchiveIcon,
 	BlockedIcon,
 	CheckCircleFillIcon,
 	CheckCircleIcon,
 	CheckIcon,
-	CircleIcon,
 	CircleSlashIcon,
 	ClockIcon,
 	CommentDiscussionIcon,
@@ -16,7 +14,6 @@ import {
 	DiscussionOutdatedIcon,
 	DotFillIcon,
 	DuplicateIcon,
-	EyeIcon,
 	FileDiffIcon,
 	GitBranchIcon,
 	GitMergeIcon,
@@ -27,15 +24,12 @@ import {
 	IssueOpenedIcon,
 	IssueClosedIcon,
 	HourglassIcon,
-	IssueDraftIcon,
 	IssueReopenedIcon,
 	LockIcon,
 	MilestoneIcon,
 	NoEntryIcon,
 	PauseIcon,
 	PencilIcon,
-	PlayIcon,
-	ProjectIcon,
 	QuestionIcon,
 	ReleaseIcon,
 	RepoPushIcon,
@@ -87,15 +81,6 @@ export const issueReasons = {
 	NOT_PLANNED: signal("Closed as not planned", SkipIcon, s.gray, "state", "Issue"),
 	DUPLICATE: signal("Closed as a duplicate", DuplicateIcon, s.gray, "state", "Issue"),
 	REOPENED: signal("Reopened", IssueReopenedIcon, s.green, "text", "Issue"),
-};
-export const planning = {
-	BACKLOG: signal("Backlog", CircleIcon, s.gray, "label"),
-	TODO: signal("Todo", CircleIcon, s.green, "label"),
-	STARTED: signal("In progress", PlayIcon, s.amber, "label"),
-	REVIEW: signal("In review", EyeIcon, s.blue, "label"),
-	DONE: signal("Done", CheckCircleIcon, s.purple, "label"),
-	NOT_PLANNED: signal("Not planned", SkipIcon, s.gray, "label"),
-	DUPLICATE: signal("Duplicate", DuplicateIcon, s.gray, "label"),
 };
 export const discussion = {
 	OPEN: signal("Open", CommentDiscussionIcon, s.green, "state", "Discussion"),
@@ -205,11 +190,6 @@ export const signature = {
 	VERIFIED: signal("Verified", VerifiedIcon, s.green, "label"),
 	PARTIAL: signal("Partially verified", ShieldCheckIcon, s.amber, "label"),
 	UNVERIFIED: signal("Unverified", UnverifiedIcon, s.gray, "label"),
-};
-export const project = {
-	DRAFT: signal("Draft", IssueDraftIcon, s.gray, "state", "Issue"),
-	ARCHIVED: signal("Archived", ArchiveIcon, s.gray, "label"),
-	ITEM: signal("Project item", ProjectIcon, s.gray),
 };
 export const milestones = {
 	OPEN: signal("Open", MilestoneIcon, s.green),

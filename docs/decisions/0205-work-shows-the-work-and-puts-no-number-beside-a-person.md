@@ -4,7 +4,7 @@
 **Date:** 2026-12-31
 **Authors:** Hephaestus maintainers
 **Supersedes:** [ADR 0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md)
-**Amends:** [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) (rules 2, 4 and 5)
+**Amends:** [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) (rules 2 to 5)
 **Builds on:** [ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) (rule 3, never a performance instrument)
 
 ## Context
@@ -34,17 +34,20 @@ The page also covered only pull requests and issues. Work now also holds Slack t
 4. The reader comes first, then the person with the latest work. The order never comes from a count.
    Enforced by: `WorkItemControllerIntegrationTest#shouldNamePeopleWithoutTheOrderOfTheirNumbersAndOpenTheirClosedWork`.
 5. **People** shows who a person is and links to their work. It shows no work and no count of work.
+6. A chart can count by day or by week. The calendar of the last year counts the reader's own work or the work of the workspace, never the work of one other person.
+   Enforced by: `year-calendars.test.ts` (`yearQuery`).
 
 ## Consequences
 
 - Good: no page shows two people with their numbers side by side.
 - Good: one table serves the work of every tool.
 - Bad: a reader can filter Work to one person, read the counts, and repeat this for another person.
+- Bad: the reader's own calendar also shows the days without work.
 - Bad: a maintainer who looks for the most active people does not find them here.
 
 ## Confirmation
 
-Rules 3 and 4 name their tests. Rules 1, 2 and 5 are `Not enforced.` Review of `WorkPage.tsx` and of the pages under **People** catches a change.
+Rules 3, 4 and 6 name their tests. Rules 1, 2 and 5 are `Not enforced.` Review of `WorkPage.tsx` and of the pages under **People** catches a change.
 
 ## Revisit trigger
 

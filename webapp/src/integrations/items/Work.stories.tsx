@@ -23,9 +23,9 @@ import {
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { ItemReference, ItemScope } from "./ItemReference";
 import type { VisibleRef } from "./ladder";
-import { activity } from "./phrasing";
+import { sentence } from "./phrasing";
 import { Sentence } from "./sentence";
-import { sam } from "./token-examples";
+import { sam } from "./token-fixtures";
 
 function List({ items }: { items: readonly VisibleRef[] }) {
 	return (
@@ -87,7 +87,7 @@ export const MixedTimeline = meta.story({
 						</TimelineMarker>
 						<TimelineConnector />
 						<TimelineTitle>
-							<Sentence parts={activity(actor, verb, target)} />
+							<Sentence parts={sentence(actor, verb.name, target)} />
 						</TimelineTitle>
 						<TimelineTime dateTime={time}>{time}</TimelineTime>
 					</TimelineItem>

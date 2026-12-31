@@ -55,7 +55,8 @@ export type PracticeAdoptionState = PanelState<{
 
 export interface WorkspacePracticeAdoptionPanelProps {
 	state: PracticeAdoptionState;
-	onAdopt: () => void;
+	/** The preview the reader confirmed, as it stands on screen. */
+	onAdopt: (preview: PracticeAdoptionPreview) => void;
 	nested?: boolean;
 	/** Where the level sits, from the drawer. */
 	path: LevelPath;
@@ -184,7 +185,11 @@ export function WorkspacePracticeAdoptionPanel({
 						Open workspace practice
 					</DetailStackLink>
 				) : (
-					<Button onClick={onAdopt} disabled={action === "adding"} className="w-full sm:w-auto">
+					<Button
+						onClick={() => onAdopt(preview)}
+						disabled={action === "adding"}
+						className="w-full sm:w-auto"
+					>
 						<ShieldCheck /> {action === "adding" ? "Adding…" : "Add practice"}
 					</Button>
 				)}

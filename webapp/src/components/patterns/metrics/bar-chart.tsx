@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { Bar, BarChart, LabelList, Rectangle, ReferenceLine, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, LabelList, Rectangle, XAxis, YAxis } from "recharts";
 
 import { type ChartConfig, ChartContainer, ChartTooltip } from "@/components/ui/chart";
-import { formatNumber } from "@/lib/numbers";
 
 /**
  * Each bucket's count and the rest of the way to the top of the scale, stacked so every bucket
@@ -20,7 +19,7 @@ export function trackRows(
 	);
 }
 
-/** Round only the top of a column. Shared by the summary and detail charts. */
+/** Round only the top of a column. */
 const BAR_RADIUS: [number, number, number, number] = [4, 4, 0, 0];
 
 /** The widest a column gets: past it, the band's leftover is air, not ink. */
@@ -187,82 +186,6 @@ export function CountPlot({ rows, name, fill, withheldLabel, bucketLabel }: Coun
 					dataKey="rest"
 					stackId="track"
 					fill={TRACK_FILL}
-					radius={BAR_RADIUS}
-					maxBarSize={MAX_BAR_SIZE}
-					isAnimationActive={false}
-				/>
-			</BarChart>
-		</ChartContainer>
-	);
-}
-
-export interface SeriesPlotProps {
-	rows: readonly { start: number; count: number }[];
-	name: string;
-	fill: string;
-	/** The top of the scale. Rows that share it compare by height. */
-	scaleMax: number;
-	/** Draw the line at the top of the scale. */
-	scaleLine: boolean;
-	/** Write the top of the scale beside its line. */
-	scaleLabel: boolean;
-	bucketLabel: (start: Date) => string;
-	/** Writes the dates under the columns. Without it the row has no dates. */
-	dateTick?: (start: number, index: number) => string;
-}
-
-export function SeriesPlot({
-	rows,
-	name,
-	fill,
-	scaleMax,
-	scaleLine,
-	scaleLabel,
-	bucketLabel,
-	dateTick,
-}: SeriesPlotProps) {
-	const config = { count: { label: name, color: fill } } satisfies ChartConfig;
-	return (
-		<ChartContainer config={config} className="aspect-auto size-full">
-			<BarChart
-				data={[...rows]}
-				margin={{ top: 8, right: 28, bottom: 0, left: 0 }}
-				barCategoryGap="12%"
-				accessibilityLayer={false}
-			>
-				<YAxis hide domain={[0, Math.max(scaleMax, 1)]} />
-				<XAxis
-					dataKey="start"
-					hide={dateTick === undefined}
-					tickLine={false}
-					axisLine={false}
-					tickMargin={6}
-					minTickGap={24}
-					tickFormatter={dateTick}
-				/>
-				<ReferenceLine y={0} stroke="var(--color-border)" />
-				{scaleLine && (
-					<ReferenceLine
-						y={scaleMax}
-						stroke="var(--color-border)"
-						label={
-							scaleLabel
-								? {
-										value: formatNumber(scaleMax),
-										position: "right",
-										className: "fill-muted-foreground text-xs tabular-nums",
-									}
-								: undefined
-						}
-					/>
-				)}
-				<ChartTooltip
-					cursor={{ fill: "var(--color-muted)" }}
-					content={<BarTooltip name={name} bucketLabel={bucketLabel} />}
-				/>
-				<Bar
-					dataKey="count"
-					fill={fill}
 					radius={BAR_RADIUS}
 					maxBarSize={MAX_BAR_SIZE}
 					isAnimationActive={false}

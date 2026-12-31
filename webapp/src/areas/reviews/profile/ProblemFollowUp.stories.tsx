@@ -12,7 +12,7 @@ import {
 	readPair,
 	original,
 	revision,
-} from "@/integrations/citations/reviewed-examples";
+} from "@/integrations/citations/reviewed-fixtures";
 import { detailResult } from "@/stories/practice-detail-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { precedes } from "@/test/dom";

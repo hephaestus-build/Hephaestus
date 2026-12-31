@@ -1,14 +1,14 @@
 import preview from "#.storybook/preview";
-import * as x from "@/integrations/slack/foundations/Lifecycle/examples";
+import * as x from "@/integrations/slack/foundations/fixtures";
 import { SlackMessage } from "./Message";
 
-import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
+import { slackSurface } from "@/stories/integrations/slack-surface";
 
 const meta = preview.meta({
 	component: SlackMessage,
 	args: { message: x.root },
-	decorators: [sampleSurface],
-	parameters: { layout: "padded", docs: partDocs("Message") },
+	decorators: [slackSurface],
+	parameters: { layout: "padded" },
 });
 export const Default = meta.story();
 export const Sent = meta.story({ args: { message: x.initial } });

@@ -1,7 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { articleRef } from "@/integrations/items/token-examples";
+import { articleRef } from "@/integrations/items/token-fixtures";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { ReviewFrame } from "@/stories/ReviewFrame";
 import { minutesBefore } from "@/stories/story-clock";

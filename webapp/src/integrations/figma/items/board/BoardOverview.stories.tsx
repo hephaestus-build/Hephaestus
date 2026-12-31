@@ -1,12 +1,10 @@
 import preview from "#.storybook/preview";
-import { caption } from "@/integrations/figma/foundations/caption";
 import { notes, ren, boardExample } from "@/integrations/figma/foundations/fixtures";
 import { FigJamBoard } from "./FigJam";
 
 const meta = preview.meta({
 	component: FigJamBoard,
 	parameters: { layout: "padded" },
-	decorators: [caption("FigJamBoard")],
 	args: { board: boardExample.facts.evidence.board },
 });
 export const Default = meta.story({});

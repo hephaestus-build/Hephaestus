@@ -1,15 +1,14 @@
 import { FeatherIcon } from "lucide-react";
-import type { IntegrationCatalogEntry } from "@/api/types.gen";
+
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { providerGrammar } from "@/integrations/items/grammar";
 import type { VisibleRef } from "@/integrations/items/ladder";
-import { feedbackOn, reviewOf, type Part, type Relation } from "@/integrations/items/relations";
 import {
 	articleRef,
 	merge as labRequest,
 	pull as hubRequest,
 	mirror,
-} from "@/integrations/items/token-examples";
+} from "@/integrations/items/token-fixtures";
 import type { WorkOption } from "@/lib/work-options";
 import { exampleReference as ref } from "./test-data";
 
@@ -22,11 +21,6 @@ export const quillroom = {
 
 const hub = { provider: "GITHUB", connectionId: 11 };
 const lab = { provider: "GITLAB", connectionId: 12, serverUrl: "https://code.example.org" };
-const otherLab = {
-	provider: "GITLAB",
-	connectionId: 13,
-	serverUrl: "https://research.example.org",
-};
 const slack = { provider: "SLACK", connectionId: 14 };
 const outline = { provider: "OUTLINE", connectionId: 15 };
 const figma = { provider: "FIGMA", connectionId: 16 };
@@ -68,8 +62,6 @@ export const kinds = [
 	option(quill, "chat.thread", "thread", "message", "Thread started", "started"),
 ];
 export const grammar = providerGrammar({ kinds }, [quillroom]);
-
-export const categories = kinds.map(grammar.kind);
 export const accounts = [
 	ref({ ...hub, kind: "account", title: "Ari Rowan", nativeLabel: "@ari-r", id: "51" }),
 	ref({
@@ -186,103 +178,3 @@ export const sources = [pull, merge, mirror, thread, notes, board, articleRef].m
 		sourceKey: origin.sourceKey,
 	}),
 );
-const request = merge;
-const response = review;
-function file(line: number): Part {
-	return {
-		work: request,
-		location: {
-			type: "file",
-			citation: {
-				path: "src/route.ts",
-				startLine: line,
-				endLine: line,
-				side: "NEW",
-				commit: "ae7b531",
-			},
-		},
-	};
-}
-export const parts: Part[] = [
-	file(17),
-	file(38),
-	file(92),
-	{
-		work: notes,
-		location: { type: "section", heading: "Crossing the river", paragraph: 2 },
-	},
-	{ work: thread, location: { type: "message", position: 4 } },
-	{ work: board, location: { type: "card", section: "Arrivals", name: "Last stop" } },
-];
-const problem = issue;
-export const related: Relation[] = [
-	{ type: "led-to", from: thread, to: problem },
-	{ type: "closes", from: pull, to: problem },
-	{ type: "closes", from: request, to: problem },
-];
-export const feedback = [
-	reviewOf(response, request),
-	feedbackOn(response, file(17), "ABSENT"),
-	feedbackOn(response, file(38), "UPDATED"),
-	feedbackOn(response, file(92), "UNCHANGED"),
-].filter((value) => value !== undefined);
-
-function catalog(
-	facts: Parameters<typeof grammar.source>[0],
-	scope: string,
-): IntegrationCatalogEntry {
-	const source = grammar.source(facts);
-	return {
-		reference: ref({
-			provider: source.provider ?? "",
-			id: String(source.connectionId),
-			kind: "tool",
-			title: source.name,
-			host: source.server,
-		}),
-		connectionId: source.connectionId,
-		kind: source.provider ?? "",
-		displayName: source.name,
-		severalConnections: source.provider === "GITHUB" || source.provider === "GITLAB",
-		scope: noun(scope),
-		connectionState: "ACTIVE",
-		credentialsStored: true,
-		managedAtProvider: false,
-		nextAction: "SYNC",
-	};
-}
-export const beforeSetup = {
-	...catalog(slack, "workspace"),
-	connectionId: undefined,
-	connectionState: undefined,
-	credentialsStored: false,
-	nextAction: "CONNECT",
-} satisfies IntegrationCatalogEntry;
-export const connections: IntegrationCatalogEntry[] = [
-	catalog(hub, "organization"),
-	{
-		...catalog(lab, "group"),
-		problem: {
-			type: "ACCESS",
-			action: "RECONNECT",
-			repair: "Restore access to the project.",
-			projects: ["atlas/web"],
-		},
-		nextAction: "RECONNECT",
-	},
-	{
-		...catalog(otherLab, "group"),
-		connectionState: "DISCONNECTED",
-		credentialsStored: false,
-		nextAction: "RECONNECT",
-	},
-	beforeSetup,
-	catalog(outline, "collection"),
-	{
-		...catalog(figma, "team"),
-		managedAtProvider: true,
-		credentialsStored: false,
-		nextAction: "NONE",
-	},
-	catalog(quill, "seminar"),
-];

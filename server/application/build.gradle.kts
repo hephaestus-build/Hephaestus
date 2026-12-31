@@ -341,8 +341,8 @@ val testTiers =
     )
 
 // The integration shards: `review` runs on every pull request that selects the server suites.
-// It holds the contract tests. Its job first runs the reviews of the agent runtime with their workers
-// (runtime/test/review.ts); without the workers that class is skipped. Each
+// It holds the contract tests. Its job first runs the reviews of the agent runtime
+// (runtime/test/review.ts), with the workers that they need. Each
 // contract test checks the code against a file that ships beside it, such as the migrated schema
 // or the alert rules, or bounds the statements of one request. It also proves scheduler locks
 // with two replicas. A numbered shard would first run
@@ -846,12 +846,6 @@ fun joinedCoverage(taskName: String, floor: String, classes: List<String>) =
 
 val joinedFloors =
     listOf(
-        // When the Mentor's part reaches 0.73, give each part this floor below and delete this one.
-        joinedCoverage(
-            "splitHandlerCoverage",
-            "0.73",
-            listOf("mentor/handler/*", "reviews/handler/*"),
-        ),
         joinedCoverage(
             "outlineConnectionCoverage",
             "0.70",

@@ -1,17 +1,17 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import * as x from "@/integrations/slack/foundations/Lifecycle/examples";
+import * as x from "@/integrations/slack/foundations/fixtures";
 import { SlackChannel } from "./Channel";
 import { ChannelName } from "./ChannelName";
 
-import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
+import { slackSurface } from "@/stories/integrations/slack-surface";
 
 const meta = preview.meta({
 	component: SlackChannel,
 	subcomponents: { ChannelName },
 	args: { channel: { ...x.maps, mentions: 3 } },
-	decorators: [sampleSurface],
-	parameters: { layout: "padded", docs: partDocs("Channel") },
+	decorators: [slackSurface],
+	parameters: { layout: "padded" },
 });
 export const Default = meta.story();
 export const Private = meta.story({

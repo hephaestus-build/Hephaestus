@@ -122,8 +122,43 @@ function planUnreadableAfterTheFirstRead() {
 	});
 }
 
+const GROUP_PLAN_PATH = "*/workspaces/acme/practice-catalog/adoption/groups/review-ready-work";
+
+/** The plan for the group: one practice to add and one that the group already holds. */
+const groupPlan = {
+	slug: "review-ready-work",
+	definition: preview.group.definition,
+	disposition: "CREATE_CATALOG_GROUP",
+	practices: [
+		preview,
+		{
+			...preview,
+			slug: "focused-changes",
+			definition: { ...definition, name: "Keep changes focused" },
+		},
+	],
+	actions: [
+		{ slug: preview.slug, action: "ADD" },
+		{ slug: "focused-changes", action: "KEEP" },
+	],
+	etag: '"group-plan"',
+};
+
+/** The plan after someone took the second practice out of the workspace. */
+const changedGroupPlan = {
+	...groupPlan,
+	actions: groupPlan.actions.map(({ slug }) => ({ slug, action: "ADD" })),
+	etag: '"changed-group-plan"',
+};
+
+const practicesOf = (slugs: string[]) => slugs.map((slug) => wirePractice({ slug, definition }));
+
+const previewChanged = () =>
+	HttpResponse.json({ status: 412, title: "The preview changed" }, { status: 412 });
+
 /** A one-level stack survives the readable URL form as well as the encoded array form. */
 const LIBRARY = "/w/acme/admin/practices?library=true";
+const REVIEWING_GROUP = "/w/acme/admin/practices?detail=catalog-group:review-ready-work";
 const REVIEWING = `${LIBRARY}&detail=catalog-practice:${preview.slug}`;
 
 const workspacePractice = wirePractice({
@@ -254,6 +289,123 @@ describe("catalog adoption over practice setup", () => {
 			name: /Describe what changed and why.*Issue handoff · Read the description → Check the issue link/u,
 		});
 		screen.getByRole("button", { name: /Keep changes focused.*Catalog workflow · Standard/u });
+	});
+
+	it.each([
+		{ added: ["one"], moved: ["two"], outcome: "1 practice added, 1 moved" },
+		{ added: ["one", "two"], moved: [], outcome: "2 practices added" },
+	])("adds a reviewed group and says what changed: $outcome", async ({ added, moved, outcome }) => {
+		const seenIfMatch = vi.fn<(tag: string | null) => void>();
+		server.use(
+			http.get(GROUP_PLAN_PATH, () => HttpResponse.json(groupPlan)),
+			http.post(GROUP_PLAN_PATH, ({ request }) => {
+				seenIfMatch(request.headers.get("If-Match"));
+				return HttpResponse.json({ added: practicesOf(added), moved: practicesOf(moved) });
+			}),
+		);
+
+		const { router } = renderRouteAtWithRouter(REVIEWING_GROUP);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Add 1 practice" }, ROUTE_RENDER_WAIT),
+		);
+
+		await screen.findByText(outcome, {}, ROUTE_RENDER_WAIT);
+		expect(seenIfMatch).toHaveBeenCalledExactlyOnceWith(groupPlan.etag);
+		expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([]);
+	});
+
+	it.each([
+		{
+			subject: "group",
+			address: REVIEWING_GROUP,
+			action: "Add 1 practice",
+			message: "We could not add the group. Nothing was changed. Try again.",
+		},
+		{
+			subject: "practice",
+			address: `/w/acme/admin/practices?detail=catalog-practice:${preview.slug}`,
+			action: "Add practice",
+			message: "We could not add the practice. Try again.",
+		},
+	])("keeps the reviewed $subject open when it cannot be added", async (row) => {
+		server.use(
+			http.get(GROUP_PLAN_PATH, () => HttpResponse.json(groupPlan)),
+			http.get("*/workspaces/acme/practice-catalog/adoption/:slug", () =>
+				HttpResponse.json(preview),
+			),
+			http.post(GROUP_PLAN_PATH, unavailable),
+			http.post("*/workspaces/acme/practice-catalog/adoption/:slug", unavailable),
+		);
+
+		renderRouteAt(row.address);
+		fireEvent.click(await screen.findByRole("button", { name: row.action }, ROUTE_RENDER_WAIT));
+
+		await screen.findByText(row.message, {}, ROUTE_RENDER_WAIT);
+		const add = await screen.findByRole("button", { name: row.action });
+		expect(add.hasAttribute("disabled")).toBe(false);
+	});
+
+	it("asks for a new confirmation when the plan of the group changed, also after a failed read", async () => {
+		const seenIfMatch = vi.fn<(tag: string | null) => void>();
+		server.use(
+			http.get(GROUP_PLAN_PATH, () => HttpResponse.json(groupPlan), { once: true }),
+			http.get(GROUP_PLAN_PATH, unavailable, { once: true }),
+			http.get(GROUP_PLAN_PATH, () => HttpResponse.json(changedGroupPlan)),
+			http.post(GROUP_PLAN_PATH, ({ request }) => {
+				seenIfMatch(request.headers.get("If-Match"));
+				return previewChanged();
+			}),
+		);
+
+		renderRouteAt(REVIEWING_GROUP);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Add 1 practice" }, ROUTE_RENDER_WAIT),
+		);
+
+		await screen.findByText(
+			"We could not load the current group definition",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+		const add = await screen.findByRole("button", { name: "Add 2 practices" }, ROUTE_RENDER_WAIT);
+		screen.getByText("The catalog changed while you were reading");
+		expect(seenIfMatch).toHaveBeenCalledExactlyOnceWith(groupPlan.etag);
+
+		fireEvent.click(add);
+		await waitFor(() => expect(seenIfMatch).toHaveBeenLastCalledWith(changedGroupPlan.etag));
+	});
+
+	it("names each level behind by what it shows, from the group to the editor", async () => {
+		server.use(
+			...practicesHandlers([workspacePractice]),
+			http.get(GROUP_PLAN_PATH, () =>
+				HttpResponse.json({
+					...groupPlan,
+					practices: [{ ...preview, slug: workspacePractice.slug }],
+					actions: [{ slug: workspacePractice.slug, action: "KEEP" }],
+				}),
+			),
+			http.get("*/workspaces/acme/practice-catalog/adoption/:slug", ({ params }) =>
+				HttpResponse.json({ ...preview, slug: params.slug, availability: "ADOPTED" }),
+			),
+		);
+
+		renderRouteAt(REVIEWING_GROUP);
+		fireEvent.click(
+			await screen.findByRole("button", { name: /Already here/u }, ROUTE_RENDER_WAIT),
+		);
+		fireEvent.click(
+			await screen.findByRole("link", { name: "Open workspace practice" }, ROUTE_RENDER_WAIT),
+		);
+		fireEvent.click(await screen.findByRole("link", { name: "Edit practice" }, ROUTE_RENDER_WAIT));
+
+		const editor = await screen.findByRole("dialog", { name: "Edit practice" }, ROUTE_RENDER_WAIT);
+		const path = within(editor).getByRole("list", { name: "Path" });
+		for (const name of ["Review-ready work", definition.name, "Already mine"]) {
+			within(path).getByRole("button", { name });
+		}
 	});
 
 	it("reviews a practice over the catalog instead of leaving the page", async () => {

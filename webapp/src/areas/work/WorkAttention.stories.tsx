@@ -1,6 +1,6 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { apiPull, mirror, openPull } from "@/integrations/items/token-examples";
+import { apiPull, mirror, openPull } from "@/integrations/items/token-fixtures";
 import { withStandardPage } from "@/stories/decorators";
 import { merge } from "@/stories/integrations/examples";
 import { minutesBefore } from "@/stories/story-clock";
