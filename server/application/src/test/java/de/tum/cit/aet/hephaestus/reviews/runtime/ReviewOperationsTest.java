@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
@@ -248,8 +249,15 @@ class ReviewOperationsTest {
                 .thenReturn(true, false);
         when(transactions.writeOfWorkspace(eq(5L), any()))
                 .thenAnswer(i -> i.<Supplier<Object>>getArgument(1).get());
-        assertThatThrownBy(() -> operations.invoke(locked.binding(), "close", body))
-                .hasMessage("denied");
+        try (var logged = new LogCapture(ReviewOperations.class)) {
+            assertThatThrownBy(() -> operations.invoke(locked.binding(), "close", body))
+                    .hasMessage("denied");
+            assertThat(logged.events("runtime.access.ended"))
+                    .singleElement()
+                    .satisfies(event -> assertThat(event)
+                            .containsEntry("runtime.run", run.getRunId().toString())
+                            .containsEntry("runtime.reason", "WITHHELD"));
+        }
         verify(evidence, times(2)).permits(locked.access(), review.getId(), run.getRunId(), pin);
         verify(outcomes, never()).close(any(), any(), any());
         verify(outcomes).fail(5, run.getRunId(), "WITHHELD");

@@ -7,6 +7,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
@@ -26,6 +27,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -34,6 +36,7 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
+@Slf4j
 class ReviewOperations {
     private static final int MAX_PARTS = 64;
     /** The steps of the earlier run that one run may read. */
@@ -112,6 +115,12 @@ class ReviewOperations {
         if (answer.isPresent()) return answer.orElseThrow();
         // Each later call of the run is refused too, also the one that tells why it ended. So the reason is stored
         // here.
+        log.atWarn()
+                .addKeyValue("event.name", "runtime.access.ended")
+                .addKeyValue(StructuredLogKeys.WORKSPACE_ID, binding.workspace())
+                .addKeyValue("runtime.run", binding.run())
+                .addKeyValue("runtime.reason", "WITHHELD")
+                .log("A run ended because its access to the evidence ended");
         transactions.writeOfWorkspace(binding.workspace(), () -> {
             outcomes.fail(binding.workspace(), binding.run(), "WITHHELD");
             return true;
