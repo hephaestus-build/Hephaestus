@@ -1,0 +1,38 @@
+package de.tum.cit.aet.hephaestus.reviews.calibration.mcp;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWriteAccess;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.PracticeTrialService;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import io.modelcontextprotocol.spec.McpSchema;
+import java.util.Map;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Both a trial that just finished and a stored trial require current access at the point of disclosure. */
+@Component
+@ConditionalOnServerRole
+@ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
+class McpTrialOutput {
+
+    private final PracticeTrialService trials;
+    private final McpWriteAccess access;
+    private final JsonMapper jsonMapper;
+
+    McpTrialOutput(PracticeTrialService trials, McpWriteAccess access, JsonMapper jsonMapper) {
+        this.trials = trials;
+        this.access = access;
+        this.jsonMapper = McpTools.withNulls(jsonMapper);
+    }
+
+    McpSchema.CallToolResult result(TrialDTO trial, long account) {
+        var workspace = WorkspaceContextHolder.getContext();
+        // First, because the read answers a reader who is no admin any more as for an unknown trial.
+        access.requireCurrentAdmin(workspace.id(), workspace.slug(), account);
+        var read = trials.forClient(workspace.id(), trial, account);
+        return McpTools.result(jsonMapper.convertValue(McpTrial.of(read), Map.class));
+    }
+}

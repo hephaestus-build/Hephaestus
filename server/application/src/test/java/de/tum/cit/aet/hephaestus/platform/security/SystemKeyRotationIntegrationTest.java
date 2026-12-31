@@ -7,7 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.ai.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import java.util.List;

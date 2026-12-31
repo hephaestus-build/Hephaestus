@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmModelUnavailableException;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.AdmittedRunModel;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelUnavailableException;
+import de.tum.cit.aet.hephaestus.ai.run.model.AdmittedRunModel;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelStarts;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.CaseFiles;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Capture;

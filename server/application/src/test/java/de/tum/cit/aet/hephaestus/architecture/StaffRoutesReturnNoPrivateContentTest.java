@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntryDTO;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Method;
 import java.util.Arrays;

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.mentor.feedback.dto.DeliveredWorkFeedbackCopyDTO;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;

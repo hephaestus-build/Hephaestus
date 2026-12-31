@@ -45,18 +45,18 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
             ROOT + "work.scm.gitlab.workspace." + "GitLabConnectionStateListener",
             ROOT + "connections.api" + ".ConnectionLifecycleEvent$Deactivated",
             ROOT + "reviews.review.CommentRequestedReviewEnded",
-            ROOT + "mentor.conversation.turn.ConversationTurnCompletion",
-            ROOT + "mentor.conversation.turn.ConversationReceiptsDue",
-            ROOT + "mentor.job.CompositionInputsRelease",
+            ROOT + "mentoring.conversation.turn.ConversationTurnCompletion",
+            ROOT + "mentoring.conversation.turn.ConversationReceiptsDue",
+            ROOT + "mentoring.job.CompositionInputsRelease",
             ROOT + "reviews.job.CompositionAttemptEnded",
             ROOT + "reviews.job" + ".ReviewJobCompletionService",
-            ROOT + "mentor.job" + ".FeedbackRepairWake",
+            ROOT + "mentoring.job" + ".FeedbackRepairWake",
             ROOT + "delivery.spi" + ".FeedbackReadbackObservedEvent",
             ROOT + "work.api" + ".ItemSourceObserved",
             ROOT + "work.activity" + ".ActivityFact",
             ROOT + "work.activity" + ".ActivityFactDelivery",
             ROOT + "reviews.result" + ".ProblemLineageRecorded",
-            ROOT + "mentor.slack.item." + "SlackThreadEventScheduler",
+            ROOT + "mentoring.slack.item." + "SlackThreadEventScheduler",
             ROOT + "connections.provider.github.installation." + "GitHubInstallationRecheck");
 
     private static final Pattern PAIR = Pattern.compile("\\('([^']+)', '([^']+)'\\)");

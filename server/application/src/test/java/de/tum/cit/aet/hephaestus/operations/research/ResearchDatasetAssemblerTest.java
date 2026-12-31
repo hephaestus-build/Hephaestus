@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery.ResearchQuestion;
-import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.BasisRow;
-import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.DecisionRow;
-import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.FeedbackRow;
-import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.ResponseRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.BasisRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.DecisionRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.FeedbackRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.ResponseRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetAssembler.ReviewDisclosure;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetAssembler.ReviewEvent;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;

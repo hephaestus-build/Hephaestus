@@ -7,7 +7,7 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.I
 import org.junit.jupiter.api.Test;
 
 /**
- * The mentor reaches a provider only through a port in {@code mentor.spi} that the provider's integration implements,
+ * The mentor reaches a provider only through a port in {@code mentoring.spi} that the provider's integration implements,
  * for its provider calls. So the mentor imports no integration type, and a provider's store and client
  * stay its integration's own. The module declaration of {@code mentor} allows no integration either
  * ({@link ModulithVerificationTest}); this rule names the direction on its own.
@@ -19,7 +19,7 @@ class MentorIntegrationDirectionArchitectureTest extends HephaestusArchitectureT
                 .that(MentoringModules.CODE)
                 .should()
                 .dependOnClassesThat(resideInAnyPackage(INTEGRATION_CODE))
-                .because("a provider reaches the mentor only through a port in mentor.spi")
+                .because("a provider reaches the mentor only through a port in mentoring.spi")
                 .check(classes);
     }
 }

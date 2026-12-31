@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
+import de.tum.cit.aet.hephaestus.ai.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.reviews.review.DefaultAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
-import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import lombok.RequiredArgsConstructor;

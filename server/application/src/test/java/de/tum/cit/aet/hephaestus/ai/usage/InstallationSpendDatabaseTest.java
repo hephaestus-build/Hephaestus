@@ -1,0 +1,167 @@
+package de.tum.cit.aet.hephaestus.ai.usage;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
+import java.math.BigDecimal;
+import java.sql.DriverManager;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.Map;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+
+@Tag("database")
+class InstallationSpendDatabaseTest {
+    private static final OffsetDateTime FROM =
+            OffsetDateTime.now(ZoneOffset.UTC).withDayOfMonth(1).truncatedTo(ChronoUnit.DAYS);
+    private static final Map<String, Object> PARAMS = month(FROM);
+
+    private static final String INSTALLATION = LlmBudgetRepository.INSTALLATION_BALANCE;
+    private static final String WORKSPACE =
+            LlmBudgetRepository.CURRENT + " WHERE b.workspace_id = :workspaceId AND b.purse = 'INSTANCE'";
+
+    @Test
+    void shouldChargeOnlyTheCallsOfEachPurseWhenTheMonthIncludesCallsWithoutAWorkspace() throws Exception {
+        var db = TestDatabaseCleanup.createMigratedDatabase("installation_spend");
+        try (var connection = DriverManager.getConnection(db.jdbcUrl(), db.username(), db.password())) {
+            var jdbc = new NamedParameterJdbcTemplate(new SingleConnectionDataSource(connection, true));
+            boolean timed = Boolean.getBoolean("heph.measure.spend");
+            int batches = timed ? 5_000 : 200;
+            seed(jdbc, batches);
+            jdbc.getJdbcOperations().execute("ANALYZE llm_usage_event");
+
+            var personal = query("personalSpend");
+            var purse = jdbc.queryForMap(WORKSPACE, PARAMS);
+            assertCents(purse, "confirmed_usd", 37 * batches);
+            assertCents(purse, "upper_bound_usd", 6 * batches);
+            assertCents(purse, "open_usd", 2 * batches);
+            assertThat(purse).containsEntry("unknown", true);
+            var own = jdbc.queryForMap(
+                    LlmBudgetRepository.CURRENT + " WHERE b.workspace_id = :workspaceId AND b.purse = 'WORKSPACE'",
+                    PARAMS);
+            assertCents(own, "confirmed_usd", 1);
+            assertCents(own, "open_usd", 2);
+            assertThat(own).containsEntry("unknown", false);
+
+            var people = jdbc.queryForMap(personal, PARAMS);
+            assertCents(people, "shared", 11 * batches);
+            assertCents(people, "account", 6 * batches);
+            assertThat(people).containsEntry("unknown", true);
+
+            // Per batch the installation pays three cents for probes and five for drafts.
+            var installation = jdbc.queryForMap(INSTALLATION, PARAMS);
+            assertCents(installation, "confirmed_usd", 2 * batches);
+            assertCents(installation, "upper_bound_usd", 6 * batches);
+            assertCents(installation, "open_usd", 2 * batches);
+            assertThat(installation).containsEntry("unknown", false);
+
+            if (timed) {
+                connection.setAutoCommit(false);
+                var sql = jdbc.getJdbcOperations();
+                var report = new StringBuilder("MEASURE ")
+                        .append(sql.queryForObject("SELECT version()", String.class))
+                        .append('\n');
+                sql.queryForList(
+                        "SELECT id FROM llm_budget WHERE workspace_id IS NULL OR workspace_id = 980000 ORDER BY workspace_id NULLS FIRST, purse FOR UPDATE");
+                measure(jdbc, "installation", INSTALLATION, report);
+                measure(jdbc, "workspace", WORKSPACE, report);
+                measure(jdbc, "personal", personal, report);
+                connection.rollback();
+                System.out.print(report);
+            }
+        }
+    }
+
+    private static Map<String, Object> month(OffsetDateTime from) {
+        return Map.of("from", from, "at", from, "to", from.plusMonths(1), "workspaceId", 980000L, "accountId", 980001L);
+    }
+
+    private static String query(String method) throws NoSuchMethodException {
+        return LlmUsageEventRepository.class
+                .getMethod(method, long.class, Instant.class, Instant.class)
+                .getAnnotation(Query.class)
+                .value();
+    }
+
+    private static void assertCents(Map<String, ?> row, String column, int cents) {
+        assertThat((BigDecimal) row.get(column)).as(column).isEqualByComparingTo(BigDecimal.valueOf(cents, 2));
+    }
+
+    private static void seed(NamedParameterJdbcTemplate jdbc, int batches) {
+        jdbc.getJdbcOperations().execute("""
+                INSERT INTO account(id, display_name) VALUES (980001, 'First'), (980002, 'Second');
+                INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
+                SELECT w, 'spend-' || w, 'Spend ' || w, 'spend-' || w, 'ORG', 'ACTIVE'
+                FROM generate_series(980000, 980100) w
+                """);
+        // Each batch has 100 instance calls. Only closed drafts can have no run.
+        int inserted = jdbc.update("""
+                WITH calls(source, workspace, payer, state, cost, bound, funding, booked) AS (
+                    SELECT source, workspace, payer, state, cost, bound, 'INSTANCE',
+                           :from + (:to - :from) * batch / :batches
+                    FROM generate_series(0, :batches - 1) batch
+                    CROSS JOIN LATERAL (VALUES
+                        ('MENTOR_ATTEMPT',        980000, NULL, 'ENDED',   0.01, 0.04, 37),
+                        ('MENTOR_ATTEMPT',        980000, NULL, 'OPEN',    0.00, 0.02,  1),
+                        ('MENTOR_ATTEMPT',        980000, NULL, 'SETTLED', NULL, 0.04,  1),
+                        ('MENTOR_ATTEMPT',        980000, NULL, 'ENDED',   NULL, NULL,  1),
+                        ('REVIEW_JOB', 980001 + batch % 100, NULL, 'ENDED', 0.01, 0.04, 48),
+                        ('PROBE',                   NULL, NULL, 'ENDED',   0.01, 0.04,  1),
+                        ('PROBE',                   NULL, NULL, 'OPEN',    0.00, 0.02,  1),
+                        ('PRODUCT_FEEDBACK_DRAFT',  NULL, NULL, 'ENDED',   0.01, 0.04,  1),
+                        ('PRODUCT_FEEDBACK_DRAFT',  NULL, NULL, 'SETTLED', NULL, 0.04,  1),
+                        ('PERSONAL_CONVERSATION', NULL, 980001, 'ENDED',   0.01, 0.04,  4),
+                        ('PERSONAL_CONVERSATION', NULL, 980001, 'OPEN',    0.00, 0.02,  1),
+                        ('PERSONAL_CONVERSATION', NULL, 980002, 'ENDED',   0.01, 0.04,  1),
+                        ('PERSONAL_CONVERSATION', NULL, 980002, 'SETTLED', NULL, 0.04,  1),
+                        ('PERSONAL_CONVERSATION', NULL, 980002, 'ENDED',   NULL, NULL,  1)
+                    ) shape(source, workspace, payer, state, cost, bound, copies)
+                    CROSS JOIN generate_series(1, copies)
+                    UNION ALL VALUES
+                        ('MENTOR_ATTEMPT', 980000, NULL, 'ENDED', 0.01, 0.04, 'WORKSPACE', :from),
+                        ('MENTOR_ATTEMPT', 980000, NULL, 'OPEN',  0.00, 0.02, 'WORKSPACE', :from),
+                        ('REVIEW_JOB', 980000, NULL, 'SETTLED', NULL, 1, 'INSTANCE', :from - interval '1 second'),
+                        ('REVIEW_JOB', 980000, NULL, 'ENDED', 1, 1, 'INSTANCE', :to),
+                        ('PERSONAL_CONVERSATION', NULL, 980001, 'SETTLED', NULL, 1, 'INSTANCE', :from - interval '1 second'),
+                        ('PERSONAL_CONVERSATION', NULL, 980001, 'ENDED', 1, 1, 'INSTANCE', :to)
+                )
+                INSERT INTO llm_usage_event(id, workspace_id, payer_account_id, job_type, source_type, source_id,
+                    model_kind, call_state, cost_usd, cost_bound_usd, funding_source, pricing_state, initial_pricing_state,
+                    measurement_verification, unreported_calls, lease_epoch, settle_after, started_at, occurred_at)
+                SELECT gen_random_uuid(), workspace, payer, source, source, gen_random_uuid(), 'CHAT', state,
+                    cost, bound, funding, CASE WHEN cost IS NULL THEN 'UNPRICED' ELSE 'PRICED' END,
+                    CASE WHEN bound IS NULL THEN 'UNPRICED' ELSE 'PRICED' END,
+                    CASE state WHEN 'SETTLED' THEN 'UNVERIFIABLE' WHEN 'OPEN' THEN 'UNKNOWN' ELSE 'VERIFIED' END,
+                    CASE WHEN state = 'SETTLED' THEN 1 ELSE 0 END, CASE WHEN payer IS NOT NULL THEN 1 END,
+                    CASE WHEN state = 'OPEN' THEN booked + interval '1 minute' END, booked, booked
+                FROM calls
+                """, Map.of("from", FROM, "to", FROM.plusMonths(1), "batches", batches));
+        assertThat(inserted).isEqualTo(100 * batches + 6);
+    }
+
+    private static void measure(NamedParameterJdbcTemplate jdbc, String name, String query, StringBuilder report) {
+        for (int i = 0; i < 10; i++) {
+            jdbc.queryForMap(query, PARAMS);
+        }
+        long[] nanos = new long[100];
+        for (int i = 0; i < nanos.length; i++) {
+            long start = System.nanoTime();
+            jdbc.queryForMap(query, PARAMS);
+            nanos[i] = System.nanoTime() - start;
+        }
+        Arrays.sort(nanos);
+        report.append(String.format(
+                Locale.ROOT, "MEASURE %s p50=%.3f ms p95=%.3f ms%n", name, nanos[49] / 1e6, nanos[94] / 1e6));
+        for (var line : jdbc.queryForList("EXPLAIN (ANALYZE, BUFFERS) " + query, PARAMS, String.class)) {
+            report.append("MEASURE ").append(name).append(' ').append(line).append('\n');
+        }
+    }
+}
