@@ -90,7 +90,7 @@ Each input has a key. The same key with the same input gives the first answer ag
 
 A turn that ends without a decision, or that fails, starts again. After three tries it ends as failed.
 
-#### The limits of a cause
+### The limits of a cause
 
 A cause is one question of a person, or the news that a session read together.
 All tries and all turns of a cause share one count of requests to the model and one count of time. The session stores both before each request.
@@ -114,7 +114,7 @@ A work session can say or leave an entry of the plan and then write only words. 
 
 If the server refuses the operation `model`, each open turn ends as failed. The session asks again after 15 minutes, or when something arrives.
 
-#### Emergency stop
+### Emergency stop
 
 While an admin stops the instance, the server refuses each model call with `paused`.
 The turn that made the call ends as stopped. The app shows the reason and the action **Try again**.

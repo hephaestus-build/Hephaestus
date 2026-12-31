@@ -50,7 +50,7 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
         adminId = Objects.requireNonNull(
                 persistInstanceAdmin("Emergency stop admin").getId());
         admin = "mock-jwt-admin-" + adminId;
-        jdbc.update("DELETE FROM emergency_stop");
+        jdbc.update("DELETE FROM emergency_stop WHERE id = 1");
         SilentModeRows.turnOff(jdbc);
     }
 

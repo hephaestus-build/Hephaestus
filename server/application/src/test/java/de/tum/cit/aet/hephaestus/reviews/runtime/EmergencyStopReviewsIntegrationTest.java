@@ -53,8 +53,7 @@ class EmergencyStopReviewsIntegrationTest extends AbstractResultAdmissionIntegra
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        jdbc.update("DELETE FROM emergency_stop");
+        jdbc.update("DELETE FROM emergency_stop WHERE id = 1");
         scenario = data.scenario();
         person = Objects.requireNonNull(scenario.account().getId());
         emergency = new EmergencyStopReviews(stop, reviews, termination, transactions);
@@ -95,7 +94,10 @@ class EmergencyStopReviewsIntegrationTest extends AbstractResultAdmissionIntegra
 
         assertThat(state(before.review().getId())).isEqualTo(tuple("CANCELLED", "EMERGENCY_STOP"));
         assertThat(state(after.review().getId())).isEqualTo(tuple("RUNNING", null));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM review", Integer.class))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM review WHERE workspace_id = ?",
+                        Integer.class,
+                        scenario.workspace().getId()))
                 .as("nothing asks for the ended review again")
                 .isEqualTo(2);
     }

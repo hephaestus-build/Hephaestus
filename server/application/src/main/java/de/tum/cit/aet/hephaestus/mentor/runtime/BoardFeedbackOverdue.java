@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.feedback.OpenBoardFeedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.OverdueFeedback;
 import de.tum.cit.aet.hephaestus.mentor.review.board.BoardSilence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -14,18 +15,16 @@ import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Ends the feedback on a board that no work session decided about in time. It never writes a text. */
+/** Ends the feedback on a board that no work session decided about in time. For example, the runtime was away. */
 @Slf4j
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
-class BoardFeedbackOverdue {
+class BoardFeedbackOverdue implements OverdueFeedback {
     /** The session tries again after a failure, so this is longer than a few turns. */
     static final Duration OVERDUE = Duration.ofHours(1);
 
@@ -37,9 +36,8 @@ class BoardFeedbackOverdue {
     private final TransactionTemplate transactions;
     private final Clock clock;
 
-    /** Ends the wait that no session ended in time, for example because the runtime was away. */
-    @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT1M")
-    @SchedulerLock(name = "board-feedback-overdue", lockAtMostFor = "PT5M", lockAtLeastFor = "PT10S")
+    /** The lock on the review lets one server end a wait, once. */
+    @Override
     @WorkspaceAgnostic("Feedback is overdue by the clock in every workspace; each ends inside its own workspace")
     public void end() {
         var before = clock.instant().minus(OVERDUE);

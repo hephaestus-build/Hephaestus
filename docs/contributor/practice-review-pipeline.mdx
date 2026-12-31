@@ -959,7 +959,7 @@ The server stores the text only if the board still gives the exact packet that t
 If the packet changed, the session reads it again and decides again.
 
 A decision to say nothing ends the record as `SILENT` with `LEFT`.
-A record that is still open after one hour ends as `SILENT` with `TIMED_OUT`.
+An hourly job ends a record that has been open for an hour as `SILENT` with `TIMED_OUT`.
 
 ### Feedback of earlier releases
 

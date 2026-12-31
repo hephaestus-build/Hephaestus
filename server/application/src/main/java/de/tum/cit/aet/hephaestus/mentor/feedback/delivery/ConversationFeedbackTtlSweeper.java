@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.OverdueFeedback;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.SweepRowFailures;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -24,14 +25,16 @@ public class ConversationFeedbackTtlSweeper {
     private static final Logger log = LoggerFactory.getLogger(ConversationFeedbackTtlSweeper.class);
     private final FeedbackRepository feedback;
     private final ConversationFeedbackTtlPurger expiry;
+    private final OverdueFeedback overdue;
     private final Clock clock;
 
-    @WorkspaceAgnostic("Finds expired conversation workspace ids globally and expires each workspace" + " separately")
+    @WorkspaceAgnostic("Finds the workspaces with feedback that waited too long; each ends inside its own workspace")
     @Scheduled(fixedDelayString = "PT1H")
     public void sweep() {
         var cutoff = clock.instant().minus(Duration.ofDays(TTL_DAYS));
         for (long workspaceId : feedback.expiredConversationWorkspaces(cutoff))
             expireWorkspaceBefore(workspaceId, cutoff);
+        overdue.end();
     }
 
     /** Each row expires in its own transaction, so a row that cannot expire holds back only itself. */
