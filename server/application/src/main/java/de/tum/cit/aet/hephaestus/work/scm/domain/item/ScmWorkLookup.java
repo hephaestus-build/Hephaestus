@@ -99,21 +99,21 @@ public class ScmWorkLookup {
     }
 
     /**
-     * The change of a review, or the issue or the change itself. It refuses as {@link ScmItemService#gone} work that is not
+     * The change of a review, or the issue or the change itself. It refuses as {@link ScmItemAccess#gone} work that is not
      * stored, and a review that is nobody's work any more because its reviewer was erased (#6209).
      */
     Work current(ItemRef item) {
         long sourceId = Objects.requireNonNull(item.sourceId());
         if (item.kind().equals(ScmItemEvents.ISSUE)) {
-            var issue = stored.issue(sourceId).orElseThrow(ScmItemService::gone);
+            var issue = stored.issue(sourceId).orElseThrow(ScmItemAccess::gone);
             return new Work(issue.work(), issue, null, null);
         }
         StoredReview review = null;
         if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
-            review = stored.review(sourceId).orElseThrow(ScmItemService::gone);
+            review = stored.review(sourceId).orElseThrow(ScmItemAccess::gone);
             sourceId = review.changeId();
-        } else if (!item.kind().equals(ScmItemEvents.PULL_REQUEST)) throw ScmItemService.gone();
-        var change = stored.change(sourceId).orElseThrow(ScmItemService::gone);
+        } else if (!item.kind().equals(ScmItemEvents.PULL_REQUEST)) throw ScmItemAccess.gone();
+        var change = stored.change(sourceId).orElseThrow(ScmItemAccess::gone);
         return new Work(change.work(), null, change, review);
     }
 

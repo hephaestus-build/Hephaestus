@@ -184,4 +184,8 @@ public class ScmItemAccess {
         return new ItemCaptureException(
                 ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM item does not belong to this workspace reference");
     }
+
+    static ItemCaptureException gone() {
+        return new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "SCM item is unavailable");
+    }
 }
