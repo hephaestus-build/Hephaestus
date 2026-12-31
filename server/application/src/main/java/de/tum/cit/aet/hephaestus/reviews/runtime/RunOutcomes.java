@@ -8,6 +8,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
@@ -29,8 +30,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
@@ -38,13 +40,14 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-@Slf4j
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 class RunOutcomes {
+    private static final Logger log = LoggerFactory.getLogger(RunOutcomes.class);
+
     private final OwnerScope owners;
     private final ReviewRunRepository runs;
     private final ReviewTargetRepository targets;
@@ -122,6 +125,7 @@ class RunOutcomes {
             } else reason = text(kind.equals("partial") ? body.at("/missing/0") : body, "reason");
             target.close(hash, stored, result, reason, clock.instant());
             if (result == null) tellWithoutResult(review, target);
+            if (reason != null) unchecked(target, reason);
             if (locked.targets().stream().filter(target::sameWork).allMatch(t -> t.getClosedAt() != null))
                 items.lockAssignment(
                                 review.getWorkspaceId(), review.getId(), target.getPracticeId(), target.getItemId())
@@ -212,6 +216,7 @@ class RunOutcomes {
             for (var key : List.of("receipts", "read", "presented", "omitted")) coverage.putArray(key);
             target.close(digest(body), body, null, reason, clock.instant());
             tellWithoutResult(review, target);
+            unchecked(target, reason);
         }
         if (selected.isEmpty()) return;
         // Each caller gives every target of a run, and one run has all targets of a practice.
@@ -239,6 +244,17 @@ class RunOutcomes {
                         target.getPerson(),
                         target.getRole(),
                         Objects.requireNonNullElse(target.getReason(), "CHECKED")))));
+    }
+
+    private static void unchecked(ReviewTarget target, String reason) {
+        log.atInfo()
+                .addKeyValue("event.name", "practice_review.practice_without_result")
+                .addKeyValue(StructuredLogKeys.WORKSPACE_ID, target.getWorkspaceId())
+                .addKeyValue(StructuredLogKeys.REVIEW_ID, target.getReviewId())
+                .addKeyValue("runtime.run", target.getRunId())
+                .addKeyValue("practice.id", target.getPracticeId())
+                .addKeyValue("runtime.reason", reason)
+                .log("A practice ended without a result");
     }
 
     /** The run is done with a practice of an item when it closed each person of it, with or without a result. */

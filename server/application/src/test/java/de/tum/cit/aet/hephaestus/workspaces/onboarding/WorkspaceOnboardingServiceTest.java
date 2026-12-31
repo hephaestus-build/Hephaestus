@@ -34,7 +34,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -220,13 +219,11 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNotTreatSkipAsAnAnswer() {
-        var workspace = member();
+        member();
         enabledPolicy();
+        when(members.markOnboardingSeen(1L, 10L, 3)).thenReturn(1);
         var result = service.dismiss(context, 10L);
-        var saved = ArgumentCaptor.forClass(Membership.class);
-        verify(members).save(saved.capture());
-        assertThat(saved.getValue().getOnboardingSeenRevision()).isEqualTo(3);
-        assertThat(saved.getValue().getWorkspace()).isSameAs(workspace);
+        assertThat(result.needsSetup()).isFalse();
         verify(choices, never()).setAiChoice(anyLong(), any(), any());
         assertThat(result.aiChoice()).isNull();
     }
@@ -302,7 +299,7 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
         policy.setEnabled(false);
         assertThat(service.state(context, 10L).needsSetup()).isFalse();
         service.dismiss(context, 10L);
-        verify(members, never()).save(any());
+        verify(members, never()).markOnboardingSeen(anyLong(), anyLong(), anyLong());
     }
 
     @Test

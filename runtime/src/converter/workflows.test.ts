@@ -81,11 +81,13 @@ const quote = (p: Page): Quote => ({
 });
 function verdict(p: Page, fail = false): Answer {
 	const claim = { kind: "observed", statement: "Evidence", quotes: [quote(p)] } as const;
+	// Only the statement of a problem is as short as a summary.
+	const long = { ...claim, statement: "Evidence ".repeat(40).trim() };
 	return {
 		kind: "result",
 		judgment: fail
 			? { outcome: "NOT_MET", summary: "Problem", problems: [{ ...claim, severity: "MINOR" }] }
-			: { outcome: "MET", summary: "OK", evidence: [claim] },
+			: { outcome: "MET", summary: "OK", evidence: [long] },
 	};
 }
 
@@ -208,6 +210,10 @@ async function run(
 		targets.map((t) => t.id),
 	);
 	const value = branches[0]?.ok === true ? branches[0].value : undefined;
+	// The engine refuses an answer that does not match, and the practice then has no result.
+	if (value) {
+		parseAnswer(value);
+	}
 	return {
 		value,
 		outcome: value?.kind === "result" ? value.judgment.outcome : value?.kind,

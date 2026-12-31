@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
-import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -12,8 +10,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.exception.ConversationRefusedException;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Instant;
@@ -22,7 +20,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -39,7 +36,6 @@ import tools.jackson.databind.node.ObjectNode;
  */
 @Service
 @RequiredArgsConstructor
-@Slf4j
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @OwnerScope.StoredOwnerOperation
@@ -49,8 +45,7 @@ public class MentorOperations {
 
     private final MentorAbsorption absorption;
     private final RuntimeClient runtime;
-    private final AccountGenerations accounts;
-    private final Members members;
+    private final MentorAuthorization authorization;
     private final Removals removals;
     private final TransactionTemplate transactions;
     private final ConversationAdmission admission;
@@ -99,30 +94,16 @@ public class MentorOperations {
         return node;
     }
 
-    /** Another transaction holds the row, so the person can ask again at once. This line is the only trace of it. */
-    private static ResponseStatusException busy(String row) {
-        log.atInfo()
-                .addKeyValue("event.name", "mentor.access.busy")
-                .addKeyValue("mentor.busy_row", row)
-                .log("Refused a conversation request while another request holds a row of the person");
-        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
-    }
-
     private void check(long workspace, long account, boolean writes) {
         transactions.executeWithoutResult(status -> {
             // An erasure that starts now waits, so it finds the row of a store that this call makes.
             if (writes && !removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN);
             // A live stream comes here for each read, so it ends when an admin blocks the account.
-            switch (accounts.holdActive(account)) {
-                case Hold.Held<Long> _ -> {}
-                case Hold.Missing<Long> _ -> throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-                case Hold.Busy<Long> _ -> throw busy("account");
-            }
-            switch (members.tryHold(workspace, account)) {
-                case ACTIVE -> absorption.check(workspace, account);
-                case INACTIVE -> throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-                case BUSY -> throw busy("membership");
+            switch (authorization.holdMember(account, workspace)) {
+                case CURRENT -> absorption.check(workspace, account);
+                case STALE -> throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+                case BUSY -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
             }
             if (writes) {
                 // The store can exist from now on, also when the answer of the runtime is lost.
@@ -148,9 +129,12 @@ public class MentorOperations {
     }
 
     private JsonNode request(long workspace, long account, String op, String key, JsonNode body) {
-        check(workspace, account, op.equals("event"));
+        boolean writes = op.equals("event");
+        check(workspace, account, writes);
         var response = send(workspace, account, op, key, body);
-        check(workspace, account, false);
+        // What a session shows needs the access of now. An accepted event answers only with its position: a refusal
+        // here would report a message as failed that the session has.
+        if (!writes) check(workspace, account, false);
         return value(response);
     }
 
