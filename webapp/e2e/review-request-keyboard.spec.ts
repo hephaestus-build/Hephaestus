@@ -51,6 +51,8 @@ function reviewServer() {
 			status: "CANCELLED",
 			stopReason: "CANCELLED_BY_ADMIN",
 			activeJobCount: 0,
+			live: { ...reviewDetailRunning.live, status: "CANCELLED", stopReason: "CANCELLED_BY_ADMIN" },
+			runs: reviewDetailRunning.runs.map((run) => ({ ...run, state: "canceled", endedAt: NOW })),
 		}),
 	});
 	const ws = `*/workspaces/${WORKSPACE}/practices`;
