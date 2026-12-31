@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -17,6 +16,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -30,7 +30,10 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ItemPlans {
-    private static final String REFUSED = "a person asked for a review in a comment, and none started: ";
+    /** The time and the reason follow. The news has no other place for a time. */
+    private static final String REFUSED = "a person asked for a review in a comment, and none started at ";
+
+    private static final String REASON = ": ";
     private static final String UNANSWERED = "unanswered:";
 
     private final PlanLock locks;
@@ -135,45 +138,64 @@ public class ItemPlans {
      */
     @Transactional
     public long refused(long workspaceId, long itemId, String id, String thread, String why) {
-        return locks.lock(workspaceId, itemId).tellWork(id, REFUSED + why, List.of(Touch.thread(thread)));
+        return locks.lock(workspaceId, itemId)
+                .tellWork(id, REFUSED + clock.instant() + REASON + why, List.of(Touch.thread(thread)));
     }
 
-    /** A request that started no review. */
-    public record Refusal(String id, String thread, String why) {}
+    /** A request that started no review, with the time when this was decided. */
+    public record Refusal(String id, String thread, Instant at, String why) {
+        private static Refusal of(News news) {
+            String text = news.what().substring(REFUSED.length());
+            int end = text.indexOf(REASON);
+            return new Refusal(
+                    news.id(),
+                    news.touches().getFirst().substring(Touch.THREAD.length()),
+                    Instant.parse(text.substring(0, end)),
+                    text.substring(end + REASON.length()));
+        }
+    }
 
-    /** The requests that started no review and that the plan does not keep as unanswered. It holds the plan. */
-    @Transactional
+    /**
+     * Holds the plan until the transaction ends, so nobody else answers or sends meanwhile.
+     *
+     * @return the number of the item, which cannot change meanwhile
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long hold(long workspaceId, long itemId) {
+        return locks.lock(workspaceId, itemId).n();
+    }
+
+    /** The requests that started no review and that the plan does not keep as unanswered. */
+    @Transactional(readOnly = true)
     public List<Refusal> refusals(long workspaceId, long itemId) {
-        var _ = locks.lock(workspaceId, itemId);
+        locks.bind(workspaceId);
         List<News> news = newsRows.after(workspaceId, itemId, 0).stream()
                 .map(ItemNews::news)
                 .toList();
         Set<String> ids = news.stream().map(News::id).collect(Collectors.toSet());
         return news.stream()
                 .filter(one -> one.what().startsWith(REFUSED) && !ids.contains(UNANSWERED + one.id()))
-                .map(one -> new Refusal(
-                        one.id(),
-                        one.touches().getFirst().substring(Touch.THREAD.length()),
-                        one.what().substring(REFUSED.length())))
+                .map(Refusal::of)
                 .toList();
     }
 
     /**
      * The number up to which the work session has read everything once it decided about the refused requests. Empty
-     * when it has no news, or other news too.
+     * when other news waits for it, or the item has no news at all.
      */
     @Transactional(readOnly = true)
     public Optional<Long> onlyRefusals(long workspaceId, long itemId) {
         locks.bind(workspaceId);
+        // Read first: news that arrives meanwhile has a higher number, so it stays unread.
+        Optional<Long> head = numbers.find(workspaceId, itemId).map(ItemNumber::getN);
         String session = Sessions.work(itemId);
         List<News> unread = reads.unreadOfItem(workspaceId, session, itemId).stream()
                 .flatMap(followed -> locks.unread(workspaceId, itemId, session, followed.read()).stream())
                 .toList();
-        return unread.stream()
-                        .allMatch(one ->
-                                one.what().startsWith(REFUSED) || one.id().startsWith(UNANSWERED))
-                ? unread.stream().map(News::n).max(Comparator.naturalOrder())
-                : Optional.empty();
+        if (!unread.stream()
+                .allMatch(one -> one.what().startsWith(REFUSED) || one.id().startsWith(UNANSWERED)))
+            return Optional.empty();
+        return unread.isEmpty() ? head : Optional.of(unread.getLast().n());
     }
 
     /** No text answers the comment that asked. The plan keeps why. */

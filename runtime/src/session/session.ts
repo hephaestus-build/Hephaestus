@@ -1075,6 +1075,13 @@ export class Session extends Erasable<Env> {
 		if (read === undefined || open.requests.length > 0) {
 			return;
 		}
+		// The wake can also be for a message or a task. Then a turn reads it.
+		const inbox = await java.together("inbox", `inbox:asked:${String(woken)}`, {
+			session: java.address,
+		});
+		if (!isEmpty({ ...inbox, news: [] })) {
+			return;
+		}
 		this.ctx.storage.transactionSync(() => {
 			// A later wake can hold other news. The next alarm asks again.
 			const turn = journal.woken === woken ? journal.wake() : undefined;

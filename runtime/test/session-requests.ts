@@ -87,3 +87,30 @@ console.log("ok a lost answer");
 	await world.until("the session reads the other news", () => calls(world, "inbox").length > 0);
 }
 console.log("ok other news still reaches the session");
+
+{
+	await using world = await open();
+	world.requests.push({ id: "asked:GITHUB:1", offered: true });
+	const sent = world.db.call("send", {
+		key: "question",
+		from: world.mentor("7"),
+		conversation: { kind: "item", id: "pr1" },
+		message: {
+			to: [work],
+			matters: [{ kind: "item", id: "pr1" }],
+			urgency: "next",
+			until: "answered",
+			text: "Did the author see the retry?",
+			sources: [],
+			expects: "nothing",
+			cause: { source: "person", id: "7", at: "2026-12-31T00:00:00Z", root: "question" },
+		},
+	});
+	assert.ok(sent.ok, JSON.stringify(sent));
+	await wake(world, "first");
+	await world.until("the decision", () => world.requests[0]?.decided === true);
+	await world.until("a turn reads the message of the same wake", () =>
+		world.prompts.some((one) => one.raw.includes("Did the author see the retry?")),
+	);
+}
+console.log("ok a message in the same wake still reaches the session");

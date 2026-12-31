@@ -689,7 +689,12 @@ export class World extends AsyncDisposableStack {
 		for (let i = 0; i < seconds * 20; i += 1) {
 			await this.down;
 			await this.pump();
-			if (this.waking.every((wake) => this.hold(wake.session)) && (await done())) {
+			// A session can wake another one while `done` asks them in turn.
+			if (
+				this.waking.every((wake) => this.hold(wake.session)) &&
+				(await done()) &&
+				!this.db.wakesWait
+			) {
 				return;
 			}
 			await delay(50);

@@ -44,12 +44,15 @@ public interface OnWork {
     /**
      * What the session has to decide about comments that asked for a review and started none.
      *
-     * @param read the number up to which the session has read everything after it decided; null when it has no news, or
-     *     other news too
+     * @param read the number up to which the session has read all news after it decided; null when other news waits for
+     *     it, or the item has none
      */
     record Asked(List<Request> requests, @Nullable Long read) {}
 
-    /** @param offered whether the integration, the account and the setting of the workspace allow an answer now */
+    /**
+     * @param offered whether the integration, the account and the setting of the workspace allow an answer now, and the
+     *     request is not too old for one
+     */
     record Request(String id, boolean offered) {}
 
     /** The requests without a decision. It can ask the tool, so it runs in no transaction. */

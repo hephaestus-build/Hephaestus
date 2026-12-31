@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -60,6 +61,9 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     private static final String HEAD = "head";
     private static final String BASE = "base";
     private static final String REPLY_TO = "replyTo";
+
+    /** Later, the reason that no review started may no longer be true, and nobody waits for it. */
+    private static final Duration ANSWERABLE = Duration.ofMinutes(30);
 
     /** The server knows them, so no session is asked for them. */
     private static final Set<String> SERVER_INPUTS = Set.of(HEAD, BASE, REPLY_TO);
@@ -135,12 +139,18 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     @Override
     public Asked asked(long workspaceId, long itemId) {
         var open = undecided(workspaceId, itemId);
-        boolean offered = !open.isEmpty()
+        boolean offered = open.stream().anyMatch(this::answerable)
                 && offers(workspaceId, itemId).stream()
                         .anyMatch(offer -> offer.name().equals(COMMENT));
         return new Asked(
-                open.stream().map(refusal -> new Request(refusal.id(), offered)).toList(),
+                open.stream()
+                        .map(refusal -> new Request(refusal.id(), offered && answerable(refusal)))
+                        .toList(),
                 plans.onlyRefusals(workspaceId, itemId).orElse(null));
+    }
+
+    private boolean answerable(Refusal refusal) {
+        return refusal.at().isAfter(clock.instant().minus(ANSWERABLE));
     }
 
     private List<Refusal> undecided(long workspaceId, long itemId) {
@@ -154,13 +164,16 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     @Transactional
     public void answer(long workspaceId, long itemId, String request, boolean say) {
         owners.keepWorkspaceJob(workspaceId);
+        long n = plans.hold(workspaceId, itemId);
         var refusal = undecided(workspaceId, itemId).stream()
                 .filter(one -> one.id().equals(request))
                 .findFirst()
                 .orElse(null);
         if (refusal == null) return;
         String why = "Hephaestus may not comment on the work now";
-        if (say) {
+        if (!answerable(refusal)) {
+            why = "the request is too old for an answer";
+        } else if (say) {
             String text = "Hephaestus did not start a review: " + refusal.why();
             var send = new Send(
                     refusal.id(),
@@ -168,12 +181,11 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                     Intent.Kind.TELL,
                     List.of(),
                     List.of(Touch.thread(refusal.thread())),
-                    // The plan is held, so no news can arrive between this number and the send.
-                    plans.picture(workspaceId, itemId).n(),
+                    n,
                     text,
                     List.of(),
                     Map.of());
-            if (!(say(workspaceId, itemId, send, COMMENT, Map.of("text", text)) instanceof Answer.Refused<Intent> no))
+            if (!(send(workspaceId, itemId, send, COMMENT, Map.of("text", text)) instanceof Answer.Refused<Intent> no))
                 return;
             why = Objects.requireNonNullElseGet(no.why(), () -> no.reason().name());
         }
@@ -189,6 +201,10 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     @Transactional
     public Answer<Intent> say(long workspaceId, long itemId, Send send, String action, Map<String, String> inputs) {
         owners.keepWorkspaceJob(workspaceId);
+        return send(workspaceId, itemId, send, action, inputs);
+    }
+
+    private Answer<Intent> send(long workspaceId, long itemId, Send send, String action, Map<String, String> inputs) {
         var before = sends.repeated(workspaceId, itemId, send.key());
         if (before.isPresent()) return before.get();
         var address = actions.address(workspaceId, itemId).orElse(null);
@@ -206,6 +222,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
             told = held.allowed().values().stream().map(Point::said).toList();
         }
         Said newest = told.stream().max(Comparator.comparing(Said::reviewedAt)).orElse(null);
+        // Two texts can answer one comment. The second waits here, and then it sees the first.
+        var _ = plans.hold(workspaceId, itemId);
         boolean comments = action.equals(COMMENT);
         String request = comments ? request(workspaceId, itemId, address, send, newest) : null;
         if (send.kind() == Intent.Kind.TELL && send.covers().isEmpty() && request == null)

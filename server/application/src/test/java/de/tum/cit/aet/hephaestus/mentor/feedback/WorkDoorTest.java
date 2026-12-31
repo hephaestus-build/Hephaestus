@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -35,7 +36,6 @@ import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Start;
 import de.tum.cit.aet.hephaestus.mentor.together.OnWork.Asked;
 import de.tum.cit.aet.hephaestus.mentor.together.OnWork.Request;
-import de.tum.cit.aet.hephaestus.mentor.together.Picture;
 import de.tum.cit.aet.hephaestus.mentor.together.Place;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Quote;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -61,6 +62,7 @@ import tools.jackson.databind.node.MissingNode;
 class WorkDoorTest extends BaseUnitTest {
     private static final long WS = 11;
     private static final long ITEM = 22;
+    private static final Instant NOW = Instant.parse("2026-12-31T10:00:00Z");
     private static final Instant REVIEWED = Instant.parse("2026-12-30T10:00:00Z");
 
     private final PointsOnWork points = mock(PointsOnWork.class);
@@ -78,7 +80,7 @@ class WorkDoorTest extends BaseUnitTest {
             gate,
             mock(FeedbackDecisions.class),
             mock(OwnerScope.class),
-            Clock.fixed(Instant.parse("2026-12-31T10:00:00Z"), ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final UUID review = UUID.randomUUID();
     private final EntryKey entry = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
@@ -206,6 +208,31 @@ class WorkDoorTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNotAnswerARequestThatIsTooOld() {
+        refusedRequest(NOW.minus(Duration.ofMinutes(30)));
+        when(plans.onlyRefusals(WS, ITEM)).thenReturn(Optional.of(5L));
+
+        assertThat(door.asked(WS, ITEM)).isEqualTo(new Asked(List.of(new Request("asked:GITHUB:44", false)), 5L));
+        // The session read the offer before the time was over.
+        door.answer(WS, ITEM, "asked:GITHUB:44", true);
+
+        verify(plans).unanswered(WS, ITEM, "asked:GITHUB:44", "44", "the request is too old for an answer");
+        verify(actions, never()).propose(any());
+    }
+
+    @Test
+    void shouldHoldThePlanBeforeItLooksForAnEarlierAnswer() {
+        when(plans.has(WS, ITEM, "asked:GITHUB:44")).thenReturn(true);
+
+        say(send(Intent.Kind.TELL, List.of(), List.of("thread:44")), Map.of("text", "words"));
+
+        var order = inOrder(points, plans, sends);
+        order.verify(points).hold(eq(WS), any());
+        order.verify(plans).hold(WS, ITEM);
+        order.verify(sends).unanswered(WS, ITEM, "44");
+    }
+
+    @Test
     void shouldOnlyShowARefusedRequestUntilTheSessionDecides() {
         refusedRequest();
         when(plans.onlyRefusals(WS, ITEM)).thenReturn(Optional.of(5L));
@@ -218,11 +245,16 @@ class WorkDoorTest extends BaseUnitTest {
     }
 
     private void refusedRequest() {
+        refusedRequest(NOW.minusSeconds(60));
+    }
+
+    private void refusedRequest(Instant at) {
         lenient()
                 .when(plans.refusals(WS, ITEM))
-                .thenReturn(List.of(new Refusal("asked:GITHUB:44", "44", "no practice reviews this pull request.")));
+                .thenReturn(
+                        List.of(new Refusal("asked:GITHUB:44", "44", at, "no practice reviews this pull request.")));
         lenient().when(sends.unanswered(WS, ITEM, "44")).thenReturn(true);
-        lenient().when(plans.picture(WS, ITEM)).thenReturn(new Picture(5, "A", List.of(), List.of(), List.of()));
+        lenient().when(plans.hold(WS, ITEM)).thenReturn(5L);
     }
 
     @Test

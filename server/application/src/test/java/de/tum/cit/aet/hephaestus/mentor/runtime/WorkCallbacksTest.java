@@ -93,9 +93,8 @@ class WorkCallbacksTest {
         when(workspaces.holdActive(11)).thenReturn(true);
         when(work.asked(11, 42)).thenReturn(new OnWork.Asked(List.of(new OnWork.Request("asked:GITHUB:44", true)), 5L));
 
-        assertThat(callbacks.invoke(SESSION, "asked", json.readTree("{}"))).isEqualTo(json.readTree("""
-                        {"requests":[{"id":"asked:GITHUB:44","offered":true}],"read":5}
-                        """));
+        assertThat(callbacks.invoke(SESSION, "asked", json.readTree("{}")).toString())
+                .isEqualTo("{\"requests\":[{\"id\":\"asked:GITHUB:44\",\"offered\":true}],\"read\":5}");
         callbacks.invoke(SESSION, "answer", json.readTree("{\"id\":\"asked:GITHUB:44\",\"say\":true}"));
 
         verify(work).answer(11, 42, "asked:GITHUB:44", true);
