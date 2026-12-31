@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -68,6 +67,7 @@ public class GroupSync {
     private final GitLabUserService users;
     private final Groups groups;
     private final WorkspaceGroupRepository workspaceGroups;
+    private final GroupWorkspaceMembers workspaceMembers;
     private final ActiveConnections connections;
     private final RepositorySources repositorySources;
     private final SourceWrites sourceWrites;
@@ -145,11 +145,14 @@ public class GroupSync {
                 .orElse(true);
 
         boolean membersWhole = true;
+        boolean rootWhole = false;
         HttpGraphQlClient client = clients.forScope(workspaceId, properties.graphqlTimeout());
         var outage = new RepeatedOutage();
         for (Group group : RepeatedOutage.inRandomOrder(stored)) {
             try {
-                membersWhole &= syncMembers(client, grant, providerId, group, holds);
+                boolean groupWhole = syncMembers(client, grant, providerId, group, holds);
+                membersWhole &= groupWhole;
+                if (group.getNativeId().equals(rootNativeId)) rootWhole = groupWhole;
                 outage.answered();
             } catch (SyncRunLostException | ConnectionEndedException lost) {
                 throw lost;
@@ -176,9 +179,21 @@ public class GroupSync {
                         storedRoot.getId(),
                         removed);
         }
+        if (treeWhole) applyWorkspaceMembers(grant, storedRoot, rootWhole);
         boolean complete = treeWhole && membersWhole;
         log.info("Synced groups: workspaceId={}, groups={}, complete={}", workspaceId, stored.size(), complete);
         return new Result(stored.size(), complete);
+    }
+
+    /** The groups are stored, so a failure here leaves the workspace's members to the next sync. */
+    private void applyWorkspaceMembers(SourceGrant grant, Group root, boolean rootWhole) {
+        try {
+            workspaceMembers.synced(grant.connection(), root, rootWhole);
+        } catch (SyncRunLostException | ConnectionEndedException lost) {
+            throw lost;
+        } catch (RuntimeException failed) {
+            log.error("Failed to sync workspace members from groups: groupId={}", root.getId(), failed);
+        }
     }
 
     /**
@@ -200,7 +215,7 @@ public class GroupSync {
                 MemberOrigin origin = relation.getValue();
                 for (var grantOfUser :
                         relations.getOrDefault(relation.getKey(), Map.of()).values()) {
-                    if (!isMember(grantOfUser.role()) || users.isErased(grantOfUser.user(), providerId)) continue;
+                    if (users.isErased(grantOfUser.user(), providerId)) continue;
                     User user = users.findOrCreateUser(grantOfUser.user(), providerId);
                     // An erasure admitted after the first check leaves no row to store: still an erased person.
                     if (user == null && users.isErased(grantOfUser.user(), providerId)) continue;
@@ -223,14 +238,6 @@ public class GroupSync {
             groups.addMembers(group.getId(), members);
             return false;
         });
-    }
-
-    /** No access and minimal access make nobody a member. */
-    private static boolean isMember(String role) {
-        return switch (role.toUpperCase(Locale.ROOT)) {
-            case "NO_ACCESS", "MINIMAL_ACCESS" -> false;
-            default -> true;
-        };
     }
 
     private static Groups.@Nullable Seen rootOf(ClientGraphQlResponse response) {
