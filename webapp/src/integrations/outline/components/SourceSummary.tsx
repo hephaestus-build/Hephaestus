@@ -10,14 +10,13 @@ import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank } from "@/lib/text";
 import { Badge } from "./Badge";
 import { Timestamp } from "./Timestamp";
-import { Face } from "./WorkContent";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
 export type SourceSummaryProps = Omit<NativeSourceProps, "viewer">;
 
-/** A document in a list or in a sentence, with its title, collection and last editor. */
+/** A document in a list or in a sentence, with its title, collection and author. */
 export function SourceSummary(props: SourceSummaryProps) {
-	const { listed, reference, activity, size, link, hidePlace, aside } = props;
+	const { listed, reference, size, link, hidePlace, aside } = props;
 	const links = workListLinks(listed, props);
 	const now = useNow();
 	const { place, state } = reference;
@@ -44,9 +43,7 @@ export function SourceSummary(props: SourceSummaryProps) {
 		hidePlace !== true && isAvailableReference(place) && place.kind === "docs.collection"
 			? firstNonBlank(place.title, place.nativeLabel, place.path)
 			: undefined;
-	const editor = isAvailableReference(activity?.lastEditor) ? activity.lastEditor : undefined;
-	const times = activity?.occurrences.map(({ occurredAt }) => occurredAt.getTime()) ?? [];
-	const last = listed?.lastEventAt ?? (times.length > 0 ? new Date(Math.max(...times)) : undefined);
+	const last = listed?.lastEventAt;
 	return (
 		<div data-register="compact" className={cn(styles.surface, styles.plain)}>
 			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5">
@@ -67,12 +64,6 @@ export function SourceSummary(props: SourceSummaryProps) {
 							</InlineLink>
 						)}
 						{links.author && <span>by {links.author}</span>}
-						{editor && (
-							<span className={styles.row}>
-								<span className="sr-only">Last edited by </span>
-								<Face person={editor} />
-							</span>
-						)}
 						{props.hideTime !== true && last && (
 							<span>
 								Active <Timestamp at={last} now={now} />

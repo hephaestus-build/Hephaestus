@@ -1,31 +1,39 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { SourceActivity } from "@/api/types.gen";
+import type { WorkListItem } from "@/integrations/items/work-list-item";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { SourceSummary } from "./SourceSummary";
-import { documentDetail, documentPage } from "./work-example";
+import { documentPage } from "./work-example";
 
 const { reference } = documentPage.work.item;
-const activity = {
-	itemId: "7301",
+const author = exampleReference({
+	provider: "OUTLINE",
+	kind: "person",
+	id: "member-7",
+	title: "Lena Ortiz",
+});
+const listed = {
+	id: "7301",
+	tool: "outline",
+	kind: reference.kind,
 	reference,
-	actions: [],
-	occurrences: [
-		{ kind: "CREATED", occurredAt: minutesBefore(190) },
-		{ kind: "UPDATED", occurredAt: minutesBefore(41) },
+	labels: [],
+	people: [
+		{
+			role: "author",
+			person: { key: "member.7", name: "Lena Ortiz", account: author },
+		},
 	],
-	omitted: 0,
-	hasLinkedWork: false,
-	author: documentDetail.author,
-	lastEditor: documentDetail.author,
-} satisfies SourceActivity;
+	lastEventAt: minutesBefore(41),
+} satisfies WorkListItem;
 
 const meta = preview.meta({
 	component: SourceSummary,
 	args: {
 		reference,
-		activity,
+		listed,
 		size: "row",
 		link: <a href="#work-7301" />,
 	},
@@ -55,9 +63,9 @@ export const InPlace = meta.story({
 	},
 });
 
-/** Without activity, the row says only what the reference says. It claims no count and no time. */
+/** Without the facts of the list, the row says only what the reference says. It claims no author and no time. */
 export const ReferenceOnly = meta.story({
-	args: { activity: undefined },
+	args: { listed: undefined },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: "Show a closed stop on a saved route" }),

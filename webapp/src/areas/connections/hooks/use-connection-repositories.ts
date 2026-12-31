@@ -10,9 +10,8 @@ import {
 	updateConnectionRepositoryMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionRepository } from "@/api/types.gen";
-import { removedWork } from "@/areas/connections/lib/removed-work";
+import { removalState } from "@/areas/connections/lib/removed-work";
 import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
-import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { useWorkspaceTools } from "@/lib/workspace-tools";
@@ -119,7 +118,7 @@ export function useConnectionRepositories({
 		onError: (error) => {
 			// The repository changed after the dialog read it. The dialog stays and reads it again.
 			if (problemStatusOf(error) === 409) {
-				toast.error("This repository changed. Check what the removal erases, then remove it.");
+				toast.error("This repository changed. Review the updated list before removing it.");
 				void queryClient.invalidateQueries({ queryKey: detailOptions.queryKey });
 				return;
 			}
@@ -131,8 +130,7 @@ export function useConnectionRepositories({
 		},
 	});
 	const version = detail.data?.repository.version;
-	const { tools, state: toolsState } = useWorkspaceTools();
-	const wordsPending = toolsState.status === "loading" && detail.isSuccess;
+	const workspaceTools = useWorkspaceTools();
 
 	const include = useMutation({
 		...includeConnectionRepositoriesMutation(),
@@ -157,13 +155,7 @@ export function useConnectionRepositories({
 			act.mutate({ path: { ...path, nativeId }, body: { acting: true } });
 		},
 		endingId,
-		ending: wordsPending
-			? ({ status: "loading" } as const)
-			: panelState(detail, ({ ending: { keeps, removes } }) => ({
-					status: "ready" as const,
-					keeps,
-					removes: removedWork(tools, removes),
-				})),
+		ending: removalState(detail, workspaceTools),
 		onEndingChange: (repository: { nativeId: string } | undefined) => {
 			setEndingId(repository?.nativeId);
 		},

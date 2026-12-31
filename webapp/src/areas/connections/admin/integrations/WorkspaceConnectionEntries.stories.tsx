@@ -49,6 +49,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	args: {
 		noun: { one: "project", many: "projects" },
+		tool: "GitLab",
 		state: { status: "ready" },
 		entries: [api, web, docs, legacy],
 		add: (
@@ -97,7 +98,8 @@ export const NewOnesIncluded = meta.story({
 export const ChosenInTheTool = meta.story({
 	args: {
 		noun: { one: "repository", many: "repositories" },
-		chosenInTool: { name: "GitHub", manageUrl: "https://github.com/settings/installations/42" },
+		tool: "GitHub",
+		chosenInTool: { manageUrl: "https://github.com/settings/installations/42" },
 		entries: [
 			entry("acme/api", { url: "https://github.com/acme/api", can: [] }),
 			entry("acme/web", { url: "https://github.com/acme/web", can: [] }),
@@ -143,7 +145,7 @@ export const ManyEntries = meta.story({
 		await expect(canvas.getAllByRole("listitem")).toHaveLength(1);
 		await userEvent.clear(search);
 		await userEvent.type(search, "nothing");
-		await expect(canvas.getByRole("status")).toHaveTextContent("No project matches “nothing”.");
+		await expect(canvas.getByRole("status")).toHaveTextContent("No matching projects");
 	},
 });
 
@@ -159,7 +161,8 @@ export const Empty = meta.story({
 export const EmptyChosenInTheTool = meta.story({
 	args: {
 		noun: { one: "repository", many: "repositories" },
-		chosenInTool: { name: "GitHub", manageUrl: "https://github.com/settings/installations/42" },
+		tool: "GitHub",
+		chosenInTool: { manageUrl: "https://github.com/settings/installations/42" },
 		entries: [],
 	},
 	play: async ({ canvas }) => {
@@ -195,7 +198,7 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The projects may be out of date")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t refresh projects")).toBeVisible();
 		await expect(canvas.getAllByRole("listitem")).toHaveLength(4);
 	},
 });
@@ -244,7 +247,7 @@ export const RemovalDialogLoadFailed = meta.story({
 	},
 	play: async () => {
 		const dialog = within(await screen.findByRole("alertdialog"));
-		await expect(dialog.getByText("Couldn’t load what the removal erases")).toBeVisible();
+		await expect(dialog.getByText("Couldn’t load the list of data to delete")).toBeVisible();
 		await expect(dialog.getByRole("button", { name: "Remove" })).toBeDisabled();
 	},
 });
@@ -266,6 +269,7 @@ export const Removing = meta.story({
 export const OnAPhone = meta.story({
 	args: {
 		noun: { one: "channel", many: "channels" },
+		tool: "Slack",
 		entries: [
 			entry("#team-platform", { path: undefined, name: "#team-platform", url: undefined }),
 			entry("#a-long-channel-name-for-the-research-group-of-the-platform-team", {

@@ -115,10 +115,7 @@ export function AddCollectionDialog({
 				<DialogHeader>
 					<DialogTitle>Add collections</DialogTitle>
 					<DialogDescription render={<div className="space-y-2" />}>
-						<p>
-							Select the Outline collections that Hephaestus reads. It reads only the documents of
-							these collections.
-						</p>
+						<p>Select the Outline collections to sync.</p>
 						<p>{OUTLINE_COLLECTION_READERS}</p>
 						<p>
 							When a document in another collection changes, Outline still sends Hephaestus the
@@ -203,7 +200,7 @@ function CollectionPicker({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="Couldn’t reach Outline"
+				title="Couldn’t load collections from Outline"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -216,10 +213,9 @@ function CollectionPicker({
 				title="No collections to add"
 				description={
 					<>
-						Outline shows only the collections that the owner of this API key is a member of.
-						Collections that are already added are not listed. To add another one, open it in
-						Outline, choose <strong>Members</strong>, and add the owner of the key. Then open this
-						dialog again.
+						This list shows collections the API key can access that you haven’t added yet. To grant
+						access, open the collection in Outline, select <strong>Members</strong> and add the
+						owner of the API key. Then reopen this dialog.
 					</>
 				}
 			/>
@@ -256,7 +252,7 @@ function CollectionPicker({
 				className={term ? "block px-3 py-2 text-xs text-muted-foreground" : "sr-only"}
 			>
 				{shown.length === 0
-					? "No collections match your search."
+					? "No matching collections"
 					: `${shown.length} ${shown.length === 1 ? "collection" : "collections"}`}
 				{hidden > 0 && ` · ${hidden} selected outside this search`}
 			</output>

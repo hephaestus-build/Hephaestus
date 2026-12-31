@@ -70,11 +70,9 @@ const meta = preview.meta({
 /** An active channel without the notice says who can read it, and its menu posts the notice. */
 export const ReadersNoticeNotPosted = meta.story({
 	play: async ({ args, canvas }) => {
-		canvas.getByText("Thread authors can read");
+		canvas.getByText("Thread participants only");
 		await userEvent.click(canvas.getByRole("button", { name: /actions for/iu }));
-		await userEvent.click(
-			await screen.findByRole("menuitem", { name: "Post the readers notice…" }),
-		);
+		await userEvent.click(await screen.findByRole("menuitem", { name: "Post notice…" }));
 		await expect(args.onPostReadersNotice).toHaveBeenCalledOnce();
 	},
 });
@@ -82,19 +80,17 @@ export const ReadersNoticeNotPosted = meta.story({
 export const ReadersNoticePosting = meta.story({
 	args: { channel: { ...channel, readersNotice: "POSTING" } },
 	play: async ({ canvas }) => {
-		canvas.getByText("Posting the readers notice…");
+		canvas.getByText("Posting notice…");
 		await userEvent.click(canvas.getByRole("button", { name: /actions for/iu }));
 		await expectSettledVisible(await screen.findByRole("menuitem", { name: "Pause" }));
-		await expect(
-			screen.queryByRole("menuitem", { name: "Post the readers notice…" }),
-		).not.toBeInTheDocument();
+		await expect(screen.queryByRole("menuitem", { name: "Post notice…" })).not.toBeInTheDocument();
 	},
 });
 
 export const ReadersNoticePosted = meta.story({
 	args: { channel: { ...channel, readersNotice: "POSTED", readersNoticeAt: daysBefore(1) } },
 	play: async ({ canvas }) => {
-		canvas.getByText("Everyone in the channel can read");
+		canvas.getByText("Thread access notice posted");
 	},
 });
 
@@ -102,11 +98,9 @@ export const ReadersNoticePosted = meta.story({
 export const ReadersNoticeFailed = meta.story({
 	args: { channel: { ...channel, readersNotice: "FAILED" } },
 	play: async ({ canvas }) => {
-		canvas.getByText("Readers notice not posted");
+		canvas.getByText("Couldn’t post notice");
 		await userEvent.click(canvas.getByRole("button", { name: /actions for/iu }));
-		await expectSettledVisible(
-			await screen.findByRole("menuitem", { name: "Post the readers notice…" }),
-		);
+		await expectSettledVisible(await screen.findByRole("menuitem", { name: "Post notice…" }));
 	},
 });
 
