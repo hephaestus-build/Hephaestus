@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.identity.SlackRosterI
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.LocalSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMembershipUnavailableException;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -90,6 +91,9 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private SlackThreadRepository threads;
+
+    @Autowired
+    private SlackThreadRemoval threadRemoval;
 
     @Autowired
     private SlackMonitoredChannelRepository channels;
@@ -188,6 +192,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                         new SlackChannelLocks(workspaceLocks, channels),
                         providerEvents,
                         threads,
+                        threadRemoval,
                         channels,
                         mock(SlackChannelConsentEventRepository.class),
                         modules,

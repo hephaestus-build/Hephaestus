@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRep
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.identity.SlackRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackDataEraser;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -101,6 +102,9 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Autowired
     private SlackThreadRepository threadRepository;
+
+    @Autowired
+    private SlackThreadRemoval threadRemoval;
 
     @Autowired
     private SlackMonitoredChannelRepository monitoredChannelRepository;
@@ -210,6 +214,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         storedEvents,
                         threadRepository,
+                        threadRemoval,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
                         modules,

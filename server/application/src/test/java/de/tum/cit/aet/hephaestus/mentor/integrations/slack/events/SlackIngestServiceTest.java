@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitored
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackIngestService.MessageChange;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.identity.SlackRosterIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal.Fact;
@@ -81,6 +82,9 @@ class SlackIngestServiceTest extends BaseUnitTest {
     private SlackThreadRepository threadRepository;
 
     @Mock
+    private SlackThreadRemoval threadRemoval;
+
+    @Mock
     private SlackRosterIdentityResolver identityResolver;
 
     @Mock
@@ -113,6 +117,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
                         new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         mock(StoredEvents.class),
                         threadRepository,
+                        threadRemoval,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
                         List.of(erasure),
@@ -434,7 +439,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
         verify(erasure).erase(7L, ThreadEvents.THREAD, List.of(11L, 22L), ItemErasure.Reason.REMOVED_HERE);
         // …and the channel's raw content (messages) + thread aggregates are deleted now, not left for the sweep.
         verify(messageRepository).deleteByWorkspaceIdAndSlackChannelId(7L, "C1");
-        verify(threadRepository).deleteByWorkspaceIdAndSlackChannelId(7L, "C1");
+        verify(threadRemoval).remove(7L, List.of(11L, 22L));
         assertThat(journal.facts())
                 .containsExactly(new Fact(
                         PrivacyJournalKind.SLACK_CHANNEL_ERASED,

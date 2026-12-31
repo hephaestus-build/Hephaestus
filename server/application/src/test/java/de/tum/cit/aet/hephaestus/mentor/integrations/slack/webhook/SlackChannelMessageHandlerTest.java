@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelEr
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.identity.SlackRosterIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
@@ -107,6 +108,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                         new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         mock(StoredEvents.class),
                         threadRepository,
+                        mock(SlackThreadRemoval.class),
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
                         List.of(erasure),
@@ -137,6 +139,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                         new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         mock(StoredEvents.class),
                         threadRepository,
+                        mock(SlackThreadRemoval.class),
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
                         List.of(erasure),

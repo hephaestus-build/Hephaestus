@@ -58,6 +58,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessag
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.SlackConversationInfo;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.status.SlackIntegrationSyncRunner;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
@@ -127,6 +128,9 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackThreadRepository threads;
+
+    @Autowired
+    private SlackThreadRemoval threadRemoval;
 
     @Autowired
     private SlackMonitoredChannelRepository channels;
@@ -240,6 +244,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                         new SlackChannelLocks(workspaceLocks, channels),
                         mock(StoredEvents.class),
                         threads,
+                        threadRemoval,
                         channels,
                         mock(SlackChannelConsentEventRepository.class),
                         modules,

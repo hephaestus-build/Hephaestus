@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelL
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
@@ -27,6 +28,7 @@ public class SlackRetentionPurger {
 
     private final SlackMessageRepository slackMessageRepository;
     private final SlackThreadRepository slackThreadRepository;
+    private final SlackThreadRemoval threadRemoval;
     private final SlackChannelLocks channelLocks;
     private final ConversationContextLocks context;
     private final List<ItemErasure> modules;
@@ -58,7 +60,7 @@ public class SlackRetentionPurger {
 
         long messagesDeleted = slackMessageRepository.deleteByWorkspaceIdAndThreadIds(workspaceId, agedThreadIds);
 
-        slackThreadRepository.deleteByWorkspaceIdAndIdIn(workspaceId, agedThreadIds);
+        threadRemoval.remove(workspaceId, agedThreadIds);
         return messagesDeleted;
     }
 }

@@ -80,15 +80,9 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     List<Long> findIdsByWorkspaceIdAndSlackChannelId(
             @Param("workspaceId") Long workspaceId, @Param("slackChannelId") String slackChannelId);
 
-    /** Workspace purge: delete every thread aggregate for one workspace. */
-    long deleteByWorkspaceId(Long workspaceId);
-
-    /**
-     * Channel erasure: delete every thread aggregate of one channel promptly when its consent is withdrawn (the
-     * aggregates hold the {@code participant_account_ids} personal data and are the artifact the derived CONVERSATION
-     * feedback points at). Idempotent (returns 0 when the channel had no threads).
-     */
-    long deleteByWorkspaceIdAndSlackChannelId(Long workspaceId, String slackChannelId);
+    /** Every thread of one workspace, for the erasure of its Slack data. */
+    @Query("SELECT t.id FROM SlackThread t WHERE t.workspaceId = :workspaceId")
+    List<Long> findIdsByWorkspaceId(@Param("workspaceId") Long workspaceId);
 
     @Query("SELECT COUNT(t)>0 FROM SlackThread t WHERE t.workspaceId=:workspaceId AND"
             + " COALESCE(t.lastTs,t.slackThreadTs)<:cutoffTs")
@@ -111,14 +105,15 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     List<Long> findAgedThreadIds(@Param("workspaceId") Long workspaceId, @Param("cutoffTs") String cutoffTs);
 
     /**
-     * Retention sweep: drop a set of aged thread aggregates for a workspace after their derived CONVERSATION feedback
-     * has already been erased through the item erasure port. Idempotent (0 when the id set is empty / already gone).
-     * Callers guard an empty collection.
+     * Deletes these threads of a workspace. Only {@code SlackThreadRemoval} calls it, which also ends their items. The ids
+     * are one array: a workspace can hold more threads than a statement takes parameters.
      */
     @Modifying
     @Transactional
-    @Query("DELETE FROM SlackThread t WHERE t.workspaceId = :workspaceId AND t.id IN :ids")
-    int deleteByWorkspaceIdAndIdIn(@Param("workspaceId") Long workspaceId, @Param("ids") Collection<Long> ids);
+    @Query(
+            value = "DELETE FROM slack_thread WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))",
+            nativeQuery = true)
+    int deleteByIds(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
 
     /**
      * Person erasure (opt-out / account hard-delete): drop one member's id out of every thread's

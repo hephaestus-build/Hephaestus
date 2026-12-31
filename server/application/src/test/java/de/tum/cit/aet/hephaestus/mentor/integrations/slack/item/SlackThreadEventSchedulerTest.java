@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
@@ -33,6 +34,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -44,6 +46,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class SlackThreadEventSchedulerTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-10-14T12:00:00Z");
     private final SlackThreadCandidateSource candidates = mock(SlackThreadCandidateSource.class);
+    private final SlackMonitoredChannelRepository channels = mock(SlackMonitoredChannelRepository.class);
     private final ThreadItemSource source = mock(ThreadItemSource.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
@@ -52,7 +55,12 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
 
     private SlackThreadEventScheduler scheduler() {
         return new SlackThreadEventScheduler(
-                candidates, source, items, new TransactionTemplate(manager), Clock.fixed(NOW, ZoneOffset.UTC));
+                candidates,
+                channels,
+                source,
+                items,
+                new TransactionTemplate(manager),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private ItemSnapshot snapshot(ItemVersion frozen) {
@@ -80,6 +88,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
                 .thenReturn(4L);
         when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         when(items.importRoot(any(), eq(21L))).thenReturn(item);
+        when(channels.holdForWrite(7L, "C1")).thenReturn(Optional.of(3L));
         when(source.pin(item, null)).thenReturn(snapshot(version));
         assertThat(scheduler().sweepNow()).isEqualTo(1);
         var captured = ArgumentCaptor.forClass(ItemEventInput.class);
@@ -108,6 +117,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
                 .thenReturn(4L);
         when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         when(items.importRoot(any(), eq(21L))).thenReturn(item);
+        when(channels.holdForWrite(7L, "C1")).thenReturn(Optional.of(3L));
         when(source.pin(item, null)).thenReturn(snapshot(version));
 
         assertThat(scheduler().sweepNow()).isEqualTo(1);
@@ -143,12 +153,37 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
         when(candidates.liveTurnCount(7L, "T1", "C1", candidate.threadTs())).thenReturn(4L);
         when(candidates.liveTurnCountSince(7L, "T1", "C1", candidate.threadTs(), null))
                 .thenReturn(4L);
-        when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        var status = mock(TransactionStatus.class);
+        when(manager.getTransaction(any())).thenReturn(status);
         when(items.importRoot(any(), eq(21L))).thenReturn(item);
+        when(channels.holdForWrite(7L, "C1")).thenReturn(Optional.of(3L));
         when(source.pin(item, null))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "Consent ended"));
         assertThat(scheduler().sweepNow()).isZero();
         verify(items, never()).record(any());
+        // The import of the item is not kept.
+        verify(status).setRollbackOnly();
+    }
+
+    @Test
+    void shouldReadAThreadOnlyWhileItHoldsItsChannel() {
+        String last = (NOW.getEpochSecond() - 1200) + ".000000";
+        var candidate = new ThreadCandidate(
+                7L, 19L, 21L, "T1", "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
+        when(candidates.settledCandidates(4)).thenReturn(List.of(candidate));
+        when(candidates.liveTurnCount(7L, "T1", "C1", candidate.threadTs())).thenReturn(4L);
+        when(candidates.liveTurnCountSince(7L, "T1", "C1", candidate.threadTs(), null))
+                .thenReturn(4L);
+        var status = mock(TransactionStatus.class);
+        when(manager.getTransaction(any())).thenReturn(status);
+        when(items.importRoot(any(), eq(21L))).thenReturn(item);
+        when(channels.holdForWrite(7L, "C1")).thenReturn(Optional.empty());
+
+        assertThat(scheduler().sweepNow()).isZero();
+
+        verifyNoInteractions(source);
+        verify(items, never()).record(any());
+        verify(status).setRollbackOnly();
     }
 
     @Test
