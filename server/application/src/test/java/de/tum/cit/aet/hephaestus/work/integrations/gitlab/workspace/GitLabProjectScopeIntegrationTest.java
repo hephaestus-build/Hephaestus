@@ -177,6 +177,9 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ScmWorkspaceContentEraser eraser;
 
     @Autowired
+    private ItemIndexService itemIndex;
+
+    @Autowired
     private WorkspaceRepositoryMonitorService monitorService;
 
     @Autowired
@@ -270,7 +273,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .as("provider read began before Stop")
                         .isTrue();
                 monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
-                if (reinclude) monitorService.addConnectedProject(own.getWorkspaceSlug(), connection.getId(), NAME);
+                if (reinclude) monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
                 held.complete(issueResponse(source.getServerUrl(), stopped, 99001));
 
                 assertThat(result.get(30, TimeUnit.SECONDS))
@@ -345,7 +348,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         Project sibling = repository(source, NATIVE_ID + 1, "shared-org/healthy-sibling");
         monitor(other, NATIVE_ID);
         gitLabMonitors.monitorAllowed(own, connection.getId(), List.of(stopped, sibling));
-        var original = connected.findByWorkspaceId(own.getId());
+        var original = connected.findAllByWorkspaceId(own.getId());
         for (var target : original) syncTargets.updateSyncTimestamp(target.getId(), SyncType.ISSUES, Instant.EPOCH);
         long oldMonitorId = connected
                 .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
@@ -364,7 +367,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
                 monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
-                monitorService.addConnectedProject(own.getWorkspaceSlug(), connection.getId(), NAME);
+                monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
                 held.complete(issueResponse(source.getServerUrl(), stopped, 99001));
 
                 assertThat(result.get(30, TimeUnit.SECONDS)).isEqualTo(1);
@@ -483,14 +486,15 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .thenReturn(projectClient(origin, answers))
                 .thenThrow(new IllegalStateException("Canonical lookup unavailable"));
 
-        monitorService.addConnectedProject(own.getWorkspaceSlug(), connection.getId(), addedPath);
+        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), addedPath);
 
         assertThat(connected.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), addedPath))
                 .hasValueSatisfying(added -> assertThat(added.getNativeId()).isEqualTo(NATIVE_ID + 5));
         assertThat(projects.findByProviderIdAndPathWithNamespace(providerId, addedPath))
                 .isEmpty();
-        assertThatThrownBy(() -> monitorService.addConnectedProject(own.getWorkspaceSlug(), connection.getId(), NAME))
+        assertThatThrownBy(
+                        () -> monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Canonical lookup unavailable");
         assertThat(stoppedIds(own)).containsExactly(NATIVE_ID);
@@ -514,7 +518,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         var answers = new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID)));
         when(clients.forScope(eq(own.getId()), any())).thenReturn(projectClient(origin, answers));
 
-        monitorService.addConnectedProject(own.getWorkspaceSlug(), connection.getId(), NAME);
+        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
 
         var current = connected
                 .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
@@ -555,7 +559,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         var answers = new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID)));
         when(clients.forScope(eq(own.getId()), any())).thenReturn(projectClient(origin, answers));
 
-        monitorService.addConnectedProject(own.getWorkspaceSlug(), connection.getId(), NAME);
+        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
 
         assertThat(connected
                         .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
@@ -688,7 +692,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
                 monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
-                monitorService.addConnectedProject(own.getWorkspaceSlug(), connection.getId(), NAME);
+                monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
                 held.complete(inventoryResponse(NATIVE_ID, SyncType.LABELS, 1, "Late label", false));
                 assertThat(result.get(30, TimeUnit.SECONDS)).isEqualTo(SyncResult.completed(0));
                 assertThat(labelNames(stopped)).isEmpty();
@@ -838,7 +842,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
                 monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
-                monitorService.addConnectedProject(own.getWorkspaceSlug(), connection.getId(), NAME);
+                monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
                 long replacement = connected
                         .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                                 own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME)
@@ -1046,7 +1050,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                         source.getServerUrl(),
                         new ArrayDeque<>(List.of(projectResponse(source.getServerUrl(), NATIVE_ID)))));
 
-        monitorService.addConnectedProject(own.getWorkspaceSlug(), connection.getId(), NAME);
+        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
 
         assertThat(connected.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME))
@@ -1318,6 +1322,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                 """;
         // GitLab answers only for #1; the other issues fail their read and stay as they are.
         var dependencies = new GitLabIssueDependencySyncService(
+                itemIndex,
                 issues,
                 projects,
                 GitLabCallsFixture.answeredBy(
@@ -1437,6 +1442,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
     private GitLabIssueDependencySyncService dependencyLinks(
             Workspace reader, IdentityProvider source, long projectId, @Nullable String links) {
         return new GitLabIssueDependencySyncService(
+                itemIndex,
                 issues,
                 projects,
                 GitLabCallsFixture.answeredBy(

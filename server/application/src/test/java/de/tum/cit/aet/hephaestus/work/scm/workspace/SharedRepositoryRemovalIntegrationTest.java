@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
@@ -362,7 +361,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         Tenant tenant = tenantMonitoring(mirror);
         transactions.executeWithoutResult(status -> events.publishEvent(new RepositoryMonitoringChangedEvent(
                 tenant.workspaceId(), WorkspaceTestFixtures.sourceId(tenant.workspaceId()), List.of(mirror.id()))));
-        assertThat(repositories.isIndexedByAnyWorkspace(mirror.id())).isTrue();
+        assertThat(isIndexed(mirror)).isTrue();
         var moved = monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(
                         tenant.workspaceId(),
                         WorkspaceTestFixtures.sourceId(tenant.workspaceId()),
@@ -378,7 +377,14 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         }
 
         assertThat(monitors.findByWorkspaceId(tenant.workspaceId())).isEmpty();
-        assertThat(repositories.isIndexedByAnyWorkspace(mirror.id())).isFalse();
+        assertThat(isIndexed(mirror)).isFalse();
+    }
+
+    private boolean isIndexed(Mirror mirror) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT FROM item WHERE kind = 'scm.repository' AND source_id = ? AND removed_at IS NULL)",
+                Boolean.class,
+                mirror.id()));
     }
 
     private enum MonitorRemoval {
@@ -562,20 +568,16 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         issue.setUpdatedAt(Instant.now());
         issue = issues.saveAndFlush(issue);
 
-        var commit = new Commit();
-        commit.setSha("a".repeat(40));
-        commit.setMessage("Shared commit");
-        commit.setAuthoredAt(Instant.now());
-        commit.setCommittedAt(Instant.now());
-        commit.setRepository(repository);
-        commit.setAuthorEmail("waiting@example.test");
-        commit = commits.saveAndFlush(commit);
+        long commit = Objects.requireNonNull(jdbc.queryForObject("""
+            INSERT INTO git_commit(repository_id, sha, message, authored_at, committed_at, author_email)
+            VALUES (?, ?, 'Shared commit', now(), now(), 'waiting@example.test') RETURNING id
+            """, Long.class, repository.getId(), "a".repeat(40)));
         // Its email waits for a connection that can ask about it.
         jdbc.update("""
             INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
             VALUES (?, ?, 'AUTHOR', 'PENDING', 0)
-            """, repository.getId(), commit.getId());
-        return new Mirror(repository, Objects.requireNonNull(issue.getId()), Objects.requireNonNull(commit.getId()));
+            """, repository.getId(), commit);
+        return new Mirror(repository, Objects.requireNonNull(issue.getId()), commit);
     }
 
     private static long randomId() {

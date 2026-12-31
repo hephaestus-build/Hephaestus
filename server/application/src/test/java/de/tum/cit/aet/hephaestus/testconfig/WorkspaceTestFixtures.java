@@ -383,7 +383,6 @@ public final class WorkspaceTestFixtures {
                 """, Long.class, workspaceId));
     }
 
-    /** Binds both parts of a source, including for monitors that outlive a disconnect. */
     /** The host that this connection reads from. */
     public static long providerOf(long workspaceId, long connectionId) {
         var jdbc = monitorJdbc();
@@ -399,6 +398,7 @@ public final class WorkspaceTestFixtures {
                 """, Long.class, connectionId, workspaceId));
     }
 
+    /** Binds both parts of a source, including for monitors that outlive a disconnect. */
     public static void bindMonitor(RepositoryToMonitor monitor, long connectionId) {
         monitor.setConnectionId(connectionId);
         monitor.setProviderId(providerOf(monitor.getWorkspaceId(), connectionId));
