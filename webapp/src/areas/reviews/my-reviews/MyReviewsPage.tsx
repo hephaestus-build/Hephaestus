@@ -34,6 +34,8 @@ import type { PanelState } from "@/lib/panel-state";
 type Read<T> = PanelState<{ data: T }>;
 
 interface Props {
+	/** The way back to Work, for the header. */
+	back: ReactNode;
 	reviews: Read<{ content: MyReview[]; nextCursor?: string }>;
 	selected: string | undefined;
 	onSelect: (key: string | undefined) => void;
@@ -156,6 +158,7 @@ function progress({
 }
 
 export function MyReviewsPage({
+	back,
 	reviews,
 	selected,
 	onSelect,
@@ -175,6 +178,7 @@ export function MyReviewsPage({
 	return (
 		<PageLayout width="reading">
 			<PageHeader
+				back={back}
 				title="My reviews"
 				description="Open a review to see which practices Hephaestus checked and where your feedback went."
 			/>

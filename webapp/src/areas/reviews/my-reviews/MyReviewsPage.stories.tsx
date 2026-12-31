@@ -8,6 +8,7 @@ import {
 	reviewCalls,
 } from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import { ownItemTrace } from "@/areas/reviews/practice-trace/fixtures";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { MyReviewsPage } from "./MyReviewsPage";
 
 const { item, review } = ownItemTrace;
@@ -35,6 +36,7 @@ const meta = preview.meta({
 	component: MyReviewsPage,
 	tags: ["autodocs"],
 	args: {
+		back: <PageBackLink onClick={fn()}>Back to Work</PageBackLink>,
 		reviews: { status: "ready", data: { content: [row] } },
 		selected: `${row.reviewId}/${row.itemId}`,
 		onSelect: fn(),
