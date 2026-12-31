@@ -1004,9 +1004,14 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private UUID admit(ReviewAdmissionData.Pending pending) {
-        return admissions
+        var id = admissions
                 .admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET))
                 .getFirst();
+        // Without a record of whose words the review copied, its result is no proof.
+        resultData.recordCustody(
+                resultRows.findById(id).orElseThrow(),
+                new HistoryCustody(true, false, List.of(), List.of(), List.of(pending.jobId())));
+        return id;
     }
 
     /** One public summary prepared through the real store, retaining the publication context its composer read. */
@@ -1389,8 +1394,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     private void running(ReviewAdmissionData.Pending pending) {
         admissions.running(pending, 1);
-        when(custody.find(anyLong(), anyList()))
-                .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
         when(runtime.activeJobIds(
                         pending.review().getWorkspaceId(), pending.review().getId()))
                 .thenReturn(Set.of(pending.jobId()));

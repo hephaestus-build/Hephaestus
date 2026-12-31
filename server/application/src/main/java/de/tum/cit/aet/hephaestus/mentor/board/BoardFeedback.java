@@ -44,7 +44,7 @@ class BoardFeedback {
     @Column(name = "review_id", nullable = false, updatable = false, columnDefinition = "UUID")
     private UUID reviewId;
 
-    /** The mentor request that wrote it. It has no key: requests have their own retention. */
+    /** Names the run that wrote it, or the request of the earlier engine. It has no key, because neither is kept as long. */
     @Column(name = "request_id", nullable = false, updatable = false, columnDefinition = "UUID")
     private UUID requestId;
 

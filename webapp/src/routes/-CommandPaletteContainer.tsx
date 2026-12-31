@@ -6,7 +6,7 @@ import {
 	getOwnPracticeStandingsOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { useDetailDestination } from "@/components/patterns/details/DetailBoundary";
+import { useDetailDestination } from "@/components/patterns/details/detail-destination";
 import { CommandPalette } from "@/components/patterns/navigation/command-palette/CommandPalette";
 import {
 	type DataPage,

@@ -94,11 +94,10 @@ class RunAuthority {
     }
 
     <T> T held(long workspace, UUID runId, Function<Locked, T> action) {
-        return transactions.writeOfWorkspace(workspace, () -> heldInScope(workspace, runId, action));
+        return transactions.writeOfWorkspace(workspace, () -> lockAndApply(workspace, runId, action));
     }
 
-    /** The caller already bound a board and its workspace in this transaction. */
-    <T> T heldInScope(long workspace, UUID runId, Function<Locked, T> action) {
+    private <T> T lockAndApply(long workspace, UUID runId, Function<Locked, T> action) {
         if (!transactions.tryShareContext(workspace)) throw new IllegalStateException("Review authority is busy");
         var reviewId = runs.review(workspace, runId).orElseThrow(() -> new IllegalArgumentException("denied"));
         // A projection keeps the unlocked parent out of the persistence context.

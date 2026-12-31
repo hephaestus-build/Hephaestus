@@ -2,7 +2,8 @@ import type {
 	WorkSource,
 	IntegrationCatalogEntry,
 	ScopeWords,
-	ConnectionSyncStatus,
+	ConnectionDetail,
+	ConnectionProgress,
 	FeedbackModeRollup,
 } from "@/api/types.gen";
 import { workSourceSetup } from "@/areas/workspaces/vocabulary/work-source-setup";
@@ -32,22 +33,30 @@ export type SyncFact =
 	| { status: "synced"; total: number };
 
 /**
- * The progress of a connection, claimed only as far as the server's sync status proves it. "Synced" needs
+ * The progress of a connection, claimed only as far as the server's answer proves it. "Synced" needs
  * every resource synced and none failing; a successful job alone does not prove it, since it can
  * finish with warnings or predate a resource added later.
  */
-export function syncFact(status: ConnectionSyncStatus | undefined): SyncFact {
-	if (status === undefined) {
+export function syncFact(progress: ConnectionProgress | undefined): SyncFact {
+	if (progress === undefined) {
 		return { status: "unknown" };
 	}
-	const { total, pending, errored } = status.resourceCounts;
+	const { total, pending, errored } = progress.included;
 	if (total > 0 && pending === 0 && errored === 0) {
 		return { status: "synced", total };
 	}
-	if (status.activeJob?.status === "RUNNING") {
-		return { status: "syncing", percent: status.backfill?.percent };
+	const job = progress.activeJob;
+	if (job?.status === "RUNNING") {
+		const { itemsProcessed, itemsTotal } = job;
+		return {
+			status: "syncing",
+			percent:
+				itemsProcessed === undefined || itemsTotal === undefined || itemsTotal === 0
+					? undefined
+					: Math.floor((100 * itemsProcessed) / itemsTotal),
+		};
 	}
-	if (status.activeJob?.status === "PENDING" || status.lastSuccessfulSyncAt === undefined) {
+	if (job?.status === "PENDING" || progress.lastSuccessfulSyncAt === undefined) {
 		return { status: "waiting" };
 	}
 	// A sync finished and found nothing to sync. Pending or failing resources after an earlier
@@ -110,39 +119,33 @@ function sourceKey({ reference }: Pick<WorkSource, "reference">) {
 	return isAvailableReference(reference) ? refKey(reference) : undefined;
 }
 
-/** The summary has one progress read. Never choose between multiple eligible connections. */
-export function progressConnection(sources?: WorkSource[], catalog?: IntegrationCatalogEntry[]) {
-	const keys = new Set(sources?.filter((source) => source.active).map(sourceKey));
-	const matches = catalog?.filter(
-		(entry) =>
-			entry.connectionState === "ACTIVE" &&
-			isAvailableReference(entry.reference) &&
-			workSourceSettings(entry.reference.origin.provider).syncProgress === true &&
-			keys.has(refKey(entry.reference)),
-	);
-	return matches?.length === 1 ? matches[0]?.connectionId : undefined;
-}
-
+/** Each source with the progress of its own connection, where its tool's summary shows one. */
 export function setupSources(
 	sources?: WorkSource[],
 	catalog?: IntegrationCatalogEntry[],
-	status?: ConnectionSyncStatus,
+	connections?: Pick<ConnectionDetail, "reference" | "state" | "progress">[],
 ): SetupSource[] | undefined {
-	const entries = new Map(catalog?.map((entry) => [sourceKey(entry), entry]));
+	const scopes = new Map(catalog?.map((entry) => [sourceKey(entry), entry.scope]));
+	const active = new Map(
+		connections
+			?.filter((connection) => connection.state === "ACTIVE")
+			.map((connection) => [sourceKey(connection), connection]),
+	);
 	return sources?.map((source) => {
+		const { reference } = source;
 		const key = sourceKey(source);
-		if (key === undefined) {
+		if (key === undefined || !isAvailableReference(reference)) {
 			return source;
 		}
-		const entry = entries.get(key);
-		const matches =
-			status !== undefined &&
-			entry !== undefined &&
-			entry.connectionId === status.connectionId &&
-			entry.connectionState === "ACTIVE" &&
-			status.connectionState === "ACTIVE" &&
-			sourceKey(status) === key;
-		return { ...source, scope: entry?.scope, progress: matches ? syncFact(status) : undefined };
+		const connection = active.get(key);
+		const showsProgress =
+			connection !== undefined &&
+			workSourceSettings(reference.origin.provider).syncProgress === true;
+		return {
+			...source,
+			scope: scopes.get(key),
+			progress: showsProgress ? syncFact(connection.progress) : undefined,
+		};
 	});
 }
 

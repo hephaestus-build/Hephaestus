@@ -59,6 +59,7 @@ const listLink = (query: string) => <a href={`#list:${query}`} />;
 export const groupOptions = [
 	{ key: "week", label: "Week", link: <a href="?by=week" /> },
 	{ key: "type", label: "Type", link: <a href="?by=type" /> },
+	{ key: "status", label: "Status", link: <a href="?by=status" /> },
 ] satisfies WorkTableProps["options"];
 
 export const typeGroups = groupsOfCounts({ groups: byType }, { by: "type", listLink });
@@ -71,6 +72,23 @@ export const issueGroups = groupsOfCounts(
 		],
 	},
 	{ by: "type", listLink },
+);
+/** The open pull requests by status, as GitHub names them. */
+export const statusGroups = groupsOfCounts(
+	{
+		groups: (["review", "draft"] as const).map((status, index) => ({
+			by: { status },
+			query: `status=${status}&type=github.pull_request`,
+			count: 4 - index,
+			at: minutesBefore(30 + index * 60),
+			latest: [latestOf(index === 0 ? openPull : apiPull, 30 + index * 60)],
+		})),
+	},
+	{
+		by: "status",
+		listLink,
+		statusName: (_type, status) => (status === "review" ? "Review requested" : "Draft"),
+	},
 );
 export const weekGroups = groupsOfCounts({ groups: byWeek }, { by: "week", listLink });
 
@@ -95,7 +113,7 @@ export const attentionExample = (
 export const tableExample = (
 	<WorkTable
 		groupBy="type"
-		options={groupOptions.slice(1)}
+		options={groupOptions.slice(1, 2)}
 		state={{ status: "ready", groups: typeGroups }}
 		itemLink={(id) => <a href={`#work-${id}`} />}
 	/>

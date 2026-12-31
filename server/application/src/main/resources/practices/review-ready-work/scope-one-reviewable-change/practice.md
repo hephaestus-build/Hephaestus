@@ -44,7 +44,7 @@ Judge whether this change is packaged so a reviewer can actually read it end-to-
 This is a gate. Record DOES_NOT_APPLY, state the fact that rules it out, and stop when there is no reviewable content to size at all, or when the change contains only reproducible generated or vendored churn with no material change requiring review.
 
 ## Sources
-1. The provider counts (`context/metadata.json`): additions, deletions, total and changed-file count as synced. They establish the headline size. They never override the diff: when they materially disagree with the actual diff (a known mirror or staleness limitation), trust the diff and say so.
+1. The provider counts: additions, deletions, total and changed-file count as synced. They establish the headline size. They never override the diff: when they materially disagree with the actual diff (a known mirror or staleness limitation), trust the diff and say so.
 2. The file index: the per-file spread and which files carry repetitive generated, vendored or lock churn and which carry meaningful changes. It establishes breadth and lets you distinguish repetitive churn from consequential changes. It never establishes a per-commit file mapping.
 3. The annotated diff: ground truth for what was actually changed and how much of it is meaningful. It establishes the counts you report. It never establishes whether the code is correct.
 You see file-level spread and totals, not per-commit patches; judge packaging from those. If the required size fields and the diff needed to derive them were not captured, report a collection gap and record no result.

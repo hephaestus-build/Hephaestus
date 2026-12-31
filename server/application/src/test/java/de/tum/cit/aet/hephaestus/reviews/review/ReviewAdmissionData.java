@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
@@ -54,6 +55,7 @@ import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @TestComponent
 @RequiredArgsConstructor
@@ -202,7 +204,7 @@ public class ReviewAdmissionData {
                 .param("at", Timestamp.from(now))
                 .param("input", json.writeValueAsString(input))
                 .update();
-        var detail = json.createObjectNode();
+        var detail = copiesRecorded();
         resultData.freeze(review, developerId, scenario.practice());
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
@@ -215,6 +217,12 @@ public class ReviewAdmissionData {
                 .detail(detail)
                 .build());
         return new Pending(scenario, review, job, developerId);
+    }
+
+    /** The record that the capture named every person whose words it copied, here nobody. */
+    private ObjectNode copiesRecorded() {
+        var complete = new HistoryCustody(true, false, List.of(), List.of(), List.of());
+        return json.createObjectNode().set("custody", json.valueToTree(complete));
     }
 
     /** Freezes a cloud model of the workspace on the job, so that the rule about models has one to judge. */
@@ -321,7 +329,7 @@ public class ReviewAdmissionData {
                 .param("ws", pending.review().getWorkspaceId())
                 .param("job", pending.jobId())
                 .update();
-        var detail = json.createObjectNode();
+        var detail = copiesRecorded();
         resultData.freeze(pending.review(), pending.developerId(), practice);
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
