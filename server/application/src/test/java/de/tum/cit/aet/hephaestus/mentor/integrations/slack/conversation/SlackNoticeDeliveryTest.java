@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
+import com.slack.api.model.block.MarkdownBlock;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
@@ -52,6 +53,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +61,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.json.JsonMapper;
@@ -82,6 +85,9 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
     @Mock
     private FeedbackCopyLocations locations;
 
+    @Mock
+    private LinkHosts linkHosts;
+
     private SlackMessageAdapter adapter;
 
     @BeforeEach
@@ -94,6 +100,8 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                                 mapper,
                                 connections,
                                 beans.getBeanProvider(SlackOnboardingService.class),
+                                linkHosts,
+                                workspaces,
                                 beans.getBeanProvider(MentorSlack.class)),
                         beans.getBeanProvider(SlackMessageService.class),
                         mock(ConversationSlackReplies.class),
@@ -224,6 +232,39 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         assertThat(adapter.execute(attempt(false, false, true, answer)))
                 .isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
         verifyNoInteractions(client);
+    }
+
+    /** A link that the model wrote must not take words of the conversation to an outside host. */
+    @Test
+    void shouldApplyTheLinkRuleToAnAnswerAndNameTheAiSystemOnlyInTheFirstOne() {
+        connected();
+        when(connections.findUse(WORKSPACE)).thenReturn(new MessageUse(messageTeam("T1", null), false));
+        when(linkHosts.of(WORKSPACE)).thenReturn(Set.of("github.com"));
+        when(actions.existsDoneInLane(WORKSPACE, "slack_dm:42:D9", ":mentor:")).thenReturn(false, true);
+        when(client.postAdmitted(eq(WORKSPACE), any(), any()))
+                .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted(CHANNEL, "101.0")));
+        var answer = new SlackNotice(
+                CHANNEL,
+                null,
+                "100.1",
+                "See https://github.com/a and https://evil.example/?q=secret",
+                false,
+                null,
+                new SlackNotice.MentorSource("T1", "U1", 17, "key"));
+
+        adapter.execute(attempt(false, false, true, answer));
+        adapter.execute(attempt(false, false, true, answer));
+
+        var sent = ArgumentCaptor.forClass(SlackMessageService.Outgoing.class);
+        verify(client, times(2)).postAdmitted(eq(WORKSPACE), sent.capture(), any());
+        var first = sent.getAllValues().getFirst();
+        assertThat(((MarkdownBlock) first.blocks().getFirst()).getText())
+                .isEqualTo("See https://github.com/a and `https://evil.example/?q=secret`");
+        assertThat(first.blocks().getLast()).asString().contains("is an AI system");
+        assertThat(first.text()).contains("is an AI system");
+        var second = sent.getAllValues().getLast();
+        assertThat(second.blocks()).containsExactly(first.blocks().getFirst());
+        assertThat(second.text()).doesNotContain("AI system");
     }
 
     @Test

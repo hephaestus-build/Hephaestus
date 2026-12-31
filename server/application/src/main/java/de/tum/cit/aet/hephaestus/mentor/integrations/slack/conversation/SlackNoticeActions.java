@@ -33,6 +33,9 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class SlackNoticeActions {
+    /** Only the key of an answer of the Mentor has this part. */
+    static final String MENTOR = ":mentor:";
+
     private final AgentActions actions;
     private final ActionRevisions revisions;
     private final ObjectMapper mapper;
@@ -44,7 +47,7 @@ public class SlackNoticeActions {
     public void reply(long workspaceId, String teamId, String userId, @Nullable Long accountId, SlackNotice notice) {
         String source = teamId + ":" + notice.channelId() + ":" + notice.messageTs();
         var mentor = notice.mentor();
-        if (mentor != null) source += ":mentor:" + mentor.account() + ":" + mentor.key();
+        if (mentor != null) source += MENTOR + mentor.account() + ":" + mentor.key();
         actions.enqueue(request(workspaceId, teamId, userId, accountId, notice, source));
     }
 
@@ -149,10 +152,10 @@ public class SlackNoticeActions {
     }
 
     private static String mentorPrefix(long workspaceId, String team, String channel, String ts) {
-        return "slack_notice:" + workspaceId + ":" + team + ":" + channel + ":" + ts + ":mentor:";
+        return "slack_notice:" + workspaceId + ":" + team + ":" + channel + ":" + ts + MENTOR;
     }
 
-    private static String lane(long workspaceId, String channel) {
+    static String lane(long workspaceId, String channel) {
         return "slack_dm:" + workspaceId + ":" + channel;
     }
 

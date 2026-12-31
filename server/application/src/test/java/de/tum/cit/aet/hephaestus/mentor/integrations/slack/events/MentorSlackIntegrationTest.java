@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
@@ -38,6 +40,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackConnectionStrategy;
@@ -127,6 +130,9 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private MentorSlack mentor;
 
     @Autowired
+    private SlackConversationService conversations;
+
+    @Autowired
     private ProviderEventConsumer events;
 
     @Autowired
@@ -152,6 +158,9 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private SlackConnectionStrategy strategy;
+
+    @Autowired
+    private RestoredDisconnects restored;
 
     @Autowired
     private PersonDataService personData;
@@ -239,9 +248,25 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(posts).singleElement().satisfies(post -> {
             assertThat(post.channelId()).isEqualTo(DM);
-            assertThat(post.text()).isEqualTo(ANSWER);
+            // The first answer in a direct message also says that an AI system wrote it.
+            assertThat(post.text()).startsWith(ANSWER + " Hephaestus is an AI system");
         });
         assertThat(session.receipts).containsExactly("confirmed");
+    }
+
+    /** Such as an event that an earlier release took. The session has never heard of it and would answer it again. */
+    @Test
+    void shouldNotAskAgainWhatAnEventAskedAlready() {
+        String ts = nextTs();
+        var message = new SlackConversationService.DirectMessage(QUESTION, ts, ts);
+        var taken = mock(EventSteps.class);
+        when(taken.completed("slack.conversation.submit")).thenReturn(true);
+
+        conversations.handleDm(TEAM, DM, USER, message, taken);
+        assertThat(session.said).isZero();
+
+        conversations.handleDm(TEAM, DM, USER, message, EventSteps.untracked());
+        assertThat(session.said).isOne();
     }
 
     @ParameterizedTest
@@ -259,7 +284,8 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(posts)
                 .singleElement()
                 .extracting(SlackMessageService.Outgoing::text)
-                .isEqualTo(ANSWER);
+                .asString()
+                .startsWith(ANSWER);
         assertThat(session.receipts).containsExactly("confirmed");
         verifyNothingDeleted();
     }
@@ -270,8 +296,9 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String ts = ask(QUESTION);
         reach(stage, ts);
 
-        // Slack often leaves the author out of a deletion. The answer then says whose message it was.
-        send("EvDeleted", deletion(stage == Stage.NOT_ANSWERED ? USER : null, ts));
+        // Slack often leaves the author out of a deletion. The answer then says whose message it was, and without an
+        // answer each Mentor hears of the deletion.
+        send("EvDeleted", deletion(null, ts));
         handle();
         deliver();
 
@@ -432,6 +459,29 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("a message after the end reaches no session")
                 .isEqualTo(2);
         assertNoWordsLeft();
+    }
+
+    /** The sessions have their own backup. An older one holds the messages that the disconnect erased. */
+    @Test
+    void shouldEraseTheMessagesAgainThatAnOlderBackupOfTheSessionBringsBack() throws Exception {
+        String ts = ask(QUESTION);
+        var connection =
+                connections.findActive(workspace, IntegrationKind.SLACK).orElseThrow();
+        ConnectionFixtures.disconnect(
+                lifecycle,
+                erasures,
+                connection,
+                Cause.byAccount("DISCONNECT", "ADMIN", owner, UUID.randomUUID().toString(), null),
+                strategy);
+        assertThat(session.messages(owner(account))).isEmpty();
+        session.held.get(owner(account)).put(ts, QUESTION);
+
+        transactions.executeWithoutResult(
+                status -> assertThat(restored.disconnectAgain(workspace, connection.getId(), Instant.now()))
+                        .as("the database has nothing left to erase")
+                        .isFalse());
+
+        assertThat(session.messages(owner(account))).isEmpty();
     }
 
     @Test
@@ -684,6 +734,11 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         String id = input.required("nativeId").asString();
                         if (input.required("text").isNull()) messages.remove(id);
                         else messages.replace(id, input.required("text").asString());
+                    }
+                    case "unsaid" -> {
+                        assertThat(input.at("/surface/connection").asString()).isEqualTo(TEAM);
+                        assertThat(input.at("/surface/channel").asString()).isEqualTo(DM);
+                        messages.remove(input.required("nativeId").asString());
                     }
                     case "forget" -> {
                         assertThat(input.required("connection").asString()).isEqualTo(TEAM);

@@ -244,15 +244,16 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         var refusal = notices.refusal(attempt, notice);
         if (refusal != null) return new Finished(unavailable(attempt, refusal));
         // A later answer of Slack can allow the token again. The expiry of the action ends the wait.
-        if (notices.tokenRefused(attempt, notice)) return new Finished(new ActionResult.Defer(TOKEN_REFUSED));
+        if (!attempt.writeStarted() && notices.waitsForToken(attempt, notice))
+            return new Finished(new ActionResult.Defer(TOKEN_REFUSED));
         // Only an earlier notice can be older than the edit that asks for this one.
         String oldestTs = attempt.lookFirst() ? notice.postedAfter() : notice.messageTs();
-
+        var shown = notices.shown(attempt, notice);
         return noticePost(
                 attempt,
                 new Destination(notice.channelId(), notice.threadTs(), oldestTs),
-                notices.blocks(notice),
-                notice.text(),
+                shown.blocks(),
+                shown.text(),
                 Set.of());
     }
 

@@ -11,9 +11,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackMessageContent.Receipt;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.onboarding.SlackOnboardingService;
+import de.tum.cit.aet.hephaestus.platform.markdown.ModelLinks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -30,6 +35,8 @@ class SlackNoticeContent {
     private final ObjectMapper mapper;
     private final MessageTeams connections;
     private final ObjectProvider<SlackOnboardingService> onboarding;
+    private final LinkHosts linkHosts;
+    private final Workspaces workspaces;
     /** A server without the agent runtime has none. */
     private final ObjectProvider<MentorSlack> mentors;
 
@@ -52,17 +59,36 @@ class SlackNoticeContent {
         return notice.linkAccount() && onboarding.getIfAvailable() == null ? ActionStopReason.NOT_CONFIGURED : null;
     }
 
-    /** Whether an answer of the Mentor waits, because Slack refuses the token for now. */
-    boolean tokenRefused(ActionAttempt attempt, SlackNotice notice) {
+    /** Slack refuses the token now. Only an answer of the Mentor waits for it. */
+    boolean waitsForToken(ActionAttempt attempt, SlackNotice notice) {
         return notice.mentor() != null
-                && !attempt.writeStarted()
                 && connections
                         .findUse(Objects.requireNonNull(attempt.workspaceId()))
                         .tokenRefused();
     }
 
-    List<LayoutBlock> blocks(SlackNotice notice) {
-        return notice.linkAccount() ? onboarding.getObject().linkCtaBlocks() : List.of();
+    /** What Slack shows, and the plain text of it for a notification. */
+    record Shown(List<LayoutBlock> blocks, String text) {}
+
+    /**
+     * An answer of the Mentor is a text of a model, so the link rule applies to it. The first one in a direct message
+     * says that an AI system wrote it.
+     */
+    Shown shown(ActionAttempt attempt, SlackNotice notice) {
+        if (notice.mentor() == null)
+            return new Shown(notice.linkAccount() ? onboarding.getObject().linkCtaBlocks() : List.of(), notice.text());
+        long workspaceId = Objects.requireNonNull(attempt.workspaceId());
+        var hosts = linkHosts.of(workspaceId);
+        var blocks = SlackConversationPosts.answer(notice.text(), hosts);
+        String text = SlackConversationPosts.notification(ModelLinks.neutralize(notice.text(), hosts));
+        String lane = SlackNoticeActions.lane(workspaceId, notice.channelId());
+        if (actions.existsDoneInLane(workspaceId, lane, SlackNoticeActions.MENTOR)) return new Shown(blocks, text);
+        String workspace =
+                workspaces.find(workspaceId).map(WorkspaceFacts::displayName).orElse(null);
+        return new Shown(
+                Stream.concat(blocks.stream(), SlackConversationPosts.aiLabelBlocks(workspace).stream())
+                        .toList(),
+                text + " " + SlackConversationPosts.escape(SlackConversationPosts.aiLabel(workspace)));
     }
 
     /**
@@ -70,7 +96,7 @@ class SlackNoticeContent {
      * verified account claim.
      */
     void ended(ActionEnded ended) {
-        if (!ended.idempotencyKey().contains(":mentor:")) return;
+        if (!ended.idempotencyKey().contains(SlackNoticeActions.MENTOR)) return;
         long workspace = Objects.requireNonNull(ended.workspaceId());
         var key = ended.idempotencyKey().split(":", -1);
         if (key.length != 8

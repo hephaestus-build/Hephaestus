@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.integrations.slack.adapter;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -53,6 +54,24 @@ class SlackSessionErasureTest extends BaseUnitTest {
         erasure.erase(new WorkspaceConnectionRef(IntegrationKind.SLACK, 42L, null, 7L));
 
         verify(mentors).forgetLooks(42L, FIRST_READ);
+        verifyNoMoreInteractions(mentors);
+    }
+
+    /** After a restore the sessions can be older than the database, which has no row of the connection left to erase. */
+    @Test
+    void shouldRepeatTheErasureWithItsTimeAndLeaveWhatALaterConnectionShowed() {
+        var erasedAt = Instant.parse("2026-02-01T00:00:00Z");
+        var ref = new WorkspaceConnectionRef(IntegrationKind.SLACK, 42L, "T1", 7L);
+        when(consentEvents.findFirstActiveTime(42L))
+                .thenReturn(Optional.of(FIRST_READ))
+                .thenReturn(Optional.of(erasedAt));
+
+        erasure.repeatOutside(ref, erasedAt);
+        verify(mentors).forgetTool(42L, "T1", erasedAt);
+        verify(mentors).forgetLooks(42L, FIRST_READ, Instant.parse("2026-02-01T00:05:00Z"));
+
+        erasure.repeatOutside(ref, erasedAt);
+        verify(mentors, times(2)).forgetTool(42L, "T1", erasedAt);
         verifyNoMoreInteractions(mentors);
     }
 

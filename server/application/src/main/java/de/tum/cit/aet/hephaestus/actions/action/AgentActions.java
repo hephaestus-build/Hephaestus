@@ -71,6 +71,12 @@ public class AgentActions {
         return store.newestSubjectInLane(workspaceId, laneKey);
     }
 
+    /** Whether an action in this lane is done whose key has {@code keyPart}. */
+    @Transactional(readOnly = true)
+    public boolean existsDoneInLane(long workspaceId, String laneKey, String keyPart) {
+        return store.existsDoneInLane(workspaceId, laneKey, keyPart);
+    }
+
     /** The lease epoch of one action, which each claim raises: a domain proof names the claim that it serves. */
     @Transactional(readOnly = true)
     public Optional<Long> leaseEpoch(long workspaceId, UUID actionId) {

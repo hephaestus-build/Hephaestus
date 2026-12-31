@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
@@ -26,6 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Order(2) // After Reviews, as for the answers from documents.
 @RequiredArgsConstructor
 class SlackSessionErasure implements ConnectionDataErasure {
+    /** As {@link ToolDisconnects} gives a look that began before the erasure committed. */
+    private static final Duration OPEN_LOOKS = Duration.ofMinutes(5);
+
     private final SlackChannelConsentEventRepository consentEvents;
     private final ToolDisconnects mentors;
     private final ConversationContextLocks context;
@@ -60,5 +65,19 @@ class SlackSessionErasure implements ConnectionDataErasure {
         if (team != null) mentors.forgetTool(workspaceId, team);
         consentEvents.findFirstActiveTime(workspaceId).ifPresent(since -> mentors.forgetLooks(workspaceId, since));
         return ErasureProgress.DONE;
+    }
+
+    /** What a person wrote over a later connection stays. */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void repeatOutside(WorkspaceConnectionRef ref, Instant erasedAt) {
+        long workspaceId = ref.workspaceId();
+        String team = ref.providerAccountId();
+        if (team != null) mentors.forgetTool(workspaceId, team, erasedAt);
+        // The history of the channel choices stays after a disconnect, so the first read is still known.
+        consentEvents
+                .findFirstActiveTime(workspaceId)
+                .filter(erasedAt::isAfter)
+                .ifPresent(since -> mentors.forgetLooks(workspaceId, since, erasedAt.plus(OPEN_LOOKS)));
     }
 }
