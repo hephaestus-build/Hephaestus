@@ -577,6 +577,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
     @Query("""
         SELECT p
         FROM PullRequest p
+        LEFT JOIN FETCH p.author
         LEFT JOIN FETCH p.repository
         WHERE p.author.id IN :#{#scope.userIds()}
           AND p.deletedAt IS NULL
@@ -598,6 +599,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
     @Query("""
         SELECT i
         FROM Issue i
+        LEFT JOIN FETCH i.author
         LEFT JOIN FETCH i.repository
         WHERE TYPE(i) = Issue
           AND i.author.id IN :#{#scope.userIds()}
@@ -645,6 +647,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         SELECT c
         FROM IssueComment c
         JOIN FETCH c.issue i
+        LEFT JOIN FETCH i.author
         LEFT JOIN FETCH i.repository
         WHERE c.author.id IN :#{#scope.userIds()}
           AND c.issue.deletedAt IS NULL
@@ -669,6 +672,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         SELECT c
         FROM PullRequestReviewComment c
         JOIN FETCH c.pullRequest pr
+        LEFT JOIN FETCH pr.author
         LEFT JOIN FETCH pr.repository
         WHERE c.author.id IN :#{#scope.userIds()}
           AND c.pullRequest.deletedAt IS NULL
