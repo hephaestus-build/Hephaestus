@@ -1387,7 +1387,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -3L, monday.plusSeconds(1));
             everyMemberReads();
 
-            var series = detail(ada, null, Set.of()).actionSeries();
+            // The issue of Ada is from the end of the period, which is not part of it.
+            var range = new ActivityPeopleRangeParams("custom", DAY, monday.plusSeconds(1));
+            var series = detail(ada.getId(), null, Set.of(), range).actionSeries();
             var issued = new ActivityActionDTO(ActivityKind.REVIEW_COMMENTED, 1);
             var discussion = new ActivityActionDTO(ActivityKind.COMMENTED, 1);
             var inline = new ActivityActionBucketDTO(
@@ -1757,9 +1759,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             + " pull_request_backfill_high_water_mark=0 WHERE workspace_id=?",
                     workspace.getId());
             recordEachKindNotShown(ada, DAY.minus(Duration.ofDays(90)), monitored);
-            var withoutAct = allTime();
-            assertThat(withoutAct.coverage().since()).isNull();
-            assertThat(withoutAct.people()).isEmpty();
+            everyMemberReads();
+            // Nothing that Activity shows happened here, so it does not even name the tool.
+            assertThat(grouped.people(workspace.getId(), new ActivityPeopleRangeParams("all", null, null), null))
+                    .isEmpty();
 
             Instant first = DAY.minus(Duration.ofDays(30));
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -182L, first);
@@ -2776,8 +2779,16 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** What the page of a person counts in the pinned range, as the caller reads it. */
     private ActivityPersonDetailDTO detail(long person, @Nullable String team, Set<String> repositories) {
+        return detail(
+                person,
+                team,
+                repositories,
+                new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO)));
+    }
+
+    private ActivityPersonDetailDTO detail(
+            long person, @Nullable String team, Set<String> repositories, ActivityPeopleRangeParams range) {
         everyMemberReads();
-        var range = new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO));
         return Objects.requireNonNull(transactions.execute(ignored -> {
             var page = references.page(workspace.getId());
             var filters = filters(page, repositories);
