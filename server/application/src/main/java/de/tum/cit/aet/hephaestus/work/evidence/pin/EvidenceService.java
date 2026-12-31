@@ -301,13 +301,14 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
     }
 
     @Override
-    public Optional<Map<String, PinnedSources.Entry>> verified(
-            PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode closure) {
+    public Optional<Verified> verified(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode closure) {
         if (!runId.toString().equals(closure.path("run").asString(""))
                 || !reviewId.toString().equals(closure.path("review").asString(""))) return Optional.empty();
         return use(access, reviewId, runId, closure.path("pin"), work -> {
             var coverage = new EvidenceCoverage(work);
-            return coverage.verifies(closure) ? Optional.of(coverage.cited()) : Optional.empty();
+            return coverage.verifies(closure)
+                    ? Optional.of(new Verified(coverage.cited(), work.snapshot().sections()))
+                    : Optional.empty();
         });
     }
 
