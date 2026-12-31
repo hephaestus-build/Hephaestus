@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
@@ -179,9 +178,6 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Autowired
     private RepositorySources repositorySources;
-
-    @Autowired
-    private ActivityLedgerRepair activityLedgerRepair;
 
     @Autowired
     private SyncContextProvider syncContextProvider;
@@ -1359,7 +1355,6 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 mock(GitLabGraphQlClientProvider.class),
                 repositorySources,
                 projects,
-                activityLedgerRepair,
                 projectAdmission,
                 progress,
                 labelSync,

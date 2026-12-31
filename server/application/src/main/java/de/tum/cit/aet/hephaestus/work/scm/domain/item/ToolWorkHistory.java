@@ -19,7 +19,7 @@ public interface ToolWorkHistory {
 
     /**
      * @param id names the row, such as {@code review:12}
-     * @param kind a name of {@code ActivityKind}
+     * @param kind a code of the activity words of the tool ({@link ScmManifest})
      * @param threadId the discussion on lines that a comment belongs to
      * @param decision the state of a review that still counts
      */

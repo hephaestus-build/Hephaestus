@@ -146,11 +146,6 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         long work = Objects.requireNonNull(scenario.item().getId());
         items.reconnect(Objects.requireNonNull(items.findAll(ws, List.of(work)).get(work)), peer.getId());
         jdbc.update("""
-                INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at)
-                SELECT gen_random_uuid(),?,source,'same-key','PULL_REQUEST_OPENED',now()
-                FROM unnest(ARRAY[?::bigint,?::bigint,NULL]) source
-                """, ws, first.getId(), peer.getId());
-        jdbc.update("""
                 INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,evidence,evidence_expires_at)
                 VALUES (gen_random_uuid(),?,?,'scm.pull_request.opened','v1',now(),'WEBHOOK','{"title":"review"}',now()+interval '1 day')
                 """, ws, work);
@@ -183,11 +178,6 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                         root,
                         work))
                 .containsExactlyInAnyOrder(root, work);
-        assertThat(jdbc.queryForList(
-                        "SELECT connection_id FROM activity_event WHERE workspace_id=? AND event_key='same-key'",
-                        Long.class,
-                        ws))
-                .containsExactlyInAnyOrder(null, peer.getId());
         assertThat(jdbc.queryForList(
                         "SELECT item_id FROM item_event WHERE workspace_id=? AND evidence->>'title'='review'",
                         Long.class,

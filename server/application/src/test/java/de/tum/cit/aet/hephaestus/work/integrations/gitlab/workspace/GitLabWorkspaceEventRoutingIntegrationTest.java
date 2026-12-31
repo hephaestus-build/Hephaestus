@@ -86,7 +86,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
@@ -2975,7 +2974,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 beans.getBean(GitLabGraphQlClientProvider.class),
                 repositorySources,
                 projectSyncService,
-                beans.getBean(ActivityLedgerRepair.class),
                 admission,
                 beans.getBean(GitLabReadProgress.class),
                 null,

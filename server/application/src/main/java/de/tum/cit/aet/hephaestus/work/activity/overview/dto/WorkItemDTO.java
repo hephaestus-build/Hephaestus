@@ -1,20 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
-import org.hibernate.Hibernate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -58,55 +52,5 @@ public record WorkItemDTO(
     public enum WorkItemType {
         PULL_REQUEST,
         ISSUE
-    }
-
-    public record ActivityWorkReferenceDTO(
-            @NonNull WorkItemType type,
-            @NonNull State state,
-            @NonNull Boolean isDraft,
-            @NonNull ActivityRepositoryDTO repository,
-            @NonNull ProviderReference reference) {}
-
-    /** A proxy of Issue can represent a pull request in the same table. */
-    public static WorkItemDTO from(
-            Issue work,
-            ScmReferences.Page page,
-            @Nullable List<ReviewerDTO> reviewers,
-            @Nullable List<TeamRefDTO> requestedTeams) {
-        PullRequest change = Hibernate.unproxy(work) instanceof PullRequest pr ? pr : null;
-        var kind = change == null ? ScmItemEvents.ISSUE : ScmItemEvents.PULL_REQUEST;
-        var repository = work.getRepository();
-        var info = repository == null ? null : RepositoryInfoDTO.from(repository, page);
-        boolean draft = change != null && change.isDraft();
-        boolean current = change != null
-                && change.getHeadCheckSha() != null
-                && Objects.equals(change.getHeadCheckSha(), change.getHeadRefOid());
-        ProviderReference reference = repository == null
-                        || info == null
-                        || !repository.getProviderId().equals(work.getProviderId())
-                ? ProviderReference.UNAVAILABLE
-                : page.work(
-                        work.getProviderId(),
-                        work.getId(),
-                        kind,
-                        work.getNumber(),
-                        work.getTitle(),
-                        work.getHtmlUrl(),
-                        draft,
-                        info.reference());
-        return new WorkItemDTO(
-                work.getId(),
-                change == null ? WorkItemType.ISSUE : WorkItemType.PULL_REQUEST,
-                work.getState(),
-                draft,
-                change == null ? null : change.getReviewDecision(),
-                change != null && current ? change.getHeadCheckState() : null,
-                info,
-                UserInfoDTO.fromUser(work.getAuthor(), page),
-                work.getCreatedAt(),
-                work.getUpdatedAt(),
-                reviewers,
-                requestedTeams,
-                reference);
     }
 }

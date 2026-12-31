@@ -353,8 +353,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "Refuses the items of every other tool; the shared item route is probed."),
             Map.entry(W + "/work/sources", "Tool names for the current member."),
             Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
-            Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),
-            Map.entry(W + "/activity/by-source", "Contributors and their activity counts by source."),
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
             Map.entry(W + "/people", "Workspace members and linked accounts."),

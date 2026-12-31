@@ -560,15 +560,6 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         assertThat(repositories.existsById(repositoryId())).isTrue();
         assertThat(pullRequests.findByRepositoryIdAndNumber(repositoryId(), NUMBER))
                 .isEmpty();
-        assertThat(activities()).isZero();
-    }
-
-    private long activities() {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM activity_event WHERE workspace_id = ? AND repository_id = ?",
-                Long.class,
-                workspaceId,
-                repositoryId()));
     }
 
     private void answerPageAfter(Runnable event) {

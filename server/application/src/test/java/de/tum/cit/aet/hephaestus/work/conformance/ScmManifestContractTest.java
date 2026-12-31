@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
@@ -52,7 +51,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -218,8 +216,17 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     @Test
     void shouldNameEveryActivityThatTheReadsSend() {
         assertThat(manifest().activityWords().stream().map(ActivityWord::code).collect(Collectors.toSet()))
-                .containsExactlyInAnyOrderElementsOf(
-                        Arrays.stream(ActivityKind.values()).map(Enum::name).toList());
+                .containsExactlyInAnyOrder(
+                        "PULL_REQUEST_OPENED",
+                        "PULL_REQUEST_MERGED",
+                        "PULL_REQUEST_CLOSED",
+                        "REVIEW_APPROVED",
+                        "REVIEW_CHANGES_REQUESTED",
+                        "REVIEW_COMMENTED",
+                        "COMMENTED",
+                        "CODE_COMMENTED",
+                        "ISSUE_OPENED",
+                        "ISSUE_CLOSED");
     }
 
     @Test

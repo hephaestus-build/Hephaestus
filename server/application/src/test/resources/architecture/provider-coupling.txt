@@ -75,9 +75,6 @@ de/tum/cit/aet/hephaestus/reviews/review/ProductItemQuery.java scm.pull_request
 de/tum/cit/aet/hephaestus/reviews/review/ReviewPlanner.java scm.pull_request
 de/tum/cit/aet/hephaestus/reviews/review/ReviewWriters.java scm.pull_request_review | Moved from ReviewPlanner, which reads it here: the reviewer wrote a submitted review.
 de/tum/cit/aet/hephaestus/reviews/review/dto/MemberReviewReadinessDTO.java scm.pull_request
-de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.java GITHUB
-de/tum/cit/aet/hephaestus/work/activity/overview/OpenWorkService.java GITLAB
-de/tum/cit/aet/hephaestus/work/activity/overview/WorkItemQueryRepository.java scm.domain
 de/tum/cit/aet/hephaestus/work/evidence/EvidenceCollection.java scm.general
 de/tum/cit/aet/hephaestus/work/evidence/EvidenceCollection.java scm.inline
 de/tum/cit/aet/hephaestus/work/evidence/EvidenceCollection.java scm.pull

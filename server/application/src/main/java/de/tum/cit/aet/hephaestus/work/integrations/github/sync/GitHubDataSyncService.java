@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubTokenAccounts;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.GitHubCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
@@ -104,7 +103,6 @@ public class GitHubDataSyncService {
 
     private static final String GITHUB_SERVER_URL = "https://github.com";
 
-    private final ActivityLedgerRepair activityLedgerRepair;
     private final SyncSchedulerProperties syncSchedulerProperties;
 
     private final IdentityProviderLookup identityProviders;
@@ -156,7 +154,6 @@ public class GitHubDataSyncService {
             GitHubExceptionClassifier exceptionClassifier,
             GitHubTokenAccounts tokenAccounts,
             GitHubGraphQlClientProvider graphQlClientProvider,
-            ActivityLedgerRepair activityLedgerRepair,
             SourceWrites sourceWrites) {
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.identityProviders = identityProviders;
@@ -181,7 +178,6 @@ public class GitHubDataSyncService {
         this.exceptionClassifier = exceptionClassifier;
         this.tokenAccounts = tokenAccounts;
         this.graphQlClientProvider = graphQlClientProvider;
-        this.activityLedgerRepair = activityLedgerRepair;
         this.sourceWrites = sourceWrites;
     }
 
@@ -462,14 +458,6 @@ public class GitHubDataSyncService {
             }
             if (error == null) {
                 error = commitBackfillError;
-            }
-            try {
-                activityLedgerRepair.reconcileRepository(scopeId, repositoryId);
-            } catch (ConnectionEndedException | SyncRunLostException e) {
-                throw e;
-            } catch (RuntimeException e) {
-                log.warn("Activity ledger repair failed: workspaceId={}, repositoryId={}", scopeId, repositoryId, e);
-                if (error == null) error = "Activity ledger repair failed";
             }
             if (Thread.currentThread().isInterrupted()) return false;
             recentReads.finishRecentRead(syncTarget.id(), readersRead.requestedAt(), error);

@@ -407,7 +407,6 @@ Erasure also removes grants that belong to the account when the step runs. It re
 
 | Store | Person export implementation | Person erasure implementation |
 |---|---|---|
-| `activity_event` | `server/application/src/main/java/de/tum/cit/aet/hephaestus/work/activity/adapter/ActivityPersonDataCatalog.java` (`select`, explicit export fields, `JdbcPersonDataStore.export`) | `server/application/src/main/java/de/tum/cit/aet/hephaestus/work/activity/adapter/ActivityPersonDataCatalog.java` (`erase` policy, `JdbcPersonDataStore.erase`) |
 | `activity_automation` | `server/application/src/main/java/de/tum/cit/aet/hephaestus/work/activity/adapter/ActivityPersonDataCatalog.java` (`select`, explicit export fields, `JdbcPersonDataStore.export`) | `server/application/src/main/java/de/tum/cit/aet/hephaestus/work/activity/adapter/ActivityPersonDataCatalog.java` (`erase` policy, `JdbcPersonDataStore.erase`) |
 | `person_evidence_copy` | `server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java` (`selectCopies`, safe copy facts, raw Git objects excluded) | `server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java` (`prepareErasure` erases the receipts in PostgreSQL, `erase`, idempotent receipt removal) |
 | `calibration_capture` | `server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java` (the owner's item, version, digest, dates, note, expected answer and time of the answer) | `server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java` (the owner, a person in the capture, a person that an expected answer in `case_expectation` is about or a repository contributor. The deletion of the capture also deletes its rows in `case_expectation`) |
@@ -636,18 +635,6 @@ Feedback copied into another person's conversation is selected from its exact de
 ID and workspace. The export includes the copied message, not the other person's profile or replies.
 Erasure redacts the linked message and every summary that could have read it. It preserves replies,
 message order and conversation times. A delivery workspace mismatch stops preview.
-
-Activity reconciliation acquires one ordered set of native-identity transaction locks before it writes events for their authors.
-It updates only admitted authors. An erased author cannot reappear in the activity ledger.
-This does not prevent reconciliation of other authors in the same batch.
-
-Hephaestus records an activity row only for a kind of work that the Activity pages show.
-Export and erasure still include seven recorded kinds from earlier releases.
-These record a pull request reopening, becoming ready or returning to draft, an issue reopening, a review dismissal, or a review thread resolution or reopening.
-
-An activity row with no resolved actor is still included when its work reference identifies an issue, pull request, review or comment by the person.
-A row that names another person stays out of that selection.
-An erasure keeps a comment event whose author changed to another person after selection.
 
 ## Git repository history and short-lived attempts
 

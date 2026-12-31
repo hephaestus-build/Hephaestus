@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.adapter.ActivityRepositoryWithdrawal;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
@@ -37,7 +36,6 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.time.Instant;
@@ -138,8 +136,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepOneItemOfARepositoryThatTwoConnectionsRead(
-            @Autowired ItemIndexService index, @Autowired ActivityRepositoryWithdrawal withdrawal) {
+    void shouldKeepOneItemOfARepositoryThatTwoConnectionsRead(@Autowired ItemIndexService index) {
         var repo = mirror();
         long workspace = tenantMonitoring(repo).workspaceId();
         long first = WorkspaceTestFixtures.sourceId(workspace);
@@ -153,18 +150,6 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         assertThat(index.importRoot(new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repo.id(), null), second))
                 .isEqualTo(item);
         assertThat(index.findSource(workspace, "scm.repository", repo.id())).contains(item);
-
-        jdbc.update("""
-            INSERT INTO activity_event(id,workspace_id,connection_id,repository_id,event_key,event_type,occurred_at)
-            SELECT gen_random_uuid(),?,?,?,'first','ISSUE_CREATED',now()
-            UNION ALL SELECT gen_random_uuid(),?,?,?,'second','ISSUE_CREATED',now()
-            """, workspace, first, repo.id(), workspace, second, repo.id());
-        transactions.executeWithoutResult(status -> withdrawal.onWithdrawn(
-                new RepositoryWithdrawnFromWorkspaceEvent(workspace, first, List.of(repo.id()))));
-        assertThat(activity(workspace)).containsExactly("second");
-        transactions.executeWithoutResult(status ->
-                withdrawal.onWithdrawn(new RepositoryWithdrawnFromWorkspaceEvent(workspace, List.of(repo.id()))));
-        assertThat(activity(workspace)).isEmpty();
     }
 
     @Test
@@ -193,12 +178,6 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         long oldItem = importWithEvidence(workspaceId, ended, retired);
         long keptTeam = linkedTeam(workspaceId, active, current.repository().getProviderId());
         long oldTeam = linkedTeam(workspaceId, ended, Objects.requireNonNull(provider.getId()));
-        jdbc.update("""
-            INSERT INTO activity_event(id,workspace_id,connection_id,repository_id,event_key,event_type,occurred_at)
-            SELECT gen_random_uuid(),?,c,r,k,'ISSUE_CREATED',now() FROM (VALUES
-                (?::bigint,?::bigint,'old'),(?,NULL,'old-gone'),(?,?,'kept'),(?,NULL,'kept-gone'),
-                (NULL,NULL,'unknown')) a(c,r,k)
-            """, workspaceId, ended, retired, ended, active, stopped.id(), active);
 
         assertThat(eraser.repositoryIds(workspaceId, ended)).containsExactly(retired);
         assertThat(eraser.repositoryIds(workspaceId, active)).containsExactlyInAnyOrder(current.id(), stopped.id());
@@ -215,7 +194,6 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
             });
             assertThat(repositories.existsById(retired)).isFalse();
             assertThat(eraser.repositoryIds(workspaceId, null)).containsExactlyInAnyOrder(current.id(), stopped.id());
-            assertThat(activity(workspaceId)).containsExactlyInAnyOrder("kept", "kept-gone", "unknown");
             assertThat(evidence(workspaceId, oldItem)).isEqualTo("ERASED");
             assertThat(evidence(workspaceId, keptItem)).isEqualTo("true");
             assertThat(teams(oldTeam, keptTeam)).containsExactly(keptTeam);
@@ -223,7 +201,6 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
 
         eraser.eraseWorkspaceScmMirror(workspaceId);
 
-        assertThat(activity(workspaceId)).isEmpty();
         assertThat(evidence(workspaceId, keptItem)).isEqualTo("ERASED");
         assertThat(teams(oldTeam, keptTeam)).isEmpty();
         assertErased(current);
@@ -266,11 +243,6 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
 
     private List<@Nullable Long> teams(long oldTeam, long keptTeam) {
         return jdbc.queryForList("SELECT id FROM github.team WHERE id IN (?,?)", Long.class, oldTeam, keptTeam);
-    }
-
-    private List<@Nullable String> activity(long workspaceId) {
-        return jdbc.queryForList(
-                "SELECT event_key FROM activity_event WHERE workspace_id=?", String.class, workspaceId);
     }
 
     private String evidence(long workspaceId, long itemId) {

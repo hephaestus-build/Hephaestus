@@ -420,8 +420,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             }
         }
 
-        // A sync reports a close only when it stores one; re-reading a closed issue is no event. The ledger repair
-        // backfills the activity of a close that no event reported.
+        // A sync reports a close only when it stores one; re-reading a closed issue is no event.
         if (issueState == GitLabIssue.State.CLOSED
                 && (previous == null
                         || !previous.state().name().equals("CLOSED")

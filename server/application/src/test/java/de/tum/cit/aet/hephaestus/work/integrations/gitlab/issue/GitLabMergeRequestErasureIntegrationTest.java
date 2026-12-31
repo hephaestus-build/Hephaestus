@@ -10,9 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityEventService;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityTargetType;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTablesIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
@@ -58,9 +55,6 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
     private ApplicationEventPublisher publisher;
 
     @Autowired
-    private ActivityEventService activity;
-
-    @Autowired
     private TransactionTemplate transactions;
 
     @Test
@@ -92,19 +86,8 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
             kept.add(item(workspace, ScmItemEvents.ISSUE, issue.getId(), projectItem));
             long mergeRequestItem = item(workspace, ScmItemEvents.PULL_REQUEST, mergeRequest.getId(), projectItem);
             erased.add(mergeRequestItem);
-            for (long review : reviews) {
+            for (long review : reviews)
                 erased.add(item(workspace, ScmItemEvents.PULL_REQUEST_REVIEW, review, mergeRequestItem));
-                // Without its project: neither workspace monitors it here.
-                Boolean recorded = transactions.execute(status -> activity.record(
-                        workspace,
-                        ActivityEventType.REVIEW_APPROVED,
-                        AT,
-                        reviewer.getId(),
-                        null,
-                        ActivityTargetType.REVIEW,
-                        review));
-                assertThat(recorded).isTrue();
-            }
         }
 
         assertThat(eraseEveryMergeRequest().numbers()).containsExactly(NUMBER);
@@ -124,13 +107,6 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
                 .isOne();
         assertThat(kept).allMatch(this::isShown);
         assertThat(erased).noneMatch(this::isShown);
-        for (long review : reviews) {
-            assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM activity_event WHERE target_type = 'review' AND target_id = ?",
-                            Long.class,
-                            review))
-                    .isZero();
-        }
         assertThat(deletedItems.contains(
                         project.getId(), GitLabDeletedItem.Kind.MERGE_REQUEST, mergeRequest.getNativeId()))
                 .isTrue();

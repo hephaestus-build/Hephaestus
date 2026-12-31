@@ -57,10 +57,6 @@ public record ActivityPeopleRangeParams(
         return new TimeRange(start, end);
     }
 
-    ActivityPeopleRangeParams endingAt(Instant end) {
-        return new ActivityPeopleRangeParams(range, from, end);
-    }
-
     private static ResponseStatusException invalid(String reason) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
     }

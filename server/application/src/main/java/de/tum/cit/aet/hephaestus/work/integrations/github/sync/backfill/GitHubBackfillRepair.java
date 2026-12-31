@@ -6,7 +6,6 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
@@ -38,7 +37,6 @@ public class GitHubBackfillRepair {
     private final GitHubGraphQlClientProvider clients;
     private final GitHubSyncProperties properties;
     private final SyncTargetProvider backfillState;
-    private final ActivityLedgerRepair ledger;
     private final RepositorySources repositorySources;
     private final SourceWrites sourceWrites;
     // Tracks the cooldown for automatic provider probes. Manual repair bypasses it.
@@ -56,9 +54,6 @@ public class GitHubBackfillRepair {
             return target;
         }
         var repo = repository.get();
-        if (manual) {
-            ledger.reconcileRepository(target.scopeId(), repo.getId());
-        }
         if (!target.isPullRequestBackfillComplete()) return target;
         if (!manual && recentlyScanned(target)) return target;
         if (!manual && !isSuspicious(target, repo)) return target;

@@ -3419,9 +3419,9 @@ tests:
   - name: slow Activity reads burn the budget fast and slow, other routes and a quiet hour do not
     interval: 1m
     input_series:
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity/me/by-source",le="1.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/overview",le="1.0"}'
         values: "0+1x420"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity/me/by-source",le="+Inf"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/overview",le="+Inf"}'
         values: "0+10x420"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/team",le="1.0"}'
         values: "0x420"
@@ -3497,9 +3497,9 @@ tests:
   - name: fast Activity reads and slow other routes do not burn the Activity budget
     interval: 1m
     input_series:
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity",le="1.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/items",le="1.0"}'
         values: "0+10x420"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity",le="+Inf"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/items",le="+Inf"}'
         values: "0+10x420"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/team",le="1.0"}'
         values: "0x420"
@@ -3705,17 +3705,17 @@ tests:
         values: "0x20"
       - series: 'pg_stat_user_tables_autoanalyze_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="commit"}'
         values: "1x20"
-      - series: 'pg_stat_user_tables_n_dead_tup{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="activity_event"}'
+      - series: 'pg_stat_user_tables_n_dead_tup{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="item_event"}'
         values: "11700x20"
-      - series: 'pg_stat_user_tables_n_live_tup{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="activity_event"}'
+      - series: 'pg_stat_user_tables_n_live_tup{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="item_event"}'
         values: "32000x20"
-      - series: 'pg_stat_user_tables_autovacuum_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="activity_event"}'
+      - series: 'pg_stat_user_tables_autovacuum_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="item_event"}'
         values: "0x20"
-      - series: 'pg_stat_user_tables_vacuum_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="activity_event"}'
+      - series: 'pg_stat_user_tables_vacuum_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="item_event"}'
         values: "0x20"
-      - series: 'pg_stat_user_tables_analyze_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="activity_event"}'
+      - series: 'pg_stat_user_tables_analyze_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="item_event"}'
         values: "0x20"
-      - series: 'pg_stat_user_tables_autoanalyze_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="activity_event"}'
+      - series: 'pg_stat_user_tables_autoanalyze_count{job="postgresql",instance="postgresql-exporter:9187",namespace="hephaestus",datname="hephaestus",schemaname="public",relname="item_event"}'
         values: "0x20"
     alert_rule_test:
       - eval_time: 30m

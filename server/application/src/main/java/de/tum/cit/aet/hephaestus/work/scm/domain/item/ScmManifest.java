@@ -59,7 +59,7 @@ public interface ScmManifest extends IntegrationManifest {
                         Status.finished("closed", "Closed")));
     }
 
-    /** The codes are those of {@code ActivityKind}. Only the word for the reviewed work differs between the tools. */
+    /** The tools share the codes. Only the word for the reviewed work differs between the tools. */
     static List<ActivityWord> activityWords(Words reviewed) {
         var work = ScmItemEvents.PULL_REQUEST;
         var issue = ScmItemEvents.ISSUE;

@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
@@ -129,7 +128,6 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 repositories,
                 SourceWritesFixture.over(application.getBean(TransactionTemplate.class)),
                 Runnable::run,
-                mock(ActivityLedgerRepair.class),
                 repair);
     }
 

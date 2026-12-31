@@ -42,7 +42,6 @@ See [Sync and erasure](../contributor/sync-lifecycle.mdx) for the storage rules.
 `SharedRepositoryRemovalIntegrationTest` checks ambiguous imports, withdrawal and erasure.
 `MemberConnectionsIntegrationTest` checks what each connection and an invitation link hold, and what a switch-off or a disconnect ends.
 `SharedRepositoryIntegrationTest` checks which connection reviews a shared repository.
-`ActivityControllerIntegrationTest` checks personal and workspace results when paths and numbers match.
 
 ## Revisit trigger
 

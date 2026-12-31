@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
@@ -83,7 +82,6 @@ class PullRequestRepositoryIntegrationTest extends BaseIntegrationTest {
                         Duration.ofMinutes(5),
                         10),
                 mock(SyncTargetProvider.class),
-                mock(ActivityLedgerRepair.class),
                 repositorySources,
                 mock());
         var target = SyncTargetTestBuilder.syncTarget()

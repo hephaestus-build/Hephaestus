@@ -5,9 +5,8 @@ page_type: how-to
 ---
 
 Run a backfill when a workspace shows no activity before a date, or fewer pull requests or merge requests than the provider.
-The backfill rebuilds the missing activity events from the stored pull requests, merge requests, reviews, issues and comments.
+The backfill reads missing work from the provider again and stores it. Activity counts the stored work.
 It does not restore the work of an erased person, deleted work, or work with no author.
-It adds only the kinds of event that Activity shows.
 
 ## Before you start
 
@@ -43,22 +42,22 @@ It restarts the completed history of a repository in each of these conditions:
 
 After a row-count restart, the server does not restart the same gap again.
 A repository that cannot be read or restarted adds a warning to the job, and the job continues with the other repositories.
-A repeated backfill adds no duplicate activity.
+A repeated backfill adds no duplicate work.
 
 Practices that need the whole discussion withhold their results on work that was not read whole.
 After the backfill, request a new review of that work. Existing results do not change.
 
 ## Check that it worked
 
-1. Find the workspace and repository IDs:
+1. Find the workspace and repository IDs. For GitLab, use the tables `gitlab.project` and `gitlab.connected_project`, and the column `path_with_namespace`:
 
    ```sql
    SELECT id, slug FROM workspace WHERE slug = '<workspace slug>';
 
-   SELECT r.id, m.connection_id, r.name_with_owner, p.type, p.server_url
-   FROM repository r JOIN identity_provider p ON p.id = r.provider_id
-   JOIN repository_to_monitor m ON m.provider_id = r.provider_id AND m.native_id = r.native_id
-   JOIN workspace w ON w.id = m.workspace_id
+   SELECT r.id, c.connection_id, r.name_with_owner, p.type, p.server_url
+   FROM github.repository r JOIN identity_provider p ON p.id = r.provider_id
+   JOIN github.connected_repository c ON c.provider_id = r.provider_id AND c.native_id = r.native_id
+   JOIN workspace w ON w.id = c.workspace_id
    WHERE w.slug = '<workspace slug>' AND r.name_with_owner = '<owner/repo>';
    ```
 
@@ -73,41 +72,35 @@ After the backfill, request a new review of that work. Existing results do not c
 
    BEGIN READ ONLY;
 
-   SELECT m.name_with_owner, m.pull_request_backfill_checkpoint,
-          m.backfill_last_run_at, m.backfill_repair_provider_count,
-          m.historical_backfill_sync_error
-   FROM repository_to_monitor m
-   WHERE m.workspace_id = :workspace_id AND m.connection_id = :connection_id;
+   SELECT c.name_with_owner, c.pull_request_backfill_checkpoint,
+          c.backfill_last_run_at, c.backfill_repair_provider_count,
+          c.historical_backfill_sync_error
+   FROM github.connected_repository c
+   WHERE c.workspace_id = :workspace_id AND c.connection_id = :connection_id;
 
-   SELECT i.issue_type, count(*) AS stored_rows,
-          count(*) FILTER (WHERE i.deleted_at IS NULL) AS live_rows,
-          min(i.created_at) AS earliest_stored
-   FROM issue i
-   WHERE i.repository_id = :repository_id
-   GROUP BY i.issue_type;
+   SELECT count(*) AS stored_rows,
+          count(*) FILTER (WHERE deleted_at IS NULL) AS live_rows,
+          min(created_at) AS earliest_stored
+   FROM github.pull_request
+   WHERE repository_id = :repository_id;
 
    SELECT discussion_read_whole, count(*)
-   FROM issue
-   WHERE repository_id = :repository_id
-     AND issue_type = 'PULL_REQUEST' AND deleted_at IS NULL
+   FROM github.pull_request
+   WHERE repository_id = :repository_id AND deleted_at IS NULL
    GROUP BY discussion_read_whole;
-
-   SELECT event_type, count(*), min(occurred_at)
-   FROM activity_event
-   WHERE workspace_id = :workspace_id AND repository_id = :repository_id AND connection_id = :connection_id
-   GROUP BY event_type
-   ORDER BY event_type;
 
    COMMIT;
    ```
 
-3. Compare `stored_rows` of `PULL_REQUEST` with the provider's total.
+   For GitLab, use `gitlab.merge_request` with `project_id`, and the columns `merge_request_backfill_checkpoint` and `discussions_read_whole`.
+   `gitlab.connected_project` has no column `backfill_repair_provider_count`.
+
+3. Compare `stored_rows` with the provider's total.
    Include deleted rows and erased work: the provider total counts them too.
    The counts match, or a job warning names the repository.
 4. Check that `historical_backfill_sync_error` is empty.
 5. Check that no pull request has `discussion_read_whole` null (unknown) or false (partial read).
-6. Check that `activity_event` has events back to the date of the earliest stored row.
-7. Optional: for GitHub, compare a sample, as [Compare a GitHub sample](#compare-a-github-sample) describes.
+6. Optional: for GitHub, compare a sample, as [Compare a GitHub sample](#compare-a-github-sample) describes.
 
 A `pull_request_backfill_checkpoint` of zero means that the scan finished. It does not prove that every provider row is stored.
 
@@ -141,7 +134,7 @@ gh api --paginate repos/<owner>/<repo>/pulls/<number>/reviews \
 Replace `<owner>` and `<repo>` with the repository, and `<number>` with a pull request number.
 For GitHub Enterprise, use the same GitHub instance as the connection.
 
-1. Compare `totalCount` with `stored_rows` of `PULL_REQUEST`.
-2. Compare the review IDs with `pull_request_review.native_id` of that pull request, not with its local `id`.
+1. Compare `totalCount` with `stored_rows`.
+2. Compare the review IDs with `github.review.native_id` of that pull request, not with its local `id`.
 
 A review whose inline comments are all replies (`in_reply_to_id`) is not a separate review in the activity.

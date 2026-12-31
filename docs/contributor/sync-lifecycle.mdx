@@ -94,9 +94,6 @@ The next sync retries one page per project and kind, with the oldest attempt fir
 
 A GitLab merge request sync fills in the counts of each merge request that it reads.
 
-The repair of the activity ledger adds the merge of a pull request that has a merge time.
-It removes the entry that the same pull request was closed. An entry from before the merge stays, unless it has the closing time that is stored now.
-
 GitLab merge request sync treats an absent or failed count or lock field as unknown. Each field is
 checked at its own GraphQL error path, so an error in one field does not discard valid sibling
 values. An unknown note count cannot skip discussion sync.

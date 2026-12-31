@@ -59,7 +59,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
      */
     private static final Set<String> WORKSPACE_SCOPED_ENTITIES = Set.of(
             // Direct workspace relationship
-            "ActivityEvent", // direct workspace_id scalar
             "RepositoryToMonitor", // has Workspace field
             "StoppedRepository", // workspace_id inside the composite @EmbeddedId
             "Membership", // has Workspace field
