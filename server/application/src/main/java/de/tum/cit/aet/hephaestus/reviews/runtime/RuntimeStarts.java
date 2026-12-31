@@ -109,8 +109,7 @@ class RuntimeStarts {
                 workspace,
                 () -> transactions.maintenanceBarrierLifted()
                         && !emergencyStop.isStopped()
-                        && runs.rotate(workspace, run, clock.instant()) == 1))
-            return;
+                        && runs.rotate(workspace, run, clock.instant()) == 1)) return;
         Optional<Request> proposed;
         try {
             proposed = authority.held(workspace, run, held -> {

@@ -45,7 +45,9 @@ void test("a call that an emergency stop refuses waits and gives the practice no
 	};
 	const fetch = async () => {
 		const reason = answers.shift();
-		return Response.json(reason === undefined ? { ok: true, value: "lease" } : { ok: false, reason });
+		return Response.json(
+			reason === undefined ? { ok: true, value: "lease" } : { ok: false, reason },
+		);
 	};
 	const host = new Host(
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The call reaches only Java.

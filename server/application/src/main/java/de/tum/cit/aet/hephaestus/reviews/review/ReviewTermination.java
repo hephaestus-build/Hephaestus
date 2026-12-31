@@ -81,8 +81,7 @@ public class ReviewTermination {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean cancel(long workspaceId, UUID reviewId) {
-        return cancel(
-                reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow(), ReviewStopReason.CANCELLED);
+        return cancel(reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow(), ReviewStopReason.CANCELLED);
     }
 
     /**

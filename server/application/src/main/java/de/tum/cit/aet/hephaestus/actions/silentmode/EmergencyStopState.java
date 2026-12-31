@@ -10,7 +10,10 @@ import org.jspecify.annotations.Nullable;
  * @param stoppedAt when an admin stopped the instance last; null if nobody ever did
  * @param releasedAt when an admin ended that stop; null while it is on
  */
-record EmergencyStopState(@Nullable Instant stoppedAt, @Nullable Instant releasedAt, @Nullable UUID revision) {
+record EmergencyStopState(
+        @Nullable Instant stoppedAt,
+        @Nullable Instant releasedAt,
+        @Nullable UUID revision) {
     static final EmergencyStopState NEVER = new EmergencyStopState(null, null, null);
 
     boolean stopped() {

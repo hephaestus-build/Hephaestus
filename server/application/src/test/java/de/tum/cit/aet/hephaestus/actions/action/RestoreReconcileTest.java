@@ -220,7 +220,12 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private ActionExecutor executor() {
         return new ActionExecutor(
-                store, mapper, context.getBean(Workspaces.class), adapters(), new SimpleMeterRegistry(), context.getBean(EmergencyStopQuery.class));
+                store,
+                mapper,
+                context.getBean(Workspaces.class),
+                adapters(),
+                new SimpleMeterRegistry(),
+                context.getBean(EmergencyStopQuery.class));
     }
 
     /** Raises the barrier as a restore does, and sets aside the live rows that earlier tests left. */

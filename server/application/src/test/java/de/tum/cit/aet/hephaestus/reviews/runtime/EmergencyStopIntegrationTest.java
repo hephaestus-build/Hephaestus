@@ -144,7 +144,8 @@ class EmergencyStopIntegrationTest extends BaseIntegrationTest {
 
     private List<String> closures(UUID review) {
         return transactions.readOfWorkspace(
-                workspace, () -> targets.findByWorkspaceIdAndReviewIdOrderById(workspace, review).stream()
+                workspace,
+                () -> targets.findByWorkspaceIdAndReviewIdOrderById(workspace, review).stream()
                         .map(target -> (target.getClosedAt() == null
                                         ? "open "
                                         : "checked".equals(target.getClosureDigest()) ? "checked " : "stopped ")

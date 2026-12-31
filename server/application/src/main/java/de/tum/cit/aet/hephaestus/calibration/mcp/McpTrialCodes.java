@@ -93,7 +93,8 @@ final class McpTrialCodes {
                     PROVIDER_UNAVAILABLE,
                     NOT_RUN -> Step.TRY_AGAIN;
             case WORKFLOW_FAILED -> Step.FIX_WORKFLOW;
-            // A person's cancel and a runtime cancel both write CANCELLED. The emergency stop writes CANCELLED_BY_ADMIN.
+            // A person's cancel and a runtime cancel both write CANCELLED. The emergency stop writes
+            // CANCELLED_BY_ADMIN.
             case ENGINE_CHANGED, CANCELLED, CANCELLED_BY_ADMIN -> Step.CANCELLED;
             case STALE_ROLLOUT_REVISION, REPLACED, CONTRACT_CHANGED, SOURCES_MOVED, AUTHORITY_CHANGED -> Step.CHANGED;
             case LINKED_WORK_NOT_ACCESSIBLE, READINESS_REFUSED, EVIDENCE_TOO_LARGE, EVIDENCE_NOT_READ -> Step.EVIDENCE;
