@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.problem.ProblemStates;
 import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence.Writers;
+import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters.Writers;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;

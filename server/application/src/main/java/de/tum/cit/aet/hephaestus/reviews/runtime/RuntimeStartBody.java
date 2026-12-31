@@ -7,7 +7,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
@@ -28,7 +28,7 @@ class RuntimeStartBody {
     private final RuntimePackages packages;
     private final RunSections sections;
     private final KnownWork known;
-    private final PinnedEvidence evidence;
+    private final EvidenceWriters writers;
     private final JsonMapper json;
 
     JsonNode of(RunAuthority.Locked held, JsonNode pin) {
@@ -103,7 +103,7 @@ class RuntimeStartBody {
             if (review.getKind() == ReviewKind.TRIAL) wire.putArray("problems");
         }
         if (review.getKind() != ReviewKind.TRIAL)
-            evidence.addWriters(
+            writers.addWriters(
                     review.getWorkspaceId(),
                     pin,
                     known.tell(run, held.targets(), target -> Objects.requireNonNull(wires.get(target.getId()))));

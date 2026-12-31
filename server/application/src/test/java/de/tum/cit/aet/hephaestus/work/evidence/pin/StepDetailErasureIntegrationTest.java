@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
@@ -271,9 +271,9 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         String step = "b".repeat(64);
         var told = kept(evidence, details, step, List.of());
         var before = records.find(workspace, EvidenceKeys.request(told.review(), 4));
-        var words = new PinnedEvidence.Writers(Set.of(SourceDependencies.writer(writer)), Set.of(account));
+        var words = new EvidenceWriters.Writers(Set.of(SourceDependencies.writer(writer)), Set.of(account));
         for (int again = 0; again < 2; again++)
-            transactions.executeWithoutResult(_ -> evidence.addWriters(workspace, told.pin(), words));
+            transactions.executeWithoutResult(_ -> records.addWriters(workspace, told.pin(), words));
         assertThat(records.find(workspace, EvidenceKeys.request(told.review(), 4)))
                 .isEqualTo(before);
         String next = "c".repeat(64);

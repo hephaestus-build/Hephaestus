@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring.Reason;
 import de.tum.cit.aet.hephaestus.work.evidence.CopiedItems;
+import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.AddedRow;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.CandidateRow;
@@ -33,7 +34,7 @@ import tools.jackson.databind.ObjectMapper;
 @OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ArtifactRecords implements ArtifactIndex, CopiedItems {
+public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWriters {
     /** What the {@code metadata} column keeps. The people and the sources of a copy have rows of their own. */
     record Details(String requestDigest, String authority, JsonNode pin, int bytes) {}
 
@@ -120,7 +121,15 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems {
     }
 
     @Override
-    public void addPeople(long workspaceId, UUID id, Collection<String> writers, Collection<Long> accounts) {
+    public void addWriters(long workspaceId, JsonNode pin, Writers writers) {
+        addPeople(
+                workspaceId,
+                UUID.fromString(EvidenceQuery.text(pin.path("manifest"), "id")),
+                writers.keys(),
+                writers.accounts());
+    }
+
+    private void addPeople(long workspaceId, UUID id, Collection<String> writers, Collection<Long> accounts) {
         if (writers.isEmpty() && accounts.isEmpty()) return;
         bind(workspaceId);
         rows.addPeople(workspaceId, id, writers.toArray(String[]::new), accounts.toArray(Long[]::new));

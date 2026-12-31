@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence.Writers;
+import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters.Writers;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;

@@ -6822,7 +6822,7 @@ export const ExpectationSavedSchema = {
 		},
 		state: {
 			type: "string",
-			description: "saved, or conflict with the expectation that another admin wrote first",
+			description: "saved, or conflict with the expectation that was saved first",
 		},
 	},
 	required: ["state"],

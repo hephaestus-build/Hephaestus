@@ -11,7 +11,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * List the test cases of this workspace that you may open
+ * List the test cases that you saved in this workspace
  */
 export const listTestCases = <ThrowOnError extends boolean = false>(
 	options: Options<ListTestCasesData, ThrowOnError>,
