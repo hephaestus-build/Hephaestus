@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.spi;
+package de.tum.cit.aet.hephaestus.actions.spi;
 
 /** Which documents a workspace follows. The key of a connection can reach more. */
 public interface FollowedDocuments {

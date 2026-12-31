@@ -20,12 +20,11 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.actions.integrations.scm.RepositoryActions;
+import de.tum.cit.aet.hephaestus.actions.spi.FollowedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -57,7 +56,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** The actions of a session on a review thread of GitHub, through the client of the application over a scripted GitHub. */
 class GitHubReviewThreadCallsTest extends BaseUnitTest {
-    private static final Target PULL_REQUEST = new Target(1L, 10L, new ItemKind("scm.pull_request"), "77#42");
+    private static final Target PULL_REQUEST = new Target(1L, 10L, "scm.pull_request", "77#42");
     private static final long FIRST = 100L;
     private static final String MARKER = "<!-- hephaestus:v1 key=act:v1:" + "a".repeat(40) + " part=action -->";
     private static final String KEY = "act:v1:" + "a".repeat(40);
@@ -67,7 +66,7 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
 
     private final ScriptedThread gitHub = new ScriptedThread();
     private final ActiveConnections connections = mock(ActiveConnections.class);
-    private final RepositoryMonitorQuery repositories = mock(RepositoryMonitorQuery.class);
+    private final FollowedRepositories repositories = mock(FollowedRepositories.class);
     private final OutboundEgressGuard guard = mock(OutboundEgressGuard.class);
     private GitHubActions actions;
 
@@ -82,7 +81,7 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
                 .when(connections.findActive(1L, 9L))
                 .thenReturn(
                         Optional.of(ActiveConnectionFixtures.token(IntegrationKind.GITLAB, 9L, "https://gitlab.com")));
-        lenient().when(repositories.monitoredPath(1L, 10L, 77L)).thenReturn(Optional.of("owner/repo"));
+        lenient().when(repositories.path(1L, 10L, 77L)).thenReturn(Optional.of("owner/repo"));
         actions = new GitHubActions(new GitHubReviewThreadCalls(
                 GitHubCallsFixture.over((request, _) -> gitHub.answer(request), "token"),
                 new RepositoryActions(connections, repositories, Clock.systemUTC()),
