@@ -235,7 +235,15 @@ public final class PostgreSQLTestContainer {
         try (Connection connection = DriverManager.getConnection(
                         postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
                 Statement statement = connection.createStatement()) {
-            statement.execute("CREATE DATABASE \"" + name + "\" TEMPLATE \"" + templateName + "\"");
+            // PostgreSQL gives a copy to the role that makes it. A migration that creates a schema needs the owner.
+            String owner;
+            try (var found = statement.executeQuery(
+                    "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '" + templateName + "'")) {
+                found.next();
+                owner = found.getString(1);
+            }
+            statement.execute(
+                    "CREATE DATABASE \"" + name + "\" TEMPLATE \"" + templateName + "\" OWNER \"" + owner + "\"");
         } catch (SQLException exception) {
             throw new IllegalStateException("Failed to clone test database " + name, exception);
         }
