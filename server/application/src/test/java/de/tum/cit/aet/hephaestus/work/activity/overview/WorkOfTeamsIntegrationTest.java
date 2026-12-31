@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
@@ -317,7 +318,12 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String unknown = question.replaceAll("(team|group)=\\d+", "$1=999999999");
         assertThat(titles(account, question)).as(question).isEmpty();
         String type = "/counts?by=type&type=github.pull_request&type=gitlab.merge_request&";
-        assertThat(read(account, type + question)).as(question).isEqualTo(read(account, type + unknown));
+        assertThat(counts(account, type + question)).as(question).isEqualTo(counts(account, type + unknown));
+    }
+
+    /** The counts without the time of the answer. */
+    private String counts(long account, String path) {
+        return JsonPath.parse(read(account, path)).delete("$.asOf").jsonString();
     }
 
     private int total(long account, String base, String question) {
@@ -363,7 +369,7 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** An account from an import opens nothing until its person signs in. */
     private long signedIn(User user) {
         var account = accountRepository.findById(accountId(user)).orElseThrow();
-        account.claim();
+        if (account.getStatus() == Account.Status.UNCLAIMED) account.claim();
         return Objects.requireNonNull(accountRepository.saveAndFlush(account).getId());
     }
 

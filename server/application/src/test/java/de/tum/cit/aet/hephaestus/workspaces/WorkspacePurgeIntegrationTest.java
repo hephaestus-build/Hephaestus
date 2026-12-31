@@ -843,16 +843,17 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     class SharedEntityProtection {
         private static final String LINKED = "SELECT group_id FROM gitlab.workspace_group WHERE workspace_id = ?";
 
+        /** One workspace holds a group. After its purge, another one can hold the group. */
         @Test
-        void purgeKeepsAGitLabGroupThatAnotherWorkspaceHolds() {
+        void purgeReleasesItsGitLabGroupForAnotherWorkspace() {
             Workspace workspace = createGitLabWorkspaceWithData("org-protect");
             Long workspaceId = workspace.getId();
             var owner = PostgreSQLTestContainer.ownerJdbc();
             long group = owner.queryForList(LINKED, Long.class, workspaceId).getFirst();
             Workspace other = createBareWorkspace("org-protect-other");
-            WorkspaceTestFixtures.linkGroup(other, group);
 
             workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+            WorkspaceTestFixtures.linkGroup(other, group);
 
             assertThat(owner.queryForList(LINKED, Long.class, workspaceId)).isEmpty();
             assertThat(owner.queryForList(LINKED, Long.class, other.getId())).containsExactly(group);

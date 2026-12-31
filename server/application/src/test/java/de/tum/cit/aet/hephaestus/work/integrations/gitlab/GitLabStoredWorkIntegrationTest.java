@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,7 +58,7 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
         assertThat(text(captured)).contains("Read a file twice", "The second read fails.", "It fails twice.");
         assertThat(captured.completeness()).containsEntry(IssueContentSource.COMMENTS, SourceCompleteness.COMPLETE);
         assertThat(captured.captureLimitations()).isEmpty();
-        assertThat(text(capture(pinned, kinds))).as("a retry of the capture").isEqualTo(text(captured));
+        assertThat(untimed(capture(pinned, kinds))).as("a retry of the capture").isEqualTo(untimed(captured));
 
         jdbc.update("UPDATE gitlab.issue SET title = 'Another title' WHERE id = ?", issue.getId());
         assertRefused(pinned, kinds, ItemCaptureCode.VERSION_UNAVAILABLE);
@@ -78,7 +79,7 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
         assertThat(captured.completeness())
                 .containsEntry(PullRequestContentSource.COMMENTS, SourceCompleteness.COMPLETE)
                 .containsEntry(ReviewThreadContentSource.KIND, SourceCompleteness.COMPLETE);
-        assertThat(text(capture(pinned, kinds))).as("a retry of the capture").isEqualTo(text(captured));
+        assertThat(untimed(capture(pinned, kinds))).as("a retry of the capture").isEqualTo(untimed(captured));
 
         jdbc.update("UPDATE gitlab.merge_request SET head_sha = ? WHERE id = ?", "c".repeat(40), change.getId());
         assertRefused(pinned, kinds, ItemCaptureCode.VERSION_UNAVAILABLE);
@@ -242,6 +243,12 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
 
     private CaptureContribution capture(ItemSnapshot pinned, Set<SourceKind> kinds) {
         return sources.capture(pinned, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, kinds, "3.4.0", 3));
+    }
+
+    /** Without the time of the capture, which is the only difference between two captures of one version. */
+    private static String untimed(CaptureContribution captured) {
+        var at = Pattern.compile("\"captured_at\" : \"([^\"]+)\"").matcher(text(captured));
+        return at.find() ? text(captured).replace(at.group(1), "") : text(captured);
     }
 
     private static String text(CaptureContribution captured) {

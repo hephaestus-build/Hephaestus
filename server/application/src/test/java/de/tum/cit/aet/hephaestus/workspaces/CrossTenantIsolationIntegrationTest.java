@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationService;
@@ -643,7 +644,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         /** An account from an import opens nothing until its person signs in. */
         private long signedIn(User user) {
             var account = accountRepository.findById(accountId(user)).orElseThrow();
-            account.claim();
+            if (account.getStatus() == Account.Status.UNCLAIMED) account.claim();
             return Objects.requireNonNull(
                     accountRepository.saveAndFlush(account).getId());
         }
