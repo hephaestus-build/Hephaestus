@@ -187,7 +187,7 @@ class GitHubOwnWorkDetails {
                 rs.getString("body"),
                 rs.getBoolean("discussion_read_whole"),
                 // A comment can store a closed pull request. Its payload has no head and does not tell of a merge.
-                work.merged() || "OPEN".equals(work.state()) || head != null ? work.merged() : null,
+                (work.merged() || "OPEN".equals(work.state()) || head != null) ? work.merged() : null,
                 person(rs, "merger_id", "merger", "merger_type"),
                 instant(rs, "last_sync_at"),
                 rs.getObject("mergeable", Boolean.class),
