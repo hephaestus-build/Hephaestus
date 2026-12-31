@@ -6,24 +6,31 @@ import { parseWorkQuery, toolKey, type WorkQuery } from "./work-address";
 
 /** What the controls of the Work page change in its address. The rest of the address stays. */
 
-type GroupFilters = Pick<WorkSearch, "type" | "status" | "role">;
+type GroupFilters = Pick<WorkSearch, "type" | "status" | "role" | "repository" | "project">;
 
 /**
  * The groups that the filters of an address offer, the first as their own. Only the activity of one
- * type counts by week, and only stored work has a status or a role. The statuses of two types are
- * not one list, so they need one type.
+ * type counts by week, and only stored work has a status, a role, a repository or a project. The
+ * statuses of two types are not one list, so they need one type.
  */
-export function groupsOf({
-	type,
-	status,
-	role,
-}: GroupFilters): readonly [WorkGroup, ...WorkGroup[]] {
+export function groupsOf(search: GroupFilters): readonly [WorkGroup, ...WorkGroup[]] {
+	const { type, status, role } = search;
 	if (type?.length !== 1 || status?.length === 1) {
 		return ["type"];
 	}
-	return status === undefined && role === undefined
+	return status === undefined && role === undefined && !narrowsPlace(search)
 		? ["week", "type", "status"]
 		: ["type", "status"];
+}
+
+/** Whether an address shows the work of some repositories or projects only. */
+export function narrowsPlace({ repository, project }: Pick<WorkSearch, "repository" | "project">) {
+	return repository !== undefined || project !== undefined;
+}
+
+/** The one tool that an address names, `undefined` for several or every tool. */
+export function onlyTool({ tool: [one, ...more] = [] }: Pick<WorkSearch, "tool">) {
+	return more.length === 0 ? one : undefined;
 }
 
 /** The group of an address: the one it names when its filters offer that group, else their first. */
@@ -34,13 +41,16 @@ export function groupOf(search: GroupFilters & Pick<WorkSearch, "by">): WorkGrou
 
 /**
  * The query of an address: the filters that its keys name. The reader's own view is about nobody
- * else, and a role is always that of a person.
+ * else, a role is always that of a person, and a repository or a project is one of its tool.
  */
 export function queryOf(search: WorkSearch): WorkQuery {
 	const own = search.view !== "workspace";
+	const tool = onlyTool(search);
 	return parseWorkQuery({
 		...search,
 		person: own ? undefined : search.person,
+		repository: tool === "github" ? search.repository : undefined,
+		project: tool === "gitlab" ? search.project : undefined,
 		role: own || search.person !== undefined ? search.role : undefined,
 	});
 }
@@ -67,6 +77,8 @@ export function toolSearch(
 		status: kept ? status : undefined,
 		role: kept ? role : undefined,
 		place: undefined,
+		repository: undefined,
+		project: undefined,
 		detail: undefined,
 	};
 }

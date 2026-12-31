@@ -4,7 +4,7 @@ import type { ReactElement, ReactNode } from "react";
 import { periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
 import type { WorkSearch } from "@/areas/work/activity/activity-search";
 import { toolKey } from "@/areas/work/work-address";
-import { toolSearch } from "@/areas/work/work-pages";
+import { onlyTool, toolSearch } from "@/areas/work/work-pages";
 import { WorkFilters } from "@/areas/work/WorkFilters";
 import { WorkPage, type WorkPageProps } from "@/areas/work/WorkPage";
 import { useSearchState } from "@/lib/search-params";
@@ -12,6 +12,8 @@ import { useWorkspaceTools } from "@/lib/workspace-tools";
 
 import type { ToolWorkParts } from "./-ToolWork";
 import { WorkPersonFilter } from "./-WorkPersonFilter";
+import { WorkProjectFilter } from "./-WorkProjectFilter";
+import { WorkRepositoryFilter } from "./-WorkRepositoryFilter";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
@@ -31,6 +33,7 @@ export function useWorkFrame({
 	};
 	const { tools } = useWorkspaceTools();
 	const { workspaceSlug } = Route.useParams();
+	const chosenTool = onlyTool(search);
 	const everyone = search.view === "workspace";
 	// A tool without a connection only has the work that each member submits, which is their own.
 	const namesPeople =
@@ -72,6 +75,20 @@ export function useWorkFrame({
 					}
 				>
 					{filters}
+					{chosenTool === "github" && (
+						<WorkRepositoryFilter
+							workspaceSlug={workspaceSlug}
+							selected={search.repository}
+							onChange={(repository) => change({ repository })}
+						/>
+					)}
+					{chosenTool === "gitlab" && (
+						<WorkProjectFilter
+							workspaceSlug={workspaceSlug}
+							selected={search.project}
+							onChange={(project) => change({ project })}
+						/>
+					)}
 				</WorkFilters>
 			}
 		/>
