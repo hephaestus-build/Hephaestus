@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
-import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -45,15 +44,13 @@ class RuntimeStartsTest {
                 mock(ReviewRepository.class),
                 authority,
                 tx,
-                mock(RuntimePackages.class),
                 mock(ReviewStart.class),
                 evidence,
                 client,
                 outcomes,
                 EmergencyStops.off(),
-                mock(KnownWork.class),
-                Clock.systemUTC(),
-                json);
+                mock(RuntimeStartBody.class),
+                Clock.systemUTC());
         var review = Review.builder().workspaceId(7).id(UUID.randomUUID()).build();
         var version = json.createObjectNode().put("blocked", "NO_EQUIVALENT");
         var run = new ReviewRun(7, review.getId(), version, json.createArrayNode(), null, Instant.EPOCH);
@@ -87,14 +84,13 @@ class RuntimeStartsTest {
                 mock(ReviewRepository.class),
                 authority,
                 tx,
-                mock(RuntimePackages.class),
                 mock(ReviewStart.class),
                 mock(PinnedEvidence.class),
                 mock(RuntimeClient.class),
                 outcomes,
-                mock(KnownWork.class),
-                Clock.systemUTC(),
-                JsonMapper.builder().build());
+                EmergencyStops.off(),
+                mock(RuntimeStartBody.class),
+                Clock.systemUTC());
         when(tx.maintenanceBarrierLifted()).thenReturn(true);
         when(tx.writeOfWorkspace(eq(7L), any()))
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
