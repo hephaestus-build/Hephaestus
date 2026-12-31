@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.TrialFinished;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
@@ -241,11 +242,12 @@ class RunOutcomes {
                 item.withhold(reason);
             }
         }
-        closure.finish(
-                review,
-                partial ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE,
-                partial ? ReviewStopReason.EXECUTION_INCOMPLETE : null,
-                clock.instant());
+        var status = partial ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE;
+        var reason = partial ? ReviewStopReason.EXECUTION_INCOMPLETE : null;
+        // The record of a board stays open until its feedback is written, and no writer ends it yet.
+        if (review.getAudience() == ReviewAudience.BOARD) closure.finish(review, status, reason, clock.instant());
+        else
+            closure.close(review, status, reason, clock.instant(), all.stream().anyMatch(t -> t.getResultId() != null));
         var account = review.getRequestedById();
         if (review.isSavedTrial() && account != null && review.getChecks().has("experiment"))
             events.publishEvent(new TrialFinished(

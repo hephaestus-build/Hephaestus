@@ -434,7 +434,13 @@ class RunOutcomesTest {
         assertThat(other.getReason()).isEqualTo("NO_RESULT");
         assertThat(target.getResultId()).isEqualTo(result);
         verify(entityManager).persist(any(RunEvent.class));
-        verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
+        verify(closure)
+                .close(
+                        eq(review),
+                        eq(ReviewStatus.PARTIAL),
+                        eq(ReviewStopReason.EXECUTION_INCOMPLETE),
+                        any(),
+                        eq(true));
         verifyNoInteractions(admission);
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
@@ -480,7 +486,13 @@ class RunOutcomesTest {
         assertThat(run.getEndedAt()).isNotNull();
         assertThat(other.getReason()).isEqualTo("WORKFLOW_FAILED");
         assertThat(target.getResultId()).isEqualTo(result);
-        verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
+        verify(closure)
+                .close(
+                        eq(review),
+                        eq(ReviewStatus.PARTIAL),
+                        eq(ReviewStopReason.EXECUTION_INCOMPLETE),
+                        any(),
+                        eq(true));
         verifyNoInteractions(admission);
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
@@ -527,7 +539,13 @@ class RunOutcomesTest {
         target.close("checked", json.createObjectNode().put("kind", "checked"), null, null, Instant.EPOCH);
         seal(List.of(target), List.of(item));
         assertThat(item.getReason()).isEqualTo("NO_RESULT");
-        verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
+        verify(closure)
+                .close(
+                        eq(review),
+                        eq(ReviewStatus.PARTIAL),
+                        eq(ReviewStopReason.EXECUTION_INCOMPLETE),
+                        any(),
+                        eq(false));
     }
 
     @ParameterizedTest
@@ -546,7 +564,13 @@ class RunOutcomesTest {
         assertThat(second.getReason()).isEqualTo("UNAVAILABLE");
         assertThat(target.getReason()).isEqualTo("INVALID_ANSWER");
         assertThat(peer.getReason()).isEqualTo("WORKFLOW_FAILED");
-        verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
+        verify(closure)
+                .close(
+                        eq(review),
+                        eq(ReviewStatus.PARTIAL),
+                        eq(ReviewStopReason.EXECUTION_INCOMPLETE),
+                        any(),
+                        eq(false));
     }
 
     private void seal(List<ReviewTarget> selected, List<ReviewItem> members) {
