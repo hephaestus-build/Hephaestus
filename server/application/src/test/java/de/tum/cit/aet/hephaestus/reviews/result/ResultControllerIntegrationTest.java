@@ -278,7 +278,7 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.source.title")
                 .isEqualTo("Standing work")
                 .jsonPath("$.version")
-                .isEqualTo("a".repeat(40));
+                .isEqualTo("b".repeat(40));
         get(opened + "COMMENT")
                 .expectStatus()
                 .isOk()
