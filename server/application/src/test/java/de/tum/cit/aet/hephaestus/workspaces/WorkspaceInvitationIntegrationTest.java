@@ -119,7 +119,7 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isNoContent();
         open(slug, token, student, false).expectStatus().isOk();
         client.delete()
-                .uri("/workspaces/{slug}/members/{id}", slug, student)
+                .uri("/workspaces/{slug}/people/member.{id}/membership", slug, student)
                 .headers(h -> h.setBearerAuth(auth(owner)))
                 .exchange()
                 .expectStatus()

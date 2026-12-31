@@ -364,7 +364,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
-            Map.entry(W + "/members/{accountId}", "One account’s workspace membership and role."),
             Map.entry(W + "/people", "Workspace members and linked accounts."),
             Map.entry(W + "/people/me", "The reader’s own accounts."),
             Map.entry(W + "/people/{personKey}", "One person’s accounts."),
