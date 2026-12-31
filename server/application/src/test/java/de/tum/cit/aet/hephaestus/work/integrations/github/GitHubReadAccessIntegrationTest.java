@@ -1,26 +1,43 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.TeamRefDTO;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaborator.Permission;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +45,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +53,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Whom Hephaestus lets read the work of a GitHub repository, from the lists that GitHub gave each workspace. */
 class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final Instant MERGED = Instant.parse("2026-03-04T12:00:00Z");
+    /** The last commit of a change that {@link StoredWorkFixtures} stores. */
+    private static final String HEAD = "b".repeat(40);
 
     @Autowired
     private RepositoryReadAccess access;
@@ -53,6 +74,18 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ScmWorkDetail details;
+
+    @Autowired
+    private ScmItemReferences references;
+
+    @Autowired
+    private ItemIndexService index;
+
+    @Autowired
+    private SqlReadMeasurement reads;
 
     private final AtomicLong nativeIds = new AtomicLong(310_000);
 
@@ -195,6 +228,226 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEmpty();
         assertThat(repositories.isConnected(id(workspace), source, id(named), true))
                 .isFalse();
+    }
+
+    /** The page of a pull request reads GitHub's own tables, and nobody reads it after GitHub removed them. */
+    @Test
+    void shouldShowTheStoredHistoryOfAPullRequestAndStopOnRevocation() {
+        var repo = repository(Repository.Visibility.PRIVATE);
+        monitor(workspace, repo);
+        listed(workspace, repo, reader);
+        var merger = user("merger");
+        var work = merged(repo, merger);
+        var opened = open(work);
+        jdbc.update(
+                "INSERT INTO github.pull_request_assignee(pull_request_id,user_id) VALUES (?,?)",
+                work.id(),
+                id(merger));
+
+        var one = reads.measure(() -> read(opened));
+        assertThat(one.value().work().checks())
+                .as("the stored checks are those of an earlier commit")
+                .isNull();
+        assertThat(one.value().assignees()).extracting(UserInfoDTO::id).containsExactly(merger.getId());
+        assertThat(one.value().closedBy()).isNull();
+        var merge = Objects.requireNonNull(one.value().merge());
+        assertThat(merge.mergedAt()).isEqualTo(MERGED);
+        assertThat(Objects.requireNonNull(merge.mergedBy()).id()).isEqualTo(merger.getId());
+        assertThat(merge.mergeCommitSha()).isEqualTo("c".repeat(40));
+        assertThat(one.value().history())
+                .extracting(SourceOccurrenceDTO::kind)
+                .containsExactly("PULL_REQUEST_MERGED", "PULL_REQUEST_OPENED");
+        assertThat(one.value().earlier()).isFalse();
+
+        for (int n = 1; n <= 100; n++)
+            StoredWorkFixtures.message(jdbc, work, id(merger), "Note " + n, MERGED.minus(Duration.ofMinutes(n)));
+        var many = reads.measure(() -> read(opened));
+        assertThat(many.cost().statements()).isEqualTo(one.cost().statements());
+        assertThat(many.value().history()).hasSize(100);
+        assertThat(many.value().history().get(1))
+                .extracting(SourceOccurrenceDTO::kind, SourceOccurrenceDTO::text)
+                .containsExactly("COMMENTED", "Note 1");
+        assertThat(many.value().earlier()).isTrue();
+
+        assertThatThrownBy(() -> details.read(opened.item(), accountId(reader), opened.reference(), "d".repeat(40)))
+                .as("a page of an earlier commit")
+                .isInstanceOf(EntityNotFoundException.class);
+        removals.removedFromRepository(work.place().providerId(), reader.getNativeId(), repo.getNativeId());
+        assertThatThrownBy(() -> read(opened)).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void shouldShowAThreadWithoutTheCommentsThatTheirAuthorDidNotSubmit() {
+        var repo = repository(Repository.Visibility.PRIVATE);
+        monitor(workspace, repo);
+        listed(workspace, repo, reader);
+        var work = merged(repo, user("merger"));
+        var opened = open(work);
+        long thread = Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO github.review_thread(native_id,provider_id,pull_request_id,node_id,state,outdated)
+                VALUES (?,?,?,'PRRT_7','RESOLVED',false) RETURNING id
+                """, Long.class, nativeIds.incrementAndGet(), work.place().providerId(), work.id()));
+        long submitted = review(work, "COMMENTED");
+        long root = codeComment(work, thread, submitted, 1);
+        codeComment(work, thread, submitted, 2);
+        codeComment(work, thread, review(work, "PENDING"), 3);
+        codeComment(work, thread, null, 4);
+        jdbc.update("UPDATE github.review_thread SET root_comment_id=? WHERE id=?", root, thread);
+
+        var shown = read(opened);
+
+        assertThat(shown.history())
+                .filteredOn(event -> event.kind().equals("CODE_COMMENTED"))
+                .extracting(SourceOccurrenceDTO::text)
+                .containsExactly("Turn 2", "Turn 1");
+        assertThat(shown.discussions().partial()).isFalse();
+        assertThat(shown.discussions().threads()).singleElement().satisfies(discussion -> {
+            // The Mentor finds a thread by the id of GitHub, so the page names it by the same one.
+            assertThat(discussion.id()).isEqualTo("PRRT_7");
+            assertThat(discussion.resolved()).isTrue();
+            assertThat(discussion.outdated()).isFalse();
+            var position = Objects.requireNonNull(discussion.anchor());
+            assertThat(position.sha()).isEqualTo(HEAD);
+            assertThat(position.path()).isEqualTo("Route.java");
+            assertThat(position.side().name()).isEqualTo("LEFT");
+            assertThat(position.line()).isEqualTo(7);
+            assertThat(discussion.comments()).extracting(reply -> reply.body()).containsExactly("Turn 1", "Turn 2");
+        });
+    }
+
+    @Test
+    void shouldNameTheRequestedTeamsAndWhoClosedAPullRequestAsTheyAreNow() {
+        var repo = repository(Repository.Visibility.PRIVATE);
+        monitor(workspace, repo);
+        listed(workspace, repo, reader);
+        var merger = user("merger");
+        var work = merged(repo, merger);
+        var opened = open(work);
+        long source = WorkspaceTestFixtures.sourceId(id(workspace));
+        var rows = new ToolRows(jdbc);
+        long organization =
+                rows.gitHubOrganization(id(workspace), source, work.place().providerId(), "readers");
+        long team = rows.gitHubTeam(organization, null, "App", "VISIBLE");
+        rows.gitHubAsks(work.id(), team);
+        jdbc.update("""
+                INSERT INTO github.requested_reviewer(pull_request_id,user_id,requested_at,requested_by_id)
+                VALUES (?,?,?,?)
+                """, work.id(), id(merger), Timestamp.from(MERGED.minusSeconds(30)), id(reader));
+
+        var asked = read(opened).work();
+        assertThat(asked.requestedTeams()).extracting(TeamRefDTO::id).containsExactly(team);
+        assertThat(asked.reviewers()).singleElement().satisfies(request -> {
+            assertThat(request.user().id()).isEqualTo(merger.getId());
+            assertThat(request.requestedAt()).isEqualTo(MERGED.minusSeconds(30));
+            assertThat(Objects.requireNonNull(request.requestedBy()).id()).isEqualTo(id(reader));
+        });
+        rows.gitHubHides(id(workspace), team, true);
+        assertThat(read(opened).work().requestedTeams()).isEmpty();
+
+        // GitHub closes what it merges: that is one event, not two.
+        StoredWorkFixtures.change(
+                jdbc, work, Map.of("closed_at", Timestamp.from(MERGED.plusMillis(100)), "closed_by_id", id(merger)));
+        assertThat(kinds(opened)).contains("PULL_REQUEST_MERGED").doesNotContain("PULL_REQUEST_CLOSED");
+        jdbc.update(
+                "UPDATE github.pull_request SET state='CLOSED', merged=false, merged_at=NULL WHERE id=?", work.id());
+        assertThat(kinds(opened)).contains("PULL_REQUEST_CLOSED").doesNotContain("PULL_REQUEST_MERGED");
+        // Reopened work shows its present state, also while the row still names the earlier close.
+        StoredWorkFixtures.change(jdbc, work, Map.of("state", "OPEN"));
+        assertThat(kinds(opened)).doesNotContain("PULL_REQUEST_CLOSED", "PULL_REQUEST_MERGED");
+    }
+
+    private record Opened(ItemRef item, ProviderReference.Visible reference) {}
+
+    /** The pull request as the reader opens it from a list. */
+    private Opened open(StoredWorkFixtures.Work work) {
+        long space = id(workspace);
+        var root = index.importRoot(
+                new ItemRegistration(
+                        space, ScmItemEvents.REPOSITORY, work.place().id(), null),
+                WorkspaceTestFixtures.sourceId(space));
+        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work.id(), root.itemId()));
+        var preview = Objects.requireNonNull(
+                references.preview(space, accountId(reader), List.of(item)).get(item.itemId()));
+        assertThat(preview.revision()).isEqualTo(HEAD);
+        return new Opened(item, (ProviderReference.Visible) preview.reference());
+    }
+
+    private ScmWorkDetail.Read read(Opened opened) {
+        return details.read(opened.item(), accountId(reader), opened.reference(), HEAD)
+                .orElseThrow();
+    }
+
+    private List<String> kinds(Opened opened) {
+        return read(opened).history().stream().map(SourceOccurrenceDTO::kind).toList();
+    }
+
+    /** A pull request of the reader that {@code merger} merged. Its checks are of a commit before the last one. */
+    private StoredWorkFixtures.Work merged(Repository repository, User merger) {
+        var place = new StoredWorkFixtures.Place(
+                true,
+                id(repository),
+                repository.getProviderId(),
+                repository.getNativeId(),
+                repository.getNameWithOwner(),
+                repository.getHtmlUrl());
+        var work = StoredWorkFixtures.work(
+                jdbc,
+                place,
+                true,
+                42,
+                "Restore the route",
+                "Read the route from the URL.",
+                id(reader),
+                MERGED.minus(Duration.ofDays(1)));
+        StoredWorkFixtures.change(
+                jdbc,
+                work,
+                Map.of(
+                        "state",
+                        "MERGED",
+                        "merged",
+                        true,
+                        "merged_at",
+                        Timestamp.from(MERGED),
+                        "merged_by_id",
+                        id(merger),
+                        "merge_commit_sha",
+                        "c".repeat(40),
+                        "checks_sha",
+                        "e".repeat(40),
+                        "checks_state",
+                        "SUCCESS",
+                        "checks_observed_at",
+                        Timestamp.from(MERGED)));
+        return work;
+    }
+
+    private long review(StoredWorkFixtures.Work work, String state) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO github.review(native_id,provider_id,pull_request_id,author_id,state,is_dismissed,body)
+                VALUES (?,?,?,?,?,false,'') RETURNING id
+                """, Long.class, nativeIds.incrementAndGet(), work.place().providerId(), work.id(), id(reader), state));
+    }
+
+    private long codeComment(StoredWorkFixtures.Work work, long thread, @Nullable Long review, int turn) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO github.review_comment(native_id,provider_id,pull_request_id,thread_id,review_id,author_id,
+                    created_at,line,original_line,path,side,commit_id,body)
+                VALUES (?,?,?,?,?,?,?,7,4,'Route.java','LEFT',?,?) RETURNING id
+                """,
+                Long.class,
+                nativeIds.incrementAndGet(),
+                work.place().providerId(),
+                work.id(),
+                thread,
+                review,
+                id(reader),
+                Timestamp.from(MERGED.plusSeconds(turn)),
+                HEAD,
+                "Turn " + turn));
     }
 
     @BeforeEach
