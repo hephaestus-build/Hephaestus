@@ -62,8 +62,8 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
         when(monitors.ofWorkspace(1L)).thenReturn(List.of(first, second));
         when(targets.findByWorkspaceId(1L))
                 .thenReturn(List.of(
-                        new ReviewScopeRepository(1L, 8L, List.of("main")),
-                        new ReviewScopeRepository(1L, 9L, List.of())));
+                        new ReviewScopeRepository(1L, 2L, List.of("main")),
+                        new ReviewScopeRepository(1L, 3L, List.of())));
         when(indexed.repositories(1)).thenReturn(Map.of(2L, new MonitoredRepositoryRef(2, 8, "owner/repo")));
         when(indexed.itemsByMonitor(1)).thenReturn(Map.of(8L, 2L));
 
@@ -196,15 +196,11 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
                 .thenReturn(
                         Optional.of(new ReviewSettingsRepository.Modes(ReviewScopeMode.SELECTED, ReviewScopeMode.ALL)));
         when(indexed.itemsByMonitor(1)).thenReturn(Map.of(8L, 2L, 9L, 2L));
-        when(targets.findByWorkspaceId(1L))
-                .thenReturn(List.of(
-                        new ReviewScopeRepository(1L, 8L, List.of("main")),
-                        new ReviewScopeRepository(1L, 9L, List.of("dev"))));
+        when(targets.findByWorkspaceId(1L)).thenReturn(List.of(new ReviewScopeRepository(1L, 2L, List.of("main"))));
 
         assertThat(service.scope(WorkspacePortFixtures.reviewWorkspace(workspace))
                         .repositories())
-                .singleElement()
-                .satisfies(target -> assertThat(target.baseBranches()).containsExactlyInAnyOrder("main", "dev"));
+                .containsExactly(new ReviewRepositoryTarget(2, List.of("main")));
     }
 
     @Test
