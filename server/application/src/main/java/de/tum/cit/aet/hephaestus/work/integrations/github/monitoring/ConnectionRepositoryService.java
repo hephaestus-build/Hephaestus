@@ -24,12 +24,14 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedEx
 import de.tum.cit.aet.hephaestus.work.scm.workspace.SharedRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.SharedRepositories.SharedRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -55,14 +57,16 @@ public class ConnectionRepositoryService {
     private final WorkspaceRepositoryMonitorService monitoring;
     private final RepositoryRepository repositories;
     private final SharedRepositories sharing;
+    private final RepositoryReadAccess access;
 
-    public ConnectionRepositoryListDTO list(long workspaceId, long connectionId) {
+    public ConnectionRepositoryListDTO list(long workspaceId, long connectionId, long accountId) {
         var connection = connection(workspaceId, connectionId);
         var imported = repositories.findMonitoredOnConnection(workspaceId, connectionId).stream()
                 .collect(Collectors.toMap(Repository::getNativeId, Function.identity(), (first, _) -> first));
         var oldestWork = oldestWork(workspaceId, connectionId);
         var shared = sharing.list(workspaceId).stream()
                 .collect(Collectors.toMap(SharedRepository::repositoryId, Function.identity()));
+        var readable = access.confirmedFor(workspaceId, accountId);
         return new ConnectionRepositoryListDTO(
                 connected.findByWorkspaceIdAndConnectionId(workspaceId, connectionId).stream()
                         .sorted(Comparator.comparing(
@@ -70,22 +74,25 @@ public class ConnectionRepositoryService {
                         .map(monitor -> {
                             var repository = imported.get(monitor.getNativeId());
                             return ConnectionRepositoryDTO.from(
-                                    monitor,
-                                    repository,
-                                    repository == null ? null : oldestWork.get(repository.getId()),
-                                    repository == null ? null : shared.get(repository.getId()),
-                                    connection);
+                                            monitor,
+                                            repository,
+                                            repository == null ? null : oldestWork.get(repository.getId()),
+                                            repository == null ? null : shared.get(repository.getId()),
+                                            connection)
+                                    .forReader(readable);
                         })
                         .toList(),
                 isChosenInGitHub(connection));
     }
 
-    public ConnectionRepositoryDetailDTO one(long workspaceId, long connectionId, String nativeId) {
+    public ConnectionRepositoryDetailDTO one(long workspaceId, long connectionId, String nativeId, long accountId) {
         var connection = connection(workspaceId, connectionId);
         var monitor = number(nativeId)
                 .flatMap(id -> connected.findOneByWorkspaceIdAndConnectionIdAndNativeId(workspaceId, connectionId, id))
                 .orElseThrow(() -> new EntityNotFoundException(REPOSITORY, nativeId));
-        return new ConnectionRepositoryDetailDTO(row(connection, monitor), ending(monitor));
+        var repository = row(connection, monitor).forReader(access.confirmedFor(workspaceId, accountId));
+        if (repository.repositoryId() == null) throw new EntityNotFoundException(REPOSITORY, nativeId);
+        return new ConnectionRepositoryDetailDTO(repository, ending(monitor));
     }
 
     private RepositoryEndingDTO ending(ConnectedRepository monitor) {
@@ -124,15 +131,19 @@ public class ConnectionRepositoryService {
      * repositories before it stay included, and a repeated request goes on after them.
      */
     public IncludedRepositoriesDTO include(
-            WorkspaceContext workspace, long connectionId, List<RepositoryToIncludeDTO> wanted) {
+            WorkspaceContext workspace, long connectionId, List<RepositoryToIncludeDTO> wanted, long accountId) {
         var connection = requireChoosable(workspace.id(), connectionId);
+        var readable = access.confirmedFor(workspace.id(), accountId);
         return new IncludedRepositoriesDTO(wanted.stream()
-                .map(repository -> include(workspace, connection, repository))
+                .map(repository -> include(workspace, connection, repository, readable))
                 .toList());
     }
 
     private IncludedRepositoryDTO include(
-            WorkspaceContext workspace, RecordedConnection connection, RepositoryToIncludeDTO wanted) {
+            WorkspaceContext workspace,
+            RecordedConnection connection,
+            RepositoryToIncludeDTO wanted,
+            Set<Long> readable) {
         var nativeId = number(wanted.nativeId());
         String refusal = "GitHub does not show a repository with this ID and name to this connection.";
         if (nativeId.isPresent()
@@ -155,7 +166,9 @@ public class ConnectionRepositoryService {
                         "The connection still reads another repository under this name. Try again after the next sync.";
             }
         }
-        var included = find(workspace.id(), connection, wanted.nativeId()).orElse(null);
+        var included = find(workspace.id(), connection, wanted.nativeId())
+                .map(row -> row.forReader(readable))
+                .orElse(null);
         return new IncludedRepositoryDTO(wanted.nativeId(), included, included == null ? refusal : null);
     }
 
@@ -167,9 +180,14 @@ public class ConnectionRepositoryService {
         var connection = requireActive(workspaceId, connectionId);
         var before = find(workspaceId, connection, nativeId)
                 .orElseThrow(() -> new EntityNotFoundException(REPOSITORY, nativeId));
-        if (before.acting() || before.repositoryId() == null) return before;
+        var readable = access.confirmedFor(workspaceId, adminAccountId);
+        if (before.repositoryId() == null || !readable.contains(Long.parseLong(before.repositoryId()))) {
+            throw new EntityNotFoundException(REPOSITORY, nativeId);
+        }
+        if (Boolean.TRUE.equals(before.acting())) return before;
         sharing.choose(workspaceId, Long.parseLong(before.repositoryId()), connectionId, adminAccountId);
         return find(workspaceId, connection, nativeId)
+                .map(row -> row.forReader(readable))
                 .orElseThrow(() -> new EntityNotFoundException(REPOSITORY, nativeId));
     }
 

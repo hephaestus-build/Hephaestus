@@ -99,7 +99,7 @@ export interface ConnectionEntry {
 	name: string;
 	path?: string;
 	url?: string;
-	state: string;
+	state?: string;
 	/** One sentence from the server, for a entry that waits, failed or is gone. */
 	reason?: string;
 	/** A second fact about the entry, beside what its state says. */
@@ -193,7 +193,7 @@ function EntryRow({
 			<ItemContent>
 				<ItemTitle>
 					{url === undefined ? label : <InlineLink href={url}>{label}</InlineLink>}
-					<StatusBadge def={stateDef(state, tool, kind)} />
+					{state === undefined ? entry.nativeId : <StatusBadge def={stateDef(state, tool, kind)} />}
 				</ItemTitle>
 				{reason !== undefined && <ItemDescription>{reason}</ItemDescription>}
 				{note !== undefined && (

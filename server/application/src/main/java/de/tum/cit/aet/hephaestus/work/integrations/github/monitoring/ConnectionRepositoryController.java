@@ -69,7 +69,10 @@ public class ConnectionRepositoryController {
             description = "Each included repository, also one that GitHub does not show anymore")
     public ConnectionRepositoryListDTO listConnectionRepositories(
             WorkspaceContext workspace, @PathVariable long connectionId) {
-        return repositories.list(workspace.id(), connectionId);
+        return repositories.list(
+                workspace.id(),
+                connectionId,
+                SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
     @RateLimited(RateLimit.PROVIDER_CALL)
@@ -115,7 +118,11 @@ public class ConnectionRepositoryController {
             WorkspaceContext workspace,
             @PathVariable long connectionId,
             @Valid @RequestBody IncludeRepositoriesRequestDTO request) {
-        return repositories.include(workspace, connectionId, request.repositories());
+        return repositories.include(
+                workspace,
+                connectionId,
+                request.repositories(),
+                SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
     @GetMapping("/{nativeId}")
@@ -125,7 +132,11 @@ public class ConnectionRepositoryController {
     @ApiResponse(responseCode = "200", description = "The repository")
     public ConnectionRepositoryDetailDTO getConnectionRepository(
             WorkspaceContext workspace, @PathVariable long connectionId, @PathVariable String nativeId) {
-        return repositories.one(workspace.id(), connectionId, nativeId);
+        return repositories.one(
+                workspace.id(),
+                connectionId,
+                nativeId,
+                SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
     @PatchMapping("/{nativeId}")
