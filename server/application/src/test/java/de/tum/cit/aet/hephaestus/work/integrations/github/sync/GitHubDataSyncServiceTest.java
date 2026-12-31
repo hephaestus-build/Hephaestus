@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.commit.GitHubCommitBac
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency.GitHubIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.GitHubIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.GitHubLabelSyncService;
@@ -132,9 +131,6 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
     @Mock
     private ActivityLedgerRepair activityLedgerRepair;
-
-    @Mock
-    private GitHubIssueCommentSyncService commentSyncService;
 
     @Mock
     private IdentityProviderLookup identityProviders;
@@ -239,7 +235,6 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 tokenAccounts,
                 graphQlClientProvider,
                 activityLedgerRepair,
-                commentSyncService,
                 SourceWritesFixture.over(new PassThroughTransactionTemplate(), () -> connection));
 
         Repository repository = new Repository();
@@ -806,20 +801,13 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldStopWhenARepairLosesTheSyncRun(boolean commentRepair) {
+    @Test
+    void shouldStopWhenARepairLosesTheSyncRun() {
         var failure = mock(SyncRunLostException.class);
-        if (commentRepair) {
-            when(commentSyncService.repairCanonicalParents(REPOSITORY_ID)).thenThrow(failure);
-        } else {
-            when(activityLedgerRepair.reconcileRepository(SCOPE_ID, REPOSITORY_ID))
-                    .thenThrow(failure);
-        }
+        when(activityLedgerRepair.reconcileRepository(SCOPE_ID, REPOSITORY_ID)).thenThrow(failure);
 
         assertThatThrownBy(() -> service.syncSyncTarget(syncTarget(null, null))).isSameAs(failure);
         verify(recentReads, never()).finishRecentRead(eq(SYNC_TARGET_ID), any(), any());
-        if (commentRepair) verifyNoInteractions(activityLedgerRepair);
     }
 
     @Test

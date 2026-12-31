@@ -113,7 +113,6 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         row.setDefaultBranch("main");
         row.setCreatedAt(Instant.now());
         row.setUpdatedAt(Instant.now());
-        row.setPushedAt(Instant.now());
         row.setProviderId(Objects.requireNonNull(provider.getId()));
         row.setOrganization(organization);
         repository = repositories.save(row);

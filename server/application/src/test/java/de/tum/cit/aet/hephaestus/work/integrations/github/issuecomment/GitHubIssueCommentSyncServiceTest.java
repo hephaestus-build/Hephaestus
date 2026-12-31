@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;

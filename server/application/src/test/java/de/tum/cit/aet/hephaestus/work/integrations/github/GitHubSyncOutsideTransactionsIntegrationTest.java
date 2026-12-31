@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
-import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixtures.confirm;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubTestEntities.confirm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
@@ -1159,7 +1159,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private void deleteUnclaimedTeamsOnDay(int day) {
         var job = new UnclaimedTeamRetentionJob(
-                context.getBean(TeamRepository.class),
+                context.getBean(de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository.class),
                 context.getBean(WorkspaceSyncStates.class),
                 Clock.offset(Clock.systemUTC(), Duration.ofDays(day)));
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> job.deleteUnclaimed());

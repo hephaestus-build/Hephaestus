@@ -158,7 +158,6 @@ class ScmSparseCountersIntegrationTest extends BaseIntegrationTest {
                 "Pull request",
                 "body",
                 "OPEN",
-                null,
                 "https://scm.example/owner/repo/pull/42",
                 locked,
                 null,
@@ -184,8 +183,6 @@ class ScmSparseCountersIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                null,
-                /* sameItemOnly= */ false,
                 null);
     }
 
@@ -212,9 +209,6 @@ class ScmSparseCountersIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                null,
-                null,
-                /* sameItemOnly= */ false,
                 null);
     }
 

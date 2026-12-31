@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.sync;
 
-import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixtures.confirm;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubTestEntities.confirm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
@@ -60,6 +60,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organizat
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestCommitSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositorySyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
@@ -1041,6 +1042,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 mock(GitHubCommitBackfillService.class),
                 new CommitMetadataEnrichmentService(
                         commits,
+                        mock(PullRequestRepository.class),
                         mock(CommitContributorRepository.class),
                         graphQlClients,
                         new GitHubGraphQlSyncCoordinator(graphQlClients, exceptionClassifier),

@@ -1,8 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore.Observation;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /** GitHub's stored classes for unit tests, with only the fields that identify them. */
@@ -43,5 +49,22 @@ public final class GitHubTestEntities {
         pr.setNumber(number);
         pr.setTitle(title);
         return pr;
+    }
+
+    /** Stores the answer of GitHub that the repository is public or private. */
+    public static void confirm(RepositoryObservationStore store, ReadersRead read, boolean publicAnswer) {
+        var visibility = publicAnswer ? Repository.Visibility.PUBLIC : Repository.Visibility.PRIVATE;
+        store.observe(read, Observation.read(read, visibility, Map.of()));
+    }
+
+    /** The issue or pull request as the reader of its discussion names it. */
+    public static ScmDiscussionSource.Target target(GitHubWork work) {
+        var repository = work.getRepository();
+        return new ScmDiscussionSource.Target(
+                work.getId(),
+                work.getNumber(),
+                work.isPullRequest(),
+                repository.getNameWithOwner(),
+                repository.getId());
     }
 }

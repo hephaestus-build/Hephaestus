@@ -67,6 +67,7 @@ import java.util.Objects;
 import java.util.function.Supplier;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -151,7 +152,9 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
         private final IntegrationKind kind;
         private final AdapterReplay replay;
         private final Workspace workspace;
-        private final Repository repository;
+        // GitLab reads its project as a stored row. GitHub has its own tables.
+        private final @Nullable Repository project;
+        private final long repositoryId;
 
         Scenario(IntegrationKind providerKind) throws IOException {
             kind = providerKind;
@@ -170,17 +173,35 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                             connections,
                             WorkspaceTestFixtures.gitLabPatWorkspace(OWNER),
                             gitLabServers.require(null));
-            var project = new Repository();
-            project.setProviderId(Objects.requireNonNull(provider.getId()));
-            project.setNativeId(702L);
-            project.setName("sample");
-            project.setNameWithOwner(PROJECT);
-            project.setHtmlUrl(provider.getServerUrl() + "/" + PROJECT);
-            project.setPushedAt(Instant.parse("2026-01-01T00:00:00Z"));
-            project.setVisibility(Repository.Visibility.PRIVATE);
-            repository = repositories.saveAndFlush(project);
+            if (github) {
+                var row = new de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository();
+                row.setProviderId(Objects.requireNonNull(provider.getId()));
+                row.setNativeId(702L);
+                row.setName("sample");
+                row.setNameWithOwner(PROJECT);
+                row.setHtmlUrl(provider.getServerUrl() + "/" + PROJECT);
+                row.setVisibility(
+                        de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository.Visibility.PRIVATE);
+                project = null;
+                repositoryId = context.getBean(
+                                de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository
+                                        .class)
+                        .saveAndFlush(row)
+                        .getId();
+            } else {
+                var row = new Repository();
+                row.setProviderId(Objects.requireNonNull(provider.getId()));
+                row.setNativeId(702L);
+                row.setName("sample");
+                row.setNameWithOwner(PROJECT);
+                row.setHtmlUrl(provider.getServerUrl() + "/" + PROJECT);
+                row.setPushedAt(Instant.parse("2026-01-01T00:00:00Z"));
+                row.setVisibility(Repository.Visibility.PRIVATE);
+                project = repositories.saveAndFlush(row);
+                repositoryId = project.getId();
+            }
             context.getBean(RepositoryToMonitorRepository.class)
-                    .saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, PROJECT, project.getNativeId()));
+                    .saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, PROJECT, 702L));
         }
 
         void run() throws Exception {
@@ -319,12 +340,14 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             var client = pages.client(GitHubCallsFixture.ofToken(context.getBean(GitHubCalls.class), "test")
                     .graphQl(Duration.ofSeconds(30)));
             var service = new GitHubMilestoneSyncService(
-                    repositories,
+                    context.getBean(
+                            de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository.class),
                     GitHubRepositoryPagesFixture.over(context, client),
                     context.getBean(GitHubMilestoneProcessor.class),
                     SourceWritesFixture.over(transactions),
-                    milestones);
-            return () -> service.syncMilestonesForRepository(scope, repository.getId());
+                    context.getBean(
+                            de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository.class));
+            return () -> service.syncMilestonesForRepository(scope, repositoryId);
         }
 
         private Supplier<Object> gitlabListing(GraphQlReplay pages) {
@@ -345,11 +368,21 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     milestones,
                     context.getBean(GitLabProjectAdmission.class),
                     context.getBean(GitLabOrganizationLinkService.class));
-            return () -> service.syncMilestonesForRepository(scope, repository);
+            return () -> service.syncMilestonesForRepository(scope, Objects.requireNonNull(project));
         }
 
         private List<Item> stored() {
-            return milestones.findAllByRepository_Id(repository.getId()).stream()
+            if (project == null) {
+                return context
+                        .getBean(de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository.class)
+                        .findAllByRepository_Id(repositoryId)
+                        .stream()
+                        .map(row -> new Item(
+                                row.getNumber(), row.getTitle(), row.getState().name()))
+                        .sorted(Comparator.comparingInt(Item::number))
+                        .toList();
+            }
+            return milestones.findAllByRepository_Id(repositoryId).stream()
                     .sorted(Comparator.comparingInt(Milestone::getNumber))
                     .map(row -> new Item(
                             row.getNumber(), row.getTitle(), row.getState().name()))
@@ -357,7 +390,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
         }
 
         private void observe(String step, Object result) {
-            var changes = events.inRepository(ScmDomainEvent.MilestoneEvent.class, repository.getId()).stream()
+            var changes = events.inRepository(ScmDomainEvent.MilestoneEvent.class, repositoryId).stream()
                     .map(event -> switch (event) {
                         case ScmDomainEvent.MilestoneCreated created ->
                             Map.of("created", Item.from(created.milestone()));

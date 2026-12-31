@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomme
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -83,4 +84,7 @@ public interface PullRequestReviewThreadRepository extends JpaRepository<PullReq
                     + " FOR NO KEY UPDATE",
             nativeQuery = true)
     Optional<Long> lockByNativeIdAndProviderId(@Param("nativeId") long nativeId, @Param("providerId") long providerId);
+
+    @Query("SELECT t.id FROM PullRequestReviewThread t WHERE t.pullRequest.id = :pullRequestId ORDER BY t.id DESC")
+    List<Long> findRecentIdsByPullRequestId(@Param("pullRequestId") Long pullRequestId, Pageable pageable);
 }

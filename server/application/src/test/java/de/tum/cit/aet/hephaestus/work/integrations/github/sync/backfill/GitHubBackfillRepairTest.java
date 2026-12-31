@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
@@ -65,9 +64,6 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
     private ActivityLedgerRepair ledger;
 
     @Mock
-    private GitHubIssueCommentSyncService comments;
-
-    @Mock
     private RepositorySources repositorySources;
 
     @Mock
@@ -96,8 +92,7 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
                 state,
                 ledger,
                 repositorySources,
-                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
-                comments);
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()));
         target = SyncTargetTestBuilder.syncTarget()
                 .id(7L)
                 .scopeId(3L)

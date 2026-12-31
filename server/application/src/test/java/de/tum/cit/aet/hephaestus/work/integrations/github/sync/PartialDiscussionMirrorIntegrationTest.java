@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubTestEntities;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
@@ -593,7 +594,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     void shouldRequireEveryDiscussionListWhenTheWebhookReportsNoComments() {
         var pull = openedPullRequest();
         long id = pull.getId();
-        var target = ScmDiscussionSource.Target.of(pull);
+        var target = GitHubTestEntities.target(pull);
         var reader = discussionReader();
         var empty = pageOf(List.of());
         var more = pageOf(List.of());
@@ -637,7 +638,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadTheDiscussionWholeWhenTheMirrorHoldsAnInlineCommentAlready() {
         var pull = openedPullRequest();
-        var target = ScmDiscussionSource.Target.of(pull);
+        var target = GitHubTestEntities.target(pull);
         var none = pageOf(List.of());
         var root = inlineComment(3);
         answerDiscussion(
@@ -669,7 +670,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheRootOfTheStoredThreadWhenGitHubListsItWithoutItsFirstComment() {
         var pull = openedPullRequest();
-        var target = ScmDiscussionSource.Target.of(pull);
+        var target = GitHubTestEntities.target(pull);
         var none = pageOf(List.of());
         answerDiscussion(
                 "GetPullRequestDiscussion",
@@ -885,12 +886,11 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 discussion(pageOf(List.of(message)), pageOf(List.of(review)), pageOf(List.of(thread(replies)))));
 
         var outcome = discussionReader()
-                .read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(pull))
+                .read(workspaceId, integration().connectionId(), GitHubTestEntities.target(pull))
                 .outcome();
 
         assertThat(outcome).isEqualTo(expected);
         var storedPull = pullRequests.findById(id).orElseThrow();
-        assertThat(storedPull.getDiscussionUnstoredNotes()).isNull();
         if (expected == Outcome.NOTE_NOT_STORED)
             assertThat(storedPull.getDiscussionReadWhole()).isFalse();
         assertThat(jdbc.queryForObject(
@@ -961,7 +961,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         answerDiscussion("GetIssueComments", "issue", Map.of("comments", page));
 
         var outcome = discussionReader()
-                .read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(saved))
+                .read(workspaceId, integration().connectionId(), GitHubTestEntities.target(saved))
                 .outcome();
 
         assertThat(outcome).isEqualTo(expected);
@@ -969,7 +969,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyElementsOf(complete && listed == 1 ? List.of("Run both examples") : List.of());
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             var stored = issues.findByIdWithRepository(id).orElseThrow();
-            assertThat(stored.getDiscussionUnstoredNotes()).isNull();
             if (!complete) assertThat(stored.getCommentsCount()).isNull();
             else assertThat(stored.getCommentsCount()).isEqualTo(listed);
             var metadata = JsonMapper.builder().build().createObjectNode();
@@ -1018,8 +1017,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                                 ProcessingContext.forSync(
                                         workspaceId, work.getRepository(), IdentityProviderType.GITHUB),
                                 CommentRead.UNCONFIRMED));
-        var reading = CompletableFuture.supplyAsync(() -> discussionReader()
-                .read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(work)));
+        var reading = CompletableFuture.supplyAsync(() ->
+                discussionReader().read(workspaceId, integration().connectionId(), GitHubTestEntities.target(work)));
         sync.commitAfter(
                 reading,
                 () -> assertThat(reading).as("the reader waits for the work").isNotDone());
