@@ -113,6 +113,8 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
             "agent_run:id,workspace_id",
             "agent_run:id,account_id",
             "agent_run:workspace_id,concurrency_key",
+            "agent_sandbox:id,workspace_id",
+            "agent_sandbox:claim_name",
             "agent_action:idempotency_key",
             "agent_action:lane_key",
             "provider_event:scope_key",
@@ -174,7 +176,9 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                     SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(?) AND contype = 'f'
                         AND confdeltype NOT IN ('c','n')
                     """, String.class, relation);
-            assertThat(blocking).as("%s shared references", table).isSubsetOf("sfk_config_audit_event_workspace_id");
+            assertThat(blocking)
+                    .as("%s shared references", table)
+                    .isSubsetOf("sfk_agent_sandbox_workspace", "sfk_config_audit_event_workspace_id");
             return;
         }
 
