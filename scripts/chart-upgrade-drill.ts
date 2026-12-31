@@ -39,6 +39,11 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 /** The candidate's review fixture, and the review it seeds with its practice and item. */
 const FIXTURE = "server/application/src/test/resources/db/practice-native/result-parent.sql";
 const REVIEW = "00000000-0000-0000-0000-000000978011";
+/** The fixture's pull request. The fixture also fits releases whose items have no tool, and the migrated schema requires one. */
+const FIXTURE_ITEM = `INSERT INTO item(id,workspace_id,kind,source_id)
+VALUES(978006,978001,'scm.pull_request',42);`;
+const ITEM_WITH_TOOL = `INSERT INTO item(id,workspace_id,kind,source_id,source_tool)
+VALUES(978006,978001,'scm.pull_request',42,'GITHUB');`;
 /** A goal of a person in the previous release. The migration compares each goal with its copy before it drops the table. */
 const GOAL = {
 	account: 978_010,
@@ -48,6 +53,10 @@ const GOAL = {
 /** The review model's endpoint, which nothing answers: the review ends before it calls a model. */
 const MODEL_URL = "http://127.0.0.1:9/v1";
 const PROTOCOL = "openai-completions";
+/** The sandbox namespace of a previous release's test install (its scripts/kubernetes-cluster.ts). */
+const SANDBOXES = "hephaestus-sandboxes";
+/** Keeps the drill's sandbox claim until the drill removes it. */
+const FINALIZER = "hephaestus.build/upgrade-drill";
 const SIGN_IN = `${RELEASE}-upgrade-sign-in`;
 
 const { values } = parseArgs({
@@ -186,6 +195,7 @@ try {
 		]);
 	}
 	if (stops.length > 0) {
+		await removesLeftSandbox();
 		console.log("Phase 2: the new chart migrates with every role stopped.");
 		// Phase 2: the new chart migrates with every role stopped; Helm waits for the migration Job.
 		await cluster(
@@ -247,10 +257,99 @@ async function keepsRenamedKeys() {
 	}
 }
 
+/**
+ * A stopped server can leave a sandbox behind. The commands of docs/admin/upgrade.mdx § Remove previous sandbox
+ * workloads must refuse to go on while it cannot be deleted, and must remove it on the next run.
+ */
+async function removesLeftSandbox() {
+	const api = "sandboxclaims.extensions.agents.x-k8s.io";
+	const installed = await output("kubectl", [
+		"get",
+		"crd",
+		api,
+		"--ignore-not-found",
+		"-o",
+		"name",
+	]);
+	if (installed.trim() === "") {
+		return;
+	}
+	const guide = await readFile(path.join(ROOT, "docs/admin/upgrade.mdx"), "utf8");
+	const commands =
+		/### Remove previous sandbox workloads\n[\s\S]*?\n {3}```bash\n(?<block>[\s\S]*?)\n {3}```/u.exec(
+			guide,
+		)?.groups?.block;
+	if (commands === undefined) {
+		throw new Error("docs/admin/upgrade.mdx has no commands that remove the previous sandboxes");
+	}
+	const remove = async () =>
+		output("bash", ["-c", commands], {
+			env: { ...process.env, sandbox_namespace: SANDBOXES },
+		});
+	const name = "upgrade-drill-left";
+	const claim = {
+		apiVersion: "extensions.agents.x-k8s.io/v1beta1",
+		kind: "SandboxClaim",
+		metadata: {
+			name,
+			namespace: SANDBOXES,
+			labels: { "hephaestus.build/sandbox-id": randomUUID() },
+			finalizers: [FINALIZER],
+		},
+		spec: { warmPoolRef: { name: `${RELEASE}-sandbox-review` } },
+	};
+	await output("kubectl", ["apply", "--filename", "-"], { input: JSON.stringify(claim) });
+	await run("kubectl", [
+		"--namespace",
+		SANDBOXES,
+		"wait",
+		"--for=create",
+		`pod/${name}`,
+		"--timeout=5m",
+	]);
+	let refusal: unknown;
+	try {
+		await remove();
+	} catch (error) {
+		refusal = error;
+	}
+	if (refusal === undefined) {
+		throw new Error(
+			"The commands that remove the previous sandboxes passed while a claim remained",
+		);
+	}
+	// Only the drill's own finalizer goes. The one of the foreground deletion still waits for the Pod.
+	const left = asRecord(
+		parseJson(
+			await output("kubectl", ["--namespace", SANDBOXES, "get", api, name, "--output", "json"]),
+		),
+		"sandbox claim",
+	);
+	const finalizers = asArray(
+		asRecord(left.metadata, "claim metadata").finalizers,
+		"claim finalizers",
+	).filter((finalizer) => finalizer !== FINALIZER);
+	await run("kubectl", [
+		"--namespace",
+		SANDBOXES,
+		"patch",
+		api,
+		name,
+		"--type=merge",
+		"--patch",
+		JSON.stringify({ metadata: { finalizers } }),
+	]);
+	await remove();
+	console.log(
+		"The commands of the upgrade guide removed the sandbox that the stopped server left.",
+	);
+}
+
 /** Saves a goal in the previous release, and answers false if that release has no table of personal goals. */
 async function savePersonalGoal(): Promise<boolean> {
 	const table = await psql("SELECT to_regclass('public.personal_goal') IS NOT NULL");
-	if (table !== "t") {
+	if (table.trim() !== "t") {
+		console.log("The previous release has no table of personal goals, so the drill checks none.");
 		return false;
 	}
 	await psql(`BEGIN;
@@ -361,8 +460,12 @@ async function previousReleaseTakesReview(release: string, previousRevision: num
  * § Start of a queued review).
  */
 async function takesQueuedReview(release: string, deployment: unknown) {
+	const fixture = await readFile(path.join(ROOT, FIXTURE), "utf8");
+	if (!fixture.includes(FIXTURE_ITEM)) {
+		throw new Error(`${FIXTURE} does not hold its pull request in the expected form.`);
+	}
 	try {
-		await psql(await readFile(path.join(ROOT, FIXTURE), "utf8"));
+		await psql(fixture.replace(FIXTURE_ITEM, ITEM_WITH_TOOL));
 	} catch (error) {
 		throw new Error(
 			`The candidate's fixture ${FIXTURE} does not fit the migrated schema: ${error instanceof Error ? error.message : String(error)}`,
