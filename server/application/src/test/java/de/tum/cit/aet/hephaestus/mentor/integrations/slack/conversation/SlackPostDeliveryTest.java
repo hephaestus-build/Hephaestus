@@ -9,17 +9,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -43,8 +39,7 @@ class SlackPostDeliveryTest extends BaseUnitTest {
         when(replies.payload(any()))
                 .thenReturn(new ConversationSlackReplies.Payload(UUID.randomUUID(), null, null, null, null));
         adapter = new SlackMessageContent(
-                        mock(AgentActions.class),
-                        mock(FeedbackCopyLocations.class),
+                        mock(SlackNoticeContent.class),
                         beans.getBeanProvider(SlackMessageService.class),
                         replies,
                         mock(ConversationSlackMessages.class),
@@ -54,8 +49,6 @@ class SlackPostDeliveryTest extends BaseUnitTest {
                         mock(Workspaces.class),
                         EgressGuards.open(),
                         mock(SlackReplyRemoval.class),
-                        beans.getBeanProvider(SlackOnboardingService.class),
-                        mock(MessageTeams.class),
                         mock(SlackChannelActivation.class))
                 .adapter(SlackMessageAdapter.POST);
     }

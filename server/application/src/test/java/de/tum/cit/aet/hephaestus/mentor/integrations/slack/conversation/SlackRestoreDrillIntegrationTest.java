@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.Kind;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackKind;
@@ -23,7 +22,6 @@ import de.tum.cit.aet.hephaestus.actions.action.RestoreBarrierReport;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
@@ -35,11 +33,9 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -141,8 +137,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         conversations.bindSlackIdentity(workspace, main.getId(), TEAM, "U1", DM);
         var beans = new StaticListableBeanFactory(Map.of("slack", slack));
         adapter = new SlackMessageContent(
-                        mock(AgentActions.class),
-                        mock(FeedbackCopyLocations.class),
+                        mock(SlackNoticeContent.class),
                         beans.getBeanProvider(SlackMessageService.class),
                         replies,
                         messages,
@@ -152,8 +147,6 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         workspaceSummaries,
                         guard,
                         context.getBean(SlackReplyRemoval.class),
-                        beans.getBeanProvider(SlackOnboardingService.class),
-                        mock(MessageTeams.class),
                         mock(SlackChannelActivation.class))
                 .adapter(SlackMessageAdapter.POST);
         executor = ActionTestSupport.withAdapter(context, adapter);

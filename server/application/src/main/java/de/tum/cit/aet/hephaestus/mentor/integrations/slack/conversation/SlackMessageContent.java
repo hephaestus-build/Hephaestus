@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation;
 
 import com.slack.api.model.Message;
 import com.slack.api.model.block.LayoutBlock;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.actions.action.ActionEnded;
@@ -11,7 +10,6 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionRef;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.CheckResult;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackKind;
@@ -25,7 +23,6 @@ import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter.ReadReply;
 import de.tum.cit.aet.hephaestus.actions.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
@@ -33,14 +30,12 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages.S
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
@@ -59,7 +54,6 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -69,15 +63,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class SlackMessageContent implements SlackMessageAdapter.Owner {
-    private @Nullable MentorSlack mentor;
-
-    @Autowired(required = false)
-    void mentor(MentorSlack runtime) {
-        this.mentor = runtime;
-    }
-
-    private final AgentActions actions;
-    private final FeedbackCopyLocations locations;
+    private final SlackNoticeContent notices;
     private final ObjectProvider<SlackMessageService> slack;
     private final ConversationSlackReplies replies;
     private final ConversationSlackMessages messages;
@@ -87,8 +73,6 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     private final Workspaces workspaces;
     private final OutboundEgressGuard egressGuard;
     private final SlackReplyRemoval removals;
-    private final ObjectProvider<SlackOnboardingService> onboarding;
-    private final MessageTeams connections;
     private final SlackChannelActivation activation;
     static final String NOTICE_OUTDATED = "NOTICE_OUTDATED";
 
@@ -124,8 +108,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         if (kind.equals(SlackMessageAdapter.NOTICE)) {
             if (writeStarted) return true;
             requireWriteAllowed();
-            var notice = mapper.treeToValue(body, SlackNotice.class);
-            return notice.mentor() == null || (mentor != null && mentor.current(workspaceId, notice));
+            return notices.mayGo(workspaceId, mapper.treeToValue(body, SlackNotice.class));
         }
         var payload = replies.payload(body);
         // Nothing takes a person's erasure back.
@@ -256,25 +239,16 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     }
 
     private Plan notice(ActionAttempt attempt) {
-        long workspaceId = Objects.requireNonNull(attempt.workspaceId());
-        var recipient = attempt.nativeRecipient();
-        if (recipient == null
-                || connections
-                        .findActive(workspaceId)
-                        .filter(team -> team.teamId().equals(recipient.teamId()))
-                        .isEmpty()) return new Finished(unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE));
         var notice = mapper.treeToValue(attempt.payload(), SlackNotice.class);
-        var links = onboarding.getIfAvailable();
-        if (notice.linkAccount() && links == null)
-            return new Finished(unavailable(attempt, ActionStopReason.NOT_CONFIGURED));
-        List<LayoutBlock> blocks = notice.linkAccount() && links != null ? links.linkCtaBlocks() : List.of();
+        var refusal = notices.refusal(attempt, notice);
+        if (refusal != null) return new Finished(unavailable(attempt, refusal));
         // Only an earlier notice can be older than the edit that asks for this one.
         String oldestTs = attempt.lookFirst() ? notice.postedAfter() : notice.messageTs();
 
         return noticePost(
                 attempt,
                 new Destination(notice.channelId(), notice.threadTs(), oldestTs),
-                blocks,
+                notices.blocks(notice),
                 notice.text(),
                 Set.of());
     }
@@ -560,7 +534,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     public void ended(ActionEnded ended) {
         if (ended.wanted() == Wanted.GONE) return;
         if (ended.kind().equals(SlackMessageAdapter.NOTICE)) {
-            if (ended.idempotencyKey().contains(":mentor:")) endMentorNotice(ended);
+            notices.ended(ended);
             return;
         }
         if (ended.kind().equals(SlackMessageAdapter.CONSENT)) {
@@ -578,36 +552,6 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         replies.forgetRedacted(
                 Objects.requireNonNull(ended.workspaceId()),
                 List.of(ConversationSlackReplies.entryOf(ended.idempotencyKey())));
-    }
-
-    /** The delivery key stays with the original account. The subject follows a verified account claim. */
-    private void endMentorNotice(ActionEnded ended) {
-        long workspace = Objects.requireNonNull(ended.workspaceId());
-        var key = ended.idempotencyKey().split(":", -1);
-        if (key.length != 8
-                || !"slack_notice".equals(key[0])
-                || !Long.toString(workspace).equals(key[1])
-                || !"mentor".equals(key[5])) throw new IllegalStateException("Invalid mentor notice key");
-        var receipt = ended.state() == ActionState.DONE && ended.readbackRef() != null
-                ? Receipt.from(mapper, ended.readbackRef())
-                : null;
-        if (ended.state() == ActionState.DONE || ended.state() == ActionState.UNCERTAIN) {
-            var owner = actions.subjectAccount(workspace, ended.id());
-            if (owner.isPresent()) {
-                locations.keepSlackAnswer(
-                        workspace,
-                        owner.orElseThrow(),
-                        ended.id(),
-                        receipt == null
-                                ? SlackReplyDeletion.possible(key[2], key[3], key[4])
-                                : SlackReplyDeletion.locator(
-                                        key[2],
-                                        receipt.channelId(),
-                                        receipt.ts(),
-                                        ended.id().toString()));
-            }
-        }
-        if (mentor != null) mentor.ended(ended, key[7], receipt != null);
     }
 
     private void settle(ActionEnded ended) {
