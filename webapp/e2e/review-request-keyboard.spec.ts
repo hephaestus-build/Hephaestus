@@ -12,7 +12,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { getResponse, http, HttpResponse } from "msw";
 
-import type { ReviewDetail } from "@/api/types.gen";
+import type { FeedbackPlan, ReviewDetail } from "@/api/types.gen";
 import { reviewDetail, reviewDetailRunning } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 import {
@@ -64,6 +64,9 @@ function reviewServer() {
 		http.get(`*/workspaces/${WORKSPACE}/work/items`, () => HttpResponse.json({ content: [] })),
 		http.get(`${ws}/workspace-overview`, () => HttpResponse.json(ACROSS_WORKSPACE)),
 		http.get(`${ws}/tiles`, () => HttpResponse.json(ACROSS_WORKSPACE_TILES)),
+		http.get(`${ws}/items/:item/feedback-plan`, () =>
+			HttpResponse.json({ n: 0, entries: [], canDecide: false } satisfies FeedbackPlan),
+		),
 		http.get(`${ws}/reviews`, () => {
 			const rows = asked ? [requested(), completed] : [completed];
 			return HttpResponse.json({

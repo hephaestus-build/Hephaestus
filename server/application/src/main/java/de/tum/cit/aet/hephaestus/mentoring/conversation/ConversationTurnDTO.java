@@ -43,7 +43,7 @@ public record ConversationTurnDTO(
                 requiredMode = RequiredMode.REQUIRED)
         long scopeEpoch,
 
-        @NonNull Surface surface,
+        ConversationEntryDTO.@NonNull Surface surface,
 
         @Schema(
                 description =
@@ -111,13 +111,5 @@ public record ConversationTurnDTO(
     public enum WaitingFor {
         /** A server may start it, and every Hephaestus slot of the deployment is taken. */
         CAPACITY,
-    }
-
-    public enum Surface {
-        APP,
-        /** A direct message in a connected tool. */
-        TOOL,
-        /** Proactive work starts from a real system entry, never a developer's fabricated question. */
-        SYSTEM,
     }
 }

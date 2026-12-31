@@ -433,11 +433,11 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         UUID report = report();
         Supplier<Boolean> write = operation.equals("reserve")
                 ? () -> call(report).openIfCurrent().isPresent()
-                : () -> {
+                : () -> Boolean.TRUE.equals(transactions.execute(status -> {
                     runs.ended(subject(report).key(), ANSWER, null);
-                    // The end of a run whose report is gone changes nothing.
+                    // The end of a run whose report is gone changes nothing. After the commit the erasure can win.
                     return filings.existsById(report);
-                };
+                }));
         Supplier<Boolean> erase =
                 () -> Boolean.TRUE.equals(transactions.execute(status -> deletion.selected(List.of(report)) == 1));
 

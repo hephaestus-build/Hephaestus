@@ -6,4 +6,4 @@
 
 These addresses are gone: `GET …/activity/people` and all addresses under it, `GET …/activity/me`, `GET …/activity/me/work`, `GET …/activity/work`, `GET …/activity/facets` and `GET …/activity/hidden-contributors`. For the people of a workspace, use `GET …/people`.
 
-The alerts `HephaestusActivityLatencyBudgetBurnFast` and `HephaestusActivityLatencyBudgetBurnSlow` now also cover `GET …/work/overview`.
+The alerts `HephaestusActivityLatencyBudgetBurnFast` and `HephaestusActivityLatencyBudgetBurnSlow` now also cover the overview, the lists, the counts and the durations of work.

@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSavedFiles;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
@@ -103,8 +104,9 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             rows,
             Clock.fixed(NOW, ZoneOffset.UTC),
             new GitLabChanges(pulls, issues, discussions, linked, items, permissions, catalog, mapper));
+    private final ScmSavedFiles savedFiles = mock();
     private final GitLabSourceReader reader =
-            new GitLabSourceReader(activity, items, new ChangeSections(items, mapper), inventory, mapper);
+            new GitLabSourceReader(activity, items, savedFiles, new ChangeSections(items, mapper), inventory, mapper);
 
     private void connect(String host) {
         connect(host, 5, 1);
@@ -226,7 +228,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         assertThat(reader.authorize(calibration, ITEM, version.value())).isEmpty();
         assertThat(reader.standing(calibration, ITEM)).contains(standing);
         var files = mock(SourceOperations.Files.class);
-        when(items.savedFiles(ITEM, "b".repeat(40))).thenReturn(files);
+        when(savedFiles.at(ITEM, "b".repeat(40))).thenReturn(files);
         assertThat(reader.files(
                         calibration, ITEM, version.value(), new Tree(RepositoryTreeContentSource.KIND, "b".repeat(40))))
                 .contains(files);
