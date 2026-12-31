@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
@@ -127,6 +128,7 @@ import reactor.core.publisher.Mono;
 
 /** Runs the first read over the one GitLab sync body and real job transactions; provider responses are controlled. */
 class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final OffsetDateTime AFTER_THE_LAST_CHANGE = OffsetDateTime.parse("2026-03-01T00:00:00Z");
 
     @Autowired
     private GitLabProjectAdmission projectAdmission;
@@ -311,6 +313,62 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     @Test
     void shouldStoreAnUnchangedIssueAndMergeRequestOnTheNextRead() {
         long id = workspace.getId();
+        var failedIssue = mock(GitLabIssueProcessor.class);
+        var failedMerge = mock(GitLabMergeRequestProcessor.class);
+        when(failedIssue.processFromSync(any(), any())).thenThrow(new IllegalStateException("store refused"));
+        when(failedMerge.processFromSync(any(), any())).thenThrow(new IllegalStateException("store refused"));
+        readOneIssueAndMergeRequest(failedIssue, failedMerge, null);
+
+        assertThat(progress.waitingItems(id)).isEqualTo(2);
+        assertThat(issueRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 3))
+                .isEmpty();
+        assertThat(mergeRequestRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 7))
+                .isEmpty();
+        readOneIssueAndMergeRequest(issueWriter, mergeRequestWriter, AFTER_THE_LAST_CHANGE);
+        assertThat(issueRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 3))
+                .isPresent();
+        assertThat(mergeRequestRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 7))
+                .isPresent();
+        assertThat(progress.waitingItems(id)).isZero();
+    }
+
+    /** The upgrade takes the words and the author from work that was never read whole, and leaves its number to read. */
+    @Test
+    void shouldListWorkAgainThatTheUpgradeLeftWithoutItsWords() {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        String shown = "SELECT f.kind, f.reference, f.visible, f.title, f.url, p.login FROM gitlab.item_facts f"
+                + " LEFT JOIN gitlab.item_people w ON w.source_id = f.source_id AND w.role = 'AUTHOR'"
+                + " LEFT JOIN \"user\" p ON p.id = w.user_id WHERE f.repository_id = " + first.getId()
+                + " ORDER BY f.kind";
+        readOneIssueAndMergeRequest(issueWriter, mergeRequestWriter, null);
+        var before = owner.queryForList(shown);
+        assertThat(before)
+                .hasSize(2)
+                .allSatisfy(
+                        work -> assertThat(work).containsEntry("visible", true).containsEntry("login", "author"));
+        for (String table : List.of("issue", "merge_request"))
+            owner.update("UPDATE gitlab." + table
+                    + " SET author_id = NULL, title = NULL, description = NULL, web_url = NULL WHERE project_id = "
+                    + first.getId());
+        var read = projectAdmission.capture(workspace.getId(), first).orElseThrow();
+        progress.retryLater(read, SyncCursorKind.ISSUE, 3);
+        progress.retryLater(read, SyncCursorKind.PULL_REQUEST, 7);
+        assertThat(owner.queryForList(shown))
+                .hasSize(2)
+                .allSatisfy(work -> assertThat(work).containsEntry("visible", false));
+
+        readOneIssueAndMergeRequest(issueWriter, mergeRequestWriter, AFTER_THE_LAST_CHANGE);
+
+        assertThat(owner.queryForList(shown)).isEqualTo(before);
+        assertThat(progress.waitingItems(workspace.getId())).isZero();
+    }
+
+    /** GitLab gives both only without a lower time limit, or when the read names their numbers. */
+    private void readOneIssueAndMergeRequest(
+            GitLabIssueProcessor issueStore,
+            GitLabMergeRequestProcessor mergeRequestStore,
+            @Nullable OffsetDateTime after) {
+        long id = workspace.getId();
         var client = mock(GitLabGraphQlClientProvider.class);
         when(client.getRateLimitRemaining(id)).thenReturn(100);
         when(client.forScope(eq(id), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
@@ -334,7 +392,9 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                     "userNotesCount",
                     0,
                     "webUrl",
-                    "https://gitlab.com/initial-group/a/-/" + (issue ? "issues/" : "merge_requests/") + number);
+                    "https://gitlab.com/initial-group/a/-/" + (issue ? "issues/" : "merge_requests/") + number,
+                    "author",
+                    Map.of("id", "gid://gitlab/User/77", "username", "author", "name", "Author"));
             boolean present = request.variables().get("updatedAfter") == null
                     && (request.variables().get("iids") == null
                             || List.of(number).equals(request.variables().get("iids")));
@@ -355,43 +415,10 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                                             nodes))),
                     List.of()));
         }));
-        var failedIssue = mock(GitLabIssueProcessor.class);
-        var failedMerge = mock(GitLabMergeRequestProcessor.class);
-        when(failedIssue.processFromSync(any(), any())).thenThrow(new IllegalStateException("store refused"));
-        when(failedMerge.processFromSync(any(), any())).thenThrow(new IllegalStateException("store refused"));
         new GitLabIssueSyncService(
                         client,
                         graphQlResponseHandler,
-                        failedIssue,
-                        mock(),
-                        gitLabProperties,
-                        projectAdmission,
-                        progress,
-                        new GitLabListReader(client, graphQlResponseHandler, gitLabProperties))
-                .syncIssues(id, first, null);
-        new GitLabMergeRequestSyncService(
-                        client,
-                        graphQlResponseHandler,
-                        failedMerge,
-                        mock(),
-                        mock(),
-                        gitLabProperties,
-                        mock(),
-                        projectAdmission,
-                        progress,
-                        new GitLabListReader(client, graphQlResponseHandler, gitLabProperties))
-                .syncMergeRequests(id, first, null);
-
-        assertThat(progress.waitingItems(id)).isEqualTo(2);
-        assertThat(issueRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 3))
-                .isEmpty();
-        assertThat(mergeRequestRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 7))
-                .isEmpty();
-        var after = OffsetDateTime.parse("2026-03-01T00:00:00Z");
-        new GitLabIssueSyncService(
-                        client,
-                        graphQlResponseHandler,
-                        issueWriter,
+                        issueStore,
                         mock(),
                         gitLabProperties,
                         projectAdmission,
@@ -401,7 +428,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         new GitLabMergeRequestSyncService(
                         client,
                         graphQlResponseHandler,
-                        mergeRequestWriter,
+                        mergeRequestStore,
                         mock(),
                         mock(),
                         gitLabProperties,
@@ -410,11 +437,6 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                         progress,
                         new GitLabListReader(client, graphQlResponseHandler, gitLabProperties))
                 .syncMergeRequests(id, first, after);
-        assertThat(issueRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 3))
-                .isPresent();
-        assertThat(mergeRequestRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 7))
-                .isPresent();
-        assertThat(progress.waitingItems(id)).isZero();
     }
 
     @Test

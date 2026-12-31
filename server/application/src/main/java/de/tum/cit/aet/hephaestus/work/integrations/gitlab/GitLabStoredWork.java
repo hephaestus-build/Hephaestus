@@ -202,8 +202,7 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
         var decision = GitLabGeneralWords.reviewDecision(
                 change.getDetailedMergeStatus(),
                 reviewers.existsByMergeRequest_IdAndState(change.getId(), Reviewer.State.REQUESTED_CHANGES),
-                change.getApproved(),
-                approvals.existsByMergeRequest_IdAndWithdrawnAtIsNull(change.getId()));
+                change.getApproved());
         var state = change.getState();
         return new StoredChange(
                 new StoredWork(

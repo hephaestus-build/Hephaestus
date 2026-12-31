@@ -76,7 +76,7 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
     @ColumnDefault("false")
     private boolean draft;
 
-    /** GitLab's answer whether the required approvals are there. Null when GitLab did not say it. */
+    /** Whether the required approvals are there and GitLab lists at least one. Null when GitLab did not say it. */
     private @Nullable Boolean approved;
 
     /** GitLab's own word, in lower case. Null when GitLab did not say it. */

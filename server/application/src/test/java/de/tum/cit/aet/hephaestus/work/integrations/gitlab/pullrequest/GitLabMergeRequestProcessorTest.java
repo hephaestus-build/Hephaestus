@@ -810,7 +810,12 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             assertThat(stored.getDetailedMergeStatus()).isEqualTo("not_approved");
             assertThat(stored.getHeadPipelineStatus()).isEqualTo("failed");
 
-            read(readAt.plusSeconds(1), true, "mergeable", GitLabHeadPipeline.NO_PIPELINE, null);
+            read(
+                    readAt.plusSeconds(1),
+                    true,
+                    "mergeable",
+                    GitLabHeadPipeline.NO_PIPELINE,
+                    List.of(lookup(NATIVE_APPROVER_ID)));
             assertThat(stored.getApproved()).isTrue();
             assertThat(stored.getDetailedMergeStatus()).isEqualTo("mergeable");
             assertThat(stored.getHeadPipelineSha()).isEqualTo(HEAD);
@@ -835,6 +840,14 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             assertThat(published()).last().isInstanceOf(ScmDomainEvent.ReviewSubmitted.class);
         }
 
+        /** GitLab calls a project without approval rules approved while nobody approved. */
+        @Test
+        void shouldNotCallItApprovedWhenNobodyApproved() {
+            read(readAt, true, "mergeable", GitLabHeadPipeline.NOT_CAPTURED, List.of());
+
+            assertThat(stored.getApproved()).isFalse();
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {"checking", "approvals_syncing"})
         void shouldConfirmNothingWhileGitLabStillSettlesTheMergeRequest(String status) {
@@ -848,6 +861,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         void shouldKeepTheApprovalsWhenTheApproversWereNotRead() {
             read(readAt, true, "mergeable", GitLabHeadPipeline.NOT_CAPTURED, null);
 
+            assertThat(stored.getApproved()).isNull();
             assertThat(approval.getWithdrawnAt()).isNull();
             verifyNoInteractions(events);
         }
