@@ -251,7 +251,19 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/connections/{connectionId}/repositories/available", "A repository name; no review content."),
             Map.entry(
                     W + "/connections/{connectionId}/repositories/{nativeId}",
-                    "The name and state of a repository; no review content."));
+                    "The name and state of a repository; no review content."),
+            Map.entry(
+                    W + "/work/slack/channels/{channelId}/members",
+                    "SlackChannelMembersDTO: people of the workspace; no review content."),
+            Map.entry(
+                    W + "/work/slack/threads/{itemId}/messages",
+                    "Slack messages. It refuses the items of every other tool, as the probed route of the thread does."),
+            Map.entry(
+                    W + "/conversation/entries/{entryId}/thread",
+                    "The caller's own Mentor session, addressed by their account. No session runs here."),
+            Map.entry(
+                    W + "/conversations/search",
+                    "The caller's own Mentor session, addressed by their account. No session runs here."));
 
     /**
      * Probed GET routes that serve no review content, by path below the API prefix, with the reason. The sweep still
@@ -328,13 +340,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/work/outline/documents/{itemId}/comparison",
                     "Two Outline revisions require an admitted document."),
             Map.entry(W + "/work/slack/channels", "SlackChannelDTO: names and sync state of Slack channels."),
-            Map.entry(
-                    W + "/work/slack/channels/{channelId}/members", "SlackChannelMembersDTO: people of the workspace."),
             Map.entry(W + "/work/slack/threads", "Slack threads that the member may list; no board is one."),
             Map.entry(
                     W + "/work/slack/threads/{itemId}",
                     "Refuses the items of every other tool; the shared item route is probed."),
-            Map.entry(W + "/work/slack/threads/{itemId}/messages", "Refuses the items of every other tool."),
             Map.entry(W + "/work/sources", "Tool names for the current member."),
             Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
             Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),
@@ -878,8 +887,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         List<String> names = new ArrayList<>();
         for (var parameter : route.handler().getMethodParameters()) {
             var param = parameter.getParameterAnnotation(RequestParam.class);
-            if (param == null || !param.required() || !ValueConstants.DEFAULT_NONE.equals(param.defaultValue()))
-                continue;
+            // Spring also reads a parameter whose type is nullable as optional.
+            if (param == null
+                    || parameter.isOptional()
+                    || !param.required()
+                    || !ValueConstants.DEFAULT_NONE.equals(param.defaultValue())) continue;
             String name = param.name().isEmpty() ? param.value() : param.name();
             // A map without a name takes every parameter of the request. With a name it is one required parameter.
             if (name.isEmpty() && Map.class.isAssignableFrom(parameter.getParameterType())) continue;
@@ -997,7 +1009,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "trialId",
                     "pairingId",
                     "versionId",
-                    "comparisonId")) sample.put(name, uuid);
+                    "comparisonId",
+                    "caseId",
+                    "version",
+                    "practiceVersion")) sample.put(name, uuid);
+            sample.put("workflow", "s");
             sample.put("itemId", "1");
             sample.put("review", uuid);
             sample.put("run", uuid);
@@ -1191,6 +1207,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         shared.put("itemId", Long.toString(review.itemId()));
         shared.put("callId", step(review.resultId(), "read-board", BOARD));
         shared.put("comparisonId", UUID.randomUUID().toString());
+        shared.put("caseId", UUID.randomUUID().toString());
+        shared.put("version", review.versionId().toString());
+        shared.put("practiceVersion", review.versionId().toString());
+        shared.put("workflow", scenario.practice().getSlug());
         shared.put("from", UUID.randomUUID().toString());
         shared.put("to", UUID.randomUUID().toString());
         shared.put("url", standing.url());
