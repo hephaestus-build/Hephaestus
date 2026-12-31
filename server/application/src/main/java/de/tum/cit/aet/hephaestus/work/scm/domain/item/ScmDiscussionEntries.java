@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.mentor.together.Entry;
+import de.tum.cit.aet.hephaestus.mentoring.together.Entry;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;

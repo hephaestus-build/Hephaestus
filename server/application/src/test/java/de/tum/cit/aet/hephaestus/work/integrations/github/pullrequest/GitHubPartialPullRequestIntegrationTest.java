@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
@@ -63,14 +64,13 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomme
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.GitHubPullRequestReviewThreadEventHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.dto.GitHubPullRequestReviewThreadEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.OpeningAssertions;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -163,7 +163,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private ConnectionRepository connections;
@@ -220,12 +220,11 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         workspace = workspaces.save(workspace);
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
         WorkspaceTestFixtures.linkOrganization(workspace, organization.getId());
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setNativeId(repository.getNativeId());
-        monitor.setNameWithOwner(repository.getNameWithOwner());
-        monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        monitors.save(monitor);
+        monitors.save(connectedRepository(
+                workspace,
+                WorkspaceTestFixtures.sourceId(workspace.getId()),
+                repository.getNameWithOwner(),
+                repository.getNativeId()));
     }
 
     @Autowired
@@ -350,7 +349,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         else receive(Partial.valueOf(delivery), work);
 
         assertThat(jdbc.queryForList("""
-                        SELECT l.name FROM issue_label il JOIN label l ON l.id = il.label_id WHERE il.issue_id = ?
+                        SELECT l.name FROM github.pull_request_label il JOIN github.label l ON l.id = il.label_id WHERE il.pull_request_id = ?
                         """, String.class, stored().getId())).containsExactly("delivered");
     }
 
@@ -454,7 +453,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     void shouldFillARowOfTheLastReleaseOnce() throws Exception {
         sync(whole(VERSION, 3));
         jdbc.update("""
-                UPDATE issue SET is_merged = false, commits = 0, additions = 0, deletions = 0, changed_files = 0,
+                UPDATE github.pull_request SET merged = false, commits = 0, additions = 0, deletions = 0, changed_files = 0,
                     read_whole_at = NULL WHERE id = ?
                 """, stored().getId());
         assertThat(stored().isMerged()).isTrue();
@@ -473,7 +472,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     void shouldCorrectARowOfTheLastReleaseThroughTheSync() throws Exception {
         sync(whole(VERSION, 3));
         jdbc.update("""
-                UPDATE issue SET is_merged = false, commits = 0, additions = 0, deletions = 0, changed_files = 0,
+                UPDATE github.pull_request SET merged = false, commits = 0, additions = 0, deletions = 0, changed_files = 0,
                     read_whole_at = NULL WHERE id = ?
                 """, stored().getId());
         assertThat(mergedFlag()).isFalse();
@@ -672,7 +671,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheVersionOfARowThatTheLastReleaseStoredWithAnEmptyDescription(boolean fromWebhook)
             throws Exception {
         sync(whole(VERSION, 3));
-        jdbc.update("UPDATE issue SET body = '' WHERE id = ?", stored().getId());
+        jdbc.update("UPDATE github.pull_request SET body = '' WHERE id = ?", stored().getId());
         String version = version();
 
         if (fromWebhook) webhook(whole("2025-10-28T22:00:00Z", 3).putNull("body"));
@@ -786,7 +785,9 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         for (int number = 1; number <= 4; number++) {
             sync(merged(VERSION).put("id", 9_000L + number).put("number", number));
         }
-        jdbc.update("UPDATE issue SET deleted_at = now() WHERE repository_id = ? AND number = 4", repository.getId());
+        jdbc.update(
+                "UPDATE github.pull_request SET deleted_at = now() WHERE repository_id = ? AND number = 4",
+                repository.getId());
 
         assertThat(numbersToReread()).containsExactlyInAnyOrder(1, 2, 3);
         assertThat(pullRequests.findNumbersToReread(-1L, repository.getId(), Instant.parse(VERSION), Limit.of(2)))
@@ -1037,8 +1038,8 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
 
     /** The column itself: {@link PullRequest#isMerged} also reads the merge time. */
     private boolean mergedFlag() {
-        return Boolean.TRUE.equals(
-                jdbc.queryForObject("SELECT is_merged FROM issue WHERE id = ?", Boolean.class, stored().getId()));
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT merged FROM github.pull_request WHERE id = ?", Boolean.class, stored().getId()));
     }
 
     private List<Integer> numbersToReread() {

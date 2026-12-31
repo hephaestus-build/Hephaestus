@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.GitRepository;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -64,7 +64,7 @@ public class CommitIdentityResolution {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "repository_id", nullable = false)
     @OnDelete(action = OnDeleteAction.CASCADE)
-    private Repository repository;
+    private GitRepository repository;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "commit_id", nullable = false)

@@ -464,13 +464,19 @@ Then `ScmWorkspaceContentEraser` publishes `ScmMirrorErasedEvent` in its transac
 Work clears the evidence and activity for that import and retires its repository items.
 The Mentor signals a change to the conversation context.
 After Work removes the monitors, `UnusedRepositories` checks for remaining monitors and live repository items across all workspaces.
-If neither remains, it publishes `RepositoryAboutToBeDeletedEvent` and deletes the repository.
+If neither remains, it asks the tool to delete the repository.
 
-The eraser releases the organization link of the connection.
-The organization row stays.
-If no other workspace holds the organization, the eraser removes its teams and memberships.
+The eraser releases the link of the connection to its GitHub organization or GitLab group.
+At most one workspace holds an organization or a group.
+Each tool then erases its own rows through `ToolRootErasure`.
 
-A team without an organization can still have a parent team, a repository permission or a review request.
+For GitHub, `GitHubRootErasure` removes the teams and the memberships of the organization. The organization row stays.
+For GitLab, `GitLabRootErasure` removes the group and the groups below it, with their members.
+A subgroup that another link holds stays, with the groups below it.
+A group below a held group also stays, because the list of the held group decides about it.
+A purge removes all settings that the workspace has for teams and groups.
+
+A GitHub team without an organization can still have a parent team, a repository permission or a review request.
 The eraser checks these links before it deletes repositories.
 If another import in the workspace still has a link to the team, the team and its settings stay.
 A team can also stay while another workspace with settings for it waits for a team sync.

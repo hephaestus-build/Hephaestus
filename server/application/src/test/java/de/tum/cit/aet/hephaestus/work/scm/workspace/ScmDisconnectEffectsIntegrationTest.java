@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasure
 import static de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck.insert;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -16,25 +15,20 @@ import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.Beare
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,22 +55,10 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
     private CredentialBundleConverter credentials;
 
     @Autowired
-    private OrganizationRepository organizations;
+    private ConnectedRepositoryRepository connectedRepositories;
 
     @Autowired
-    private RepositoryRepository repositories;
-
-    @Autowired
-    private RepositoryToMonitorRepository monitors;
-
-    @Autowired
-    private IssueRepository issues;
-
-    @Autowired
-    private PullRequestRepository pullRequests;
-
-    @Autowired
-    private TeamRepository teams;
+    private ConnectedProjectRepository connectedProjects;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -107,24 +89,18 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         connection = connections.saveAndFlush(connection);
         long person = Objects.requireNonNull(persistAccount("Source admin").getId());
         long contributor = persistUser("contributor").getId();
-
-        Repository repository = persistRepository(provider, "acme/own");
-        monitor(workspace, repository);
-        PullRequest pullRequest = pullRequests.save(work(new PullRequest(), repository, WORDS));
-        seedPullRequest(provider, repository, pullRequest, contributor);
-        seedOrganization(workspace, provider, repository, contributor);
-        seedReaderAndActivity(workspaceId, provider, repository);
-        check.seedReview(workspace, person, "scm.pull_request", pullRequest.getId(), connection.getId());
+        long own = github ? seedGitHub(workspace, provider, contributor) : seedGitLab(workspace, provider, contributor);
+        check.seedReview(workspace, person, "scm.pull_request", own, connection.getId());
+        long item = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM item WHERE workspace_id = ? AND kind = 'scm.pull_request'", Long.class, workspaceId));
+        insert("review_scope_repository", Map.of("workspace_id", workspaceId, "item_id", item));
         insert(
                 "item_event",
                 Map.of(
                         "workspace_id",
                         workspaceId,
                         "item_id",
-                        Objects.requireNonNull(jdbc.queryForObject(
-                                "SELECT id FROM item WHERE workspace_id = ? AND kind = 'scm.pull_request'",
-                                Long.class,
-                                workspaceId)),
+                        item,
                         "name",
                         "scm.pull_request.opened",
                         "found_by",
@@ -134,54 +110,17 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "evidence",
                         "{\"title\":\"" + WORDS + "\"}"));
         check.seedSync(workspaceId, Objects.requireNonNull(connection.getId()), kind);
-        shareRepositoryWithAnotherWorkspace(workspace, provider);
+        shareWorkWithAnotherWorkspace(workspace, provider, github);
 
         var tables = DisconnectErasureCheck.derivedTables();
-        tables.put(
-                Erased.WORK,
-                Set.of(
-                        "repository",
-                        "label",
-                        "milestone",
-                        "issue",
-                        "issue_label",
-                        "issue_assignee",
-                        "issue_blocking",
-                        "issue_comment",
-                        "deleted_item",
-                        "pull_request_closing_issue",
-                        "pull_request_requested_reviewers",
-                        "pull_request_requested_team",
-                        "pull_request_review",
-                        "pull_request_review_comment",
-                        "pull_request_review_thread",
-                        "git_commit",
-                        "commit_contributor",
-                        "commit_file_change",
-                        "commit_identity_resolution",
-                        "commit_pull_request",
-                        "item_event"));
-        tables.put(
-                Erased.REPOSITORIES,
-                Set.of(
-                        "repository_to_monitor",
-                        "resource_reader",
-                        "review_scope_repository",
-                        "repository_collaborator"));
-        tables.put(
-                Erased.TEAMS,
-                Set.of(
-                        "team",
-                        "team_membership",
-                        "team_repository_permission",
-                        "organization_membership",
-                        "workspace_organization",
-                        "workspace_team_settings"));
-        // Activity has no table of its own. It is counted from the work.
-        tables.put(Erased.ACTIVITY, Set.of("issue"));
+        tables.putAll(github ? gitHubTables() : gitLabTables());
+        // The activity history is told from the work itself, so it goes with the work.
+        tables.put(Erased.ACTIVITY, Set.of(github ? "github.pull_request" : "gitlab.merge_request"));
         var kept = DisconnectErasureCheck.keptEverywhere();
         kept.put(Kept.OTHER_RESULTS, check.seedOtherReview(workspace, person, "chat.thread"));
-        kept.put(Kept.SHARED_WORK, "SELECT count(*) FROM issue WHERE title = 'Shared issue'");
+        kept.put(
+                Kept.SHARED_WORK,
+                "SELECT count(*) FROM %s.issue WHERE title = 'Shared issue'".formatted(github ? "github" : "gitlab"));
 
         ConnectionStrategy strategy = strategies.stream()
                 .filter(candidate -> candidate.kind().equals(kind))
@@ -190,215 +129,297 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         check.verify(connection, strategy, github, person, tables, kept);
     }
 
-    /** The first workspace follows the repository too: its disconnect must leave the other workspace's copy. */
-    private void shareRepositoryWithAnotherWorkspace(Workspace workspace, IdentityProvider provider) {
-        Repository shared = persistRepository(provider, "acme/shared");
-        issues.save(work(new Issue(), shared, "Shared issue"));
-        monitor(workspace, shared);
-        // A workspace keeps a repository only while it has an active connection to its provider.
-        Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("keeps-shared-work"));
-        if (provider.getType() == IdentityProviderType.GITHUB) {
-            WorkspaceTestFixtures.connectGitHubApp(connections, other, INSTALLATION + 1);
-        } else {
-            WorkspaceTestFixtures.connectGitLab(connections, other, provider.getServerUrl());
-        }
-        monitor(other, shared);
+    private static final Set<String> GIT = Set.of(
+            "git_repository",
+            "git_commit",
+            "commit_contributor",
+            "commit_file_change",
+            "commit_identity_resolution",
+            "item_event");
+
+    private static Map<Erased, Set<String>> gitHubTables() {
+        return Map.of(
+                Erased.WORK,
+                with(
+                        GIT,
+                        "github.repository",
+                        "github.label",
+                        "github.milestone",
+                        "github.issue",
+                        "github.issue_label",
+                        "github.issue_assignee",
+                        "github.issue_blocking",
+                        "github.pull_request",
+                        "github.pull_request_label",
+                        "github.pull_request_assignee",
+                        "github.pull_request_closing_issue",
+                        "github.pull_request_commit",
+                        "github.requested_reviewer",
+                        "github.requested_team",
+                        "github.comment",
+                        "github.review",
+                        "github.review_comment",
+                        "github.review_thread",
+                        "github.deleted_item"),
+                Erased.REPOSITORIES,
+                Set.of(
+                        "github.connected_repository",
+                        "github.repository_access",
+                        "github.repository_collaborator",
+                        "review_scope_repository"),
+                Erased.TEAMS,
+                Set.of(
+                        "github.team",
+                        "github.team_member",
+                        "github.team_repository",
+                        "github.organization_member",
+                        "github.workspace_organization",
+                        "github.workspace_team"));
     }
 
-    private void seedPullRequest(
-            IdentityProvider provider, Repository repository, PullRequest pullRequest, long contributor) {
-        long request = pullRequest.getId();
-        long source = Objects.requireNonNull(provider.getId());
+    private static Map<Erased, Set<String>> gitLabTables() {
+        return Map.of(
+                Erased.WORK,
+                with(
+                        GIT,
+                        "gitlab.project",
+                        "gitlab.label",
+                        "gitlab.milestone",
+                        "gitlab.issue",
+                        "gitlab.issue_label",
+                        "gitlab.issue_assignee",
+                        "gitlab.issue_blocking",
+                        "gitlab.merge_request",
+                        "gitlab.merge_request_label",
+                        "gitlab.merge_request_assignee",
+                        "gitlab.merge_request_closing_issue",
+                        "gitlab.merge_request_commit",
+                        "gitlab.reviewer",
+                        "gitlab.approval",
+                        "gitlab.discussion",
+                        "gitlab.note",
+                        "gitlab.deleted_item"),
+                Erased.REPOSITORIES,
+                Set.of(
+                        "gitlab.connected_project",
+                        "gitlab.project_access",
+                        "gitlab.project_member",
+                        "gitlab.item_retry",
+                        "review_scope_repository"),
+                Erased.TEAMS,
+                Set.of(
+                        "gitlab.\"group\"",
+                        "gitlab.group_member",
+                        "gitlab.workspace_group",
+                        "gitlab.workspace_group_settings"));
+    }
+
+    private static Set<String> with(Set<String> common, String... own) {
+        return Stream.concat(common.stream(), Stream.of(own)).collect(Collectors.toSet());
+    }
+
+    /** The first workspace reads the repository too: its disconnect must leave the other workspace's copy. */
+    private void shareWorkWithAnotherWorkspace(Workspace workspace, IdentityProvider provider, boolean github) {
+        // A workspace keeps a repository only while it has an active connection to its provider.
+        Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("keeps-shared-work"));
+        if (github) {
+            WorkspaceTestFixtures.connectGitHubApp(connections, other, INSTALLATION + 1);
+            long shared = gitHubRepository(provider, "acme/shared");
+            row(
+                    "github.issue",
+                    provider,
+                    "repository_id",
+                    shared,
+                    "number",
+                    1,
+                    "title",
+                    "Shared issue",
+                    "state",
+                    "OPEN");
+            for (Workspace reader : List.of(workspace, other)) connectRepository(reader, shared, "acme/shared");
+        } else {
+            WorkspaceTestFixtures.connectGitLab(connections, other, provider.getServerUrl());
+            long shared = gitLabProject(provider, "acme/shared");
+            row("gitlab.issue", provider, "project_id", shared, "iid", 1, "title", "Shared issue", "state", "opened");
+            for (Workspace reader : List.of(workspace, other)) connectProject(reader, shared, "acme/shared");
+        }
+    }
+
+    /** @return the pull request, which a review of this test names */
+    private long seedGitHub(Workspace workspace, IdentityProvider provider, long contributor) {
+        long id = gitHubRepository(provider, "acme/own");
+        long connected = connectRepository(workspace, id, "acme/own");
         insert(
-                "repository_collaborator",
-                Map.of("repository_id", repository.getId(), "user_id", contributor, "permission", "READ"));
-        long label = nextId++;
+                "github.repository_collaborator",
+                Map.of("repository_id", id, "user_id", contributor, "permission", "READ"));
         insert(
-                "label",
-                Map.of("id", label, "native_id", label, "provider_id", source, "repository_id", repository.getId()));
-        insert("issue_label", Map.of("issue_id", request, "label_id", label));
-        long milestone = nextId++;
-        insert(
-                "milestone",
+                "github.repository_access",
                 Map.of(
-                        "id",
-                        milestone,
-                        "native_id",
-                        milestone,
+                        "workspace_id",
+                        workspace.getId(),
+                        "connected_repository_id",
+                        connected,
                         "provider_id",
-                        source,
-                        "repository_id",
-                        repository.getId(),
-                        "number",
-                        1,
-                        "state",
-                        "OPEN",
-                        "description",
-                        WORDS));
-        insert("issue_assignee", Map.of("issue_id", request, "user_id", contributor));
-        insert("deleted_item", Map.of("repository_id", repository.getId(), "kind", "NOTE", "native_id", nextId++));
-        long comment = nextId++;
+                        Objects.requireNonNull(provider.getId()),
+                        "reader_native_id",
+                        77L));
+        long request =
+                row("github.pull_request", provider, "repository_id", id, "number", 1, "title", WORDS, "state", "OPEN");
+        row("github.issue", provider, "repository_id", id, "number", 2, "title", WORDS, "state", "OPEN");
+        long label = row("github.label", provider, "repository_id", id);
+        insert("github.pull_request_label", Map.of("pull_request_id", request, "label_id", label));
+        row("github.milestone", provider, "repository_id", id, "number", 1, "state", "OPEN", "description", WORDS);
+        insert("github.pull_request_assignee", Map.of("pull_request_id", request, "user_id", contributor));
+        insert("github.deleted_item", Map.of("repository_id", id, "kind", "COMMENT", "native_id", nextId++));
+        row("github.comment", provider, "pull_request_id", request, "author_id", contributor, "body", WORDS);
+        long review = row(
+                "github.review",
+                provider,
+                "pull_request_id",
+                request,
+                "author_id",
+                contributor,
+                "state",
+                "APPROVED",
+                "body",
+                WORDS);
+        long thread = row("github.review_thread", provider, "pull_request_id", request, "state", "UNRESOLVED");
+        row(
+                "github.review_comment",
+                provider,
+                "pull_request_id",
+                request,
+                "review_id",
+                review,
+                "thread_id",
+                thread,
+                "author_id",
+                contributor,
+                "body",
+                WORDS);
+        seedCommit(id, contributor);
+
+        long organization = row("github.organization", provider, "login", "acme");
+        WorkspaceTestFixtures.linkOrganization(
+                workspaces.findById(workspace.getId()).orElseThrow(), organization);
         insert(
-                "issue_comment",
-                Map.of(
-                        "id",
-                        comment,
-                        "native_id",
-                        comment,
-                        "provider_id",
-                        source,
-                        "issue_id",
-                        request,
-                        "author_id",
-                        contributor,
-                        "body",
-                        WORDS));
-        long review = nextId++;
+                "github.organization_member",
+                Map.of("organization_id", organization, "user_id", contributor, "role", "MEMBER"));
+        long team = row("github.team", provider, "organization_id", organization, "name", "backend", "slug", "backend");
+        insert("github.team_member", Map.of("team_id", team, "user_id", contributor, "role", "MEMBER"));
+        insert("github.team_repository", Map.of("team_id", team, "repository_id", id, "permission", "READ"));
+        return request;
+    }
+
+    /** @return the merge request, which a review of this test names */
+    private long seedGitLab(Workspace workspace, IdentityProvider provider, long contributor) {
+        long group = row("gitlab.group", provider, "full_path", "acme");
+        WorkspaceTestFixtures.linkGroup(workspaces.findById(workspace.getId()).orElseThrow(), group);
+        insert("gitlab.group_member", Map.of("group_id", group, "user_id", contributor, "origin", "DIRECT"));
         insert(
-                "pull_request_review",
-                Map.of(
-                        "id",
-                        review,
-                        "native_id",
-                        review,
-                        "provider_id",
-                        source,
-                        "pull_request_id",
-                        request,
-                        "author_id",
-                        contributor,
-                        "state",
-                        "APPROVED",
-                        "body",
-                        WORDS));
-        long thread = nextId++;
+                "gitlab.workspace_group_settings",
+                Map.of("workspace_id", workspace.getId(), "group_id", group, "hidden", true));
+
+        long id = gitLabProject(provider, "acme/own");
+        long connected = connectProject(workspace, id, "acme/own");
+        insert("gitlab.project_member", Map.of("project_id", id, "user_id", contributor, "origin", "DIRECT"));
         insert(
-                "pull_request_review_thread",
+                "gitlab.project_access",
                 Map.of(
-                        "id",
-                        thread,
-                        "native_id",
-                        thread,
+                        "workspace_id",
+                        workspace.getId(),
+                        "connected_project_id",
+                        connected,
                         "provider_id",
-                        source,
-                        "pull_request_id",
-                        request,
-                        "state",
-                        "UNRESOLVED"));
-        long note = nextId++;
+                        Objects.requireNonNull(provider.getId()),
+                        "reader_native_id",
+                        77L));
         insert(
-                "pull_request_review_comment",
+                "gitlab.item_retry",
                 Map.of(
-                        "id",
-                        note,
-                        "native_id",
-                        note,
-                        "provider_id",
-                        source,
-                        "pull_request_id",
-                        request,
-                        "review_id",
-                        review,
-                        "thread_id",
-                        thread,
-                        "author_id",
-                        contributor,
-                        "body",
-                        WORDS));
+                        "workspace_id",
+                        workspace.getId(),
+                        "connected_project_id",
+                        connected,
+                        "kind",
+                        "ISSUE",
+                        "iid",
+                        7));
+        long request =
+                row("gitlab.merge_request", provider, "project_id", id, "iid", 1, "title", WORDS, "state", "opened");
+        row("gitlab.issue", provider, "project_id", id, "iid", 1, "title", WORDS, "state", "opened");
+        long label = row("gitlab.label", provider, "project_id", id);
+        insert("gitlab.merge_request_label", Map.of("merge_request_id", request, "label_id", label));
+        row("gitlab.milestone", provider, "project_id", id, "iid", 1, "state", "active", "description", WORDS);
+        insert("gitlab.merge_request_assignee", Map.of("merge_request_id", request, "user_id", contributor));
+        insert("gitlab.reviewer", Map.of("merge_request_id", request, "user_id", contributor, "state", "APPROVED"));
+        insert("gitlab.approval", Map.of("merge_request_id", request, "user_id", contributor));
+        insert("gitlab.deleted_item", Map.of("project_id", id, "kind", "NOTE", "native_id", nextId++));
+        long discussion = nextId++;
+        insert("gitlab.discussion", Map.of("id", discussion, "merge_request_id", request, "native_id", "effects"));
+        row(
+                "gitlab.note",
+                provider,
+                "merge_request_id",
+                request,
+                "discussion_id",
+                discussion,
+                "author_id",
+                contributor,
+                "body",
+                WORDS);
+        seedCommit(id, contributor);
+        return request;
+    }
+
+    private void seedCommit(long repository, long author) {
         insert(
                 "git_commit",
                 Map.of(
                         "id",
                         nextId++,
                         "repository_id",
-                        repository.getId(),
+                        repository,
                         "author_id",
-                        contributor,
+                        author,
                         "sha",
                         "0123456789abcdef0123456789abcdef01234567",
                         "message",
                         WORDS));
     }
 
-    private void seedOrganization(
-            Workspace workspace, IdentityProvider provider, Repository repository, long contributor) {
-        Organization organization = new Organization();
-        organization.setNativeId(nextId++);
-        organization.setLogin("acme");
-        organization.setName("Acme");
-        organization.setProviderId(Objects.requireNonNull(provider.getId()));
-        organization.setCreatedAt(Instant.now());
-        organization.setUpdatedAt(Instant.now());
-        organization = organizations.save(organization);
-        Workspace managed = workspaces.findById(workspace.getId()).orElseThrow();
-        workspaces.save(managed);
-        WorkspaceTestFixtures.linkOrganization(managed, organization.getId());
-        insert(
-                "organization_membership",
-                Map.of("organization_id", organization.getId(), "user_id", contributor, "role", "MEMBER"));
-
-        Team team = new Team();
-        team.setNativeId(nextId++);
-        team.setProviderId(Objects.requireNonNull(provider.getId()));
-        team.setName("backend");
-        team.setSlug("backend");
-        team.setOrganization(organization);
-        team.setHtmlUrl(provider.getServerUrl() + "/orgs/acme/teams/backend");
-        team.setCreatedAt(Instant.now());
-        team.setUpdatedAt(Instant.now());
-        team = teams.save(team);
-        insert("team_membership", Map.of("team_id", team.getId(), "user_id", contributor, "role", "MEMBER"));
-        insert(
-                "team_repository_permission",
-                Map.of("team_id", team.getId(), "repository_id", repository.getId(), "permission", "READ"));
+    private long gitHubRepository(IdentityProvider provider, String path) {
+        return row("github.repository", provider, "name_with_owner", path, "visibility", "PRIVATE");
     }
 
-    private void seedReaderAndActivity(long workspaceId, IdentityProvider provider, Repository repository) {
-        var monitor = monitors.findByWorkspaceId(workspaceId).getFirst();
-        insert(
-                "resource_reader",
-                Map.of(
-                        "id",
-                        nextId++,
-                        "workspace_id",
-                        workspaceId,
-                        "repository_to_monitor_id",
-                        monitor.getId(),
-                        "provider_id",
-                        Objects.requireNonNull(provider.getId()),
-                        "reader_native_id",
-                        77L));
+    private long gitLabProject(IdentityProvider provider, String path) {
+        return row("gitlab.project", provider, "path_with_namespace", path, "visibility", "PRIVATE");
     }
 
-    private void monitor(Workspace workspace, Repository repository) {
-        monitors.save(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId()));
+    private long connectRepository(Workspace workspace, long repository, String path) {
+        return connectedRepositories
+                .saveAndFlush(ConnectedRepositoryFixtures.connectedRepository(workspace, path, repository))
+                .getId();
     }
 
-    private Repository persistRepository(IdentityProvider provider, String nameWithOwner) {
-        Repository repository = new Repository();
-        repository.setNativeId(nextId++);
-        repository.setName(nameWithOwner.substring(nameWithOwner.indexOf('/') + 1));
-        repository.setNameWithOwner(nameWithOwner);
-        repository.setHtmlUrl(provider.getServerUrl() + "/" + nameWithOwner);
-        repository.setVisibility(Repository.Visibility.PRIVATE);
-        repository.setDefaultBranch("main");
-        repository.setCreatedAt(Instant.now());
-        repository.setUpdatedAt(Instant.now());
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        return repositories.save(repository);
+    private long connectProject(Workspace workspace, long project, String path) {
+        return connectedProjects
+                .saveAndFlush(ConnectedProjectFixtures.connected(
+                        workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), path, project))
+                .getId();
     }
 
-    private <T extends Issue> T work(T item, Repository repository, String title) {
-        item.setNativeId(nextId++);
-        item.setNumber(1);
-        item.setTitle(title);
-        item.setState(Issue.State.OPEN);
-        item.setHtmlUrl(repository.getHtmlUrl() + "/work/1");
-        item.setCreatedAt(Instant.now());
-        item.setUpdatedAt(Instant.now());
-        item.setProviderId(repository.getProviderId());
-        item.setRepository(repository);
-        return item;
+    /** Stores a row that the provider names by an id, which is the row's own id here. */
+    private long row(String table, IdentityProvider provider, Object... columns) {
+        long id = nextId++;
+        var values = new HashMap<String, Object>();
+        values.put("id", id);
+        values.put("native_id", id);
+        values.put("provider_id", Objects.requireNonNull(provider.getId()));
+        for (int column = 0; column < columns.length; column += 2) {
+            values.put((String) columns[column], columns[column + 1]);
+        }
+        insert(table, values);
+        return id;
     }
 }

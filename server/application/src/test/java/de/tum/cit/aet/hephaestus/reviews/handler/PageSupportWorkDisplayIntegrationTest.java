@@ -9,27 +9,21 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -42,9 +36,6 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
     ProductReferenceQuery references;
 
     @Autowired
-    IssueRepository issues;
-
-    @Autowired
     ItemIndexService index;
 
     @Autowired
@@ -52,9 +43,6 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     SqlReadMeasurement reads;
-
-    @Autowired
-    PlatformTransactionManager transactions;
 
     @BeforeEach
     void setup() {
@@ -68,13 +56,17 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
     void shouldNameTheCreatedSupportingWorkWithoutReadingAnotherWorkspace(IdentityProviderType provider) {
         var scenario = data.scenario();
         var workspace = scenario.workspace();
-        var current = lookup.work(workspace, provider, true);
+        var stored = lookup.mirror(workspace, provider, true);
+        var current = lookup.register(workspace, stored);
+        String connected =
+                provider == IdentityProviderType.GITHUB ? "github.connected_repository" : "gitlab.connected_project";
         jdbc.update(
-                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
-                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
+                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.withCurrentAccess(connected)
+                        + " WHERE workspace_id=? AND connection_id=?",
                 workspace.getId(),
                 current.connectionId());
-        var earlier = earlier(current, provider);
+        var earlier = earlier(current, stored.work().place());
         var foreign = lookup.work(data.scenario().workspace(), provider, true);
 
         assertThat(Objects.requireNonNull(references
@@ -97,32 +89,11 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    private ItemRef earlier(ItemRef current, IdentityProviderType provider) {
-        return Objects.requireNonNull(
-                new TransactionTemplate(transactions).execute(status -> createEarlier(current, provider)));
-    }
-
-    private ItemRef createEarlier(ItemRef current, IdentityProviderType provider) {
-        var original =
-                issues.findById(Objects.requireNonNull(current.sourceId())).orElseThrow();
-        var repository = Objects.requireNonNull(original.getRepository());
-        if (provider == IdentityProviderType.GITLAB)
-            WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repository.getId());
-        var earlier = new PullRequest();
-        earlier.setProviderId(original.getProviderId());
-        earlier.setRepository(repository);
-        earlier.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        earlier.setNumber(900);
-        earlier.setTitle("Earlier work with the same concern");
-        earlier.setBody("Earlier work.");
-        earlier.setState(Issue.State.OPEN);
-        earlier.setCreatedAt(Instant.now());
-        earlier.setUpdatedAt(Instant.now());
-        String repositoryUrl = Objects.requireNonNull(repository.getHtmlUrl());
-        earlier.setHtmlUrl(
-                repositoryUrl + (provider == IdentityProviderType.GITHUB ? "/pull/900" : "/-/merge_requests/900"));
-        var stored = issues.saveAndFlush(earlier);
-        return index.upsert(new ItemRegistration(
-                current.workspaceId(), ScmItemEvents.PULL_REQUEST, stored.getId(), current.parentId()));
+    private ItemRef earlier(ItemRef current, StoredWorkFixtures.Place place) {
+        if (!place.gitHub()) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, place.id());
+        var work =
+                StoredWorkFixtures.work(jdbc, place, true, 900, "Earlier work with the same concern", "Earlier work.");
+        return index.upsert(
+                new ItemRegistration(current.workspaceId(), ScmItemEvents.PULL_REQUEST, work.id(), current.parentId()));
     }
 }

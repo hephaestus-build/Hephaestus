@@ -549,11 +549,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             work.setHeadRefOid("a".repeat(40));
             work.observeHeadChecks("a".repeat(40), CheckState.FAILURE, true, Instant.parse("2026-12-22T09:30:00Z"));
         });
-        long account = accountId(reader);
-        // An account from an import opens nothing until its person signs in.
-        var signedIn = accountRepository.findById(account).orElseThrow();
-        signedIn.claim();
-        accountRepository.saveAndFlush(signedIn);
+        long account = signedIn(reader);
 
         access(project, "PRIVATE", "PRIVATE", "PRIVATE");
         assertThat(only(workspace, account)).containsEntry("status", "failed");
@@ -1182,6 +1178,13 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 as(workspace, account, "/items?type=gitlab.merge_request").get("content"));
         assertThat(content).hasSize(1);
         return asMap(content.getFirst());
+    }
+
+    /** An account from an import opens nothing until its person signs in. */
+    private long signedIn(User user) {
+        var account = accountRepository.findById(accountId(user)).orElseThrow();
+        account.claim();
+        return Objects.requireNonNull(accountRepository.saveAndFlush(account).getId());
     }
 
     private Map<String, Object> as(Workspace workspace, long account, String path) {

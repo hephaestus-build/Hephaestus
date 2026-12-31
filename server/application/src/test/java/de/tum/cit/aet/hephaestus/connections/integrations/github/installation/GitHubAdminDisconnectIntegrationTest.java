@@ -347,7 +347,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
         assertThat(state(connection)).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM workspace_organization WHERE workspace_id = ? AND connection_id = ?",
+                        "SELECT count(*) FROM github.workspace_organization WHERE workspace_id = ? AND connection_id = ?",
                         Long.class,
                         connection.getWorkspaceId(),
                         connection.getId()))

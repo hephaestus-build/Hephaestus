@@ -18,10 +18,26 @@
 	flex-wrap: wrap;
 	gap: var(--gh-4);
 	align-items: center;
-	white-space: nowrap;
 }
 .branches > bdi {
-	display: block;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	overflow-wrap: anywhere;
+}
+
+.commit {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--gh-8) var(--gh-16);
+	padding: var(--gh-8) var(--gh-16);
+}
+.commitTitle {
+	color: var(--gh-text);
+	font-weight: var(--gh-heavy);
+	overflow-wrap: anywhere;
+}
+.commitHash {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	white-space: nowrap;
 }

@@ -15,11 +15,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
@@ -233,9 +233,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/mentoring-plans/{planId}",
                     "A published Mentoring Plan and the reader's own dates; no review content."),
-            Map.entry(
-                    W + "/slack/channels/{slackChannelId}/consent-events",
-                    "A Slack channel's consent events; no review content."),
             Map.entry(W + "/connections/{connectionId}/channels", "Channel names and states; no review content."),
             Map.entry(W + "/connections/{connectionId}/channels/available", "Channel names; no review content."),
             Map.entry(
@@ -248,13 +245,32 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/connections/{connectionId}/channels/{nativeId}/consent-events",
                     "A Slack channel's consent events; no review content."),
             Map.entry(W + "/connections/{connectionId}/opt-outs", "Senders who opted out; no review content."),
+            Map.entry(W + "/connections/{connectionId}/projects", "Project paths and states; no review content."),
+            Map.entry(
+                    W + "/connections/{connectionId}/projects/available",
+                    "Projects that GitLab shows; no review content."),
+            Map.entry(
+                    W + "/connections/{connectionId}/projects/{nativeId}",
+                    "The path and state of a project; no review content."),
             Map.entry(
                     W + "/connections/{connectionId}/repositories", "Repository names and states; no review content."),
             Map.entry(
                     W + "/connections/{connectionId}/repositories/available", "A repository name; no review content."),
             Map.entry(
                     W + "/connections/{connectionId}/repositories/{nativeId}",
-                    "The name and state of a repository; no review content."));
+                    "The name and state of a repository; no review content."),
+            Map.entry(
+                    W + "/work/slack/channels/{channelId}/members",
+                    "SlackChannelMembersDTO: people of the workspace; no review content."),
+            Map.entry(
+                    W + "/work/slack/threads/{itemId}/messages",
+                    "Slack messages. It refuses the items of every other tool, as the probed route of the thread does."),
+            Map.entry(
+                    W + "/conversation/entries/{entryId}/thread",
+                    "The caller's own Mentor session, addressed by their account. No session runs here."),
+            Map.entry(
+                    W + "/conversations/search",
+                    "The caller's own Mentor session, addressed by their account. No session runs here."));
 
     /**
      * Probed GET routes that serve no review content, by path below the API prefix, with the reason. The sweep still
@@ -331,13 +347,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/work/outline/documents/{itemId}/comparison",
                     "Two Outline revisions require an admitted document."),
             Map.entry(W + "/work/slack/channels", "SlackChannelDTO: names and sync state of Slack channels."),
-            Map.entry(
-                    W + "/work/slack/channels/{channelId}/members", "SlackChannelMembersDTO: people of the workspace."),
             Map.entry(W + "/work/slack/threads", "Slack threads that the member may list; no board is one."),
             Map.entry(
                     W + "/work/slack/threads/{itemId}",
                     "Refuses the items of every other tool; the shared item route is probed."),
-            Map.entry(W + "/work/slack/threads/{itemId}/messages", "Refuses the items of every other tool."),
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
             Map.entry(W + "/people", "Workspace members and linked accounts."),
@@ -877,8 +890,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         List<String> names = new ArrayList<>();
         for (var parameter : route.handler().getMethodParameters()) {
             var param = parameter.getParameterAnnotation(RequestParam.class);
-            if (param == null || !param.required() || !ValueConstants.DEFAULT_NONE.equals(param.defaultValue()))
-                continue;
+            // Spring also reads a parameter whose type is nullable as optional.
+            if (param == null
+                    || parameter.isOptional()
+                    || !param.required()
+                    || !ValueConstants.DEFAULT_NONE.equals(param.defaultValue())) continue;
             String name = param.name().isEmpty() ? param.value() : param.name();
             // A map without a name takes every parameter of the request. With a name it is one required parameter.
             if (name.isEmpty() && Map.class.isAssignableFrom(parameter.getParameterType())) continue;
@@ -996,7 +1012,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "trialId",
                     "pairingId",
                     "versionId",
-                    "comparisonId")) sample.put(name, uuid);
+                    "comparisonId",
+                    "caseId",
+                    "version",
+                    "practiceVersion")) sample.put(name, uuid);
+            sample.put("workflow", "s");
             sample.put("itemId", "1");
             sample.put("review", uuid);
             sample.put("run", uuid);
@@ -1190,6 +1210,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         shared.put("itemId", Long.toString(review.itemId()));
         shared.put("callId", step(review.resultId(), "read-board", BOARD));
         shared.put("comparisonId", UUID.randomUUID().toString());
+        shared.put("caseId", UUID.randomUUID().toString());
+        shared.put("version", review.versionId().toString());
+        shared.put("practiceVersion", review.versionId().toString());
+        shared.put("workflow", scenario.practice().getSlug());
         shared.put("from", UUID.randomUUID().toString());
         shared.put("to", UUID.randomUUID().toString());
         shared.put("url", standing.url());
@@ -1368,7 +1392,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 course, accounts.findById(plain).orElseThrow(), base.practice(), base.item()));
         long connectionId = Objects.requireNonNull(work.item().getConnectionId());
         jdbc.update(
-                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                         + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
                 ws,
                 connectionId);

@@ -143,17 +143,18 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
         """, nativeQuery = true)
     List<Long> findWorkspaceIdsWithSettings(@Param("teamId") long teamId);
 
-    /** A purge removes settings even for unclaimed teams whose last repository link is gone. */
+    /** Removes everything that the workspace set for a team. */
+    @Modifying
+    @Query(value = "DELETE FROM github.workspace_team WHERE workspace_id = :workspaceId", nativeQuery = true)
+    void deleteSettings(long workspaceId);
+
     @Modifying
     @Query(value = """
-        WITH unclaimed AS (
-            SELECT id FROM github.team WHERE organization_id IS NULL
-              AND (CAST(:teamIds AS bigint[]) IS NULL OR id = ANY(CAST(:teamIds AS bigint[])))
-        )
-        DELETE FROM github.workspace_team
-        WHERE workspace_id = :workspaceId AND team_id IN (SELECT id FROM unclaimed)
+        DELETE FROM github.workspace_team s USING github.team t
+        WHERE s.workspace_id = :workspaceId AND t.id = s.team_id AND t.organization_id IS NULL
+          AND t.id = ANY(CAST(:teamIds AS bigint[]))
         """, nativeQuery = true)
-    void deleteSettingsOfTeamsWithoutOrganization(long workspaceId, Long @Nullable [] teamIds);
+    void deleteSettingsOfTeamsWithoutOrganization(long workspaceId, Long[] teamIds);
 
     /**
      * Teams with their repository permissions. A team's memberships load in a second query

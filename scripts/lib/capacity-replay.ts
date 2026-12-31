@@ -138,7 +138,7 @@ export function sensitivityGrid() {
 	);
 }
 
-/** Leave room for reply within the runtime's 16 model turns. */
+/** Leave room for the reply within the 40 model requests that the runtime allows one turn. */
 export const ROLL_CALL_LIMIT = 14;
 export const ROLL_BRIEF = "Brief: ";
 export const ROLL_ECHO = "Echo: ";
@@ -169,9 +169,14 @@ function messageText(content: unknown): string {
 		: "";
 }
 
+/** How the runtime opens the rows of now, which it adds as the last user message of each request. */
+export const ROLL_NOW = "Now. This replaces every earlier copy.";
+
 /** Delay subsequent requests at the fake, so the first history search starts immediately. */
 export function rollStep(messages: readonly unknown[], released: boolean) {
-	const rows = messages.map((message) => asRecord(message, "message"));
+	const rows = messages
+		.map((message) => asRecord(message, "message"))
+		.filter((row) => row.role !== "user" || !messageText(row.content).startsWith(ROLL_NOW));
 	const question = rows.findLastIndex((row) => row.role === "user");
 	const raw = messageText(rows[question]?.content);
 	const data: unknown = raw.startsWith("{") ? JSON.parse(raw) : undefined;
@@ -190,6 +195,6 @@ export function rollStep(messages: readonly unknown[], released: boolean) {
 	const text =
 		echo === -1
 			? `History searches: ${searches}.`
-			: asked.slice(echo + ROLL_ECHO.length).split('"')[0];
+			: asked.slice(echo + ROLL_ECHO.length).split(/["\n]/u)[0];
 	return { delay: 0, name: "reply", args: { text } };
 }

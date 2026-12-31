@@ -1,14 +1,14 @@
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { columns } from "@/integrations/items/work-columns";
-import { boardPart } from "./board-part";
 import { tool } from "./tool";
 import { activityNouns } from "./vocabulary";
 
 export const adapter = {
 	...tool,
-	partLabel(anchor, { figma }) {
-		const part = figma && boardPart(anchor, figma);
-		return part ? (part.sticky?.text.slice(0, 48) ?? part.section.title ?? "Section") : null;
+	workPage: "boards",
+	item: async (path, signal) => {
+		const { readBoard } = await import("./items/board/read-board");
+		return readBoard(path, signal);
 	},
 	activityMeasures: [
 		{

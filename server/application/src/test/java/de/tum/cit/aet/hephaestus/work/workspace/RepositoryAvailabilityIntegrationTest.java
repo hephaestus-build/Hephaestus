@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
 import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixtures.confirm;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -28,7 +31,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private SyncTargetProvider provider;
@@ -36,20 +39,21 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     @Autowired
     private ConnectedRepositories repositories;
 
-    private RepositoryToMonitor monitor(String slug) {
+    private ConnectedRepository monitor(String slug) {
         var source = ensureGitHubProvider();
         var owner = persistUser(slug + "-owner");
         var workspace = createWorkspace(slug, slug, slug, AccountType.ORG, owner);
         connectActivitySource(workspace, source);
         jdbc.update("""
-                INSERT INTO repository(provider_id, native_id, name, name_with_owner, html_url,
+                INSERT INTO github.repository(provider_id, native_id, name, name_with_owner, html_url,
                     visibility, is_archived, is_disabled, is_private)
                 VALUES (?, 123, 'project', 'course/project', 'https://example.test/course/project',
                     'UNKNOWN', false, false, false) ON CONFLICT DO NOTHING
                 """, source.getId());
-        var monitor = new RepositoryToMonitor();
+        var monitor = new ConnectedRepository();
         monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        monitor.setProviderId(WorkspaceTestFixtures.providerOf(workspace.getId(), monitor.getConnectionId()));
         monitor.setNameWithOwner("course/project");
         monitor.setNativeId(123L);
         monitor.setIssueBackfillCheckpoint(17);
@@ -68,7 +72,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
                 Objects.requireNonNull(ensureGitHubProvider().getId())));
     }
 
-    private RepositoryToMonitor reload(RepositoryToMonitor monitor) {
+    private ConnectedRepository reload(ConnectedRepository monitor) {
         return monitors.findById(monitor.getId()).orElseThrow();
     }
 
@@ -96,7 +100,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         lose(scope, id);
         lose(scope, id);
         jdbc.update(
-                "UPDATE repository_to_monitor SET unavailable_retry_at = statement_timestamp()"
+                "UPDATE github.connected_repository SET unavailable_retry_at = statement_timestamp()"
                         + " - interval '1 second' WHERE workspace_id = ? AND id = ?",
                 scope,
                 id);
@@ -176,7 +180,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     void shouldAskConnectionsToReachOnlyTheRepositoriesThatTheProviderStillHas() {
         var missing = monitor("missing");
         var workspace = workspaces.findById(missing.getWorkspaceId()).orElseThrow();
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, "course/another", 456L));
+        monitors.saveAndFlush(connectedRepository(workspace, "course/another", 456L));
         long scope = workspace.getId();
         lose(scope, missing.getId());
         lose(scope, missing.getId());

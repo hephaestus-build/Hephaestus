@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.connection;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
@@ -58,7 +59,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.SyncStatus;
@@ -66,7 +67,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollect
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -183,7 +183,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     private JdbcTemplate jdbc;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private OutlineWebhookSigningSecret routes;
@@ -961,8 +961,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private void monitorRepository(Workspace owner, Connection source) {
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                owner, source.getId(), owner.getAccountLogin() + "/app", System.nanoTime()));
+        monitors.saveAndFlush(
+                connectedRepository(owner, source.getId(), owner.getAccountLogin() + "/app", System.nanoTime()));
     }
 
     private long documentsOf(Workspace owner) {

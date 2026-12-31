@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;

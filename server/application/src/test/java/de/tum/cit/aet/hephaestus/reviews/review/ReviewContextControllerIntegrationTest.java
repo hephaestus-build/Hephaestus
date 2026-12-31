@@ -76,9 +76,9 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
         context(mirrored.url()).expectStatus().isNotFound().expectBody(Void.class);
 
         syncTargets.reconcileSyncTargetIdentity(
-                mirrored.monitorId(),
-                mirrored.repository().getNativeId(),
-                mirrored.repository().getNameWithOwner());
+                mirrored.connectedId(),
+                mirrored.work().place().nativeId(),
+                mirrored.work().place().path());
 
         context(mirrored.url() + "/diffs")
                 .expectStatus()
@@ -92,13 +92,13 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     void shouldResolveOnlyTheSelectedImportEvenWhenItsSiblingIsStillActive() {
         var workspace = scenario.workspace();
         var mirrored = lookup.mirror(workspace, IdentityProviderType.GITHUB, true);
-        var sibling = lookup.monitorToo(workspace, IdentityProviderType.GITHUB, mirrored, true);
+        var sibling = lookup.monitorToo(workspace, IdentityProviderType.GITHUB, mirrored);
         String path = "/practices/review-context?url=" + mirrored.url() + "&source=" + mirrored.connectionId();
 
         assertLookup(mirrored.url(), sibling);
         get(path).expectStatus().isNotFound();
 
-        var selected = lookup.register(workspace, mirrored, true);
+        var selected = lookup.register(workspace, mirrored);
         context(mirrored.url()).expectStatus().isNotFound();
         get(path).expectStatus().isOk().expectBody().jsonPath("$.item.id").isEqualTo(Long.toString(selected.itemId()));
     }

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -20,8 +21,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -77,7 +77,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -110,7 +110,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                            30000 + id, '{"mode":"GITHUB_APP"}'
                     FROM added RETURNING workspace_id,id
                 )
-                INSERT INTO repository_to_monitor (workspace_id, connection_id, provider_id, native_id, name_with_owner, generated_paths)
+                INSERT INTO github.connected_repository (workspace_id, connection_id, provider_id, native_id, name_with_owner, generated_paths)
                 SELECT workspace_id, id, (SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'), 30000 + workspace_id, 'other-' || workspace_id || '/app', '[]'::jsonb FROM connected
                 """);
         jdbc.execute("ANALYZE workspace, connection, repository_to_monitor");
@@ -210,7 +210,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.connect(
                 lifecycle,
                 connections.findByIdAndWorkspaceId(connection.getId(), id).orElseThrow());
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, LOGIN + "/app", 20022L));
+        monitors.saveAndFlush(connectedRepository(target, LOGIN + "/app", 20022L));
         assertThat(receiver.receive(github, event, "shared", BODY)).isEqualTo(new Stored(0));
         assertThat(receiver.receive(github, event, "fresh", BODY)).isEqualTo(new Stored(2));
         assertThat(consumer.claimAndHandle()).isTrue();
@@ -416,7 +416,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         // The receiver reads the followers first and the connections next, so this lock holds it between the two.
         HeldTransaction changing = HeldTransaction.holdIn(transactions, jdbc, () -> {
             jdbc.execute("LOCK TABLE connection IN ACCESS EXCLUSIVE MODE");
-            jdbc.update("DELETE FROM repository_to_monitor WHERE workspace_id = ?", resumed.getId());
+            jdbc.update("DELETE FROM github.connected_repository WHERE workspace_id = ?", resumed.getId());
             jdbc.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", resumed.getId());
         });
         var receiving = CompletableFuture.supplyAsync(
@@ -448,13 +448,13 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(), IntegrationKind.GITHUB, config);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, LOGIN + "/app", nativeId));
+        monitors.saveAndFlush(connectedRepository(workspace, LOGIN + "/app", nativeId));
         return workspace;
     }
 
     private void deleteConnection(long workspaceId, long connectionId) {
         jdbc.update(
-                "DELETE FROM repository_to_monitor WHERE workspace_id = ? AND connection_id = ?",
+                "DELETE FROM github.connected_repository WHERE workspace_id = ? AND connection_id = ?",
                 workspaceId,
                 connectionId);
         jdbc.update("DELETE FROM connection WHERE workspace_id = ? AND id = ?", workspaceId, connectionId);
@@ -466,12 +466,8 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 connections,
                 WorkspaceTestFixtures.installationWorkspace(installation, LOGIN).withSlug(slug),
                 installation);
-        var monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        monitor.setNativeId(installation);
-        monitor.setNameWithOwner(LOGIN + "/app");
-        monitors.save(monitor);
+        monitors.save(connectedRepository(
+                workspace, WorkspaceTestFixtures.sourceId(workspace.getId()), LOGIN + "/app", installation));
         return workspace;
     }
 }

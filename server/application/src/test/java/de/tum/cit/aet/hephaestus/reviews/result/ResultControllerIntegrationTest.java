@@ -4,8 +4,8 @@ import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CU
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -134,7 +134,7 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
         long workspaceId = scenario.workspace().getId();
         long connectionId = Objects.requireNonNull(scenario.item().getConnectionId());
         int updated = jdbc.sql("""
-                UPDATE repository_to_monitor SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
+                UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
                     proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
                     public_observation_at = statement_timestamp(), %s
                 WHERE workspace_id = :ws AND connection_id = :connection

@@ -1,14 +1,12 @@
-import { createElement, lazy } from "react";
+import { lazy } from "react";
 import {
 	nativeViews,
 	type Glyph,
 	type NativeActivity,
 	type Artwork,
-	type ItemParts,
 } from "@/integrations/define-integration";
 import { nativeState } from "@/integrations/figma/components/states";
 import { glyph, type SymbolName } from "@/integrations/figma/foundations/glyphs";
-import { boardPart } from "./board-part";
 import { tool } from "./tool";
 import { activityNouns } from "./vocabulary";
 
@@ -53,37 +51,12 @@ export function symbolFor(kind: string) {
 }
 const glyphs = new Map<string, Glyph>(Array.from(kinds, ([kind, name]) => [kind, glyph(name)]));
 
-const BoardPart = lazy(async () => {
-	const content = await import("./components/WorkContent");
-	return { default: content.BoardPart };
-});
-
-const WorkPage = lazy(async () => {
-	const page = await import("./components/WorkPage");
-	return { default: page.WorkPage };
-});
-
 // The reviewed selection has no lifecycle. Dev Mode applies to design nodes in a file.
 export const adapter = {
 	sourceSummary: lazy(async () => {
 		const { SourceSummary } = await import("./components/SourceSummary");
 		return { default: SourceSummary };
 	}),
-	workDetail({ figma }) {
-		if (!figma) {
-			return;
-		}
-		return {
-			renderItem: (parts: ItemParts) => createElement(WorkPage, { ...parts, detail: figma }),
-			// `section:<sectionId>` is one section. `sticky:<elementId>` is one sticky note in its section.
-			renderPart(anchor: string, { review }: ItemParts) {
-				const part = boardPart(anchor, figma);
-				return part
-					? createElement(BoardPart, { section: part.section, elementId: part.sticky?.id, review })
-					: undefined;
-			},
-		};
-	},
 	...tool,
 	activity: (kind: string) => activities.get(kind),
 	...nativeViews(async () => import("@/integrations/figma/items/board/Preview")),

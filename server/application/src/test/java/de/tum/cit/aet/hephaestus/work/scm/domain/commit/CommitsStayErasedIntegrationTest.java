@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityC
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonDataCatalog;
 import java.time.Duration;
@@ -82,9 +81,6 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     private CommitDetailsPersister persister;
 
     @Autowired
-    private RepositoryRepository repositories;
-
-    @Autowired
     private ScmPersonDataCatalog catalog;
 
     @Autowired
@@ -108,7 +104,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         provider = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
         repository = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
                   html_url,visibility)
                 VALUES (961930101,?,'repo','commits-stay/erased',false,false,false,'https://example.com/repo',
                   'PUBLIC')
@@ -767,10 +763,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 sha -> "https://example.com/" + sha,
                 userIdByEmail);
         return persister.persist(
-                details,
-                RepositoryRef.of(repositories.findById(repository).orElseThrow()),
-                origin,
-                EventSteps.untracked());
+                details, new RepositoryRef(repository, "commits-stay/erased", "main"), origin, EventSteps.untracked());
     }
 
     private List<@Nullable String> filesOf(long commit) {

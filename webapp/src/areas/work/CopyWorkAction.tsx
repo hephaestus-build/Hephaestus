@@ -44,9 +44,7 @@ export function CopyWorkAction({ open, onOpenChange, state, onCopy }: CopyWorkAc
 			<DialogContent className="sm:max-w-2xl">
 				<DialogHeader>
 					<DialogTitle>{title}</DialogTitle>
-					<DialogDescription>
-						Preview the activity you’ll copy for the selected dates.
-					</DialogDescription>
+					<DialogDescription>Preview the work you’ll copy.</DialogDescription>
 				</DialogHeader>
 				<DialogBody>
 					<WorkCopyBody state={state} />
@@ -83,7 +81,7 @@ function WorkCopyBody({ state }: Pick<CopyWorkActionProps, "state">) {
 		}
 		case "ready": {
 			return state.copy.count === 0 ? (
-				<p className="text-sm">No activity in this period.</p>
+				<p className="text-sm">No work to copy.</p>
 			) : (
 				<CodeBlock data-agent-hidden size="sm">
 					<CodeBlockContent wrap aria-label="Text to copy">

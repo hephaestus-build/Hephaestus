@@ -15,10 +15,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
@@ -759,7 +759,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         assertThat(ok(step(review, read)).toString()).contains(WORDS);
         assertThat(ok(step(review, failed)).toString()).contains(WORDS);
 
-        jdbc.sql("DELETE FROM repository_to_monitor WHERE workspace_id=:workspace")
+        jdbc.sql("DELETE FROM github.connected_repository WHERE workspace_id=:workspace")
                 .param("workspace", scenario.workspace().getId())
                 .update();
 

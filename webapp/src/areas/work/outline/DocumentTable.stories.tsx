@@ -53,6 +53,27 @@ export const NoneNow = meta.story({
 	},
 });
 
+export const StillImporting = meta.story({
+	args: { state: { status: "ready", documents: [], ...paging }, importing: ["Outline"] },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Outline is still importing, so work can be missing."),
+		).toBeVisible();
+		await expect(canvas.queryByText("No documents in this period")).toBeNull();
+	},
+});
+
+/** The list has work already. The line over it says that more can come. */
+export const StillImportingWithWork = meta.story({
+	args: { importing: ["Outline"] },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Outline is still importing, so work can be missing."),
+		).toBeVisible();
+		await expect(canvas.getByRole("table", { name: "Documents" })).toBeVisible();
+	},
+});
+
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
 
 export const Failed = meta.story({

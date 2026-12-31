@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.work.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -19,7 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class ResourceSyncErrorPersistenceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
-    private RepositoryToMonitorRepository monitorRepository;
+    private ConnectedRepositoryRepository monitorRepository;
 
     @Autowired
     private SyncTargetProvider syncTargetProvider;
@@ -32,8 +34,8 @@ class ResourceSyncErrorPersistenceIntegrationTest extends AbstractWorkspaceInteg
         User owner = persistUser("resource-error-owner");
         Workspace first = createWorkspace("resource-error-a", "First", "acme", AccountType.ORG, owner);
         Workspace second = createWorkspace("resource-error-b", "Second", "acme", AccountType.ORG, owner);
-        RepositoryToMonitor firstMonitor = monitorRepository.save(monitor(first));
-        RepositoryToMonitor secondMonitor = monitorRepository.save(monitor(second));
+        ConnectedRepository firstMonitor = monitorRepository.save(monitor(first));
+        ConnectedRepository secondMonitor = monitorRepository.save(monitor(second));
         Long firstId = Objects.requireNonNull(firstMonitor.getId());
         Long secondId = Objects.requireNonNull(secondMonitor.getId());
 
@@ -100,11 +102,12 @@ class ResourceSyncErrorPersistenceIntegrationTest extends AbstractWorkspaceInteg
                 .isZero();
     }
 
-    private static RepositoryToMonitor monitor(Workspace workspace) {
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
+    private static ConnectedRepository monitor(Workspace workspace) {
+        ConnectedRepository monitor = new ConnectedRepository();
         monitor.setNativeId(1L);
         monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.retainedSource(workspace.getId()));
+        monitor.setConnectionId(WorkspaceTestFixtures.retainedSource(workspace.getId()));
+        monitor.setProviderId(WorkspaceTestFixtures.providerOf(workspace.getId(), monitor.getConnectionId()));
         monitor.setNameWithOwner("acme/shared-repo");
         return monitor;
     }

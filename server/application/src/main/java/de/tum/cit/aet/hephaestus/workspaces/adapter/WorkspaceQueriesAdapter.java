@@ -100,12 +100,6 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
         return links.workspaceOf(organizationId).filter(id -> id == workspaceId).isPresent();
     }
 
-    @Override
-    public long otherActiveWorkspacesOfOrganization(long organizationId, long workspaceId) {
-        return links.workspaceOf(organizationId).filter(id -> id != workspaceId).stream()
-                .count();
-    }
-
     private static ReviewWorkspace snapshot(Workspace workspace) {
         var features = workspace.getFeatures();
         return new ReviewWorkspace(

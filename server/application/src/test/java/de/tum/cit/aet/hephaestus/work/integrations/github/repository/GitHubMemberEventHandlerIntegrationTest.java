@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.repository;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -33,16 +34,12 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -68,7 +65,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     // The handler reads GitHub's current collaborator access; a plain mock answers for GitHub.
     private final GitHubAccessReader accessReader = mock(GitHubAccessReader.class);
-    private final SyncTargetProvider readers = mock(SyncTargetProvider.class);
+    private final RepositoryAccessRepository readers = mock(RepositoryAccessRepository.class);
 
     @Autowired
     private IdentityProviderLookup providerLookup;
@@ -92,7 +89,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     private SourceWrites sourceWrites;
 
     @Autowired
-    private RepositoryToMonitorRepository repositoryToMonitorRepository;
+    private ConnectedRepositoryRepository repositoryToMonitorRepository;
 
     @Autowired
     private ApplicationContext context;
@@ -203,12 +200,11 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
         WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
         deliveryWorkspace = workspace.getId();
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setNativeId(testRepository.getNativeId());
-        monitor.setNameWithOwner(testRepository.getNameWithOwner());
-        monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        repositoryToMonitorRepository.save(monitor);
+        repositoryToMonitorRepository.save(connectedRepository(
+                workspace,
+                WorkspaceTestFixtures.sourceId(workspace.getId()),
+                testRepository.getNameWithOwner(),
+                testRepository.getNativeId()));
     }
 
     @Test
@@ -256,10 +252,10 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         // Then - the removal reaches the monitors' readers, though the mirror held no collaborator row for the person
         assertThat(removeEvent.action()).isEqualTo("removed");
         verify(readers)
-                .recordReaderRemoved(
+                .forgetReader(
                         Objects.requireNonNull(gitProvider.getId()),
-                        required(removeEvent.member().getDatabaseId()),
-                        List.of(required(removeEvent.repository().id())));
+                        new Long[] {removeEvent.repository().id()},
+                        required(removeEvent.member().getDatabaseId()));
     }
 
     @Test
@@ -469,12 +465,13 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     private void listedNow() {
         jdbc.update(
-                "UPDATE repository SET readers_listed_at = statement_timestamp() WHERE id = ?", testRepository.getId());
+                "UPDATE github.repository SET readers_listed_at = statement_timestamp() WHERE id = ?",
+                testRepository.getId());
     }
 
     private boolean readersListed() {
         return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT readers_listed_at IS NOT NULL FROM repository WHERE id = ?",
+                "SELECT readers_listed_at IS NOT NULL FROM github.repository WHERE id = ?",
                 Boolean.class,
                 testRepository.getId()));
     }

@@ -92,7 +92,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
             var changes = new Reviewer(request, reviewer);
             changes.setState(Reviewer.State.REQUESTED_CHANGES);
             entities.persist(changes);
-            var discussion = new Discussion(request);
+            var discussion = Discussion.on(request);
             discussion.setNativeId(DISCUSSION);
             discussion.setResolvedBy(reviewer);
             discussion.setCreatedAt(Instant.now());
@@ -114,9 +114,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
             new SchemaRowSeeder(jdbc)
-                    .insert(
-                            "pull_request_review",
-                            review(996905L, 996905L, gitHubId, gitHubReviewer.getId(), "APPROVED"));
+                    .insert("github.review", review(996905L, 996905L, gitHubId, gitHubReviewer.getId(), "APPROVED"));
         });
 
         var preview = service.preview(
@@ -142,7 +140,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
                         DISCUSSION))
                 .isOne();
         assertThat(jdbc.queryForObject(
-                        "SELECT native_id FROM pull_request_review WHERE id=996905 AND author_id IS NULL", Long.class))
+                        "SELECT native_id FROM github.review WHERE id=996905 AND author_id IS NULL", Long.class))
                 .isEqualTo(996905L);
     }
 

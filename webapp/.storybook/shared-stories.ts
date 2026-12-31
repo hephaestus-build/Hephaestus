@@ -118,11 +118,15 @@ export function sharedStories() {
 		})),
 	);
 	for (const [folder, tool] of providerNames) {
-		entries.push({
-			directory: `../src/integrations/${folder}`,
-			titlePrefix: `integrations/${tool}`,
-			files: "*.mdx",
-		});
+		const directory = path.resolve(import.meta.dirname, "../src/integrations", folder);
+		// Storybook warns about a pattern that no file matches.
+		if (readdirSync(directory).some((file) => file.endsWith(".mdx"))) {
+			entries.push({
+				directory: `../src/integrations/${folder}`,
+				titlePrefix: `integrations/${tool}`,
+				files: "*.mdx",
+			});
+		}
 	}
 	return { entries, titles };
 }

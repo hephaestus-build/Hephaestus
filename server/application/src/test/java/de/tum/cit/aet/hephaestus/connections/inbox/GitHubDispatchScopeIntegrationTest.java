@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
@@ -19,8 +21,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.OpeningAssertions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
@@ -61,7 +61,7 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private IssueRepository issues;
@@ -242,11 +242,9 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         related.setProviderId(repository.getProviderId());
         related = repositories.save(related);
         monitor(target);
-        monitors.save(
-                WorkspaceTestFixtures.repositoryMonitor(other, related.getNameWithOwner(), related.getNativeId()));
+        monitors.save(connectedRepository(other, related.getNameWithOwner(), related.getNativeId()));
         if (monitoredHere) {
-            monitors.save(
-                    WorkspaceTestFixtures.repositoryMonitor(target, related.getNameWithOwner(), related.getNativeId()));
+            monitors.save(connectedRepository(target, related.getNameWithOwner(), related.getNativeId()));
         }
         var payload = (ObjectNode) mapper.readTree(
                 new ClassPathResource("github/sub_issues.sub_issue_added.json").getContentAsByteArray());
@@ -283,12 +281,8 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
     }
 
     private void monitor(Workspace workspace) {
-        var row = new RepositoryToMonitor();
-        row.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(row, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        row.setNativeId(REPOSITORY_NATIVE_ID);
-        row.setNameWithOwner(REPOSITORY);
-        monitors.save(row);
+        monitors.save(connectedRepository(
+                workspace, WorkspaceTestFixtures.sourceId(workspace.getId()), REPOSITORY, REPOSITORY_NATIVE_ID));
     }
 
     private void dispatchIssue(Workspace workspace) throws Exception {

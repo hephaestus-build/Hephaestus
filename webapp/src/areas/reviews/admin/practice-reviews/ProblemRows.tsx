@@ -1,6 +1,6 @@
 import { CircleAlertIcon } from "lucide-react";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { CitationLocation } from "@/integrations/citations/CitationEvidence";
+import { CitationLocation } from "@/integrations/citations/CitationLocation";
 import { ItemScope } from "@/integrations/items/ItemReference";
 import {
 	describeText,
@@ -24,7 +24,7 @@ import { TableCell } from "@/components/ui/table";
 import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 
-import { citationLocation, citationSide } from "@/areas/reviews/vocabulary/ResultEvidence";
+import { citationLocation, citationSide } from "@/areas/reviews/vocabulary/citation-place";
 import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
 import { ResultExceptions } from "./ResultRows";

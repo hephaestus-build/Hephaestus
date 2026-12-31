@@ -4,7 +4,9 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.List;
@@ -134,6 +136,16 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
                 || has("measure")
                 || Set.of("reviewer", TEAM_REVIEWER, "reviewed").contains(String.valueOf(get("role")))
                 || (has("status") && OF_CHANGES.containsAll(all("status")));
+    }
+
+    /** The first moment of the period. */
+    Instant start() {
+        return day("from").atStartOfDay(ZoneOffset.UTC).toInstant();
+    }
+
+    /** The first moment after the period. */
+    Instant end() {
+        return day("to").atStartOfDay(ZoneOffset.UTC).toInstant();
     }
 
     LocalDate day(String key) {

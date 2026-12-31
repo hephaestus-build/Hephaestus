@@ -355,6 +355,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private GitLabRepositoryMonitors repositoryMonitors;
 
+    @Autowired
+    private SyncTargetProvider syncTargetProvider;
+
     @MockitoSpyBean
     private GitLabInitializationService initializationService;
 
@@ -810,9 +813,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, fixture("gitlab/issue.open.json"), "issue");
         deliver(connected, fixture("gitlab/note.issue.create.json"), "note");
         assertIssueAndNotePersistedOnce();
-        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), REPOSITORY))
-                .isTrue();
+                .isPresent();
     }
 
     /** Another run can check the token beside the registration, and its result changes the connection. */
@@ -862,9 +865,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(groups.findByProviderIdAndNativeId(gitLabProviderId(), GROUP_ID)
                         .orElseThrow()
                         .getId());
-        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), REPOSITORY))
-                .isTrue();
+                .isPresent();
     }
 
     @Test
@@ -882,7 +885,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .fetchGroup(connected.getId(), SUBGROUP_ID);
         doReturn(Optional.of(List.of(new GroupReads.ReportedGrant(MemberOrigin.DIRECT, "MAINTAINER", null, null))))
                 .when(groupReads)
-                .fetchMembership(connected.getId(), subgroupPath, SUBGROUP_ID, MEMBER_USER_ID, false);
+                .fetchMembership(connected.getId(), subgroupPath, SUBGROUP_ID, MEMBER_USER_ID);
 
         deliver(connected, projectCreate(NESTED_PROJECT, NESTED_PROJECT_ID), "project");
         deliver(connected, onProject(fixture("gitlab/issue.open.json"), NESTED_PROJECT, NESTED_PROJECT_ID), "issue");
@@ -901,9 +904,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Project nested = projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), NESTED_PROJECT)
                 .orElseThrow();
         assertThat(nested.getNativeId()).isEqualTo(NESTED_PROJECT_ID);
-        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), NESTED_PROJECT))
-                .isTrue();
+                .isPresent();
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             Long userId = userRepository
                     .findByNativeIdAndProviderId(MEMBER_USER_ID, gitLabProviderId())
@@ -930,7 +933,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         // Once GitLab reports no membership, even an addition claiming access removes it.
         doReturn(Optional.of(List.of()))
                 .when(groupReads)
-                .fetchMembership(connected.getId(), subgroupPath, SUBGROUP_ID, MEMBER_USER_ID, false);
+                .fetchMembership(connected.getId(), subgroupPath, SUBGROUP_ID, MEMBER_USER_ID);
         ObjectNode addition = (ObjectNode) fixture("gitlab/member.add.json");
         addition.put("group_access", "Maintainer");
         deliver(connected, addition, "member-addition");
@@ -971,11 +974,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
         awaitAcknowledged();
         assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
-        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(),
                         WorkspaceTestFixtures.sourceId(connected.getId()),
                         otherRepository.getPathWithNamespace()))
-                .isFalse();
+                .isEmpty();
     }
 
     @Test
@@ -1403,15 +1406,15 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, transfer, "moved-out");
 
         awaitAcknowledged();
-        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), REPOSITORY))
-                .isFalse();
+                .isEmpty();
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), projectId))
                 .isEmpty();
-        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         destination.getId(), WorkspaceTestFixtures.sourceId(destination.getId()), moved))
-                .isTrue();
+                .isPresent();
         assertThat(projects.findById(project.getId()).orElseThrow().getPathWithNamespace())
                 .isEqualTo(destinationFirst ? moved : REPOSITORY);
     }
@@ -1441,9 +1444,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), projectId))
                 .hasValueSatisfying(
                         monitor -> assertThat(monitor.getPathWithNamespace()).isEqualTo(renamed));
-        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), REPOSITORY))
-                .isFalse();
+                .isEmpty();
         assertThat(projects.findById(project.getId()).orElseThrow().getPathWithNamespace())
                 .isEqualTo(renamed);
     }
@@ -1620,9 +1623,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), stoppedId))
                 .isEmpty();
-        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), stoppedPath))
-                .isFalse();
+                .isEmpty();
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), REPOSITORY_NATIVE_ID))
                 .hasValueSatisfying(monitor -> assertThat(monitor.getId()).isEqualTo(kept));
@@ -2002,6 +2005,71 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 });
     }
 
+    /** GitLab gave the path to another project. The project that had it stays until GitLab reports its new path. */
+    @Test
+    void shouldConnectTheOtherProjectsWhenTheStoredPathOfOneBelongsToAnotherProject() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        String path = GROUP + "/given-to-another";
+        ConnectedProject former = connectProject(connected, path, 911L);
+        Project replacement = foreignRepository(path, 912L);
+        Project other = foreignRepository(GROUP + "/other", 913L);
+
+        assertThat(repositoryMonitors.monitorAll(
+                        workspaceRepository.findById(connected.getId()).orElseThrow(),
+                        connectionId(connected),
+                        List.of(replacement, other)))
+                .isEqualTo(1);
+
+        assertThat(connectedProjects.findById(former.getId()))
+                .hasValueSatisfying(
+                        kept -> assertThat(kept.getPathWithNamespace()).isEqualTo(path));
+        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndNativeId(
+                        connected.getId(), connectionId(connected), 912L))
+                .isFalse();
+        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndNativeId(
+                        connected.getId(), connectionId(connected), 913L))
+                .isTrue();
+    }
+
+    @Test
+    void shouldShowAnEmptyProjectAndBringTheSameItemBackWhenItIsConnectedAgain() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        Project empty = foreignRepository(GROUP + "/empty", 914L);
+        Workspace loaded = workspaceRepository.findById(connected.getId()).orElseThrow();
+        long connection = connectionId(connected);
+
+        assertThat(repositoryMonitors.monitorAll(loaded, connection, List.of(empty)))
+                .isEqualTo(1);
+        long item = shownItem(connected, empty).orElseThrow();
+        assertThat(repositoryMonitors.monitorAll(loaded, connection, List.of(empty)))
+                .isZero();
+        assertThat(shownItem(connected, empty)).contains(item);
+
+        syncTargetProvider.removeSyncTarget(connectedProjects
+                .findByWorkspaceIdAndConnectionIdAndNativeId(connected.getId(), connection, 914L)
+                .orElseThrow()
+                .getId());
+        assertThat(shownItem(connected, empty)).isEmpty();
+
+        assertThat(repositoryMonitors.monitorAll(loaded, connection, List.of(empty)))
+                .isEqualTo(1);
+        assertThat(shownItem(connected, empty)).contains(item);
+    }
+
+    private Optional<Long> shownItem(Workspace target, Project project) {
+        return jdbc
+                .queryForList(
+                        "SELECT id FROM item WHERE workspace_id = ? AND kind = ? AND source_id = ? AND removed_at IS NULL",
+                        Long.class,
+                        target.getId(),
+                        ScmItemEvents.REPOSITORY.value(),
+                        project.getId())
+                .stream()
+                .findFirst();
+    }
+
     @Test
     void shouldWriteNoMonitorForAProjectTheCurrentConnectionDoesNotCover() throws Exception {
         Workspace connected = connectGroup();
@@ -2068,9 +2136,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
                         connected.getWorkspaceSlug(), connectionId(connected), NESTED_PROJECT))
                 .isInstanceOf(RepositoryProviderNotConnectedException.class);
-        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), NESTED_PROJECT))
-                .isFalse();
+                .isEmpty();
         assertThat(connectedProjects.findAllByWorkspaceId(workspaceId))
                 .extracting(ConnectedProject::getNativeId)
                 .doesNotContain(901L, 902L, NESTED_PROJECT_ID);
@@ -2121,9 +2189,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             release.countDown();
             threads.shutdownNow();
         }
-        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), NESTED_PROJECT))
-                .isTrue();
+                .isPresent();
     }
 
     @Test
@@ -2169,9 +2237,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     void shouldNotResumeMonitoringWhenTheMonitorIsRemovedWhileADeliveryIsPrepared() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
-        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), REPOSITORY))
-                .isTrue();
+                .isPresent();
         // The project is moved out of the group while GitLab is asked for the users of work on it.
         doAnswer(invocation -> {
                     connectedProjects
@@ -2186,9 +2254,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, fixture("gitlab/issue.open.json"), "moved-while-prepared");
 
         awaitAcknowledged();
-        assertThat(connectedProjects.existsByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
+        assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), REPOSITORY))
-                .isFalse();
+                .isEmpty();
         assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
     }
 

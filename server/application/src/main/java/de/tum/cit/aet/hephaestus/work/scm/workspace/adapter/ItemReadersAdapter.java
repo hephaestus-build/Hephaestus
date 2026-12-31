@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.work.contract.WorkItems.Stored;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.MonitorCandidate;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -34,7 +34,7 @@ class ItemReadersAdapter implements ItemReaders {
 
     private final WorkItems work;
     private final RepositoryReadAccess access;
-    private final RepositoryRepository repositories;
+    private final StoredWorkReader stored;
     private final IdentityProviderLookup providers;
     private final ScmItemSourceAccess sources;
 
@@ -91,14 +91,14 @@ class ItemReadersAdapter implements ItemReaders {
     /** The repositories that show all their work to each reader. */
     private Set<Long> undivided(Set<Long> repositoryIds) {
         if (repositoryIds.isEmpty()) return Set.of();
-        var found = repositories.findMonitorCandidates(List.copyOf(repositoryIds));
+        var found = stored.repositories(repositoryIds);
         var known = providers.requireByIds(
-                found.stream().map(MonitorCandidate::providerId).collect(Collectors.toSet()));
+                found.stream().map(StoredRepository::providerId).collect(Collectors.toSet()));
         return found.stream()
                 .filter(repository -> Objects.requireNonNull(known.get(repository.providerId()))
                         .type()
                         .showsAllWorkToEachReader())
-                .map(MonitorCandidate::id)
+                .map(StoredRepository::id)
                 .collect(Collectors.toSet());
     }
 

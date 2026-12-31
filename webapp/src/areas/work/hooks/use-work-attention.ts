@@ -7,6 +7,7 @@ import {
 	attentionOf,
 	type WorkAttentionData,
 } from "@/areas/work/work-attention";
+import type { WorkFilters } from "@/areas/work/work-question";
 import { combinePanelStates, type PanelState, queryLoadState } from "@/lib/panel-state";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -16,8 +17,8 @@ const SIZE = 10;
 
 export interface WorkAttentionRequest {
 	workspaceSlug: string;
-	/** The tools of the page. Without them the work of every tool counts. */
-	tool: string[] | undefined;
+	/** The filters in the bar of the page. Without them the work of every tool counts. */
+	filters: WorkFilters;
 	/** The keys of the connections that the reader sees, in one order. */
 	connections: readonly string[];
 	enabled: boolean;
@@ -26,11 +27,11 @@ export interface WorkAttentionRequest {
 /** The first work of one part. */
 function usePart(
 	part: AttentionPart,
-	{ workspaceSlug, tool, connections, enabled }: WorkAttentionRequest,
+	{ workspaceSlug, filters, connections, enabled }: WorkAttentionRequest,
 ) {
 	const options = listWorkItemsOptions({
 		path: { workspaceSlug },
-		query: { ...ATTENTION[part], tool, size: SIZE },
+		query: { ...filters, ...ATTENTION[part], size: SIZE },
 	});
 	const read = useQuery({ ...options, queryKeyHashFn: readPerConnection(connections), enabled });
 	useQueryReadRefusal(options.queryKey, read.isError, read.error);
@@ -42,23 +43,31 @@ export function useWorkAttention(
 	request: WorkAttentionRequest,
 ): PanelState<{ attention: WorkAttentionData }> {
 	const reviews = usePart("reviews", request);
+	const teamReviews = usePart("teamReviews", request);
 	const returned = usePart("returned", request);
 	const approved = usePart("approved", request);
 	const state = combinePanelStates([
 		queryLoadState(reviews),
+		queryLoadState(teamReviews),
 		queryLoadState(returned),
 		queryLoadState(approved),
 	]);
 	if (state.status !== "ready") {
 		return state;
 	}
-	if (reviews.data === undefined || returned.data === undefined || approved.data === undefined) {
+	if (
+		reviews.data === undefined ||
+		teamReviews.data === undefined ||
+		returned.data === undefined ||
+		approved.data === undefined
+	) {
 		return { status: "loading" };
 	}
 	return {
 		status: "ready",
 		attention: attentionOf({
 			reviews: reviews.data,
+			teamReviews: teamReviews.data,
 			returned: returned.data,
 			approved: approved.data,
 		}),

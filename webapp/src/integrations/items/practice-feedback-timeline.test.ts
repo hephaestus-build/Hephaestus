@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { ItemRef } from "@/api/types.gen";

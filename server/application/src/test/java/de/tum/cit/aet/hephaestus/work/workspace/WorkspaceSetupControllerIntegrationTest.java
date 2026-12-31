@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
@@ -13,17 +14,17 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -48,7 +49,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private ReviewScopeRepositoryRepository reviewTargets;
@@ -178,8 +179,8 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         repository.setUpdatedAt(now);
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repository = repositories.saveAndFlush(repository);
-        var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        var monitor = monitors.saveAndFlush(
+                connectedRepository(workspace, repository.getNameWithOwner(), repository.getNativeId()));
         items.importRoot(
                 new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
                 monitor.getConnectionId());
@@ -211,8 +212,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldReportSetupOpenWhenTheConnectionEndedAndItsRepositoriesRemain() {
         var workspace = workspaceWithReaderRole("setup-disconnected", Membership.WorkspaceRole.ADMIN);
         connectActivitySource(workspace, ensureGitHubProvider());
-        var monitor = WorkspaceTestFixtures.repositoryMonitor(
-                workspace, workspace.getAccountLogin() + "/example", workspace.getId());
+        var monitor = connectedRepository(workspace, workspace.getAccountLogin() + "/example", workspace.getId());
         monitors.saveAndFlush(monitor);
         readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(true);
         monitor.setIssuesSyncedAt(Instant.now());
@@ -246,7 +246,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldOmitTheFactWhenReaderIsMember() {
         var workspace = workspaceWithReaderRole("setup-member", Membership.WorkspaceRole.MEMBER);
         connectActivitySource(workspace, ensureGitHubProvider());
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, "private/hidden", 29L));
+        monitors.saveAndFlush(connectedRepository(workspace, "private/hidden", 29L));
         activate(new Connection(
                 workspace.getId(), IntegrationKind.SLACK, new SlackConfig("THIDDEN", "Hidden team", null)));
         activate(new Connection(
@@ -334,8 +334,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldReportSetupClosedWhenActiveProviderHasARepositoryInScope() {
         var workspace = workspaceWithReaderRole("setup-complete", Membership.WorkspaceRole.OWNER);
         connectActivitySource(workspace, ensureGitHubProvider());
-        var monitor = WorkspaceTestFixtures.repositoryMonitor(
-                workspace, workspace.getAccountLogin() + "/example", workspace.getId());
+        var monitor = connectedRepository(workspace, workspace.getAccountLogin() + "/example", workspace.getId());
         monitors.saveAndFlush(monitor);
         readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(true);
         monitor.setIssueRecentCursor("next");

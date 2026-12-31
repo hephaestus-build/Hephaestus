@@ -46,7 +46,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
     void shouldEraseExactAuthoredCopiesAndKeepAnotherAuthorsWorkWhenOnlyItsCommitterIsErased() {
         databaseTestUtils.cleanDatabase();
         var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://scm-copies.example.test"));
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://scm-copies.example.test"));
         var target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", provider));
         var other = users.saveAndFlush(TestUserFactory.createUser(84L, "other", provider));
         var administrator = new Account("Administrator");
@@ -54,12 +54,12 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
         administrator = accounts.saveAndFlush(administrator);
         var rows = new SchemaRowSeeder(jdbc);
         rows.insert(
-                "repository",
+                "github.repository",
                 Map.of("id", 995601L, "native_id", 995601L, "provider_id", Objects.requireNonNull(provider.getId())));
         for (int n = 0; n < 2; n++) {
             long commit = 995604L + n;
             rows.insert(
-                    "milestone",
+                    "github.milestone",
                     Map.of(
                             "id",
                             995602L + n,
@@ -183,8 +183,8 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                         .asLong())
                 .isEqualTo(provider.getId());
         assertThat(export.path("git_repository_history").toString()).doesNotContain("author_email", "committer_email");
-        assertThat(export.path("milestone").size()).isEqualTo(1);
-        assertThat(export.path("milestone").get(0).path("description").asString())
+        assertThat(export.path("github.milestone").size()).isEqualTo(1);
+        assertThat(export.path("github.milestone").get(0).path("description").asString())
                 .isEqualTo("Target milestone content");
         assertThat(export.path("commit_file_change").size()).isEqualTo(2);
         assertThat(export.path("git_commit_authored_content").size()).isEqualTo(2);
@@ -201,12 +201,12 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
         assertThat(service.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForObject(
-                        "SELECT creator_id IS NULL AND description IS NULL AND title='Erased work' FROM milestone WHERE id=995602",
+                        "SELECT creator_id IS NULL AND description IS NULL AND title='Erased work' FROM github.milestone WHERE id=995602",
                         Boolean.class))
                 .isTrue();
-        assertThat(jdbc.queryForObject("SELECT description FROM milestone WHERE id=995603", String.class))
+        assertThat(jdbc.queryForObject("SELECT description FROM github.milestone WHERE id=995603", String.class))
                 .isEqualTo("Other milestone content");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM repository WHERE id=995601", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM github.repository WHERE id=995601", Long.class))
                 .isEqualTo(1L);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM commit_file_change WHERE id=995606", Long.class))
                 .isZero();
@@ -251,7 +251,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
             new SchemaRowSeeder(jdbc)
                     .insert(
-                            "pull_request_review_comment",
+                            "github.review_comment",
                             Map.of(
                                     "id",
                                     996605L,
@@ -274,7 +274,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
         assertThat(service.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForObject(
-                        "SELECT author_id IS NULL AND body IS NULL AND diff_hunk=? FROM pull_request_review_comment"
+                        "SELECT author_id IS NULL AND body IS NULL AND diff_hunk=? FROM github.review_comment"
                                 + " WHERE id=996605",
                         Boolean.class,
                         diffHunk))

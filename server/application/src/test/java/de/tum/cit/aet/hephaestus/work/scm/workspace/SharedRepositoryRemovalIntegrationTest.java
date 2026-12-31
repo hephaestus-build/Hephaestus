@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -22,17 +23,16 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -109,7 +109,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     private UnusedRepositories unusedRepositories;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private IssueRepository issues;
@@ -166,12 +166,12 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
             """, Long.class, workspaceId, url, url));
         long retired = Objects.requireNonNull(jdbc.queryForObject(
                 """
-                INSERT INTO repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
+                INSERT INTO github.repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
                 VALUES (?,?,'retired','old/retired',?,true,false,false,'PRIVATE') RETURNING id
                 """, Long.class, provider.getId(), current.repository().getNativeId(), url + "/old/retired"));
         jdbc.update(
                 """
-                INSERT INTO repository_to_monitor(workspace_id,connection_id,provider_id,native_id,name_with_owner,generated_paths)
+                INSERT INTO github.connected_repository(workspace_id,connection_id,provider_id,native_id,name_with_owner,generated_paths)
                 VALUES (?,?,?,?,'before/rename','[]')
                 """, workspaceId, ended, provider.getId(), current.repository().getNativeId());
         long keptItem = importWithEvidence(workspaceId, active, stopped.id());
@@ -229,20 +229,20 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     private long linkedTeam(long workspaceId, long connectionId, long providerId) {
         long organizationId = Objects.requireNonNull(
                 jdbc.queryForObject("""
-                    INSERT INTO organization(provider_id,native_id,login) VALUES (?,?,?) RETURNING id
+                    INSERT INTO github.organization(provider_id,native_id,login) VALUES (?,?,?) RETURNING id
                     """, Long.class, providerId, randomId(), "org-" + UUID.randomUUID()));
         WorkspaceTestFixtures.inWorkspace(
                 jdbc, workspaceId, bound -> bound.update("""
-                    INSERT INTO workspace_organization(workspace_id,connection_id,organization_id) VALUES (?,?,?)
+                    INSERT INTO github.workspace_organization(workspace_id,connection_id,organization_id) VALUES (?,?,?)
                     """, workspaceId, connectionId, organizationId));
         return Objects.requireNonNull(jdbc.queryForObject(
                 """
-                INSERT INTO team(provider_id,native_id,organization_id,name,slug) VALUES (?,?,?,'dev',?) RETURNING id
+                INSERT INTO github.team(provider_id,native_id,organization_id,name,slug) VALUES (?,?,?,'dev',?) RETURNING id
                 """, Long.class, providerId, randomId(), organizationId, "dev-" + UUID.randomUUID()));
     }
 
     private List<@Nullable Long> teams(long oldTeam, long keptTeam) {
-        return jdbc.queryForList("SELECT id FROM team WHERE id IN (?,?)", Long.class, oldTeam, keptTeam);
+        return jdbc.queryForList("SELECT id FROM github.team WHERE id IN (?,?)", Long.class, oldTeam, keptTeam);
     }
 
     private String evidence(long workspaceId, long itemId) {
@@ -333,7 +333,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         Tenant tenant = tenantMonitoring(mirror);
         transactions.executeWithoutResult(status -> events.publishEvent(new RepositoryMonitoringChangedEvent(
                 tenant.workspaceId(), WorkspaceTestFixtures.sourceId(tenant.workspaceId()), List.of(mirror.id()))));
-        assertThat(repositories.isIndexedByAnyWorkspace(mirror.id())).isTrue();
+        assertThat(isIndexed(mirror)).isTrue();
         var moved = monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(
                         tenant.workspaceId(),
                         WorkspaceTestFixtures.sourceId(tenant.workspaceId()),
@@ -349,7 +349,14 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         }
 
         assertThat(monitors.findByWorkspaceId(tenant.workspaceId())).isEmpty();
-        assertThat(repositories.isIndexedByAnyWorkspace(mirror.id())).isFalse();
+        assertThat(isIndexed(mirror)).isFalse();
+    }
+
+    private boolean isIndexed(Mirror mirror) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT FROM item WHERE kind = 'scm.repository' AND source_id = ? AND removed_at IS NULL)",
+                Boolean.class,
+                mirror.id()));
     }
 
     private enum MonitorRemoval {
@@ -498,7 +505,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
                         .withSlug(slug),
                 installationId);
         for (Mirror mirror : mirrors) {
-            monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+            monitors.saveAndFlush(connectedRepository(
                     workspace,
                     mirror.repository().getNameWithOwner(),
                     mirror.repository().getNativeId()));
@@ -533,20 +540,16 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         issue.setUpdatedAt(Instant.now());
         issue = issues.saveAndFlush(issue);
 
-        var commit = new Commit();
-        commit.setSha("a".repeat(40));
-        commit.setMessage("Shared commit");
-        commit.setAuthoredAt(Instant.now());
-        commit.setCommittedAt(Instant.now());
-        commit.setRepository(repository);
-        commit.setAuthorEmail("waiting@example.test");
-        commit = commits.saveAndFlush(commit);
+        long commit = Objects.requireNonNull(jdbc.queryForObject("""
+            INSERT INTO git_commit(repository_id, sha, message, authored_at, committed_at, author_email)
+            VALUES (?, ?, 'Shared commit', now(), now(), 'waiting@example.test') RETURNING id
+            """, Long.class, repository.getId(), "a".repeat(40)));
         // Its email waits for a connection that can ask about it.
         jdbc.update("""
             INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
             VALUES (?, ?, 'AUTHOR', 'PENDING', 0)
-            """, repository.getId(), commit.getId());
-        return new Mirror(repository, Objects.requireNonNull(issue.getId()), Objects.requireNonNull(commit.getId()));
+            """, repository.getId(), commit);
+        return new Mirror(repository, Objects.requireNonNull(issue.getId()), commit);
     }
 
     private static long randomId() {

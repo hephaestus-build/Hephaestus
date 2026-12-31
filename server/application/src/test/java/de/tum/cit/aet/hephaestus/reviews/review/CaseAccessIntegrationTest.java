@@ -75,18 +75,18 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
         long ws = scenario.workspace().getId();
         item = items.require(ws, Objects.requireNonNull(scenario.item().getId()));
         jdbc.update("""
-            INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at,author_id)
-            SELECT native_id,provider_id,id,'A private comment',html_url||'#377',now(),author_id FROM issue WHERE id=?
+            INSERT INTO github.comment(native_id,provider_id,pull_request_id,body,html_url,created_at,author_id)
+            SELECT native_id,provider_id,id,'A private comment',html_url||'#377',now(),author_id FROM github.pull_request WHERE id=?
             """, item.sourceId());
         var pinned = items.pin(item, null);
         jdbc.update(
-                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                         + WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                 ws);
-        var nativeId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT native_id FROM issue WHERE id=?", Long.class, item.sourceId()));
-        var repository = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT repository_id FROM issue WHERE id=?", Long.class, item.sourceId()));
+        var nativeId = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT native_id FROM github.pull_request WHERE id=?", Long.class, item.sourceId()));
+        var repository = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT repository_id FROM github.pull_request WHERE id=?", Long.class, item.sourceId()));
         var dependencies = new Dependencies(
                 1L,
                 item.kind().value(),
@@ -170,17 +170,17 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepACaseThroughACommentEditAndANewComment() {
-        jdbc.update("UPDATE issue_comment SET body='Edited words' WHERE issue_id=?", item.sourceId());
+        jdbc.update("UPDATE github.comment SET body='Edited words' WHERE pull_request_id=?", item.sourceId());
         jdbc.update("""
-            INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at,author_id)
-            SELECT native_id+1,provider_id,id,'New comment',html_url||'#378',now(),author_id FROM issue WHERE id=?
+            INSERT INTO github.comment(native_id,provider_id,pull_request_id,body,html_url,created_at,author_id)
+            SELECT native_id+1,provider_id,id,'New comment',html_url||'#378',now(),author_id FROM github.pull_request WHERE id=?
             """, item.sourceId());
         assertThat(decision()).isEqualTo(Access.AVAILABLE);
     }
 
     @Test
     void shouldTreatACommentWithNoWordsLeftAsRemoved() {
-        jdbc.update("UPDATE issue_comment SET body='  ' WHERE issue_id=?", item.sourceId());
+        jdbc.update("UPDATE github.comment SET body='  ' WHERE pull_request_id=?", item.sourceId());
         assertThat(decision()).isEqualTo(Access.DISCUSSION_CHANGED);
         ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
         retention.purge();
@@ -190,13 +190,13 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPauseWhileTheAdminHasNoConfirmedRepositoryAccess() {
         jdbc.update(
-                "UPDATE repository_to_monitor SET public_observation_at=NULL,repository_visibility_confirmed_at=NULL WHERE workspace_id=?",
+                "UPDATE github.connected_repository SET public_observation_at=NULL,repository_visibility_confirmed_at=NULL WHERE workspace_id=?",
                 item.workspaceId());
         assertThat(decision()).isEqualTo(Access.PAUSED);
         ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
         retention.purge();
         jdbc.update(
-                "UPDATE repository_to_monitor SET public_observation_at=now(),repository_visibility_confirmed_at=now() WHERE workspace_id=?",
+                "UPDATE github.connected_repository SET public_observation_at=now(),repository_visibility_confirmed_at=now() WHERE workspace_id=?",
                 item.workspaceId());
         assertThat(decision()).isEqualTo(Access.AVAILABLE);
         assertThat(PostgreSQLTestContainer.ownerJdbc()
@@ -219,7 +219,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
                     false);
             assertThat(decision()).isEqualTo(Access.PAUSED);
         }
-        assertThat(jdbc.update("DELETE FROM issue_comment WHERE issue_id=?", item.sourceId()))
+        assertThat(jdbc.update("DELETE FROM github.comment WHERE pull_request_id=?", item.sourceId()))
                 .isOne();
         assertThat(items.find(item.workspaceId(), item.itemId())).isPresent();
         assertThat(decision()).isEqualTo(Access.DISCUSSION_CHANGED);
@@ -230,7 +230,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldEndTheCaseWhenTheRepositoryLeavesTheWorkspace() {
-        assertThat(jdbc.update("DELETE FROM repository_to_monitor WHERE workspace_id=?", item.workspaceId()))
+        assertThat(jdbc.update("DELETE FROM github.connected_repository WHERE workspace_id=?", item.workspaceId()))
                 .isOne();
         assertThat(decision()).isEqualTo(Access.ENDED);
         ScheduledLocks.free(jdbc, CaseRetention.class, "purge");

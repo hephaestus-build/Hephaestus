@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.monitoring;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -16,9 +17,8 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -48,7 +48,7 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private CredentialBundleConverter credentials;
@@ -190,7 +190,7 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
                 .isEmpty();
         end(workspace, version(connectionId)).expectStatus().isNoContent().expectBody(Void.class);
         assertThat(monitors.findByWorkspaceId(workspace.getId()))
-                .extracting(RepositoryToMonitor::getConnectionId)
+                .extracting(ConnectedRepository::getConnectionId)
                 .containsExactly(app);
     }
 
@@ -303,9 +303,9 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
 
     private void importRepository() {
         jdbc.update("""
-                INSERT INTO repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
+                INSERT INTO github.repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
                 SELECT provider_id,native_id,'work',name_with_owner,'https://example.test/work',true,false,false,'PRIVATE'
-                FROM repository_to_monitor WHERE workspace_id=?
+                FROM github.connected_repository WHERE workspace_id=?
                 """, workspace.getId());
     }
 
@@ -402,9 +402,8 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
         return connections.saveAndFlush(connection).getId();
     }
 
-    private RepositoryToMonitor seed(long connectionId) {
-        return monitors.saveAndFlush(
-                WorkspaceTestFixtures.repositoryMonitor(workspace, connectionId, NAME, Long.parseLong(NATIVE_ID)));
+    private ConnectedRepository seed(long connectionId) {
+        return monitors.saveAndFlush(connectedRepository(workspace, connectionId, NAME, Long.parseLong(NATIVE_ID)));
     }
 
     private String version(long connectionId) {

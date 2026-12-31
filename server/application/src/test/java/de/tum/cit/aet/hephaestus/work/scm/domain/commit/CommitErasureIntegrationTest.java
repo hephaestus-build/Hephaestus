@@ -729,7 +729,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     private long repository(long providerId, int number) {
         return Objects.requireNonNull(
                 jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
                   html_url,visibility)
                 VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC')
                 RETURNING id

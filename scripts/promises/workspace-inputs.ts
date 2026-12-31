@@ -72,7 +72,7 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 		},
 	],
 	[/^\/connections$/u, { connectionId: "reconnect" }],
-	[/^\/connections\//u, { id: "connection" }],
+	[/^\/connections\//u, { id: "connection", groupId: "groupAtProvider" }],
 	[/^\/conversations\//u, { id: "conversation" }],
 	[/^\/calibration\/setting$/u, { id: "caseRef" }],
 	[
@@ -217,6 +217,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"DELETE /admin/mentoring-plans/{planId} revision",
 		"DELETE /connections/{connectionId}/channels/{nativeId} version",
 		"DELETE /connections/{connectionId}/collections/{nativeId} version",
+		"DELETE /connections/{connectionId}/projects/{nativeId} version",
 		"DELETE /connections/{connectionId}/repositories/{nativeId} version",
 		"DELETE /admin/mentoring-plans/{planId}/contact revision",
 		"PATCH /admin/mentoring-plans/{planId}/status revision",
@@ -269,13 +270,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"GET /work/outline/documents/{itemId}/comparison from",
 		"GET /work/outline/documents/{itemId}/comparison to",
 	],
-	"No test connects a Slack channel yet.": [
-		"channel",
-		"channelId",
-		"nativeIds",
-		"slackChannelId",
-		"slackChannelIds",
-	],
+	"No test connects a Slack channel yet.": ["channel", "channelId", "nativeIds"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",
 	],

@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.RepositoryItemCountProjection;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -17,7 +15,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Commits are shared mirror rows: a {@link de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository}
+ * Commits are shared mirror rows: a {@link GitRepository}
  * can be monitored by several workspaces, and {@code git_commit} has no {@code workspace_id} column. Reads key on
  * {@code repository_id}, which the tenancy check accepts. A write that it refuses names its reason with
  * {@code @WorkspaceAgnostic}.
@@ -26,16 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
 public interface CommitRepository extends JpaRepository<Commit, Long> {
     Optional<Commit> findByShaAndRepositoryId(String sha, Long repositoryId);
-
-    /**
-     * Per-repository commit count for the sync-observability breakdown, batched over every repository of
-     * a connection in one grouped query. No join needed — a commit carries {@code repository_id}
-     * directly, and {@code idx_git_commit_repository_id} already covers the grouping.
-     */
-    @Query("SELECT c.repository.id AS repositoryId, COUNT(c) AS itemCount FROM Commit c "
-            + "WHERE c.repository.id IN :repositoryIds GROUP BY c.repository.id")
-    List<RepositoryItemCountProjection> countGroupedByRepositoryIds(
-            @Param("repositoryIds") Collection<Long> repositoryIds);
 
     boolean existsByShaAndRepositoryId(String sha, Long repositoryId);
 
@@ -113,7 +101,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     @WorkspaceAgnostic("The commit mirror checks its contributor within the provider of its stored repository")
     @Query(value = """
         SELECT public.person_identity_erased(r.provider_id, CAST(:nativeUserId AS text), '')
-        FROM git_commit c JOIN repository r ON r.id = c.repository_id
+        FROM git_commit c JOIN git_repository r ON r.id = c.repository_id
         WHERE c.id = :commitId
         """, nativeQuery = true)
     @Nullable
@@ -122,7 +110,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     /** The provider of a stored commit's repository; null when the commit is gone. */
     @WorkspaceAgnostic("The commit mirror reads the provider of one stored commit's repository")
     @Query(value = """
-        SELECT r.provider_id FROM git_commit c JOIN repository r ON r.id = c.repository_id WHERE c.id = :commitId
+        SELECT r.provider_id FROM git_commit c JOIN git_repository r ON r.id = c.repository_id WHERE c.id = :commitId
         """, nativeQuery = true)
     @Nullable
     Long providerIdOfCommit(@Param("commitId") long commitId);
@@ -308,57 +296,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             @Param("repositoryId") Long repositoryId,
             @Param("shas") List<String> shas,
             @Param("state") Commit.MetadataState state);
-
-    /** Links a commit to pull requests by PR number within the same repository. Idempotent ({@code ON CONFLICT DO NOTHING}). */
-    @WorkspaceAgnostic("Commit sync resolves the stored commit and its repository before linking mirror rows")
-    @Modifying
-    @Transactional
-    @Query(value = """
-        INSERT INTO commit_pull_request (commit_id, pull_request_id)
-        SELECT :commitId, i.id
-        FROM issue i
-        WHERE i.repository_id = :repositoryId
-          AND i.number IN (:prNumbers)
-          AND NOT i.retired
-          AND i.issue_type = 'PULL_REQUEST'
-        ON CONFLICT DO NOTHING
-        """, nativeQuery = true)
-    void linkCommitToPullRequests(
-            @Param("commitId") Long commitId,
-            @Param("repositoryId") Long repositoryId,
-            @Param("prNumbers") List<Integer> prNumbers);
-
-    /**
-     * Link a merge request by its native ID to commits by SHA within the same repository.
-     * <p>
-     * Used where the provider lists the commits of a merge request: the GitLab commit↔MR linker
-     * ({@code Project.mergeRequests { commitsWithoutMergeCommits { sha } }}) and GitHub's commit list of a pull
-     * request — the inverse of {@link #linkCommitToPullRequests}.
-     * <p>
-     * Idempotent: {@code ON CONFLICT DO NOTHING} skips pairs that are already
-     * linked. Returns the number of rows inserted.
-     */
-    @WorkspaceAgnostic("Merge request sync links mirror rows by one provider repository and its commit SHAs")
-    @Modifying
-    @Transactional
-    @Query(value = """
-        INSERT INTO commit_pull_request (commit_id, pull_request_id)
-        SELECT gc.id, i.id
-        FROM git_commit gc
-        JOIN issue i ON i.repository_id = gc.repository_id
-        JOIN repository r ON r.id = gc.repository_id
-        WHERE gc.repository_id = :repositoryId
-          AND gc.sha IN (:shas)
-          AND i.provider_id = r.provider_id
-          AND i.native_id = :nativeId
-          AND i.deleted_at IS NULL
-          AND i.issue_type = 'PULL_REQUEST'
-        ON CONFLICT DO NOTHING
-        """, nativeQuery = true)
-    int linkPullRequestToCommits(
-            @Param("repositoryId") Long repositoryId,
-            @Param("nativeId") long nativeId,
-            @Param("shas") List<String> shas);
 
     /**
      * Bulk-update enrichment metadata fields on a commit.

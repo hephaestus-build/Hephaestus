@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.sync;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture.answer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -73,6 +74,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullReques
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.GitHubTeamProcessor;
@@ -85,7 +87,6 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.math.BigInteger;
@@ -149,7 +150,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
     private RepositoryRepository repositories;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private PullRequestRepository pullRequests;
@@ -395,7 +396,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         List<Long> committed = new ArrayList<>();
         when(observed.ensureExists(any(), any())).thenAnswer(invocation -> {
             committed.add(Objects.requireNonNull(separately.execute(status -> jdbc.queryForObject(
-                    "SELECT count(*) FROM team_membership m JOIN team t ON t.id = m.team_id WHERE t.organization_id = ?",
+                    "SELECT count(*) FROM github.team_member m JOIN github.team t ON t.id = m.team_id WHERE t.organization_id = ?",
                     Long.class,
                     organizationId(login)))));
             return users.ensureExists(invocation.getArgument(0), invocation.getArgument(1));
@@ -619,8 +620,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
                 WorkspaceTestFixtures.installationWorkspace(installationId, slug)
                         .withSlug(slug),
                 installationId);
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, monitored.getNameWithOwner(), monitored.getNativeId()));
+        monitors.saveAndFlush(connectedRepository(workspace, monitored.getNameWithOwner(), monitored.getNativeId()));
         return Objects.requireNonNull(workspace.getId());
     }
 

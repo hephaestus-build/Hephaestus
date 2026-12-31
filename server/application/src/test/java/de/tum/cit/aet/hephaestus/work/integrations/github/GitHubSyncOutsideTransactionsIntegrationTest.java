@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubTestEntities.confirm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.IssueTypeRep
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.GitHubLabelProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.GitHubLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle.UnclaimedTeamRetentionJob;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.GitHubMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.GitHubMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository;
@@ -46,6 +48,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.organization.GitHubOrg
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositorySyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
@@ -64,11 +67,9 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.UnclaimedTeamRetentionJob;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -211,7 +212,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         repositoryNativeId = nativeId;
         repositoryId =
                 Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
+                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
                 VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
                 """, Long.class, nativeId, providerId, "outside/" + unique));
 
@@ -274,15 +275,15 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
         long providerId = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
-        var metadata = context.getBean(SyncTargetProvider.class)
-                .beginRepositoryReads(workspaceId, providerId, WorkspaceTestFixtures.sourceId(workspaceId))
+        var metadata = context.getBean(RepositoryObservationStore.class)
+                .capture(workspaceId, providerId, WorkspaceTestFixtures.sourceId(workspaceId), null)
                 .forRepository(nativeId);
         var synced = repositories().syncRepository(workspaceId, name, providerId, nativeId, metadata);
 
         assertThat(synced).isPresent();
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));
         assertThat(jdbc.queryForObject("""
-            SELECT o.login FROM repository r JOIN organization o ON o.id = r.organization_id
+            SELECT o.login FROM github.repository r JOIN github.organization o ON o.id = r.organization_id
             WHERE r.native_id = ? AND r.name_with_owner = ?
             """, String.class, nativeId, name)).isEqualTo("outside-org-" + repositoryId);
     }
@@ -293,8 +294,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         var repository = context.getBean(RepositoryRepository.class)
                 .findById(repositoryId)
                 .orElseThrow();
-        var monitors = context.getBean(RepositoryToMonitorRepository.class);
-        var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+        var monitors = context.getBean(ConnectedRepositoryRepository.class);
+        var monitor = monitors.saveAndFlush(connectedRepository(
                 workspaces.findById(workspaceId).orElseThrow(),
                 repository.getNameWithOwner(),
                 repository.getNativeId()));
@@ -329,9 +330,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         var provider = IdentityProviderFixtures.gitHub(providers);
         var workspace = workspaces.findById(workspaceId).orElseThrow();
         WorkspaceTestFixtures.linkOrganization(workspace, organization().getId());
-        var monitor = context.getBean(RepositoryToMonitorRepository.class)
-                .saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                        workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        var monitor = context.getBean(ConnectedRepositoryRepository.class)
+                .saveAndFlush(connectedRepository(workspace, repository.getNameWithOwner(), repository.getNativeId()));
         var syncTargets = context.getBean(SyncTargetProvider.class);
         long providerId = Objects.requireNonNull(provider.getId());
         confirm(
@@ -373,10 +373,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         long nativeId = 4_500_000L + gitHubId;
         long providerId = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
-        String path = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT name_with_owner FROM repository WHERE id = ?", String.class, repositoryId));
+        String path = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT name_with_owner FROM github.repository WHERE id = ?", String.class, repositoryId));
         jdbc.update(
-                "INSERT INTO repository_to_monitor(workspace_id, connection_id, provider_id,"
+                "INSERT INTO github.connected_repository(workspace_id, connection_id, provider_id,"
                         + " generated_paths, name_with_owner, native_id) VALUES (?, ?, ?, '[]', ?, ?)",
                 workspaceId,
                 WorkspaceTestFixtures.sourceId(workspaceId),
@@ -387,8 +387,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 {"data":{%s,"repository":{"databaseId":%d,"name":"repo","nameWithOwner":"%s",
                 "url":"https://github.com/%s","isPrivate":false,"isArchived":false,"isDisabled":false}}}
                 """.formatted(RATE_LIMIT, nativeId, path, path));
-        var read = context.getBean(SyncTargetProvider.class)
-                .beginRepositoryReads(workspaceId, providerId, WorkspaceTestFixtures.sourceId(workspaceId))
+        var read = context.getBean(RepositoryObservationStore.class)
+                .capture(workspaceId, providerId, WorkspaceTestFixtures.sourceId(workspaceId), null)
                 .forRepository(nativeId);
 
         var synced = repositories().syncRepository(workspaceId, path, providerId, nativeId, read);
@@ -399,9 +399,11 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         });
         assertThat(List.of(
                         Objects.requireNonNull(jdbc.queryForObject(
-                                "SELECT name_with_owner FROM repository WHERE id = ?", String.class, repositoryId)),
+                                "SELECT name_with_owner FROM github.repository WHERE id = ?",
+                                String.class,
+                                repositoryId)),
                         Objects.requireNonNull(jdbc.queryForObject(
-                                "SELECT name_with_owner FROM repository_to_monitor WHERE workspace_id = ? AND"
+                                "SELECT name_with_owner FROM github.connected_repository WHERE workspace_id = ? AND"
                                         + " native_id = ?",
                                 String.class,
                                 workspaceId,
@@ -452,7 +454,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         if (anotherTransactionWinsFirst) loseTheFirstAttemptOfEachWrite();
         Organization organization = organization();
         long repositoryNativeId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT native_id FROM repository WHERE id = ?", Long.class, repositoryId));
+                jdbc.queryForObject("SELECT native_id FROM github.repository WHERE id = ?", Long.class, repositoryId));
         String slug = "outside-team-" + repositoryId;
         String member = "team-member-" + repositoryId;
         serve("""
@@ -485,13 +487,16 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(synced).hasValue(1);
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));
         long team = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
+                "SELECT id FROM github.team WHERE organization_id = ? AND slug = ?",
+                Long.class,
+                organization.getId(),
+                slug));
         assertThat(jdbc.queryForObject("""
-                        SELECT tm.role FROM team_membership tm JOIN "user" u ON u.id = tm.user_id
+                        SELECT tm.role FROM github.team_member tm JOIN "user" u ON u.id = tm.user_id
                         WHERE tm.team_id = ? AND u.login = ?
                         """, String.class, team, member)).isEqualTo("MAINTAINER");
         assertThat(jdbc.queryForObject(
-                        "SELECT permission FROM team_repository_permission WHERE team_id = ? AND repository_id = ?",
+                        "SELECT permission FROM github.team_repository WHERE team_id = ? AND repository_id = ?",
                         String.class,
                         team,
                         repositoryId))
@@ -515,7 +520,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         Organization organization = organization();
         String slug = "partial-team-" + repositoryId;
         long first = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT native_id FROM repository WHERE id = ?", Long.class, repositoryId));
+                jdbc.queryForObject("SELECT native_id FROM github.repository WHERE id = ?", Long.class, repositoryId));
         long second = first + 1;
         long secondRepositoryId = secondRepository(second);
         String kept = "kept-member-" + repositoryId;
@@ -555,16 +560,19 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         // A list without an end can be of another team, so the time of the last sync stays.
         assertThat(synced).isEqualTo("failedNextPage".equals(cut) ? OptionalInt.of(1) : OptionalInt.empty());
         long team = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
+                "SELECT id FROM github.team WHERE organization_id = ? AND slug = ?",
+                Long.class,
+                organization.getId(),
+                slug));
         assertSoftly(softly -> {
             softly.assertThat(jdbc.queryForList("""
-                            SELECT u.login FROM team_membership tm JOIN "user" u ON u.id = tm.user_id
+                            SELECT u.login FROM github.team_member tm JOIN "user" u ON u.id = tm.user_id
                             WHERE tm.team_id = ?
                             """, String.class, team))
                     .as("members")
                     .containsExactlyInAnyOrder(kept, unreached);
             softly.assertThat(jdbc.queryForList(
-                            "SELECT repository_id FROM team_repository_permission WHERE team_id = ?", Long.class, team))
+                            "SELECT repository_id FROM github.team_repository WHERE team_id = ?", Long.class, team))
                     .as("repository permissions")
                     .containsExactlyInAnyOrder(repositoryId, secondRepositoryId);
         });
@@ -576,7 +584,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         Organization organization = organization();
         String slug = "complete-team-" + repositoryId;
         long first = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT native_id FROM repository WHERE id = ?", Long.class, repositoryId));
+                jdbc.queryForObject("SELECT native_id FROM github.repository WHERE id = ?", Long.class, repositoryId));
         long second = first + 1;
         secondRepository(second);
         String kept = "listed-" + repositoryId;
@@ -597,12 +605,12 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
 
         assertThat(jdbc.queryForList("""
-                        SELECT u.login FROM team t JOIN team_membership tm ON tm.team_id = t.id
+                        SELECT u.login FROM github.team t JOIN github.team_member tm ON tm.team_id = t.id
                         JOIN "user" u ON u.id = tm.user_id WHERE t.organization_id = ? AND t.slug = ?
                         """, String.class, organization.getId(), slug))
                 .containsExactly(kept);
         assertThat(jdbc.queryForList("""
-                        SELECT p.repository_id FROM team t JOIN team_repository_permission p ON p.team_id = t.id
+                        SELECT p.repository_id FROM github.team t JOIN github.team_repository p ON p.team_id = t.id
                         WHERE t.organization_id = ? AND t.slug = ?
                         """, Long.class, organization.getId(), slug))
                 .containsExactly(repositoryId);
@@ -655,17 +663,22 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("members".equals(changedPage) ? 2 : 3);
 
         long stored = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
+                "SELECT id FROM github.team WHERE organization_id = ? AND slug = ?",
+                Long.class,
+                organization.getId(),
+                slug));
         assertThat(jdbc.queryForList(
-                        "SELECT native_id FROM team WHERE organization_id = ?", Long.class, organization.getId()))
+                        "SELECT native_id FROM github.team WHERE organization_id = ?",
+                        Long.class,
+                        organization.getId()))
                 .containsExactly(sameTeam ? teamId : replacementId);
         assertThat(jdbc.queryForList("""
-                        SELECT u.login FROM team_membership tm JOIN "user" u ON u.id = tm.user_id
+                        SELECT u.login FROM github.team_member tm JOIN "user" u ON u.id = tm.user_id
                         WHERE tm.team_id = ?
                         """, String.class, stored))
                 .containsExactly(sameTeam ? "page-" + repositoryId : existing);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM team_repository_permission WHERE team_id = ? AND repository_id = ?",
+                        "SELECT count(*) FROM github.team_repository WHERE team_id = ? AND repository_id = ?",
                         Long.class,
                         stored,
                         repositoryId))
@@ -685,7 +698,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         serve(teamListing(organization, slug, known, false, List.of(repositoryNativeId), false));
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
         long team = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
+                "SELECT id FROM github.team WHERE organization_id = ? AND slug = ?",
+                Long.class,
+                organization.getId(),
+                slug));
         assertThat(teamMembers(team)).containsExactlyInAnyOrder(kept, erased);
         for (long nativeId : List.of(erasedNativeId, neverStoredNativeId)) {
             jdbc.update(
@@ -713,7 +729,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private List<@Nullable String> teamMembers(long teamId) {
         return jdbc.queryForList(
-                "SELECT u.login FROM team_membership tm JOIN \"user\" u ON u.id = tm.user_id WHERE tm.team_id = ?",
+                "SELECT u.login FROM github.team_member tm JOIN \"user\" u ON u.id = tm.user_id WHERE tm.team_id = ?",
                 String.class,
                 teamId);
     }
@@ -727,7 +743,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         Organization organization = organization();
         String slug = "stale-team-" + repositoryId;
         long repositoryNativeId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT native_id FROM repository WHERE id = ?", Long.class, repositoryId));
+                jdbc.queryForObject("SELECT native_id FROM github.repository WHERE id = ?", Long.class, repositoryId));
         String kept = "kept-member-" + repositoryId;
         String stale = "stale-member-" + repositoryId;
         // A second stale member that nothing else deletes: the sync's own delete removes it.
@@ -736,10 +752,13 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         serve(teamListing(organization, slug, members, false, List.of(repositoryNativeId), false));
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
         long team = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
-        jdbc.update("UPDATE team SET last_sync_at = now() - interval '1 day' WHERE id = ?", team);
+                "SELECT id FROM github.team WHERE organization_id = ? AND slug = ?",
+                Long.class,
+                organization.getId(),
+                slug));
+        jdbc.update("UPDATE github.team SET last_sync_at = now() - interval '1 day' WHERE id = ?", team);
         long staleUserId = Objects.requireNonNull(jdbc.queryForObject("""
-                SELECT tm.user_id FROM team_membership tm JOIN "user" u ON u.id = tm.user_id
+                SELECT tm.user_id FROM github.team_member tm JOIN "user" u ON u.id = tm.user_id
                 WHERE tm.team_id = ? AND u.login = ?
                 """, Long.class, team, stale));
 
@@ -748,7 +767,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         var deletion = HeldTransaction.holdIn(
                 new TransactionTemplate(transactionManager),
                 jdbc,
-                () -> jdbc.update("DELETE FROM team_membership WHERE team_id = ? AND user_id = ?", team, staleUserId));
+                () -> jdbc.update(
+                        "DELETE FROM github.team_member WHERE team_id = ? AND user_id = ?", team, staleUserId));
         var sync = CompletableFuture.supplyAsync(
                 () -> teams().syncTeamsForOrganization(workspaceId, organization.getLogin()));
         deletion.commitAfter(
@@ -757,11 +777,13 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(sync.get(30, TimeUnit.SECONDS)).hasValue(1);
         assertThat(jdbc.queryForList("""
-                        SELECT u.login FROM team_membership tm JOIN "user" u ON u.id = tm.user_id
+                        SELECT u.login FROM github.team_member tm JOIN "user" u ON u.id = tm.user_id
                         WHERE tm.team_id = ?
                         """, String.class, team)).containsExactly(kept);
         assertThat(jdbc.queryForObject(
-                        "SELECT last_sync_at > now() - interval '1 hour' FROM team WHERE id = ?", Boolean.class, team))
+                        "SELECT last_sync_at > now() - interval '1 hour' FROM github.team WHERE id = ?",
+                        Boolean.class,
+                        team))
                 .as("the sync committed")
                 .isTrue();
     }
@@ -774,7 +796,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     void shouldRemoveAStaleTeamWhenAnotherTransactionDeletesItsMembershipFirst() throws Exception {
         Organization organization = organization();
         long repositoryNativeId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT native_id FROM repository WHERE id = ?", Long.class, repositoryId));
+                jdbc.queryForObject("SELECT native_id FROM github.repository WHERE id = ?", Long.class, repositoryId));
         String goneSlug = "gone-team-" + repositoryId;
         String goneMember = "gone-team-member-" + repositoryId;
         serve(teamListing(
@@ -787,12 +809,12 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 false));
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
         long goneTeam = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM team WHERE organization_id = ? AND slug = ?",
+                "SELECT id FROM github.team WHERE organization_id = ? AND slug = ?",
                 Long.class,
                 organization.getId(),
                 goneSlug));
         long goneMemberId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT user_id FROM team_membership WHERE team_id = ?", Long.class, goneTeam));
+                jdbc.queryForObject("SELECT user_id FROM github.team_member WHERE team_id = ?", Long.class, goneTeam));
 
         String keptSlug = "listed-team-" + repositoryId;
         String keptMember = "listed-team-member-" + repositoryId;
@@ -808,7 +830,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 new TransactionTemplate(transactionManager),
                 jdbc,
                 () -> jdbc.update(
-                        "DELETE FROM team_membership WHERE team_id = ? AND user_id = ?", goneTeam, goneMemberId));
+                        "DELETE FROM github.team_member WHERE team_id = ? AND user_id = ?", goneTeam, goneMemberId));
         var sync = CompletableFuture.supplyAsync(
                 () -> teams().syncTeamsForOrganization(workspaceId, organization.getLogin()));
         deletion.commitAfter(
@@ -816,18 +838,18 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
 
         assertThat(sync.get(30, TimeUnit.SECONDS)).hasValue(1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM team WHERE id = ?", Long.class, goneTeam))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM github.team WHERE id = ?", Long.class, goneTeam))
                 .as("the stale team is deleted")
                 .isZero();
         assertThat(jdbc.queryForObject(
-                        "SELECT native_id FROM team WHERE organization_id = ? AND slug = ?",
+                        "SELECT native_id FROM github.team WHERE organization_id = ? AND slug = ?",
                         Long.class,
                         organization.getId(),
                         keptSlug))
                 .as("the listed team is a row of its own")
                 .isEqualTo(7_700_000L + gitHubId);
         assertThat(jdbc.queryForList("""
-                        SELECT u.login FROM team_membership tm JOIN team t ON t.id = tm.team_id
+                        SELECT u.login FROM github.team_member tm JOIN github.team t ON t.id = tm.team_id
                         JOIN "user" u ON u.id = tm.user_id WHERE t.organization_id = ? AND t.slug = ?
                         """, String.class, organization.getId(), keptSlug))
                 .containsExactly(keptMember);
@@ -936,7 +958,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private String parentOf(Organization organization, String slug) {
         return Objects.requireNonNull(jdbc.queryForObject("""
-                SELECT coalesce(p.slug, 'none') FROM team t LEFT JOIN team p ON p.id = t.parent_id
+                SELECT coalesce(p.slug, 'none') FROM github.team t LEFT JOIN github.team p ON p.id = t.parent_id
                 WHERE t.organization_id = ? AND t.slug = ?
                 """, String.class, organization.getId(), slug));
     }
@@ -957,7 +979,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
         assertTeamIsWhole(team, renamed, slug, member);
         assertThat(jdbc.queryForObject(
-                        "SELECT slug FROM team WHERE organization_id = ?", String.class, successor.getId()))
+                        "SELECT slug FROM github.team WHERE organization_id = ?", String.class, successor.getId()))
                 .isEqualTo(slug);
     }
 
@@ -973,10 +995,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
         teams().syncTeamsForOrganization(workspaceId, renamed.getLogin());
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM team WHERE id = ?", Long.class, deleted))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM github.team WHERE id = ?", Long.class, deleted))
                 .isZero();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM team WHERE organization_id = ? AND slug = ?",
+                        "SELECT count(*) FROM github.team WHERE organization_id = ? AND slug = ?",
                         Long.class,
                         successor.getId(),
                         slug))
@@ -992,13 +1014,14 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         String member = "unclaimed-member-" + repositoryId;
         long team = syncedTeam(own, slug, member);
         hide(team);
-        jdbc.update("UPDATE team SET organization_id = NULL, organization_missing_since = now() WHERE id = ?", team);
+        jdbc.update(
+                "UPDATE github.team SET organization_id = NULL, organization_missing_since = now() WHERE id = ?", team);
         if (anotherSyncsFirst) {
             Organization other = renameAndPassOnTheName(own);
-            jdbc.update("UPDATE repository SET organization_id = ? WHERE id = ?", other.getId(), repositoryId);
+            jdbc.update("UPDATE github.repository SET organization_id = ? WHERE id = ?", other.getId(), repositoryId);
             serve(teamListing(other, slug, 7_900_000L + gitHubId, Map.of(), false, List.of(), false));
             teams().syncTeamsForOrganization(workspaceId, other.getLogin());
-            assertThat(jdbc.queryForObject("SELECT organization_id FROM team WHERE id = ?", Long.class, team))
+            assertThat(jdbc.queryForObject("SELECT organization_id FROM github.team WHERE id = ?", Long.class, team))
                     .isNull();
             assertThat(hidden(team)).isTrue();
         }
@@ -1113,14 +1136,14 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     private long teamWithTheMembersOf(long team, long nativeId, @Nullable Long organizationId) {
         long created = Objects.requireNonNull(
                 jdbc.queryForObject("""
-                INSERT INTO team (name, slug, organization_id, organization_missing_since, privacy, native_id, provider_id,
+                INSERT INTO github.team (name, slug, organization_id, organization_missing_since, privacy, native_id, provider_id,
                     created_at, updated_at)
                 SELECT name, slug || '-' || ?::text, ?::bigint, CASE WHEN ?::bigint IS NULL THEN now() END, privacy, ?,
                     provider_id, now(), now()
-                FROM team WHERE id = ? RETURNING id
+                FROM github.team WHERE id = ? RETURNING id
                 """, Long.class, nativeId, organizationId, organizationId, nativeId, team));
         jdbc.update(
-                "INSERT INTO team_membership (team_id, user_id, role) SELECT ?, user_id, role FROM team_membership"
+                "INSERT INTO github.team_member (team_id, user_id, role) SELECT ?, user_id, role FROM github.team_member"
                         + " WHERE team_id = ?",
                 created,
                 team);
@@ -1129,7 +1152,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private List<@Nullable String> membersOf(long team) {
         return jdbc.queryForList(
-                "SELECT u.login FROM team_membership tm JOIN \"user\" u ON u.id = tm.user_id WHERE tm.team_id = ?",
+                "SELECT u.login FROM github.team_member tm JOIN \"user\" u ON u.id = tm.user_id WHERE tm.team_id = ?",
                 String.class,
                 team);
     }
@@ -1138,7 +1161,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         WorkspaceTestFixtures.linkOrganization(workspaces.findById(workspaceId).orElseThrow(), organization.getId());
         long team = syncedTeam(organization, slug, member);
         jdbc.update("""
-                UPDATE team SET organization_id = NULL, organization_missing_since = now(),
+                UPDATE github.team SET organization_id = NULL, organization_missing_since = now(),
                     last_sync_at = now() - interval '60 days' WHERE id = ?
                 """, team);
         return team;
@@ -1155,7 +1178,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private void deleteUnclaimedTeamsOnDay(int day) {
         var job = new UnclaimedTeamRetentionJob(
-                context.getBean(de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository.class),
+                context.getBean(TeamRepository.class),
                 context.getBean(WorkspaceSyncStates.class),
                 Clock.offset(Clock.systemUTC(), Duration.ofDays(day)));
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> job.deleteUnclaimed());
@@ -1182,7 +1205,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 false));
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
+                "SELECT id FROM github.team WHERE organization_id = ? AND slug = ?",
+                Long.class,
+                organization.getId(),
+                slug));
     }
 
     private Organization renameAndPassOnTheName(Organization organization) {
@@ -1201,23 +1227,23 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     /** What a person set for the team in the workspace: that it is hidden. */
     private void hide(long team) {
         jdbc.update(
-                "INSERT INTO workspace_team_settings (workspace_id, team_id, hidden) VALUES (?, ?, true)",
+                "INSERT INTO github.workspace_team (workspace_id, team_id, hidden) VALUES (?, ?, true)",
                 workspaceId,
                 team);
     }
 
     private boolean hidden(long team) {
-        return !jdbc.queryForList("SELECT 1 FROM workspace_team_settings WHERE team_id = ? AND hidden", team)
+        return !jdbc.queryForList("SELECT 1 FROM github.workspace_team WHERE team_id = ? AND hidden", team)
                 .isEmpty();
     }
 
     private void assertTeamIsWhole(long team, Organization organization, String slug, String member) {
-        assertThat(jdbc.queryForMap("SELECT organization_id, slug FROM team WHERE id = ?", team))
+        assertThat(jdbc.queryForMap("SELECT organization_id, slug FROM github.team WHERE id = ?", team))
                 .containsEntry("organization_id", organization.getId())
                 .containsEntry("slug", slug);
         assertThat(membersOf(team)).containsExactly(member);
         assertThat(jdbc.queryForList(
-                        "SELECT repository_id FROM team_repository_permission WHERE team_id = ?", Long.class, team))
+                        "SELECT repository_id FROM github.team_repository WHERE team_id = ?", Long.class, team))
                 .containsExactly(repositoryId);
         assertThat(hidden(team)).isTrue();
     }
@@ -1233,7 +1259,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(synced).isEqualTo(SyncResult.completed(1));
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));
         assertThat(jdbc.queryForObject(
-                        "SELECT title FROM milestone WHERE repository_id = ? AND number = 7",
+                        "SELECT title FROM github.milestone WHERE repository_id = ? AND number = 7",
                         String.class,
                         repositoryId))
                 .isEqualTo("Release 1.0");
@@ -1250,7 +1276,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(synced).isEqualTo(SyncResult.completed(1));
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));
         assertThat(jdbc.queryForObject(
-                        "SELECT color FROM label WHERE repository_id = ? AND name = 'bug'", String.class, repositoryId))
+                        "SELECT color FROM github.label WHERE repository_id = ? AND name = 'bug'",
+                        String.class,
+                        repositoryId))
                 .isEqualTo("d73a4a");
     }
 
@@ -1274,7 +1302,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(synced).isEqualTo(1);
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));
         assertThat(jdbc.queryForObject("""
-                        SELECT rc.permission FROM repository_collaborator rc JOIN "user" u ON u.id = rc.user_id
+                        SELECT rc.permission FROM github.repository_collaborator rc JOIN "user" u ON u.id = rc.user_id
                         WHERE rc.repository_id = ? AND u.login = ?
                         """, String.class, repositoryId, login)).isEqualTo("WRITE");
     }
@@ -1374,7 +1402,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(sync.storeCollaborators(repositoryId, interrupted)).isZero();
         assertThat(readersListed()).isFalse();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM repository_collaborator WHERE repository_id = ?",
+                        "SELECT count(*) FROM github.repository_collaborator WHERE repository_id = ?",
                         Integer.class,
                         repositoryId))
                 .isEqualTo(2);
@@ -1388,7 +1416,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(refreshed.outcome()).isEqualTo(CollaboratorListing.Outcome.NOT_LISTABLE);
         assertThat(sync.storeCollaborators(repositoryId, refreshed)).isOne();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM repository_collaborator WHERE repository_id = ?",
+                        "SELECT count(*) FROM github.repository_collaborator WHERE repository_id = ?",
                         Integer.class,
                         repositoryId))
                 .isOne();
@@ -1524,7 +1552,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         long providerId = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
         String owner = "group-" + gitHubId;
-        jdbc.update("UPDATE repository SET name_with_owner = ? WHERE id = ?", owner + "/repo", repositoryId);
+        jdbc.update("UPDATE github.repository SET name_with_owner = ? WHERE id = ?", owner + "/repo", repositoryId);
         storedReader("former-" + repositoryId);
         var removals = context.getBean(GitHubReaderRemovals.class);
 
@@ -1571,24 +1599,25 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     /** A collaborator that an earlier complete listing stored, with that listing's proof. */
     private String storedReader(String login) {
         jdbc.update(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type) SELECT ?,provider_id,?,'USER' FROM repository"
+                "INSERT INTO \"user\"(native_id,provider_id,login,type) SELECT ?,provider_id,?,'USER' FROM github.repository"
                         + " WHERE id = ?",
                 9_300_000L + gitHubId,
                 login,
                 repositoryId);
         jdbc.update(
-                "INSERT INTO repository_collaborator(repository_id,user_id,permission) SELECT ?,u.id,'READ' FROM"
-                        + " \"user\" u JOIN repository r ON r.provider_id = u.provider_id WHERE r.id = ? AND u.login = ?",
+                "INSERT INTO github.repository_collaborator(repository_id,user_id,permission) SELECT ?,u.id,'READ' FROM"
+                        + " \"user\" u JOIN github.repository r ON r.provider_id = u.provider_id WHERE r.id = ? AND u.login = ?",
                 repositoryId,
                 repositoryId,
                 login);
-        jdbc.update("UPDATE repository SET readers_listed_at = statement_timestamp() WHERE id = ?", repositoryId);
+        jdbc.update(
+                "UPDATE github.repository SET readers_listed_at = statement_timestamp() WHERE id = ?", repositoryId);
         return login;
     }
 
     private List<@Nullable String> storedLogins() {
         return jdbc.queryForList(
-                "SELECT u.login FROM repository_collaborator rc JOIN \"user\" u ON u.id = rc.user_id"
+                "SELECT u.login FROM github.repository_collaborator rc JOIN \"user\" u ON u.id = rc.user_id"
                         + " WHERE rc.repository_id = ? ORDER BY u.login",
                 String.class,
                 repositoryId);
@@ -1596,7 +1625,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private boolean readersListed() {
         return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT readers_listed_at IS NOT NULL FROM repository WHERE id = ?", Boolean.class, repositoryId));
+                "SELECT readers_listed_at IS NOT NULL FROM github.repository WHERE id = ?",
+                Boolean.class,
+                repositoryId));
     }
 
     @Test
@@ -1614,7 +1645,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "late-edge-" + repositoryId));
         // A relation that a sync racing the erasure stored: the erasure's frozen selection did not hold it.
         jdbc.update(
-                "INSERT INTO repository_collaborator(repository_id,user_id,permission) VALUES (?,?,'WRITE')",
+                "INSERT INTO github.repository_collaborator(repository_id,user_id,permission) VALUES (?,?,'WRITE')",
                 repositoryId,
                 erasedUserId);
         jdbc.update(
@@ -1651,13 +1682,13 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         FROM "user" WHERE id=?
                         """, Boolean.class, erasedUserId)).isTrue();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM repository_collaborator WHERE repository_id=? AND user_id=?",
+                        "SELECT count(*) FROM github.repository_collaborator WHERE repository_id=? AND user_id=?",
                         Long.class,
                         repositoryId,
                         erasedUserId))
                 .isZero();
         assertThat(jdbc.queryForObject("""
-                        SELECT rc.permission FROM repository_collaborator rc JOIN "user" u ON u.id = rc.user_id
+                        SELECT rc.permission FROM github.repository_collaborator rc JOIN "user" u ON u.id = rc.user_id
                         WHERE rc.repository_id = ? AND u.login = ?
                         """, String.class, repositoryId, login)).isEqualTo("WRITE");
     }
@@ -1688,7 +1719,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "gone-collaborator-" + repositoryId));
         for (long userId : List.of(staleUserId, goneUserId)) {
             jdbc.update(
-                    "INSERT INTO repository_collaborator(repository_id,user_id,permission) VALUES (?,?,'READ')",
+                    "INSERT INTO github.repository_collaborator(repository_id,user_id,permission) VALUES (?,?,'READ')",
                     repositoryId,
                     userId);
         }
@@ -1703,7 +1734,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 new TransactionTemplate(transactionManager),
                 jdbc,
                 () -> jdbc.update(
-                        "DELETE FROM repository_collaborator WHERE repository_id = ? AND user_id = ?",
+                        "DELETE FROM github.repository_collaborator WHERE repository_id = ? AND user_id = ?",
                         repositoryId,
                         staleUserId));
         var sync = CompletableFuture.supplyAsync(() -> collaborators().storeCollaborators(repositoryId, listing));
@@ -1713,7 +1744,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(sync.get(30, TimeUnit.SECONDS)).isEqualTo(1);
         assertThat(jdbc.queryForList("""
-                        SELECT u.login || ':' || rc.permission FROM repository_collaborator rc
+                        SELECT u.login || ':' || rc.permission FROM github.repository_collaborator rc
                         JOIN "user" u ON u.id = rc.user_id WHERE rc.repository_id = ?
                         """, String.class, repositoryId)).containsExactly(login + ":WRITE");
     }
@@ -1744,7 +1775,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 providerId,
                 Long.toString(erasedNativeId));
         assertThat(jdbc.update(
-                        "INSERT INTO organization_membership(organization_id,user_id,role) VALUES (?,?,'ADMIN')"
+                        "INSERT INTO github.organization_member(organization_id,user_id,role) VALUES (?,?,'ADMIN')"
                                 + " ON CONFLICT (organization_id,user_id) DO UPDATE SET role=EXCLUDED.role",
                         organizationId,
                         erasedUserId))
@@ -1795,7 +1826,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private List<Long> memberships(long organizationId) {
         return jdbc.query(
-                "SELECT user_id FROM organization_membership WHERE organization_id=?",
+                "SELECT user_id FROM github.organization_member WHERE organization_id=?",
                 (rs, row) -> rs.getLong(1),
                 organizationId);
     }
@@ -1815,7 +1846,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(synced).isEqualTo(1);
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));
         assertThat(jdbc.queryForObject(
-                        "SELECT name FROM issue_type WHERE native_id = ?",
+                        "SELECT name FROM github.issue_type WHERE native_id = ?",
                         String.class,
                         "IT_bug-" + organization.getId()))
                 .isEqualTo("Bug");
@@ -1827,7 +1858,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         Organization organization = organization();
         String unreached = "IT_task-" + organization.getId();
         jdbc.update(
-                "INSERT INTO issue_type(native_id,name,color,is_enabled,organization_id,last_sync_at) VALUES"
+                "INSERT INTO github.issue_type(native_id,name,color,is_enabled,organization_id,last_sync_at) VALUES"
                         + " (?,?,?,true,?,now())",
                 unreached,
                 "Task",
@@ -1847,7 +1878,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         issueTypes(organization).syncIssueTypesForScope(workspaceId);
         verify(issueTypeScopes, times(0)).updateScopeSyncTimestamp(any(), any(), any(), any());
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM issue_type WHERE native_id = ?", Integer.class, unreached))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM github.issue_type WHERE native_id = ?", Integer.class, unreached))
                 .isEqualTo(1);
     }
 
@@ -1872,7 +1904,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
         milestones().syncMilestonesForRepository(workspaceId, repositoryId);
 
-        assertThat(jdbc.queryForList("SELECT title FROM milestone WHERE repository_id = ?", String.class, repositoryId))
+        assertThat(jdbc.queryForList(
+                        "SELECT title FROM github.milestone WHERE repository_id = ?", String.class, repositoryId))
                 .containsExactly("Release 1.0");
     }
 
@@ -1889,7 +1922,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
         labels().syncLabelsForRepository(workspaceId, repositoryId);
 
-        assertThat(jdbc.queryForList("SELECT name FROM label WHERE repository_id = ?", String.class, repositoryId))
+        assertThat(jdbc.queryForList(
+                        "SELECT name FROM github.label WHERE repository_id = ?", String.class, repositoryId))
                 .containsExactly("bug");
     }
 
@@ -1908,7 +1942,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
 
         assertThat(jdbc.queryForList("""
-                        SELECT u.login FROM team t JOIN team_membership tm ON tm.team_id = t.id
+                        SELECT u.login FROM github.team t JOIN github.team_member tm ON tm.team_id = t.id
                         JOIN "user" u ON u.id = tm.user_id WHERE t.organization_id = ? AND t.slug = ?
                         """, String.class, organization.getId(), slug))
                 .containsExactly(member);
@@ -1928,7 +1962,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         issueTypes(organization).syncIssueTypesForScope(workspaceId);
 
         assertThat(jdbc.queryForList(
-                        "SELECT native_id FROM issue_type WHERE organization_id = ?",
+                        "SELECT native_id FROM github.issue_type WHERE organization_id = ?",
                         String.class,
                         organization.getId()))
                 .containsExactly(kept);
@@ -1985,7 +2019,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         var complete = Objects.requireNonNull(organizations.syncOrganization(workspaceId, login));
         assertThat(complete.rosterComplete()).isTrue();
         long organizationId = Objects.requireNonNull(complete.organization().getId());
-        jdbc.update("UPDATE organization_membership SET role='ADMIN' WHERE organization_id=?", organizationId);
+        jdbc.update("UPDATE github.organization_member SET role='ADMIN' WHERE organization_id=?", organizationId);
         long firstShown = 9_750_000L + gitHubId;
         serve(organizationListing(login, shown, firstShown).replace("\"role\":\"MEMBER\"", "\"role\":null"));
 
@@ -1997,7 +2031,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .as("the stored member whom GitHub omits is not among the listed ones")
                 .containsExactlyInAnyOrder(shown, firstShown);
         assertThat(jdbc.queryForList(
-                        "SELECT role FROM organization_membership WHERE organization_id=?",
+                        "SELECT role FROM github.organization_member WHERE organization_id=?",
                         String.class,
                         organizationId))
                 .as("the stored roles stay, and a member without a named role is only a member")
@@ -2052,10 +2086,11 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 : milestones().syncMilestonesForRepository(workspaceId, repositoryId);
         assertThat(stored).isEqualTo(SyncResult.abortedError(0));
         assertThat(requests).hasSize(2);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM label WHERE repository_id = ?", Long.class, repositoryId))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM github.label WHERE repository_id = ?", Long.class, repositoryId))
                 .isZero();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM milestone WHERE repository_id = ?", Long.class, repositoryId))
+                        "SELECT count(*) FROM github.milestone WHERE repository_id = ?", Long.class, repositoryId))
                 .isZero();
     }
 
@@ -2076,8 +2111,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(requests).hasSize(4);
         assertThat(jdbc.queryForObject(
-                        "SELECT (SELECT count(*) FROM milestone WHERE repository_id = ?)"
-                                + " + (SELECT count(*) FROM label WHERE repository_id = ?)",
+                        "SELECT (SELECT count(*) FROM github.milestone WHERE repository_id = ?)"
+                                + " + (SELECT count(*) FROM github.label WHERE repository_id = ?)",
                         Long.class,
                         repositoryId,
                         repositoryId))
@@ -2121,9 +2156,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private long secondRepository(long nativeId) {
         return Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
+                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
                 SELECT ?,provider_id,'repo2',name_with_owner || '-2',false,false,false,'https://example.com/repo2','PUBLIC'
-                FROM repository WHERE id = ? RETURNING id
+                FROM github.repository WHERE id = ? RETURNING id
                 """, Long.class, nativeId, repositoryId));
     }
 

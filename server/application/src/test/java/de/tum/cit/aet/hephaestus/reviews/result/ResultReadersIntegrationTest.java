@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.mentor.together.EntryKey;
-import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.mentor.together.People;
-import de.tum.cit.aet.hephaestus.mentor.together.Place;
-import de.tum.cit.aet.hephaestus.mentor.together.Sessions;
-import de.tum.cit.aet.hephaestus.mentor.together.TogetherCalls;
+import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentoring.together.People;
+import de.tum.cit.aet.hephaestus.mentoring.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
@@ -69,7 +69,7 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
         workspace = scenario.workspace().getId();
         colleague = Objects.requireNonNull(data.member(workspace).getId());
         assertThat(jdbc.sql("""
-                UPDATE repository_to_monitor SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
+                UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
                     proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
                     public_observation_at = statement_timestamp(), %s
                 WHERE workspace_id = :ws
@@ -303,9 +303,10 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     private void closeTheRepository() {
-        assertThat(jdbc.sql("UPDATE repository_to_monitor SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',"
-                                + " proof_reason = 'LISTING_INCOMPLETE', repository_visibility_confirmed_at = NULL,"
-                                + " public_observation_at = NULL WHERE workspace_id = :ws")
+        assertThat(jdbc.sql(
+                                "UPDATE github.connected_repository SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',"
+                                        + " proof_reason = 'LISTING_INCOMPLETE', repository_visibility_confirmed_at = NULL,"
+                                        + " public_observation_at = NULL WHERE workspace_id = :ws")
                         .param("ws", workspace)
                         .update())
                 .isOne();

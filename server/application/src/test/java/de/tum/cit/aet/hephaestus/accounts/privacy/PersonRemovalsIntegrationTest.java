@@ -148,17 +148,17 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
     void shouldSuppressAProviderAliasRegisteredAfterErasureWithoutMatchingAnotherInstanceOrPerson() {
         databaseTestUtils.cleanDatabase();
         var original = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://late-alias.example.test"));
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://late-alias.example.test"));
         databaseTestUtils.erase(Objects.requireNonNull(original.getId()), "42", "");
         // Every provider row is created through the source namespaces, which copy the restrictions of its aliases.
         long aliasId = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> namespaces.createIdentityProvider(
-                        IdentityProviderType.GITLAB, "HTTPS://LATE-ALIAS.EXAMPLE.TEST:443/")));
+                        IdentityProviderType.GITHUB, "HTTPS://LATE-ALIAS.EXAMPLE.TEST:443/")));
         var alias = providers.findById(aliasId).orElseThrow();
         var otherInstance = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://late-alias.example.test:8443"));
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://late-alias.example.test:8443"));
         var otherType = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITHUB, "https://late-alias.example.test"));
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://late-alias.example.test"));
         var targetActor = TestUserFactory.createUser(42L, "target-login", alias);
         targetActor.setName("Same display");
         var target = users.saveAndFlush(targetActor);
@@ -180,7 +180,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("late-alias-source"))
                 .getId());
         seed.insert(
-                "repository",
+                "github.repository",
                 Map.of(
                         "id",
                         812202L,
@@ -200,19 +200,19 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                         "workspace_id",
                         workspaceId,
                         "kind",
-                        "GITLAB",
+                        "GITHUB",
                         "state",
                         "ACTIVE",
-                        "gitlab_group_id",
+                        "github_installation_id",
                         42L,
                         "server_url",
                         alias.getServerUrl(),
                         "origin",
                         ScmOrigin.of(alias.getServerUrl()).orElseThrow(),
                         "config",
-                        "{\"mode\":\"GITLAB\"}"));
+                        "{\"mode\":\"GITHUB_APP\",\"enabledStreams\":[]}"));
         seed.insert(
-                "repository_to_monitor",
+                "github.connected_repository",
                 Map.of(
                         "id",
                         812203L,
@@ -229,7 +229,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                         "name_with_owner",
                         "team/source"));
         seed.insert(
-                "issue",
+                "github.issue",
                 Map.of(
                         "id",
                         812205L,
@@ -241,13 +241,11 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                         812202L,
                         "author_id",
                         target.getId(),
-                        "issue_type",
-                        "ISSUE",
                         "number",
                         12L,
                         "state",
                         "OPEN"));
-        assertThat(jdbc.queryForMap("SELECT author_id, authored_text_erased FROM issue WHERE id = 812205"))
+        assertThat(jdbc.queryForMap("SELECT author_id, authored_text_erased FROM github.issue WHERE id = 812205"))
                 .as("a stored item names no person whom the alias restricts (#6208)")
                 .containsEntry("author_id", null)
                 .containsEntry("authored_text_erased", true);

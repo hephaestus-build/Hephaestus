@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.people;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organizat
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
@@ -35,7 +37,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -114,7 +115,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private RepositoryRepository repositories;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     private final AtomicLong nativeIds = new AtomicLong(700_000);
 
@@ -1114,7 +1115,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         created.setPrivate(true);
         created.setProviderId(organization.getProviderId());
         created = repositories.save(created);
-        monitors.save(WorkspaceTestFixtures.repositoryMonitor(
+        monitors.save(connectedRepository(
                 workspace,
                 WorkspaceTestFixtures.sourceId(workspace.getId()),
                 created.getNameWithOwner(),
@@ -1125,8 +1126,8 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void openIssue(Repository repository, User author, int number) {
         jdbc.update(
                 """
-                INSERT INTO github.issue (native_id, provider_id, repository_id, number, state, is_locked, comments_count,
-                    author_id, title)
+                INSERT INTO github.issue (native_id, provider_id, repository_id, number, state, is_locked,
+                    comments_count, author_id, title)
                 VALUES (?, ?, ?, ?, 'OPEN', false, 0, ?, ?)
                 """,
                 nativeIds.incrementAndGet(),

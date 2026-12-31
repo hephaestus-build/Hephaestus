@@ -199,14 +199,6 @@ export type ActivityCoverage = {
 };
 
 /**
- * The repositories and teams that workspace activity can be narrowed to: the lists the people read also carries.
- */
-export type ActivityFacets = {
-	repositories: Array<ActivityRepository>;
-	teams: Array<ActivityTeam>;
-};
-
-/**
  * Identifiers refer only to the people in the same response.
  */
 export type ActivityHighlights = {
@@ -7695,16 +7687,6 @@ export type PostReadersNoticeRequest = {
 };
 
 /**
- * The channels that get the notice about who can read them
- */
-export type PostSlackReadersNoticeRequest = {
-	/**
-	 * Slack channel IDs
-	 */
-	slackChannelIds: Array<string>;
-};
-
-/**
  * The copy is on the work.
  */
 export type PostedCard = {
@@ -9136,20 +9118,6 @@ export type RegisterPasskeyRequest = {
 	challengeId: string;
 	credentialJson: string;
 	label: string;
-};
-
-/**
- * Allow-list a Slack channel (lands in PENDING)
- */
-export type RegisterSlackChannelRequest = {
-	/**
-	 * Optional human-readable channel name to store alongside the id
-	 */
-	channelName?: string;
-	/**
-	 * Slack public/private channel id (stable C… or G… id)
-	 */
-	slackChannelId: string;
 };
 
 /**
@@ -11267,36 +11235,6 @@ export type SlackChannel = {
 
 export type SlackChannelAction = "post_readers_notice" | "activate" | "pause" | "resume" | "end";
 
-/**
- * A Slack channel the app can offer in the workspace channel picker
- */
-export type SlackChannelCandidate = {
-	/**
-	 * Whether Slack reports the channel as archived
-	 */
-	archived?: boolean;
-	/**
-	 * Current Slack channel name
-	 */
-	channelName: string;
-	/**
-	 * Existing Hephaestus monitoring state, if already allow-listed
-	 */
-	consentState?: SlackMonitoredChannelConsentState;
-	/**
-	 * Whether the app bot is already a member
-	 */
-	member?: boolean;
-	/**
-	 * Whether this is a private channel
-	 */
-	privateChannel?: boolean;
-	/**
-	 * Stable Slack channel id
-	 */
-	slackChannelId: string;
-};
-
 export type SlackChannelConsent =
 	| "pending"
 	| "activating"
@@ -11338,8 +11276,6 @@ export type SlackChannelConsentEvent = {
 	 */
 	toState: SlackMonitoredChannelConsentState;
 };
-
-export type SlackChannelConsentTarget = "ACTIVE" | "PAUSED" | "REVOKED";
 
 export type SlackChannelMember = {
 	/**
@@ -11461,53 +11397,6 @@ export type SlackMessageExtras = {
 	};
 };
 
-/**
- * An allow-listed Slack channel with its consent state
- */
-export type SlackMonitoredChannel = {
-	/**
-	 * Whether the channel is archived in Slack. A restored channel stays paused
-	 */
-	archived: boolean;
-	/**
-	 * When the in-channel consent announcement was posted (stamped on first activation)
-	 */
-	consentAnnouncedAt: string | null;
-	/**
-	 * Current per-channel consent lifecycle state
-	 */
-	consentState: SlackMonitoredChannelConsentState;
-	/**
-	 * When the channel was first discovered / allow-listed
-	 */
-	createdAt: string;
-	/**
-	 * Internal allow-list row id
-	 */
-	id: string;
-	/**
-	 * Why a paused channel is paused. Null in another state, and for a pause from before reasons were recorded, which an admin ends like every pause
-	 */
-	pauseReason: SlackMonitoredChannelPauseReason | null;
-	/**
-	 * Whether the channel was told that everyone who can open it can read its threads
-	 */
-	readersNotice: SlackMonitoredChannelReadersNotice;
-	/**
-	 * When that notice was posted. Before that, only people who wrote in a thread can read it.
-	 */
-	readersNoticeAt: string | null;
-	reference: ProviderReference;
-	/**
-	 * Slack channel id (stable C…/G… id; the natural key)
-	 */
-	slackChannelId: string;
-	/**
-	 * ID of the Slack workspace that the channel belongs to
-	 */
-	slackTeamId: string;
-};
-
 export type SlackMonitoredChannelConsentState =
 	| "PENDING"
 	| "ACTIVATING"
@@ -11515,10 +11404,6 @@ export type SlackMonitoredChannelConsentState =
 	| "FAILED"
 	| "PAUSED"
 	| "REVOKED";
-
-export type SlackMonitoredChannelPauseReason = "ADMIN" | "ARCHIVED" | "APP_REMOVED" | "NOT_FOUND";
-
-export type SlackMonitoredChannelReadersNotice = "NOT_POSTED" | "POSTING" | "POSTED" | "FAILED";
 
 /**
  * A person whose Slack messages Hephaestus does not read
@@ -12620,20 +12505,6 @@ export type UpdateReviewSettingsRequest = {
 
 export type UpdateSilentModeRequest = {
 	engaged: boolean;
-	reason?: string;
-};
-
-/**
- * Transition a Slack channel to a target consent state
- */
-export type UpdateSlackChannelConsentRequest = {
-	/**
-	 * Target consent state
-	 */
-	consentState: SlackChannelConsentTarget;
-	/**
-	 * Optional free-text reason recorded in the immutable audit trail
-	 */
 	reason?: string;
 };
 
@@ -22365,108 +22236,6 @@ export type GetActivityBySourceResponses = {
 export type GetActivityBySourceResponse =
 	GetActivityBySourceResponses[keyof GetActivityBySourceResponses];
 
-export type GetActivityFacetsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/activity/facets";
-};
-
-export type GetActivityFacetsErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetActivityFacetsError = GetActivityFacetsErrors[keyof GetActivityFacetsErrors];
-
-export type GetActivityFacetsResponses = {
-	/**
-	 * Repositories and teams listed
-	 */
-	200: ActivityFacets;
-};
-
-export type GetActivityFacetsResponse =
-	GetActivityFacetsResponses[keyof GetActivityFacetsResponses];
-
-export type GetOwnActivityData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: string;
-		to?: string;
-		team?: string;
-		repo?: Array<string>;
-	};
-	url: "/workspaces/{workspaceSlug}/activity/me";
-};
-
-export type GetOwnActivityErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOwnActivityError = GetOwnActivityErrors[keyof GetOwnActivityErrors];
-
-export type GetOwnActivityResponses = {
-	/**
-	 * Your activity returned
-	 */
-	200: ActivityPersonDetail;
-};
-
-export type GetOwnActivityResponse = GetOwnActivityResponses[keyof GetOwnActivityResponses];
-
 export type GetOwnActivityBySourceData = {
 	body?: never;
 	path: {
@@ -22522,62 +22291,6 @@ export type GetOwnActivityBySourceResponses = {
 
 export type GetOwnActivityBySourceResponse =
 	GetOwnActivityBySourceResponses[keyof GetOwnActivityBySourceResponses];
-
-export type GetActivityPeopleData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: string;
-		to?: string;
-		team?: string;
-		repo?: Array<string>;
-	};
-	url: "/workspaces/{workspaceSlug}/activity/people";
-};
-
-export type GetActivityPeopleErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetActivityPeopleError = GetActivityPeopleErrors[keyof GetActivityPeopleErrors];
-
-export type GetActivityPeopleResponses = {
-	/**
-	 * Contributors counted
-	 */
-	200: ActivityPeople;
-};
-
-export type GetActivityPeopleResponse =
-	GetActivityPeopleResponses[keyof GetActivityPeopleResponses];
 
 export type ListMentoringPlansData = {
 	body?: never;
@@ -34649,389 +34362,6 @@ export type GetWorkspaceSetupResponses = {
 
 export type GetWorkspaceSetupResponse =
 	GetWorkspaceSetupResponses[keyof GetWorkspaceSetupResponses];
-
-export type ListSlackChannelsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/channels";
-};
-
-export type ListSlackChannelsErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace does not exist, or the account cannot open it
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListSlackChannelsError = ListSlackChannelsErrors[keyof ListSlackChannelsErrors];
-
-export type ListSlackChannelsResponses = {
-	/**
-	 * Each channel that the workspace allows, with its consent state
-	 */
-	200: Array<SlackMonitoredChannel>;
-};
-
-export type ListSlackChannelsResponse =
-	ListSlackChannelsResponses[keyof ListSlackChannelsResponses];
-
-export type RegisterSlackChannelData = {
-	body: RegisterSlackChannelRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/channels";
-};
-
-export type RegisterSlackChannelErrors = {
-	/**
-	 * The channel ID is absent or not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Slack is not connected for this workspace
-	 */
-	404: ProblemDetail;
-	/**
-	 * Slack is not connected, or its token no longer works
-	 */
-	412: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RegisterSlackChannelError =
-	RegisterSlackChannelErrors[keyof RegisterSlackChannelErrors];
-
-export type RegisterSlackChannelResponses = {
-	/**
-	 * The channel was already on the list
-	 */
-	200: SlackMonitoredChannel;
-	/**
-	 * The channel is new on the list and waits for consent
-	 */
-	201: SlackMonitoredChannel;
-};
-
-export type RegisterSlackChannelResponse =
-	RegisterSlackChannelResponses[keyof RegisterSlackChannelResponses];
-
-export type ListSlackChannelCandidatesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/channels/candidates";
-};
-
-export type ListSlackChannelCandidatesErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace does not exist, or the account cannot open it
-	 */
-	404: ProblemDetail;
-	/**
-	 * Slack is not connected, or its token or a scope no longer works
-	 */
-	412: ProblemDetail;
-	/**
-	 * Slack gave no complete answer, or it limits requests
-	 */
-	502: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListSlackChannelCandidatesError =
-	ListSlackChannelCandidatesErrors[keyof ListSlackChannelCandidatesErrors];
-
-export type ListSlackChannelCandidatesResponses = {
-	/**
-	 * Each channel that Slack returned
-	 */
-	200: Array<SlackChannelCandidate>;
-};
-
-export type ListSlackChannelCandidatesResponse =
-	ListSlackChannelCandidatesResponses[keyof ListSlackChannelCandidatesResponses];
-
-export type ListSlackOptOutsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/channels/opt-outs";
-};
-
-export type ListSlackOptOutsErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace does not exist, or the account cannot open it
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListSlackOptOutsError = ListSlackOptOutsErrors[keyof ListSlackOptOutsErrors];
-
-export type ListSlackOptOutsResponses = {
-	/**
-	 * Excluded senders, most recent exclusion first
-	 */
-	200: Array<SlackOptOut>;
-};
-
-export type ListSlackOptOutsResponse = ListSlackOptOutsResponses[keyof ListSlackOptOutsResponses];
-
-export type GetSlackReadersNoticeData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/channels/readers-notice";
-};
-
-export type GetSlackReadersNoticeErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace does not exist, or the account cannot open it
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetSlackReadersNoticeError =
-	GetSlackReadersNoticeErrors[keyof GetSlackReadersNoticeErrors];
-
-export type GetSlackReadersNoticeResponses = {
-	/**
-	 * The text of the notice
-	 */
-	200: SlackReadersNotice;
-};
-
-export type GetSlackReadersNoticeResponse =
-	GetSlackReadersNoticeResponses[keyof GetSlackReadersNoticeResponses];
-
-export type PostSlackReadersNoticeData = {
-	body: PostSlackReadersNoticeRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/channels/readers-notice";
-};
-
-export type PostSlackReadersNoticeErrors = {
-	/**
-	 * No channel is named, or too many
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no channel with one of these IDs, or Slack is not connected
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type PostSlackReadersNoticeError =
-	PostSlackReadersNoticeErrors[keyof PostSlackReadersNoticeErrors];
-
-export type PostSlackReadersNoticeResponses = {
-	/**
-	 * Each named channel, with the state of its notice
-	 */
-	200: Array<SlackMonitoredChannel>;
-};
-
-export type PostSlackReadersNoticeResponse =
-	PostSlackReadersNoticeResponses[keyof PostSlackReadersNoticeResponses];
-
-export type UpdateSlackChannelConsentData = {
-	body: UpdateSlackChannelConsentRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		slackChannelId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/channels/{slackChannelId}";
-};
-
-export type UpdateSlackChannelConsentErrors = {
-	/**
-	 * The consent state is absent or not one that an admin can choose
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no channel with this ID, or Slack is not connected
-	 */
-	404: ProblemDetail;
-	/**
-	 * The channel cannot change from its current state to this one
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdateSlackChannelConsentError =
-	UpdateSlackChannelConsentErrors[keyof UpdateSlackChannelConsentErrors];
-
-export type UpdateSlackChannelConsentResponses = {
-	/**
-	 * The channel after the change
-	 */
-	200: SlackMonitoredChannel;
-};
-
-export type UpdateSlackChannelConsentResponse =
-	UpdateSlackChannelConsentResponses[keyof UpdateSlackChannelConsentResponses];
-
-export type ListSlackChannelConsentEventsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		slackChannelId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/channels/{slackChannelId}/consent-events";
-};
-
-export type ListSlackChannelConsentEventsErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no channel with this ID
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListSlackChannelConsentEventsError =
-	ListSlackChannelConsentEventsErrors[keyof ListSlackChannelConsentEventsErrors];
-
-export type ListSlackChannelConsentEventsResponses = {
-	/**
-	 * Each change of consent, oldest first
-	 */
-	200: Array<SlackChannelConsentEvent>;
-};
-
-export type ListSlackChannelConsentEventsResponse =
-	ListSlackChannelConsentEventsResponses[keyof ListSlackChannelConsentEventsResponses];
 
 export type RevokeSlackPersonalContextData = {
 	body?: never;

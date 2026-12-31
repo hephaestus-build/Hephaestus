@@ -5,12 +5,12 @@ page_type: explanation
 ---
 
 This page shows the target for the module, not the code on main today.
-Main has two modules in its place, `agentruns` and `aimodels` ([#7554](https://github.com/hephaestus-build/Hephaestus/issues/7554)), and none of the five packages. The work is in [#7485](https://github.com/hephaestus-build/Hephaestus/issues/7485).
+Main has the module `ai`, and none of the five packages. The work is in [#7485](https://github.com/hephaestus-build/Hephaestus/issues/7485).
 [Practice review runtime](../practice-review-runtime.mdx) describes the runs on main.
 
 - AI gives each run a model, a budget and a sandbox. It tells the owner of the run how it ended.
 - It decides which model serves, who pays, which run is next, and if a call to a provider may leave.
-- The owner of a run decides what it is for, and if a person still wants it. The owner is Reviews, the Mentor or Instance.
+- The owner of a run decides what it is for, and if a person still wants it. The owner is Reviews, the Mentor or Operations.
 
 ## The five parts
 
@@ -22,8 +22,8 @@ The calls to a model and the start of a sandbox are at the right border. All oth
 | --- | --- | --- |
 | AI API | Budgets, Models | The web app |
 | Workspace Events | Workspaces | Budgets |
-| Notices | Delivery | Budgets, Models |
-| Runs | Runs | Reviews, Mentor, Instance |
+| Notices | Actions | Budgets, Models |
+| Runs | Runs | Reviews, Mentoring, Operations |
 | Model API | Model Calls | The agent in a sandbox |
 | AI Provider API | The AI provider | Model Calls |
 | Run API | Sandboxes | The agent in a sandbox |

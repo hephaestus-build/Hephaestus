@@ -53,6 +53,30 @@ export const Default = meta.story({
 	},
 });
 
+/** Work that asks a team of the reader names that team. */
+export const RequestedFromYourTeam = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			attention: {
+				items: [
+					{ ...review, reason: "requests", requestedTeams: ["Platform", "Design"] },
+					{ ...failed, reason: "failed" },
+				],
+				more: ["teamReviews"],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		const list = within(canvas.getByRole("region", { name: "Needs your attention" }));
+		await expect(list.getAllByText(/^Requested from/u)).toHaveLength(1);
+		await expect(list.getByText("Requested from Platform and Design")).toBeVisible();
+		await expect(
+			canvas.getByRole("link", { name: "Show all review requests to your teams" }),
+		).toHaveAttribute("href", "#teamReviews");
+	},
+});
+
 /** The list holds the first work of each part. A part with more has a link to all of it. */
 export const More = meta.story({
 	args: {
@@ -78,6 +102,14 @@ export const Nothing = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs your attention")).toBeVisible();
 		await expect(canvas.queryByRole("region", { name: "Needs your attention" })).toBeNull();
+	},
+});
+
+/** While a tool runs its first import, nothing here claims that no work waits. */
+export const NothingWhileImporting = meta.story({
+	args: { state: { status: "ready", attention: { items: [], more: [] } }, importing: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("Nothing needs your attention")).toBeNull();
 	},
 });
 

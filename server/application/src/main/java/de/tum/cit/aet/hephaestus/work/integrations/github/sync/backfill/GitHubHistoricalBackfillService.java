@@ -1269,7 +1269,7 @@ public class GitHubHistoricalBackfillService {
          * Static so callers with the raw fields in hand but no {@link SyncTarget}/{@link
          * BackfillProgress} instance can share the same math — e.g. {@code
          * GitHubConnectionSyncStateProvider} computing a per-resource percent straight from a {@code
-         * RepositoryToMonitor} entity's mirrored fields, without an extra {@link #getProgress} lookup.
+         * ConnectedRepository} entity's mirrored fields, without an extra {@link #getProgress} lookup.
          */
         @Nullable
         public static Integer percentComplete(boolean initialized, int itemsRemaining, int itemsTotal) {

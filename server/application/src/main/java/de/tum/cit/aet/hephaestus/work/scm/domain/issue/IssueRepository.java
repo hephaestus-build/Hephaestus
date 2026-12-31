@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.issue;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.RepositoryItemCountProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
 import java.time.Instant;
 import java.util.Collection;
@@ -280,41 +279,6 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
      */
     @Query("SELECT i FROM Issue i WHERE TYPE(i) = Issue AND i.repository.id = :repositoryId AND i.retired = false")
     List<Issue> findAllIssuesByRepositoryId(@Param("repositoryId") long repositoryId);
-
-    /**
-     * Per-repository count of pure issues — {@code TYPE(i) = Issue} excludes the {@code PullRequest}
-     * subclass rows that share this table under single-table inheritance.
-     *
-     * <p>Split from its pull-request counterpart, rather than one combined count, because the combined
-     * number is exactly what makes a stalled entity class invisible: issues and pull requests sync on
-     * separate code paths, and one of them stopping keeps the sum rising.
-     *
-     * <p>Batched over a collection of repository ids: the sync-observability read model this backs
-     * renders every repository of a connection on one page load, so a per-repository call would be an
-     * N+1 by construction.
-     *
-     * <p>Tombstoned rows ({@code deletedAt IS NOT NULL} — deleted upstream, kept only so
-     * feedback/observation rows referencing them still resolve) are excluded: this number is the
-     * admin's answer to "what is in the mirror", and counting rows that no longer exist upstream is
-     * exactly the permanent inflation the deletion sweep exists to remove.
-     *
-     * @param repositoryIds the repository IDs to count for
-     * @return one projection row per repository that has at least one live issue
-     */
-    @WorkspaceAgnostic(
-            "Counts the shared mirror rows of repositories that the caller resolved through the workspace's monitors")
-    @Query(
-            "SELECT i.repository.id AS repositoryId, COUNT(i) AS itemCount FROM Issue i WHERE TYPE(i) = Issue AND i.deletedAt IS NULL AND i.repository.id IN :repositoryIds GROUP BY i.repository.id")
-    List<RepositoryItemCountProjection> countIssuesGroupedByRepositoryIds(
-            @Param("repositoryIds") Collection<Long> repositoryIds);
-
-    /** Per-repository count of live pull/merge requests. Counterpart to {@link #countIssuesGroupedByRepositoryIds}. */
-    @WorkspaceAgnostic(
-            "Counts the shared mirror rows of repositories that the caller resolved through the workspace's monitors")
-    @Query(
-            "SELECT i.repository.id AS repositoryId, COUNT(i) AS itemCount FROM Issue i WHERE TYPE(i) = PullRequest AND i.deletedAt IS NULL AND i.repository.id IN :repositoryIds GROUP BY i.repository.id")
-    List<RepositoryItemCountProjection> countPullRequestsGroupedByRepositoryIds(
-            @Param("repositoryIds") Collection<Long> repositoryIds);
 
     /**
      * The issues of one repository that hold their number, visible and hidden, for a comparison with the provider's

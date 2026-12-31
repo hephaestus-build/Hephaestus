@@ -11,23 +11,18 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import java.time.Instant;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.test.context.TestComponent;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,27 +31,25 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReviewLookupData {
     private final ConnectionRepository connections;
     private final IdentityProviderRepository providers;
-    private final RepositoryRepository repositories;
-    private final RepositoryToMonitorRepository monitors;
-    private final IssueRepository issues;
+    private final JdbcTemplate jdbc;
     private final ItemIndexService index;
 
     @Transactional
     public ItemRef work(Workspace workspace, IdentityProviderType type, boolean pullRequest) {
-        return register(workspace, mirror(workspace, type, pullRequest), pullRequest);
+        return register(workspace, mirror(workspace, type, pullRequest));
     }
 
     public String url(ItemRef item) {
-        var work = issues.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
-        return Objects.requireNonNull(work.getHtmlUrl());
+        return StoredWorkFixtures.workUrl(jdbc, Objects.requireNonNull(item.sourceId()));
     }
 
-    /** The same mirrored work, monitored and indexed by another workspace with its own connection to the provider. */
+    /** The same stored work, taken and indexed by another workspace with its own connection to the provider. */
     @Transactional
-    public ItemRef monitorToo(Workspace workspace, IdentityProviderType type, Mirrored mirrored, boolean pullRequest) {
+    public ItemRef monitorToo(Workspace workspace, IdentityProviderType type, Mirrored mirrored) {
         long connectionId = connect(workspace, type);
-        monitors.saveAndFlush(monitor(workspace, connectionId, mirrored.repository()));
-        return register(workspace, mirrored, pullRequest, connectionId);
+        StoredWorkFixtures.connect(
+                jdbc, workspace.getId(), connectionId, mirrored.work().place());
+        return register(workspace, mirrored, connectionId);
     }
 
     /** A workspace whose only active connection is an Outline server, so no source provider answers for it. */
@@ -70,35 +63,26 @@ public class ReviewLookupData {
         connections.saveAndFlush(connection);
     }
 
-    /** Indexes mirrored work as the workspace's item, as the events of a sync do. */
+    /** Indexes stored work as the workspace's item, as the events of a sync do. */
     @Transactional
-    public ItemRef register(Workspace workspace, Mirrored mirrored, boolean pullRequest) {
-        return register(workspace, mirrored, pullRequest, mirrored.connectionId());
+    public ItemRef register(Workspace workspace, Mirrored mirrored) {
+        return register(workspace, mirrored, mirrored.connectionId());
     }
 
-    private ItemRef register(Workspace workspace, Mirrored mirrored, boolean pullRequest, long connectionId) {
+    private ItemRef register(Workspace workspace, Mirrored mirrored, long connectionId) {
+        var work = mirrored.work();
         var parent = index.importRoot(
                 new ItemRegistration(
                         workspace.getId(),
                         ScmItemEvents.REPOSITORY,
-                        mirrored.repository().getId(),
+                        work.place().id(),
                         null),
                 connectionId);
         return index.upsert(new ItemRegistration(
                 workspace.getId(),
-                pullRequest ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE,
-                mirrored.workId(),
+                work.change() ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE,
+                work.id(),
                 parent.itemId()));
-    }
-
-    private static RepositoryToMonitor monitor(Workspace workspace, long connectionId, Repository repository) {
-        var monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(connectionId);
-        monitor.setProviderId(repository.getProviderId());
-        monitor.setNameWithOwner(repository.getNameWithOwner());
-        monitor.setNativeId(repository.getNativeId());
-        return monitor;
     }
 
     private static String server(IdentityProviderType type) {
@@ -117,7 +101,7 @@ public class ReviewLookupData {
         return connections.saveAndFlush(connection).getId();
     }
 
-    /** Monitored, mirrored work that no event has indexed yet, as a sync leaves work another workspace mirrored. */
+    /** Connected, stored work that no event has indexed yet, as a sync leaves work that another workspace stored. */
     @Transactional
     public Mirrored mirror(Workspace workspace, IdentityProviderType type, boolean pullRequest) {
         String server = server(type);
@@ -125,44 +109,23 @@ public class ReviewLookupData {
         var provider = providers
                 .findByTypeAndServerUrl(type, server)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, server)));
-        var repository = new Repository();
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setName("project");
-        repository.setNameWithOwner(workspace.getWorkspaceSlug() + "/project");
-        repository.setHtmlUrl(server + "/" + repository.getNameWithOwner());
-        repository.setDefaultBranch("main");
-        repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setCreatedAt(Instant.now());
-        repository.setUpdatedAt(Instant.now());
-        repository = repositories.saveAndFlush(repository);
-        var monitor = monitors.saveAndFlush(monitor(workspace, connectionId, repository));
-        Issue work;
-        if (pullRequest) {
-            var pull = new PullRequest();
-            pull.setBaseRefOid("a".repeat(40));
-            pull.setHeadRefOid("b".repeat(40));
-            pull.setBaseRefName("main");
-            pull.setHeadRefName("topic");
-            work = pull;
-        } else work = new Issue();
-        work.setProviderId(Objects.requireNonNull(provider.getId()));
-        work.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        work.setRepository(repository);
-        work.setNumber(5);
-        work.setTitle("Reviewed work");
-        work.setBody("Description");
-        work.setState(Issue.State.OPEN);
-        work.setCreatedAt(Instant.now());
-        work.setUpdatedAt(Instant.now());
-        String route = type == IdentityProviderType.GITHUB
-                ? (pullRequest ? "/pull/" : "/issues/")
-                : (pullRequest ? "/-/merge_requests/" : "/-/issues/");
-        String url = repository.getHtmlUrl() + route + work.getNumber();
-        work.setHtmlUrl(url);
-        work = issues.saveAndFlush(work);
-        return new Mirrored(monitor.getId(), connectionId, repository, work.getId(), url);
+        var place = StoredWorkFixtures.place(
+                jdbc,
+                provider,
+                workspace.getWorkspaceSlug() + "/project",
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                "PUBLIC");
+        long connectedId = StoredWorkFixtures.connect(jdbc, workspace.getId(), connectionId, place);
+        return new Mirrored(
+                connectedId,
+                connectionId,
+                StoredWorkFixtures.work(jdbc, place, pullRequest, 5, "Reviewed work", "Description"));
     }
 
-    public record Mirrored(long monitorId, long connectionId, Repository repository, long workId, String url) {}
+    /** @param connectedId the row that says that the workspace takes the repository or project */
+    public record Mirrored(long connectedId, long connectionId, Work work) {
+        public String url() {
+            return work.url();
+        }
+    }
 }

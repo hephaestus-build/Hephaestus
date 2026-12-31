@@ -18,16 +18,6 @@ export const tools: readonly Collection[] = [
 		name: "GitLab",
 		load: async () => import("@/integrations/gitlab/foundations/Lifecycle/board"),
 	},
-	{
-		prefix: "SL",
-		name: "Slack",
-		load: async () => import("@/integrations/slack/foundations/Lifecycle/board"),
-	},
-	{
-		prefix: "FG",
-		name: "Figma",
-		load: async () => import("@/integrations/figma/foundations/board"),
-	},
 ];
 
 /** Keep the index and navigation available while the independent galleries load. */
@@ -59,6 +49,6 @@ export function useBoards() {
 
 export function boardUrl(tool: string) {
 	const name = tool.toLowerCase();
-	const page = name === "gitlab" || name === "slack" ? "lifecycleguide" : "lifecycle";
+	const page = name === "gitlab" ? "lifecycleguide" : "lifecycle";
 	return `./?path=/story/integrations-${name}-foundations-${page}--board`;
 }

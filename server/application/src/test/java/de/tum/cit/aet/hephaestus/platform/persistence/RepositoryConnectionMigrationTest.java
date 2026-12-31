@@ -121,7 +121,8 @@ class RepositoryConnectionMigrationTest {
                 (981007,'SELECTED',now()),(981015,'SELECTED',now());
             INSERT INTO item(id,workspace_id,kind,source_id) VALUES
                 (981021,981014,'scm.repository',981002),(981022,981006,'scm.repository',981101),
-                (981023,981011,'scm.repository',999111),(981024,981010,'scm.repository',981001);
+                (981023,981011,'scm.repository',999111),(981024,981010,'scm.repository',981001),
+                (981081,981002,'docs.document',999222);
             UPDATE item SET source_provider_id=981002,source_native_id=42 WHERE id=981024;
             INSERT INTO item(id,workspace_id,kind,parent_id,path) VALUES (981025,981011,'scm.file',981023,'missing');
             INSERT INTO item_event(id,workspace_id,item_id,name,occurred_at,found_by,item_version,evidence)
@@ -474,6 +475,21 @@ class RepositoryConnectionMigrationTest {
                 """))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("uk_monitor_path");
+        PracticeMigrationFixture.execute(owner, "DELETE FROM item WHERE connection_id=981020");
+        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT i.id::text FROM item i JOIN item_reader r ON r.item_id=i.id AND r.ended_at IS NULL
+                WHERE i.id BETWEEN 981001 AND 981081 AND i.source_tool='GITLAB' AND i.removed_at IS NULL ORDER BY i.id
+                """))
+                .as("an import of a proven owner is live and has its reader after every later change set")
+                .containsExactly("981001", "981002", "981005", "981021", "981041", "981042");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT i.id::text FROM item i WHERE i.id BETWEEN 981001 AND 981081 AND i.source_tool IS NULL
+                    AND i.removed_at IS NOT NULL AND NOT i.listed
+                    AND NOT EXISTS (SELECT FROM item_reader r WHERE r.item_id=i.id) ORDER BY i.id
+                """))
+                .as("an import without a proven owner has ended and nobody reads it")
+                .containsExactly("981004", "981012", "981022", "981023", "981024", "981043", "981044", "981081");
     }
 
     private static void seedResults(PostgreSQLTestContainer.TestDatabase owner) {

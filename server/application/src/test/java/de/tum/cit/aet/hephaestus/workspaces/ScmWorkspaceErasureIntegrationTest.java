@@ -9,33 +9,27 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationBinding;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThread;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -52,16 +46,12 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -94,13 +84,16 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private RepositoryToMonitorRepository repositoryToMonitorRepository;
+    private ConnectedRepositoryRepository connected;
 
     @Autowired
     private RepositoryMonitors monitorCommands;
 
     @Autowired
     private RepositoryRepository repositoryRepository;
+
+    @Autowired
+    private de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository storedRepositories;
 
     @Autowired
     private IssueRepository issueRepository;
@@ -131,15 +124,6 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TeamRepository teamRepository;
-
-    @Autowired
-    private PullRequestRepository pullRequestRepository;
-
-    @Autowired
-    private OrganizationMembershipRepository organizationMembershipRepository;
-
-    @Autowired
-    private UserRepository userRepository;
 
     @Autowired
     private WorkspaceRepositoryMonitorService repositoryMonitors;
@@ -179,7 +163,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         }
 
         var monitorId = jdbcTemplate.queryForObject(
-                "SELECT id FROM repository_to_monitor WHERE workspace_id=? AND native_id=9001",
+                "SELECT id FROM github.connected_repository WHERE workspace_id=? AND native_id=9001",
                 Long.class,
                 departingWorkspace);
         if (purge) workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
@@ -270,7 +254,8 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                         properties, locks, layout, GitTransportFixtures.guarded(), new SimpleMeterRegistry()),
                 locks,
                 layout,
-                repositoryRepository,
+                monitorCommands,
+                storedRepositories,
                 properties,
                 new SimpleMeterRegistry());
     }
@@ -320,13 +305,12 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .extracting(Issue::getTitle)
                 .isEqualTo("shared issue");
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantB.getId()))
+        assertThat(connected.findByWorkspaceId(tenantB.getId()))
                 .singleElement()
-                .extracting(RepositoryToMonitor::getNameWithOwner)
+                .extracting(ConnectedRepository::getNameWithOwner)
                 .isEqualTo(SHARED_REPO);
 
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
-                .isEmpty();
+        assertThat(connected.findByWorkspaceId(tenantA.getId())).isEmpty();
         assertThat(repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO)).isEmpty();
     }
 
@@ -338,10 +322,8 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(repositoryRepository.count()).isZero();
         assertThat(issueRepository.count()).isZero();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
-                .isEmpty();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantB.getId()))
-                .isEmpty();
+        assertThat(connected.findByWorkspaceId(tenantA.getId())).isEmpty();
+        assertThat(connected.findByWorkspaceId(tenantB.getId())).isEmpty();
     }
 
     @Test
@@ -353,8 +335,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         eraser.eraseWorkspaceScmMirror(tenantA.getId());
 
         assertThat(repositoryRepository.count()).isEqualTo(repositoriesAfterFirst);
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
-                .isEmpty();
+        assertThat(connected.findByWorkspaceId(tenantA.getId())).isEmpty();
     }
 
     @Test
@@ -399,220 +380,17 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(scmWorkspacePurgeAdapter.getOrder()).isEqualTo(-200);
         scmWorkspacePurgeAdapter.deleteWorkspaceData(tenantA.getId());
 
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
-                .isEmpty();
+        assertThat(connected.findByWorkspaceId(tenantA.getId())).isEmpty();
         assertThat(repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO)).isEmpty();
         assertThat(repositoryRepository.findByNameWithOwner(SHARED_REPO)).isPresent();
 
         // Trigger A — the GitHub disconnect's local erase.
         disconnect(tenantB);
 
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
-                .isEmpty();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantB.getId()))
-                .isEmpty();
+        assertThat(connected.findByWorkspaceId(tenantA.getId())).isEmpty();
+        assertThat(connected.findByWorkspaceId(tenantB.getId())).isEmpty();
         assertThat(repositoryRepository.count()).isZero();
         assertThat(issueRepository.count()).isZero();
-    }
-
-    @Test
-    @DisplayName("GitLab disconnect erases the mirror too — its only erase trigger")
-    void gitlabDisconnect_erasesTheMirror() {
-        String server = "https://gitlab.example.com";
-        IdentityProvider gitLab = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, server)
-                .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, server)));
-        jdbcTemplate.update(
-                "UPDATE repository SET provider_id = ? WHERE name_with_owner IN (?, ?)",
-                gitLab.getId(),
-                EXCLUSIVE_REPO,
-                SHARED_REPO);
-        for (var tenant : List.of(tenantA, tenantB)) {
-            clearMonitors(tenant.getId());
-            var previous = source(tenant);
-            ConnectionFixtures.reachState(previous, ConnectionState.DISCONNECTED);
-            connectionRepository.saveAndFlush(previous);
-            WorkspaceTestFixtures.connectGitLab(connectionRepository, tenant, server);
-            persistMonitor(
-                    tenant,
-                    repositoryRepository.findByNameWithOwner(SHARED_REPO).orElseThrow());
-        }
-        persistMonitor(
-                tenantA,
-                repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO).orElseThrow());
-
-        disconnect(tenantA);
-
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
-                .isEmpty();
-        assertThat(repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO)).isEmpty();
-        // Still cross-tenant safe on the GitLab path.
-        assertThat(repositoryRepository.findByNameWithOwner(SHARED_REPO)).isPresent();
-    }
-
-    // Workspace organization ownership is unique; an organization cannot be shared by two workspaces.
-    @Test
-    @DisplayName("disconnect erases the org-tier mirror and releases the organization for re-binding")
-    void erase_releasesTheOrganizationAndErasesItsOrgTierMirror() {
-        Organization organization = persistOrganization(4242L, "acme");
-        bindOrganization(tenantA, organization);
-        persistTeam(organization, 7101L, "backend");
-        Organization other = persistOrganization(4243L, "other");
-        Team ofTheOther = persistTeam(other, 7102L, "backend");
-        organizationMembershipRepository.upsertMembership(
-                organization.getId(), persistUser(8101L, "acme-member").getId(), OrganizationMemberRole.MEMBER);
-
-        eraser.eraseWorkspaceScmMirror(tenantA.getId());
-
-        assertThat(teamsFor(organization)).isEmpty();
-        assertThat(teamsFor(other)).extracting(Team::getId).containsExactly(ofTheOther.getId());
-        assertThat(organizationMembershipRepository.findByOrganizationId(organization.getId()))
-                .isEmpty();
-
-        assertThat(WorkspaceTestFixtures.organizationOf(tenantA)).isNull();
-
-        // The Organization identity row itself is global and survives — never deleted.
-        assertThat(organizationRepository.findById(organization.getId())).isPresent();
-
-        bindOrganization(tenantB, organization);
-        assertThat(WorkspaceTestFixtures.organizationOf(tenantB)).isEqualTo(organization.getId());
-
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantB.getId()))
-                .singleElement()
-                .extracting(RepositoryToMonitor::getNameWithOwner)
-                .isEqualTo(SHARED_REPO);
-        assertThat(repositoryRepository.findByNameWithOwner(SHARED_REPO)).isPresent();
-    }
-
-    /** No name leads to these teams any more, so what they hold of the organization is the only way to find them. */
-    @Test
-    @DisplayName("the last workspace of an organization also erases its teams that have no organization yet")
-    void erase_findsTheTeamsWithoutAnOrganizationByWhatTheyHold() {
-        Organization organization = persistOrganization(4245L, "acme-renamed");
-        bindOrganization(tenantA, organization);
-        Long exclusive = repositoryRepository
-                .findByNameWithOwner(EXCLUSIVE_REPO)
-                .orElseThrow()
-                .getId();
-        Team parent = persistTeam(organization, 7201L, "parent");
-        Team permitted = persistTeam(null, 7202L, "permitted");
-        Team awaited = persistTeam(null, 7207L, "awaited");
-        for (Team team : List.of(permitted, awaited)) {
-            jdbcTemplate.update(
-                    "INSERT INTO team_repository_permission (team_id, repository_id, permission) VALUES (?, ?, 'READ')",
-                    team.getId(),
-                    exclusive);
-            hideTeam(tenantA, team);
-        }
-        hideTeam(tenantB, awaited);
-        Team requested = persistTeam(null, 7203L, "requested");
-        requestReview(requested);
-        Team child = persistTeam(null, 7204L, "child");
-        child.setParentId(parent.getId());
-        teamRepository.save(child);
-        Team grandchild = persistTeam(null, 7205L, "grandchild");
-        grandchild.setParentId(child.getId());
-        teamRepository.save(grandchild);
-        Team unrelated = persistTeam(null, 7206L, "unrelated");
-        hideTeam(tenantA, unrelated);
-        hideTeam(tenantB, unrelated);
-
-        eraser.eraseWorkspaceScmMirror(tenantA.getId());
-
-        // The team sync of the other workspace can still claim the team for which it has settings.
-        assertThat(teamRepository.findAllByNativeIdInAndProviderId(
-                        List.of(7201L, 7202L, 7203L, 7204L, 7205L, 7206L, 7207L),
-                        Objects.requireNonNull(gitProvider.getId())))
-                .extracting(Team::getId)
-                .containsExactlyInAnyOrder(unrelated.getId(), awaited.getId());
-        // A setting of a workspace that never syncs again would keep the team and its members for good.
-        for (Team kept : List.of(unrelated, awaited)) {
-            assertThat(teamRepository.findWorkspaceIdsWithSettings(kept.getId()))
-                    .containsExactly(tenantB.getId());
-        }
-    }
-
-    @Test
-    void shouldKeepTheTeamAndSettingsWhenAnotherConnectionMonitorsItsRepository() {
-        bindOrganization(tenantA, persistOrganization(4246L, "acme"));
-        var peer = new Connection(tenantA.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(5003L, null));
-        ConnectionFixtures.reachState(peer, ConnectionState.ACTIVE);
-        connectionRepository.saveAndFlush(peer);
-        repositoryToMonitorRepository.save(
-                WorkspaceTestFixtures.repositoryMonitor(tenantA, peer.getId(), SHARED_REPO, 9001L));
-        var shared = persistTeam(null, 7301L, "shared");
-        var exclusive = persistTeam(null, 7302L, "exclusive");
-        for (var entry : Map.of(SHARED_REPO, shared, EXCLUSIVE_REPO, exclusive).entrySet()) {
-            var team = entry.getValue();
-            jdbcTemplate.update(
-                    "INSERT INTO team_repository_permission (team_id, repository_id, permission) VALUES (?, ?, 'READ')",
-                    team.getId(),
-                    repositoryRepository
-                            .findByNameWithOwner(entry.getKey())
-                            .orElseThrow()
-                            .getId());
-            hideTeam(tenantA, team);
-        }
-
-        disconnect(tenantA);
-
-        assertThat(teamRepository.findById(exclusive.getId())).isEmpty();
-        assertThat(teamRepository.findById(shared.getId())).isPresent();
-        assertThat(teamRepository.findWorkspaceIdsWithSettings(shared.getId())).containsExactly(tenantA.getId());
-    }
-
-    private void hideTeam(Workspace tenant, Team team) {
-        jdbcTemplate.update(
-                "INSERT INTO workspace_team_settings (workspace_id, team_id, hidden) VALUES (?, ?, true)",
-                tenant.getId(),
-                team.getId());
-    }
-
-    private void requestReview(Team team) {
-        PullRequest asking = new PullRequest();
-        asking.setNativeId(9102L);
-        asking.setProviderId(Objects.requireNonNull(gitProvider.getId()));
-        asking.setNumber(3);
-        asking.setTitle("asks a team");
-        asking.setState(Issue.State.OPEN);
-        asking.setHtmlUrl("https://github.com/" + EXCLUSIVE_REPO + "/pull/3");
-        asking.setRepository(
-                repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO).orElseThrow());
-        PullRequest stored = pullRequestRepository.save(asking);
-        stored.replaceRequestedTeams(Set.of(team), Instant.now());
-        pullRequestRepository.save(stored);
-    }
-
-    @Test
-    @DisplayName("erasing a team takes it off a kept pull request that asked it for a review")
-    void erase_takesAnErasedTeamOffAPullRequestOfAKeptRepository() {
-        Organization organization = persistOrganization(4244L, "acme");
-        bindOrganization(tenantA, organization);
-        Team team = persistTeam(organization, 7103L, "reviewers");
-        PullRequest asking = new PullRequest();
-        asking.setNativeId(9101L);
-        asking.setProviderId(Objects.requireNonNull(gitProvider.getId()));
-        asking.setNumber(2);
-        asking.setTitle("asks the reviewers team");
-        asking.setState(Issue.State.OPEN);
-        asking.setHtmlUrl("https://github.com/" + SHARED_REPO + "/pull/2");
-        asking.setRepository(
-                repositoryRepository.findByNameWithOwner(SHARED_REPO).orElseThrow());
-        PullRequest stored = pullRequestRepository.save(asking);
-        stored.replaceRequestedTeams(Set.of(team), Instant.now());
-        pullRequestRepository.save(stored);
-
-        eraser.eraseWorkspaceScmMirror(tenantA.getId());
-
-        assertThat(teamsFor(organization)).isEmpty();
-        assertThat(pullRequestRepository.findById(stored.getId()))
-                .as("tenant B still monitors the repository")
-                .isPresent();
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT team_id FROM pull_request_requested_team WHERE" + " pull_request_id = ?",
-                        Long.class,
-                        stored.getId()))
-                .isEmpty();
     }
 
     @Test
@@ -636,8 +414,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(closed.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
         assertThat(closed.getClosingAt()).isNotNull();
         assertThat(countRows("slack_thread")).isEqualTo(slackThreadsBefore);
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(tenantA.getId()))
-                .isNotEmpty();
+        assertThat(connected.findByWorkspaceId(tenantA.getId())).isNotEmpty();
         assertThat(repositoryRepository.findByNameWithOwner(EXCLUSIVE_REPO)).isPresent();
         assertThat(teamsFor(organization)).isNotEmpty();
         assertThat(workspaceRepository.findById(tenantB.getId()).orElseThrow().getStatus())
@@ -702,19 +479,6 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         WorkspaceTestFixtures.linkOrganization(managed, organization.getId());
     }
 
-    private User persistUser(long nativeId, String login) {
-        User user = new User();
-        user.setNativeId(nativeId);
-        user.setProviderId(Objects.requireNonNull(gitProvider.getId()));
-        user.setLogin(login);
-        user.setAvatarUrl("https://github.com/" + login + ".png");
-        user.setHtmlUrl("https://github.com/" + login);
-        user.setType(User.Type.USER);
-        user.setCreatedAt(Instant.now());
-        user.setUpdatedAt(Instant.now());
-        return userRepository.save(user);
-    }
-
     private Team persistTeam(@Nullable Organization organization, long nativeId, String slug) {
         Team team = new Team();
         team.setNativeId(nativeId);
@@ -767,8 +531,13 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void persistMonitor(Workspace workspace, Repository repository) {
-        repositoryToMonitorRepository.save(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        var row = new ConnectedRepository();
+        row.setWorkspaceId(workspace.getId());
+        row.setConnectionId(Objects.requireNonNull(workspace.getMembershipConnectionId()));
+        row.setProviderId(repository.getProviderId());
+        row.setNameWithOwner(repository.getNameWithOwner());
+        row.setNativeId(repository.getNativeId());
+        connected.save(row);
     }
 
     private Connection source(Workspace tenant) {

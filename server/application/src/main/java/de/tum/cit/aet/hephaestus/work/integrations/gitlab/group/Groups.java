@@ -26,6 +26,7 @@ public class Groups {
     private final GroupRepository groups;
     private final GroupMemberRepository members;
     private final WorkspaceGroupRepository workspaceGroups;
+    private final GitLabRootErasure erasure;
 
     /**
      * What GitLab says about one group.
@@ -204,7 +205,7 @@ public class Groups {
         groups.findByProviderIdAndNativeId(providerId, nativeId)
                 .map(Group::getId)
                 .filter(id -> workspaceGroups.findByGroupId(id).isEmpty())
-                .ifPresent(id -> remove(List.of(id)));
+                .ifPresent(id -> erasure.delete(List.of(id)));
     }
 
     /**
@@ -215,16 +216,6 @@ public class Groups {
     public int removeUnlistedBelow(long rootGroupId, Collection<Long> listedNativeIds) {
         Long[] listed = listedNativeIds.toArray(Long[]::new);
         groups.detachUnlistedHeldBelow(rootGroupId, listed);
-        return remove(groups.findUnlistedBelow(rootGroupId, listed));
-    }
-
-    /** The members go first: the database ends what they had through a group while its projects still name it. */
-    private int remove(List<Long> ids) {
-        if (ids.isEmpty()) return 0;
-        Long[] gone = ids.toArray(Long[]::new);
-        members.deleteAllOf(gone);
-        groups.releaseProjects(gone);
-        groups.releaseSubgroups(gone);
-        return groups.deleteReleased(gone);
+        return erasure.delete(groups.findUnlistedBelow(rootGroupId, listed));
     }
 }

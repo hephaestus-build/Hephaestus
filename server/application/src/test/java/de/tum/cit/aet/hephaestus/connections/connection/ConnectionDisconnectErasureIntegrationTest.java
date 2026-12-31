@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,16 +29,15 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateConflictException;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -90,7 +90,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private CredentialBundleConverter credentialConverter;
 
     @Autowired
-    private RepositoryToMonitorRepository repositoryToMonitorRepository;
+    private ConnectedRepositoryRepository repositoryToMonitorRepository;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -163,19 +163,18 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 "disconnect-erase-" + suffix, "Disconnect Erase", "erase-org-" + suffix, AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         connection = activeGitHubConnection(workspace);
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setNativeId(1L);
-        monitor.setNameWithOwner(workspace.getAccountLogin() + "/disconnect-erase");
-        monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        repositoryToMonitorRepository.save(monitor);
+        repositoryToMonitorRepository.save(connectedRepository(
+                workspace,
+                WorkspaceTestFixtures.sourceId(workspace.getId()),
+                workspace.getAccountLogin() + "/disconnect-erase",
+                1L));
     }
 
     @AfterEach
     void dropBlockers() {
         ConnectionFixtures.deleteUnreadable(jdbcTemplate, workspace.getId());
         schemaOwner.execute("DROP TRIGGER IF EXISTS " + BLOCK + " ON connection");
-        schemaOwner.execute("DROP TRIGGER IF EXISTS " + BLOCK + " ON repository_to_monitor");
+        schemaOwner.execute("DROP TRIGGER IF EXISTS " + BLOCK + " ON github.connected_repository");
         schemaOwner.execute("DROP TRIGGER IF EXISTS " + BLOCK + " ON connection_audit");
         schemaOwner.execute("DROP FUNCTION IF EXISTS " + BLOCK + "()");
     }
@@ -306,7 +305,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         createBlockFunction();
         schemaOwner.execute("CREATE TRIGGER "
                 + BLOCK
-                + " BEFORE DELETE ON repository_to_monitor FOR EACH ROW WHEN"
+                + " BEFORE DELETE ON github.connected_repository FOR EACH ROW WHEN"
                 + " (OLD.workspace_id = "
                 + workspace.getId()
                 + ") EXECUTE FUNCTION "

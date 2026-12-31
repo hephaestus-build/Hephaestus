@@ -1,5 +1,5 @@
 import type { UserInfo, WorkItem } from "@/api/types.gen";
-import { useArtwork } from "@/integrations/registry";
+import { useArtwork } from "@/integrations/artwork";
 import { isAvailableReference } from "@/lib/item-reference";
 
 export type ReferencedWork = Pick<WorkItem, "reference"> & {

@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CU
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -197,7 +197,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     private Scenario readableWork() {
         var scenario = pulls.of(local);
         jdbc.sql(
-                        "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                                 + WITH_CURRENT_ACCESS + " WHERE workspace_id=:ws")
                 .param("ws", scenario.workspace().getId())
                 .update();
@@ -362,7 +362,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(privateCall.toString()).doesNotContain("Private practice page prompt");
 
         jdbc.sql(
-                        "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=NULL,public_observation_at=NULL WHERE workspace_id=:ws")
+                        "UPDATE github.connected_repository SET repository_visibility_confirmed_at=NULL,public_observation_at=NULL WHERE workspace_id=:ws")
                 .param("ws", ws)
                 .update();
         assertRefused(FEEDBACK, piece);

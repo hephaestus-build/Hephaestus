@@ -11,8 +11,6 @@ de/tum/cit/aet/hephaestus/actions/scm/feedback/ScmDeliveryMarkers.java GITLAB | 
 # Owner: Work
 de/tum/cit/aet/hephaestus/work/scm/SharedToolStoredDiscussions.java GITLAB | It answers for both tools until each has its own tables.
 de/tum/cit/aet/hephaestus/work/scm/SharedToolStoredWork.java GITLAB | It answers for both tools until each has its own tables.
-de/tum/cit/aet/hephaestus/work/scm/context/ConversationContextQueryRepository.java GITLAB | A developer needs a grant also for their own work on GitLab.
-de/tum/cit/aet/hephaestus/work/scm/context/SharedToolOwnWork.java GITLAB | It answers for both tools until each has its own tables.
 de/tum/cit/aet/hephaestus/work/scm/domain/capture/ScmDiscussionSource.java GITHUB | Only GitLab reports notes that we could not store.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/Commit.java GITHUB | Only GitHub says that it signed a commit itself. The column has that name.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitAuthorResolver.java GITHUB | A GitHub no-reply address carries the numeric ID of its author.
@@ -44,5 +42,3 @@ de/tum/cit/aet/hephaestus/work/scm/workspace/ScmWorkspaceController.java GITLAB 
 de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITHUB | GitHub and GitLab monitor repositories in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITLAB | GitHub and GitLab monitor repositories in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/RepositoryRemovalRecoveryAdapter.java GITLAB | Only the removal of a GitLab project stores a stop that a retry reads.
-de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/WorkspaceOrganizationMembershipAdapter.java GITLAB | Only the grants of a GitLab group are compared with the connection.
-de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/WorkspaceTeamMembershipAdapter.java GITLAB | Team events come only from GitLab.

@@ -18,13 +18,13 @@ final class RefusingTrigger implements AutoCloseable {
         this.table = table;
         owner.execute("CREATE FUNCTION public." + name
                 + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused by a test'; END $$");
-        owner.execute("CREATE TRIGGER " + name + " BEFORE " + event + " ON public." + table + " FOR EACH ROW WHEN (OLD."
+        owner.execute("CREATE TRIGGER " + name + " BEFORE " + event + " ON " + table + " FOR EACH ROW WHEN (OLD."
                 + column + " = " + id + ") EXECUTE FUNCTION public." + name + "()");
     }
 
     @Override
     public void close() {
-        owner.execute("DROP TRIGGER " + name + " ON public." + table);
+        owner.execute("DROP TRIGGER " + name + " ON " + table);
         owner.execute("DROP FUNCTION public." + name + "()");
     }
 }

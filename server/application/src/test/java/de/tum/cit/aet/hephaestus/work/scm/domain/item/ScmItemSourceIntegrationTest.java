@@ -24,16 +24,16 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackNotSentException;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.FeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -67,6 +67,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -307,10 +308,15 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAWorkItemWithoutAParentInsteadOfFailing(IdentityProviderType type) {
         var fixture = fixture(type);
         long workspaceId = fixture.workspace().getId();
-        // Only legacy or hand-written rows lack a parent. The check stops at the missing parent, before it reads the
-        // work, so the source id names no pull request.
-        var orphan = writer.upsert(new ItemRegistration(
-                workspaceId, ScmItemEvents.PULL_REQUEST, fixture.repository().getId(), null));
+        // Only a hand-written row lacks a parent. The check stops at the missing parent, before it reads the work, so
+        // the source id names no pull request.
+        var orphan = writer.importRoot(
+                new ItemRegistration(
+                        workspaceId,
+                        ScmItemEvents.PULL_REQUEST,
+                        fixture.repository().getId(),
+                        null),
+                WorkspaceTestFixtures.sourceId(workspaceId));
         assertThat(orphan.parentId()).isNull();
 
         for (var audience : SourceReadAudience.values())
@@ -425,7 +431,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheSameRepositoryOnTwoGitLabAccountsSeparateWhenOneLosesAccess() {
+    void shouldKeepARepositoryThatTwoGitLabAccountsReadUntilBothLoseAccess() {
         var fixture = fixture(IdentityProviderType.GITLAB, "/nested/source");
         var workspace = fixture.workspace();
         long workspaceId = workspace.getId();
@@ -442,38 +448,35 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, second, repository.getNameWithOwner(), repository.getNativeId()));
         var registration = new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repository.getId(), null);
-        var parentImport = writer.importRoot(registration, first);
-        var nestedImport = writer.importRoot(registration, second);
-        var imports = List.of(parentImport, nestedImport);
+        var item = writer.importRoot(registration, first);
+        assertThat(writer.importRoot(registration, second)).isEqualTo(item);
+        var asked = List.of(item);
         confirmPublic(workspaceId);
 
-        var names = references.references(workspaceId, 73L, imports);
-        assertThat(names).containsOnlyKeys(parentImport.itemId(), nestedImport.itemId());
-        for (var item : imports) {
-            var name = (ProviderReference.Visible) Objects.requireNonNull(names.get(item.itemId()));
-            assertThat(name.origin().sourceKey()).isEqualTo(String.valueOf(item.connectionId()));
-        }
-        assertThat(monitored.repositories(workspaceId)).containsOnlyKeys(parentImport.itemId(), nestedImport.itemId());
-        assertThat(sources.labels(workspaceId, imports)).containsOnlyKeys(parentImport.itemId(), nestedImport.itemId());
+        var name = (ProviderReference.Visible) Objects.requireNonNull(
+                references.references(workspaceId, 73L, asked).get(item.itemId()));
+        assertThat(name.origin().sourceKey()).isEqualTo(String.valueOf(first));
+        assertThat(monitored.repositories(workspaceId)).containsOnlyKeys(item.itemId());
+        assertThat(sources.labels(workspaceId, asked)).containsOnlyKeys(item.itemId());
 
-        jdbc.update(
-                "UPDATE repository_to_monitor SET unavailable_since=now() WHERE workspace_id=? AND connection_id=?",
-                workspaceId,
-                first);
-        assertThat(references.references(workspaceId, 73L, imports)).containsOnlyKeys(nestedImport.itemId());
+        String unavailable =
+                "UPDATE repository_to_monitor SET unavailable_since=now() WHERE workspace_id=? AND connection_id=?";
+        jdbc.update(unavailable, workspaceId, first);
+        assertThat(references.references(workspaceId, 73L, asked)).containsOnlyKeys(item.itemId());
+        jdbc.update(unavailable, workspaceId, second);
+        assertThat(references.references(workspaceId, 73L, asked)).isEmpty();
     }
 
     @Test
-    void shouldRefuseUnboundAndReplacedRootsEvenWhenTheCurrentConnectionListsTheSameRepository() {
+    void shouldRefuseAReferenceThatNamesTheConnectionBeforeTheCurrentOne() {
         var fixture = fixture(IdentityProviderType.GITLAB);
         var workspace = fixture.workspace();
         long id = workspace.getId();
         var registration = new ItemRegistration(
                 id, ScmItemEvents.REPOSITORY, fixture.repository().getId(), null);
-        var unbound = writer.upsert(registration);
         var previous = writer.importRoot(registration, WorkspaceTestFixtures.sourceId(id));
         confirmPublic(id);
-        assertThat(references.references(id, 73L, List.of(unbound, previous))).containsOnlyKeys(previous.itemId());
+        assertThat(references.references(id, 73L, List.of(previous))).containsOnlyKeys(previous.itemId());
 
         var ended = connections.findActive(id, IntegrationKind.GITLAB).orElseThrow();
         ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
@@ -488,8 +491,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             """, replacement, id);
         confirmPublic(id);
         var current = writer.importRoot(registration, replacement);
-        assertThat(references.references(id, 73L, List.of(unbound, previous, current)))
-                .containsOnlyKeys(current.itemId());
+        assertThat(current.itemId()).isEqualTo(previous.itemId());
+        assertThat(references.references(id, 73L, List.of(current))).containsOnlyKeys(current.itemId());
+        assertThat(references.references(id, 73L, List.of(previous))).isEmpty();
         assertThat(sourceAccess.permits(previous, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
     }
@@ -817,7 +821,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             historicalCommit.setMessage("Earlier repository work");
             historicalCommit.setAuthoredAt(Instant.now());
             historicalCommit.setCommittedAt(Instant.now());
-            historicalCommit.setRepository(fixture.repository());
+            historicalCommit.setRepository(
+                    TestEntities.gitRepository(fixture.repository().getId()));
             historicalCommit.setAuthor(past);
             historicalCommits.add(commits.saveAndFlush(historicalCommit));
         }
@@ -2111,7 +2116,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         commit.setMessage("Part of the change");
         commit.setAuthoredAt(Instant.now());
         commit.setCommittedAt(Instant.now());
-        commit.setRepository(fixture.repository());
+        commit.setRepository(TestEntities.gitRepository(fixture.repository().getId()));
         commit.setAuthor(author);
         Long commitId = commits.saveAndFlush(commit).getId();
         jdbc.update(
@@ -3222,7 +3227,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         commit.setMessage("Work on the repository");
         commit.setAuthoredAt(Instant.now());
         commit.setCommittedAt(Instant.now());
-        commit.setRepository(fixture.repository());
+        commit.setRepository(TestEntities.gitRepository(fixture.repository().getId()));
         if (author != null) commit.setAuthor(author);
         if (committer != null) commit.setCommitter(committer);
         return commits.saveAndFlush(commit);

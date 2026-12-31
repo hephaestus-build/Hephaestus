@@ -130,8 +130,8 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         var other = data.inAnotherWorkspace(first);
         join(first.account(), other.workspace(), secondRole);
         Mirrored mirrored = lookup.mirror(first.workspace(), IdentityProviderType.GITHUB, true);
-        ItemRef firstItem = lookup.register(first.workspace(), mirrored, true);
-        ItemRef secondItem = lookup.monitorToo(other.workspace(), IdentityProviderType.GITHUB, mirrored, true);
+        ItemRef firstItem = lookup.register(first.workspace(), mirrored);
+        ItemRef secondItem = lookup.monitorToo(other.workspace(), IdentityProviderType.GITHUB, mirrored);
         var onFirst = onWork(first.workspace(), first.account(), first.practice(), firstItem);
         var onSecond = onWork(other.workspace(), first.account(), other.practice(), secondItem);
         data.result(onFirst, ResultOutcome.NOT_MET, Instant.now().minusSeconds(60));
@@ -223,7 +223,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         var me = data.scenario();
         var ws = me.workspace();
         var mirrored = lookup.mirror(ws, IdentityProviderType.GITHUB, true);
-        var work = onWork(ws, me.account(), me.practice(), lookup.register(ws, mirrored, true));
+        var work = onWork(ws, me.account(), me.practice(), lookup.register(ws, mirrored));
         data.requestedReview(
                 work,
                 ReviewStatus.QUEUED,
@@ -337,7 +337,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     void shouldNeverListAWorkspaceOfAnotherAccount() {
         var two = twoWorkspaces();
         var third = data.scenario();
-        lookup.monitorToo(third.workspace(), IdentityProviderType.GITHUB, two.mirrored(), true);
+        lookup.monitorToo(third.workspace(), IdentityProviderType.GITHUB, two.mirrored());
 
         assertThat(slugs(resolve(two.token(), two.url())))
                 .containsExactlyInAnyOrder(
@@ -368,7 +368,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                 "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
                 space,
                 two.accountId());
-        lookup.monitorToo(workspaces.findById(space).orElseThrow(), IdentityProviderType.GITHUB, two.mirrored(), true);
+        lookup.monitorToo(workspaces.findById(space).orElseThrow(), IdentityProviderType.GITHUB, two.mirrored());
 
         assertThat(memberWorkspaces.activeScmWorkspaces(two.accountId()))
                 .extracting(WorkspaceContext::slug)
@@ -500,8 +500,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     void shouldCostOneContextAndOneTraceForEachWorkspaceThatKnowsTheWork() {
         var one = data.scenario();
         var mirrored = lookup.mirror(one.workspace(), IdentityProviderType.GITHUB, true);
-        var onWork = onWork(
-                one.workspace(), one.account(), one.practice(), lookup.register(one.workspace(), mirrored, true));
+        var onWork = onWork(one.workspace(), one.account(), one.practice(), lookup.register(one.workspace(), mirrored));
         data.result(onWork, ResultOutcome.NOT_MET, Instant.now().minusSeconds(60));
         permitted.add(one.workspace().getId());
         String token = ReviewIntegrationData.memberToken(one);
@@ -529,7 +528,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         for (int i = 0; i < 2; i++) {
             var other = data.inAnotherWorkspace(one);
             join(one.account(), other.workspace(), Membership.WorkspaceRole.MEMBER);
-            var ref = lookup.monitorToo(other.workspace(), IdentityProviderType.GITHUB, mirrored, true);
+            var ref = lookup.monitorToo(other.workspace(), IdentityProviderType.GITHUB, mirrored);
             data.result(
                     onWork(other.workspace(), one.account(), other.practice(), ref),
                     ResultOutcome.NOT_MET,

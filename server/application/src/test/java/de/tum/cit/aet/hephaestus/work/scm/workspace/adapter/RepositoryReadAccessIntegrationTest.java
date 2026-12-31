@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
@@ -76,12 +75,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     private Workspace workspace = new Workspace();
     private User reader = new User();
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldFollowTheLastCompleteListingOfAPrivateRepository(IdentityProviderType type) {
-        connect(type);
+    @Test
+    void shouldFollowTheLastCompleteListingOfAPrivateRepository() {
+        connect(IdentityProviderType.GITHUB);
         Repository repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
         assertThat(confirmed()).as("no listing yet").isEmpty();
@@ -93,13 +89,10 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(confirmed()).as("the next listing, without the reader").isEmpty();
     }
 
-    /** An invited group's member is no collaborator and has no mirrored role, but GitLab lets them read the work. */
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldConfirmAReaderWhomOnlyTheListingOfReadersNames(IdentityProviderType type) {
-        connect(type);
+    /** A reader can have no stored role. */
+    @Test
+    void shouldConfirmAReaderWhomOnlyTheListingOfReadersNames() {
+        connect(IdentityProviderType.GITHUB);
         Repository repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
 
@@ -110,12 +103,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /** A grant that the listing does not name yet, such as one that came through a webhook, waits for the next one. */
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldNotTakeAStoredCollaboratorForAReaderOfAPrivateRepository(IdentityProviderType type) {
-        connect(type);
+    @Test
+    void shouldNotTakeAStoredCollaboratorForAReaderOfAPrivateRepository() {
+        connect(IdentityProviderType.GITHUB);
         Repository repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
 
@@ -126,12 +116,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(confirmed()).isEmpty();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldForgetAReaderWhomTheProviderRemovedSinceTheListing(IdentityProviderType type) {
-        connect(type);
+    @Test
+    void shouldForgetAReaderWhomTheProviderRemovedSinceTheListing() {
+        connect(IdentityProviderType.GITHUB);
         Repository left = repository(Repository.Visibility.PRIVATE);
         Repository kept = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, left);
@@ -145,12 +132,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(confirmed()).containsExactly(kept.getId());
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldConfirmNobodyFromAnOldListingOrOneThatStoppedOrWasRefused(IdentityProviderType type) {
-        connect(type);
+    @Test
+    void shouldConfirmNobodyFromAnOldListingOrOneThatStoppedOrWasRefused() {
+        connect(IdentityProviderType.GITHUB);
         Repository old = repository(Repository.Visibility.PRIVATE);
         Repository stopped = repository(Repository.Visibility.PRIVATE);
         Repository refused = repository(Repository.Visibility.PRIVATE);
@@ -172,12 +156,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /** Each workspace reads with its own credential, so another workspace's listing proves nothing here. */
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldNotUseTheListingOfAnotherWorkspace(IdentityProviderType type) {
-        connect(type);
+    @Test
+    void shouldNotUseTheListingOfAnotherWorkspace() {
+        connect(IdentityProviderType.GITHUB);
         Repository repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
         Workspace other = createWorkspace("other-readers", "Other readers", "other-readers", AccountType.ORG, reader);
@@ -191,12 +172,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /** Shared activity shows a repository only when every member reads it. */
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldConfirmForSeveralAccountsOnlyWhereTheListingNamesThemAll(IdentityProviderType type) {
-        connect(type);
+    @Test
+    void shouldConfirmForSeveralAccountsOnlyWhereTheListingNamesThemAll() {
+        connect(IdentityProviderType.GITHUB);
         User second = user("second-reader");
         ensureMembership(workspace, second, Membership.WorkspaceRole.MEMBER);
         Repository both = repository(Repository.Visibility.PRIVATE);
@@ -212,12 +190,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /** No listing names every reader of an internal repository, but each listed collaborator is one of them. */
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldKeepTheCollaboratorListForAnInternalRepository(IdentityProviderType type) {
-        connect(type);
+    @Test
+    void shouldKeepTheCollaboratorListForAnInternalRepository() {
+        connect(IdentityProviderType.GITHUB);
         Repository named = repository(Repository.Visibility.INTERNAL);
         Repository other = repository(Repository.Visibility.INTERNAL);
         record(monitor(workspace, named), new ReaderListing.NotListable());
@@ -540,34 +515,6 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private User user(String login) {
         return userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), login, provider));
-    }
-
-    @Test
-    void shouldApplyEachFeatureLevelToTheReaderOfAPublicGitLabProject() {
-        connect(IdentityProviderType.GITLAB);
-        var project = repository(Repository.Visibility.PUBLIC);
-        var source = monitor(workspace, project);
-        jdbc.update(
-                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = statement_timestamp(),"
-                        + " public_observation_at = statement_timestamp(), " + WorkspaceTestFixtures.WITH_CURRENT_ACCESS
-                        + " WHERE workspace_id = ? AND id = ?",
-                id(workspace),
-                source.getId());
-        jdbc.update(
-                "UPDATE repository SET issues_access='DISABLED', merge_requests_access='PRIVATE' WHERE id = ?",
-                id(project));
-        var key = new RepositoryReadAccess.Source(source.getConnectionId(), id(project));
-        long account = accountId(reader);
-        WorkspaceTestFixtures.completeListing(jdbc, id(project), Duration.ZERO, Map.of());
-        assertThat(access.features(id(workspace), account).get(key)).containsExactly(Feature.FILES);
-        WorkspaceTestFixtures.completeListing(jdbc, id(project), Duration.ZERO, Map.of(id(reader), Permission.TRIAGE));
-        assertThat(access.features(id(workspace), account).get(key))
-                .containsExactlyInAnyOrder(Feature.CHANGES, Feature.FILES);
-        jdbc.update(
-                "UPDATE repository SET repository_access = NULL, merge_requests_access='ENABLED' WHERE id = ?",
-                id(project));
-        WorkspaceTestFixtures.completeListing(jdbc, id(project), Duration.ZERO, Map.of());
-        assertThat(access.features(id(workspace), account).get(key)).containsExactly(Feature.CHANGES);
     }
 
     private Set<Long> confirmed() {

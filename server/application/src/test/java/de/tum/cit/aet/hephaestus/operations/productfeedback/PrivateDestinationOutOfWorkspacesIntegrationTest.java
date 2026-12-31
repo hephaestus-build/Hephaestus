@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
+import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures.connected;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,9 +44,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncPrope
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositorySyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ManualRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryExcludedFromWorkspacesException;
@@ -53,7 +57,6 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorSe
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeFilter;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -159,7 +162,10 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     private JdbcTemplate jdbc;
 
     @Autowired
-    private RepositoryToMonitorRepository monitorRows;
+    private ConnectedRepositoryRepository monitorRows;
+
+    @Autowired
+    private ConnectedProjectRepository projects;
 
     @Autowired
     private RepositoryMonitors monitorQuery;
@@ -265,19 +271,19 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     }
 
     private long repositoryId(long nativeId) {
-        return number("SELECT id FROM repository WHERE native_id = ?", nativeId);
+        return number("SELECT id FROM github.repository WHERE native_id = ?", nativeId);
     }
 
     private long monitorsOf(String name) {
-        return number("SELECT COUNT(*) FROM repository_to_monitor WHERE LOWER(name_with_owner) = LOWER(?)", name);
+        return number("SELECT COUNT(*) FROM github.connected_repository WHERE LOWER(name_with_owner) = LOWER(?)", name);
     }
 
     /** What a workspace held of a repository before: an issue, its item with retained words, and Activity. */
     private long heldIn(Workspace holder, long nativeId, long issueId) {
         long repository = repositoryId(nativeId);
         jdbc.update(
-                "INSERT INTO issue(id, issue_type, comments_count, is_locked, number, native_id, provider_id, repository_id,"
-                        + " title, body) SELECT ?, 'ISSUE', 0, false, 1, ?, provider_id, id, 'A report', 'The words' FROM repository"
+                "INSERT INTO github.issue(id, comments_count, is_locked, number, native_id, provider_id, repository_id,"
+                        + " title, body) SELECT ?, 0, false, 1, ?, provider_id, id, 'A report', 'The words' FROM github.repository"
                         + " WHERE id = ? ON CONFLICT DO NOTHING",
                 issueId,
                 issueId,
@@ -343,14 +349,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     void shouldFindEveryWorkspaceThatMonitorsARepositoryInOneRead() {
         Workspace elsewhere = workspaces.save(WorkspaceTestFixtures.activeWorkspace("monitors-another-repository"));
         WorkspaceTestFixtures.connectGitHubApp(connections, elsewhere, 7716L);
-        monitorRows.save(WorkspaceTestFixtures.repositoryMonitor(elsewhere, PUBLIC, PUBLIC_ID));
+        monitorRows.save(connectedRepository(elsewhere, PUBLIC, PUBLIC_ID));
 
-        var gitLab = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces,
-                connections,
-                WorkspaceTestFixtures.gitLabPatWorkspace("other-server"),
-                "https://gitlab.example.org");
-        monitorRows.save(WorkspaceTestFixtures.repositoryMonitor(gitLab, PRIVATE, PRIVATE_ID));
         long providerId = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .map(IdentityProvider::getId)
@@ -375,9 +375,9 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         save(PRIVATE);
 
         assertThat(monitorsOf(PRIVATE)).isZero();
-        assertThat(number("SELECT COUNT(*) FROM repository WHERE native_id = ?", PRIVATE_ID))
+        assertThat(number("SELECT COUNT(*) FROM github.repository WHERE native_id = ?", PRIVATE_ID))
                 .isZero();
-        assertThat(number("SELECT COUNT(*) FROM issue WHERE id = 91")).isZero();
+        assertThat(number("SELECT COUNT(*) FROM github.issue WHERE id = 91")).isZero();
         assertThat(heldBy(otherWorkspace)).isZero();
         assertThat(number("SELECT COUNT(*) FROM item WHERE id IN (?, ?) AND removed_at IS NOT NULL", item, otherItem))
                 .isEqualTo(2);
@@ -430,7 +430,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
 
     private long monitorOf(Workspace holder, String name) {
         return number(
-                "SELECT id FROM repository_to_monitor WHERE workspace_id = ? AND name_with_owner = ?",
+                "SELECT id FROM github.connected_repository WHERE workspace_id = ? AND name_with_owner = ?",
                 holder.getId(),
                 name);
     }
@@ -531,7 +531,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     @Test
     void aRenamedPrivateRepositoryStaysOutAndAnotherOneUnderItsOldNameStaysIn() {
         save(PRIVATE);
-        jdbc.update("UPDATE repository_to_monitor SET name_with_owner = ? WHERE native_id = ?", PRIVATE, PUBLIC_ID);
+        jdbc.update(
+                "UPDATE github.connected_repository SET name_with_owner = ? WHERE native_id = ?", PRIVATE, PUBLIC_ID);
         enumerator.returns(
                 List.of(repository(PRIVATE_ID, "acme/renamed", true), repository(PUBLIC_ID, PRIVATE, false)));
 
@@ -540,7 +541,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
 
         assertThat(monitorsOf("acme/renamed")).isZero();
         assertThat(number(
-                        "SELECT COUNT(*) FROM repository_to_monitor WHERE native_id = ? AND name_with_owner = ?",
+                        "SELECT COUNT(*) FROM github.connected_repository WHERE native_id = ? AND name_with_owner = ?",
                         PUBLIC_ID,
                         PRIVATE))
                 .isEqualTo(2);
@@ -556,14 +557,14 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
 
         monitors.ensureAllInstallationRepositoriesCovered(INSTALLATION, null, true);
 
-        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE native_id = ?", another))
+        assertThat(number("SELECT COUNT(*) FROM github.connected_repository WHERE native_id = ?", another))
                 .isZero();
     }
 
     @Test
     void aMonitoredRepositoryThatTakesThePrivateNameLeavesTheSyncWhileTheIdIsNotKnown() {
         jdbc.update(
-                "UPDATE repository_to_monitor SET name_with_owner = 'acme/old-reports'"
+                "UPDATE github.connected_repository SET name_with_owner = 'acme/old-reports'"
                         + " WHERE workspace_id = ? AND native_id = ?",
                 workspace.getId(),
                 PRIVATE_ID);
@@ -572,7 +573,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         monitors.ensureAllInstallationRepositoriesCovered(INSTALLATION, null, true);
 
         assertThat(number(
-                        "SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id = ? AND native_id = ?"
+                        "SELECT COUNT(*) FROM github.connected_repository WHERE workspace_id = ? AND native_id = ?"
                                 + " AND name_with_owner = ?",
                         workspace.getId(),
                         PRIVATE_ID,
@@ -591,8 +592,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 monitorsOf(PUBLIC),
                 heldBy(workspace),
                 heldBy(otherWorkspace),
-                number("SELECT COUNT(*) FROM repository"),
-                number("SELECT COUNT(*) FROM issue"),
+                number("SELECT COUNT(*) FROM github.repository"),
+                number("SELECT COUNT(*) FROM github.issue"),
                 number("SELECT COUNT(*) FROM item WHERE removed_at IS NULL"),
                 number("SELECT COUNT(*) FROM item_event"));
     }
@@ -617,7 +618,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 INSTALLATION, List.of(new RepositoryRemoval(PRIVATE_ID, PRIVATE)));
         // Stopping keeps the history; only the repository item goes.
         assertThat(number(
-                        "SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id = ? AND native_id = ?",
+                        "SELECT COUNT(*) FROM github.connected_repository WHERE workspace_id = ? AND native_id = ?",
                         workspace.getId(),
                         PRIVATE_ID))
                 .isZero();
@@ -697,7 +698,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .thenReturn(List.of(new ProductFeedbackIssues.IssueState("I_91", false, "completed", List.of(), null)));
 
         save(PRIVATE);
-        assertThat(number("SELECT COUNT(*) FROM issue WHERE id = 91")).isZero();
+        assertThat(number("SELECT COUNT(*) FROM github.issue WHERE id = 91")).isZero();
         ScheduledLocks.free(jdbc, FollowService.class, "followDue");
         follow.followDue();
 
@@ -717,7 +718,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         monitors.ensureAllInstallationRepositoriesCovered(INSTALLATION, List.of(PRIVATE), true);
 
         assertThat(monitorsOf(PRIVATE)).isZero();
-        assertThat(number("SELECT COUNT(*) FROM repository WHERE native_id = ?", PRIVATE_ID))
+        assertThat(number("SELECT COUNT(*) FROM github.repository WHERE native_id = ?", PRIVATE_ID))
                 .isZero();
     }
 
@@ -729,7 +730,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         monitors.ensureAllInstallationRepositoriesCovered(INSTALLATION, null, true);
 
         assertThat(number(
-                        "SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id = ? AND name_with_owner = ?",
+                        "SELECT COUNT(*) FROM github.connected_repository WHERE workspace_id = ? AND name_with_owner = ?",
                         workspace.getId(),
                         PRIVATE))
                 .isZero();
@@ -742,7 +743,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         long repository = repositoryId(PRIVATE_ID);
         long parent = number("SELECT parent_id FROM item WHERE id=?", item);
         jdbc.update(
-                "UPDATE repository_to_monitor SET name_with_owner = 'acme/old-reports'"
+                "UPDATE github.connected_repository SET name_with_owner = 'acme/old-reports'"
                         + " WHERE workspace_id = ? AND native_id = ?",
                 workspace.getId(),
                 PRIVATE_ID);
@@ -762,19 +763,20 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .isZero();
 
         // The mirror stays while another workspace monitors the repository, and goes with the last one.
-        assertThat(number("SELECT COUNT(*) FROM repository WHERE id=?", repository))
+        assertThat(number("SELECT COUNT(*) FROM github.repository WHERE id=?", repository))
                 .isOne();
         monitors.ensureAllInstallationRepositoriesCovered(OTHER_INSTALLATION, null, true);
-        assertThat(number("SELECT COUNT(*) FROM repository WHERE id=?", repository))
+        assertThat(number("SELECT COUNT(*) FROM github.repository WHERE id=?", repository))
                 .isZero();
     }
 
     @Test
     void repositorySyncStoresNothingOfARenamedPrivateRepositoryAndTheRepairTakesItOut() {
         long item = heldIn(workspace, PRIVATE_ID, 91L);
-        jdbc.update("UPDATE repository SET name_with_owner = 'acme/old-reports' WHERE native_id = ?", PRIVATE_ID);
         jdbc.update(
-                "UPDATE repository_to_monitor SET name_with_owner = 'acme/old-reports'"
+                "UPDATE github.repository SET name_with_owner = 'acme/old-reports' WHERE native_id = ?", PRIVATE_ID);
+        jdbc.update(
+                "UPDATE github.connected_repository SET name_with_owner = 'acme/old-reports'"
                         + " WHERE workspace_id = ? AND native_id = ?",
                 workspace.getId(),
                 PRIVATE_ID);
@@ -816,13 +818,13 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .orElseThrow();
 
         long providerId = Objects.requireNonNull(provider.getId());
-        var read = syncTargets
-                .beginRepositoryReads(workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()))
+        var read = observations
+                .capture(workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
                 .forRepository(PRIVATE_ID);
         assertThat(service.syncRepository(workspace.getId(), "acme/old-reports", providerId, PRIVATE_ID, read))
                 .isEmpty();
         assertThat(number(
-                        "SELECT COUNT(*) FROM repository WHERE native_id = ? AND name_with_owner = 'acme/old-reports'",
+                        "SELECT COUNT(*) FROM github.repository WHERE native_id = ? AND name_with_owner = 'acme/old-reports'",
                         PRIVATE_ID))
                 .isOne();
 
@@ -873,7 +875,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         assertThatThrownBy(() ->
                         manualMonitors.add(manual, WorkspaceTestFixtures.sourceId(manual.id()), "acme/renamed", null))
                 .isInstanceOf(RepositoryExcludedFromWorkspacesException.class);
-        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.id()))
+        assertThat(number("SELECT COUNT(*) FROM github.connected_repository WHERE workspace_id=?", manual.id()))
                 .isZero();
     }
 
@@ -897,7 +899,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
 
         assertThatThrownBy(() -> manualMonitors.add(manual, WorkspaceTestFixtures.sourceId(manual.id()), PRIVATE, null))
                 .isInstanceOf(RepositoryExcludedFromWorkspacesException.class);
-        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.id()))
+        assertThat(number("SELECT COUNT(*) FROM github.connected_repository WHERE workspace_id=?", manual.id()))
                 .isZero();
         assertThat(destination().getPrivateRepository()).isEqualTo(PRIVATE);
     }
@@ -951,7 +953,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         save(PRIVATE);
 
         assertThat(number(
-                        "SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id = ? AND name_with_owner = ?",
+                        "SELECT COUNT(*) FROM github.connected_repository WHERE workspace_id = ? AND name_with_owner = ?",
                         workspace.getId(),
                         PRIVATE))
                 .isZero();
@@ -974,7 +976,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     void aMonitorUnderAnEarlierNameLeavesByItsId() {
         // The name the repository had before a rename that no event reported.
         jdbc.update(
-                "UPDATE repository_to_monitor SET name_with_owner = 'acme/old-reports' WHERE workspace_id = ?"
+                "UPDATE github.connected_repository SET name_with_owner = 'acme/old-reports' WHERE workspace_id = ?"
                         + " AND name_with_owner = ?",
                 workspace.getId(),
                 PRIVATE);
@@ -991,31 +993,14 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 connections,
                 WorkspaceTestFixtures.gitLabPatWorkspace("acme"),
                 "https://gitlab.example.org");
-        monitorRows.save(WorkspaceTestFixtures.repositoryMonitor(gitLab, PRIVATE, PRIVATE_ID));
+        projects.save(connected(gitLab.getId(), WorkspaceTestFixtures.sourceId(gitLab.getId()), PRIVATE, PRIVATE_ID));
 
         save(PRIVATE);
 
         assertThat(syncTargets.getSyncTargetsForScope(gitLab.getId(), IntegrationKind.GITLAB))
                 .isNotEmpty();
-        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id = ?", gitLab.getId()))
+        assertThat(number("SELECT COUNT(*) FROM gitlab.connected_project WHERE workspace_id = ?", gitLab.getId()))
                 .isEqualTo(1);
         assertThat(monitorsOf(PRIVATE)).isEqualTo(1);
-    }
-
-    @Test
-    void aGitLabProjectWithTheSamePathAndIdStaysWhenItsWorkspaceIsDisconnected() {
-        var gitLab = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces,
-                connections,
-                WorkspaceTestFixtures.gitLabPatWorkspace("acme"),
-                "https://gitlab.example.org");
-        monitorRows.save(WorkspaceTestFixtures.repositoryMonitor(gitLab, PRIVATE, PRIVATE_ID));
-        assertThat(jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE workspace_id = ?", gitLab.getId()))
-                .isOne();
-
-        save(PRIVATE);
-
-        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id = ?", gitLab.getId()))
-                .isEqualTo(1);
     }
 }

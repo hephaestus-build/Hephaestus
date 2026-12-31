@@ -7,9 +7,8 @@ import { currentnessCopy } from "@/components/practice-vocabulary/claim-currentn
 import { NotReadNote } from "@/components/practice-vocabulary/NotReadNote";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { ReviewedPassages } from "@/integrations/citations/ResultEvidence";
-import { refKey } from "@/integrations/items/ladder";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
-import { isAvailableReference } from "@/lib/item-reference";
+import { isAvailableReference, refKey } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
 
 export interface ProblemFollowUpProps {
