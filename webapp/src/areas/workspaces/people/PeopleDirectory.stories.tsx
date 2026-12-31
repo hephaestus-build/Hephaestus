@@ -1,6 +1,7 @@
 import { useState, type ComponentProps } from "react";
 import { fn, expect, within, screen, waitFor, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
+import { allStructures } from "@/integrations/people/structure";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectSettledVisible } from "@/stories/overlay";
 import {
@@ -11,6 +12,7 @@ import {
 	rosterFor,
 } from "@/stories/people-examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { researchGroup } from "@/stories/research-group";
 import { findPerson, storyWorld } from "@/stories/world/world-api";
 import { selectPeople } from "@/stories/world/world-people-api";
 import { directoryOf } from "./people-fixtures";
@@ -195,6 +197,29 @@ export const GitHubOrganization = meta.story({
 		const role = main.getByRole("columnheader", { name: "Role" });
 		await expect(role.getBoundingClientRect().width).toBe(120);
 		await expect(main.getByRole("columnheader", { name: "Teams" })).toBeVisible();
+	},
+});
+/** GitHub does not always give a role. The cell of that person then stays empty and claims nothing. */
+function withoutOneRole() {
+	const data = researchGroup();
+	const organization = allStructures(data.structures).find(
+		(structure) => structure.key === "github.organization.11",
+	);
+	const ada = organization?.members.find((member) => member.person === "member-1");
+	if (ada) {
+		ada.roleName = undefined;
+	}
+	return data;
+}
+export const GitHubRoleNotGiven = meta.story({
+	args: { data: withoutOneRole(), view: { structure: "github.organization.11" } },
+	play: async ({ canvas }) => {
+		const table = within(canvas.getByRole("table", { name: "People" }));
+		await expect(table.getByRole("columnheader", { name: "Role" })).toBeVisible();
+		const ada = within(table.getByRole("row", { name: /Ada Lindqvist/u }));
+		await expect(ada.queryByRole("cell", { name: /Member|Owner/u })).not.toBeInTheDocument();
+		const [amara] = table.getAllByRole("row", { name: /Amara Okafor/u });
+		await expect(amara).toHaveTextContent(/Member|Owner/u);
 	},
 });
 export const GitLabGroup = meta.story({
