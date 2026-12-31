@@ -29,7 +29,7 @@ class QuotesInTextTest extends BaseUnitTest {
 
             > We never close it.
 
-            You wrote “never close it” about `openQuietly`. The line var reader = open(path); leaks.
+            You wrote “never close it” about the reader. The line var reader = open(path); leaks.
 
                 indented(code);
 
@@ -66,24 +66,23 @@ class QuotesInTextTest extends BaseUnitTest {
 
                 %1$s
 
-                You wrote %1$s about `openQuietly`. The line %1$s leaks.
+                You wrote %1$s about the reader. The line %1$s leaks.
 
                 %1$s
 
                 Keep the rest.""".formatted(QuotesInText.HIDDEN));
     }
 
-    /** A cleared quote and a result that is gone cannot say which words are theirs. */
+    /** A text can shorten, extend or change what it quotes. */
     @Test
-    void shouldHideAlsoEachShortQuoteWhenTheWordsOfAClosedSourceAreNotKnown() {
-        var text = "Rename `userId` as you said: \"it is short\".";
-        var hidden = "Rename %1$s as you said: %1$s.".formatted(QuotesInText.HIDDEN);
-        assertThat(shown(text, open, closed)).isEqualTo(text);
+    void shouldHideEachShortQuoteThatNoOpenSourceContainsWhenOneSourceIsClosed() {
+        var text = "As in `load()`, “We never…” and \"we never close it!\" speak of `userId`.";
+        var hidden = "As in `load()`, %1$s and %1$s speak of %1$s.".formatted(QuotesInText.HIDDEN);
+        assertThat(shown(text, open)).isEqualTo(text);
+        assertThat(shown(text, open, closed)).isEqualTo(hidden);
+        // The second result is gone, so nobody knows its sources.
         assertThat(shown(text, open, UUID.randomUUID())).isEqualTo(hidden);
-        assertThat(shown(text)).isEqualTo(hidden);
-        when(evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(anyLong(), anyCollection()))
-                .thenReturn(List.of(quote(closed, CLOSED, null)));
-        assertThat(shown(text, closed)).isEqualTo(hidden);
+        assertThat(shown("Rename `load()`.")).isEqualTo("Rename %s.".formatted(QuotesInText.HIDDEN));
     }
 
     private String shown(String text, UUID... from) {
