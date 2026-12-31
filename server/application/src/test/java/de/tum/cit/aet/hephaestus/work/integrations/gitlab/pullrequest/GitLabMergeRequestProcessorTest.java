@@ -211,10 +211,18 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
 
         @Test
         void shouldReportAPushWhenTheHeadMovesWithoutAnOldRevision() {
-            stored().setHeadSha(HEAD);
+            MergeRequest stored = stored();
+            stored.setHeadSha(HEAD);
+            stored.setBaseSha("e".repeat(40));
+            stored.setApproved(true);
+            stored.setDetailedMergeStatus("mergeable");
 
             process(new Hook("update", "opened").head(OTHER_HEAD).event());
 
+            assertThat(stored.getHeadSha()).isEqualTo(OTHER_HEAD);
+            assertThat(stored.getBaseSha()).isNull();
+            assertThat(stored.getApproved()).isNull();
+            assertThat(stored.getDetailedMergeStatus()).isNull();
             assertThat(published()).hasAtLeastOneElementOfType(ScmDomainEvent.PullRequestSynchronized.class);
         }
 
@@ -363,6 +371,19 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
 
             assertThat(stored.getApproved()).isNull();
             verify(approvals, never()).save(any());
+        }
+
+        @Test
+        void shouldChangeNothingWhenTheHookCameBeforeTheStoredRead() {
+            Instant read = Instant.parse("2026-10-05T12:00:00Z");
+            stored.setReviewersObservedAt(read);
+
+            processor.processUnapproved(
+                    new Hook("unapproved", "opened").at(LATER).head(HEAD).event(),
+                    webhook().withObservedAt(read.minusSeconds(1)));
+
+            assertThat(stored.getApproved()).isFalse();
+            assertThat(stored.getDetailedMergeStatus()).isEqualTo("not_approved");
         }
 
         @Test
@@ -629,9 +650,256 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             assertThat(approval.getApprovedAt()).isNull();
         }
 
+        @Test
+        void shouldKeepWhatTheLatestPageSaidOfOneVersion() {
+            MergeRequest row = stored();
+            Instant later = Instant.now().plusSeconds(60);
+            read(status("not_approved", "FAILED"), later);
+
+            read(status("mergeable", "SUCCESS"), later.minusSeconds(3));
+            assertThat(row.getDetailedMergeStatus()).isEqualTo("not_approved");
+            assertThat(row.getHeadPipelineStatus()).isEqualTo("failed");
+
+            read(status("mergeable", "SUCCESS"), later.plusSeconds(3));
+            assertThat(row.getDetailedMergeStatus()).isEqualTo("mergeable");
+            assertThat(row.getHeadPipelineStatus()).isEqualTo("success");
+        }
+
+        /** What belongs to a head has no place beside a head that the page did not read. */
+        @Test
+        void shouldStoreNoReadinessNoApprovalAndNoBaseWhenThePageLostItsHead() {
+            MergeRequest row = stored();
+            read(status("mergeable", "SUCCESS"), Instant.now());
+            var lost = new Read();
+            lost.head = null;
+            lost.base = "b".repeat(40);
+            lost.updatedAt = LATER;
+            lost.mergeStatus = "not_approved";
+            lost.pipeline = GitLabHeadPipeline.NO_PIPELINE;
+            lost.approvers = List.of(lookup(NATIVE_APPROVER_ID));
+
+            read(lost);
+
+            assertThat(row.getUpdatedAt()).isEqualTo(Instant.parse(LATER));
+            assertThat(row.getHeadSha()).isEqualTo(HEAD);
+            assertThat(row.getBaseSha()).isNull();
+            assertThat(row.getDetailedMergeStatus()).isEqualTo("mergeable");
+            assertThat(row.getHeadPipelineStatus()).isEqualTo("success");
+            assertThat(approvalRows).isEmpty();
+        }
+
+        @Test
+        void shouldChangeNothingWhenThePageLostTheVersion() {
+            MergeRequest row = stored();
+            read(status("mergeable", "SUCCESS"), Instant.now());
+            var lost = status("not_approved", "FAILED");
+            lost.updatedAt = null;
+            lost.head = OTHER_HEAD;
+            lost.approvers = List.of(lookup(NATIVE_APPROVER_ID));
+
+            read(lost);
+
+            assertThat(row.getHeadSha()).isEqualTo(HEAD);
+            assertThat(row.getDetailedMergeStatus()).isEqualTo("mergeable");
+            assertThat(approvalRows).isEmpty();
+        }
+
+        @Test
+        void shouldStoreTheBaseOnlyOfTheLatestReadAndOnlyBesideItsHead() {
+            MergeRequest row = stored();
+            Instant at = Instant.now().plusSeconds(60);
+
+            read(paired(HEAD, "a"), at);
+            assertThat(row.getBaseSha()).isEqualTo("a".repeat(40));
+
+            read(paired(HEAD, "c"), at.minusSeconds(1));
+            assertThat(row.getBaseSha()).as("an earlier read").isEqualTo("a".repeat(40));
+
+            read(paired(HEAD, "c"), at.plusSeconds(1));
+            assertThat(row.getBaseSha()).isEqualTo("c".repeat(40));
+
+            read(paired(null, "d"), at.plusSeconds(2));
+            assertThat(row.getBaseSha()).as("a base without its head").isEqualTo("c".repeat(40));
+
+            read(paired(OTHER_HEAD, null), at.plusSeconds(3));
+            assertThat(row.getHeadSha()).isEqualTo(OTHER_HEAD);
+            assertThat(row.getBaseSha()).as("the base of the previous head").isNull();
+
+            read(paired(HEAD, "e"), at.plusSeconds(2));
+            assertThat(row.getHeadSha())
+                    .as("an earlier read of the same version")
+                    .isEqualTo(OTHER_HEAD);
+            assertThat(row.getBaseSha()).isNull();
+        }
+
+        /** GraphQL dates to the second what a webhook dates to the millisecond. */
+        @ParameterizedTest
+        @CsvSource({
+            "2024-01-15T10:00:00Z, main, true",
+            "2024-01-15T09:59:59Z, main, false",
+            "2024-01-15T10:00:00Z, another-target, false"
+        })
+        void shouldFillOnlyAMissingBaseFromAReadOfTheSameSecond(String updatedAt, String target, boolean filled) {
+            MergeRequest row = stored();
+            row.setHeadSha(HEAD);
+            row.setTargetBranch("main");
+            Instant version = Instant.parse(VERSION).plusMillis(450);
+            row.setUpdatedAt(version);
+            var older = paired(HEAD, "b");
+            older.updatedAt = updatedAt;
+            older.target = target;
+            older.title = "An earlier title";
+
+            read(older);
+
+            assertThat(row.getBaseSha()).isEqualTo(filled ? "b".repeat(40) : null);
+            assertThat(row.getTitle()).isEqualTo("Add awesome feature");
+            assertThat(row.getUpdatedAt()).isEqualTo(version);
+            assertThat(row.getReviewersObservedAt()).isNull();
+        }
+
+        private static Read status(String mergeStatus, String pipeline) {
+            var read = new Read();
+            read.mergeStatus = mergeStatus;
+            read.pipeline = GitLabHeadPipeline.reported(pipeline, HEAD);
+            return read;
+        }
+
+        private static Read paired(@Nullable String head, @Nullable String base) {
+            var read = new Read();
+            read.head = head;
+            read.base = base == null ? null : base.repeat(40);
+            return read;
+        }
+
+        private void read(Read read, Instant requestedAt) {
+            processor.processFromSync(read.data(), sync().withObservedAt(requestedAt));
+        }
+
         private MergeRequest read(Read read) {
             return Objects.requireNonNull(
                     processor.processFromSync(read.data(), sync()).item());
+        }
+    }
+
+    /** The read that follows a webhook. */
+    @Nested
+    class Readiness {
+        private final Instant readAt = Instant.parse("2026-10-05T12:00:00Z");
+        private MergeRequest stored;
+        private Approval approval;
+
+        @BeforeEach
+        void setUpApprovedMergeRequest() {
+            stored = stored();
+            stored.setHeadSha(HEAD);
+            stored.setUpdatedAt(Instant.parse(VERSION));
+            approval = approval(stored, NATIVE_APPROVER_ID, null);
+            lenient()
+                    .when(users.findOrCreateUser(lookup(NATIVE_APPROVER_ID), PROVIDER_ID))
+                    .thenReturn(approval.getUser());
+        }
+
+        @Test
+        void shouldStoreTheAnswerOfTheLatestReadInEachOrder() {
+            var failed = GitLabHeadPipeline.reported("FAILED", HEAD);
+            assertThat(read(readAt, false, "not_approved", failed, null)).isTrue();
+
+            read(readAt.minusSeconds(1), true, "mergeable", GitLabHeadPipeline.NO_PIPELINE, null);
+            assertThat(stored.getApproved()).isFalse();
+            assertThat(stored.getDetailedMergeStatus()).isEqualTo("not_approved");
+            assertThat(stored.getHeadPipelineStatus()).isEqualTo("failed");
+
+            read(readAt.plusSeconds(1), true, "mergeable", GitLabHeadPipeline.NO_PIPELINE, null);
+            assertThat(stored.getApproved()).isTrue();
+            assertThat(stored.getDetailedMergeStatus()).isEqualTo("mergeable");
+            assertThat(stored.getHeadPipelineSha()).isEqualTo(HEAD);
+            assertThat(stored.getHeadPipelineStatus()).isNull();
+        }
+
+        @Test
+        void shouldWithdrawAnApprovalThatGitLabNoLongerListsAndRenewItLater() {
+            read(readAt, false, "not_approved", GitLabHeadPipeline.NOT_CAPTURED, List.of());
+
+            assertThat(approval.getWithdrawnAt()).isEqualTo(readAt);
+            assertThat(published()).singleElement().isInstanceOf(ScmDomainEvent.ReviewDismissed.class);
+
+            read(
+                    readAt.plusSeconds(1),
+                    true,
+                    "mergeable",
+                    GitLabHeadPipeline.NOT_CAPTURED,
+                    List.of(lookup(NATIVE_APPROVER_ID)));
+
+            assertThat(approval.getWithdrawnAt()).isNull();
+            assertThat(published()).last().isInstanceOf(ScmDomainEvent.ReviewSubmitted.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"checking", "approvals_syncing"})
+        void shouldConfirmNothingWhileGitLabStillSettlesTheMergeRequest(String status) {
+            read(readAt, true, status, GitLabHeadPipeline.NOT_CAPTURED, List.of());
+
+            assertThat(approval.getWithdrawnAt()).isNull();
+            assertThat(stored.getApproved()).isNull();
+        }
+
+        @Test
+        void shouldKeepTheApprovalsWhenTheApproversWereNotRead() {
+            read(readAt, true, "mergeable", GitLabHeadPipeline.NOT_CAPTURED, null);
+
+            assertThat(approval.getWithdrawnAt()).isNull();
+            verifyNoInteractions(events);
+        }
+
+        @Test
+        void shouldStoreNothingAboutAnotherHead() {
+            assertThat(readiness.applyReadiness(
+                            project,
+                            IID,
+                            facts(
+                                    "opened",
+                                    OTHER_HEAD,
+                                    Instant.parse(VERSION),
+                                    true,
+                                    "mergeable",
+                                    GitLabHeadPipeline.NO_PIPELINE,
+                                    List.of(),
+                                    null,
+                                    null),
+                            readAt,
+                            sync()))
+                    .isFalse();
+
+            assertThat(stored.getApproved()).isNull();
+            assertThat(stored.getHeadPipelineSha()).isNull();
+            assertThat(approval.getWithdrawnAt()).isNull();
+        }
+
+        /** GraphQL dates to the second, so the read may describe the version before the webhook's. */
+        @Test
+        void shouldStoreNothingWhenTheReadCannotShowThatItIsNotOlderThanTheWebhook() {
+            stored.setUpdatedAt(Instant.parse(VERSION).plusMillis(80));
+
+            assertThat(read(readAt, true, "mergeable", GitLabHeadPipeline.NOT_CAPTURED, List.of()))
+                    .isFalse();
+
+            assertThat(stored.getApproved()).isNull();
+            assertThat(approval.getWithdrawnAt()).isNull();
+        }
+
+        private boolean read(
+                Instant requestedAt,
+                boolean approved,
+                String status,
+                GitLabHeadPipeline pipeline,
+                @Nullable List<GitLabUserLookup> approvers) {
+            return readiness.applyReadiness(
+                    project,
+                    IID,
+                    facts("opened", HEAD, Instant.parse(VERSION), approved, status, pipeline, approvers, null, null),
+                    requestedAt,
+                    sync());
         }
     }
 
@@ -809,19 +1077,14 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 String head,
                 Instant updatedAt,
                 GitLabMergeRequestReadinessReader.@Nullable DiffRefs pair) {
-            return new GitLabMergeRequestReadinessReader.Facts(
-                    NATIVE_PROJECT_ID,
-                    NATIVE_ID,
+            return GitLabMergeRequestProcessorTest.facts(
                     "merged",
-                    updatedAt,
                     head,
+                    updatedAt,
                     true,
                     "mergeable",
-                    true,
                     GitLabHeadPipeline.NOT_CAPTURED,
-                    List.of(),
                     List.of(lookup(NATIVE_APPROVER_ID)),
-                    GitLabMergeRequestReadinessReader.Merge.UNKNOWN,
                     rows,
                     pair);
         }
@@ -925,6 +1188,34 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
 
     private static GitLabUserLookup lookup(long nativeId) {
         return new GitLabUserLookup("gid://gitlab/User/" + nativeId, "user" + nativeId, null, null, null, null, false);
+    }
+
+    /** What GitLab says about the merge request in the read that follows a webhook. */
+    private static GitLabMergeRequestReadinessReader.Facts facts(
+            String state,
+            String head,
+            Instant updatedAt,
+            boolean approved,
+            String mergeStatus,
+            GitLabHeadPipeline pipeline,
+            @Nullable List<GitLabUserLookup> approvers,
+            GitLabApprovalClient.@Nullable Snapshot rows,
+            GitLabMergeRequestReadinessReader.@Nullable DiffRefs pair) {
+        return new GitLabMergeRequestReadinessReader.Facts(
+                NATIVE_PROJECT_ID,
+                NATIVE_ID,
+                state,
+                updatedAt,
+                head,
+                approved,
+                mergeStatus,
+                approved,
+                pipeline,
+                List.of(),
+                approvers,
+                GitLabMergeRequestReadinessReader.Merge.UNKNOWN,
+                rows,
+                pair);
     }
 
     private static GitLabMergeRequestEventDTO hook(String action, @Nullable String state) {
@@ -1034,6 +1325,11 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     private static final class Read {
         private String globalId = "gid://gitlab/MergeRequest/" + NATIVE_ID;
         private String iid = "" + IID;
+        private String title = "Add awesome feature";
+        private String target = "main";
+        private @Nullable String updatedAt = VERSION;
+        private @Nullable String head = HEAD;
+        private @Nullable String base;
         private boolean draft;
         private @Nullable String mergeStatus;
         private @Nullable List<GitLabUserLookup> approvers;
@@ -1045,7 +1341,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             return new GitLabMergeRequestProcessor.SyncMergeRequestData(
                     globalId,
                     iid,
-                    "Add awesome feature",
+                    title,
                     "This MR adds an awesome feature",
                     "opened",
                     draft,
@@ -1054,7 +1350,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     false,
                     URL,
                     VERSION,
-                    VERSION,
+                    updatedAt,
                     null,
                     null,
                     1,
@@ -1062,9 +1358,9 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     2,
                     3,
                     "feature/awesome-feature",
-                    "main",
-                    HEAD,
-                    null,
+                    target,
+                    head,
+                    base,
                     null,
                     false,
                     0,
