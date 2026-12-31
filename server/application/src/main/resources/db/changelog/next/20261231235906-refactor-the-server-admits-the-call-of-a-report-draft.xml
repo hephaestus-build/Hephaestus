@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798717800000-1" author="hephaestus">
+        <comment>The ledger of model calls belongs to AI and reads no report. The server asks the owner of the report, under the lock of the report, before it opens the call.</comment>
+        <sql splitStatements="false"><![CDATA[
+DROP TRIGGER llm_usage_report_draft_call ON public.llm_usage_event;
+DROP FUNCTION public.guard_report_draft_call();
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.guard_report_draft_call() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+    AS $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM public.product_feedback_filing f
+            WHERE f.feedback_id = NEW.source_id AND f.state IN ('DRAFT_QUEUED', 'DRAFTING', 'DRAFT_WAITING')) THEN
+        RAISE EXCEPTION 'An open report call needs a report that waits for its draft' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER llm_usage_report_draft_call BEFORE INSERT ON public.llm_usage_event FOR EACH ROW
+    WHEN (NEW.source_type = 'PRODUCT_FEEDBACK_DRAFT' AND NEW.call_state = 'OPEN') EXECUTE FUNCTION public.guard_report_draft_call();
+]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
