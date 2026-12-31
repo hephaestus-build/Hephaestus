@@ -9,8 +9,10 @@ import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -42,6 +44,7 @@ class Together implements TogetherCalls {
     private final ItemReaders readers;
     private final ReadableWork access;
     private final AssessmentPort assessments;
+    private final OnWork work;
     private final Removals removals;
     private final de.tum.cit.aet.hephaestus.accounts.people.People accounts;
     private final ObjectMapper json;
@@ -68,6 +71,7 @@ class Together implements TogetherCalls {
             case "advise" -> advise(workspaceId, own(session, request, "mentor"), request);
             case "take" -> take(workspaceId, own(session, request, "mentor"), request);
             case "spoken" -> spoken(workspaceId, own(session, request, "mentor"), request);
+            case "say" -> say(workspaceId, own(session, request, "by"), request);
             case "leave" -> leave(workspaceId, own(session, request, "by"), request);
             case "quiet" -> quiet(workspaceId, own(session, request, "mentor"), request);
             default -> throw new IllegalArgumentException("invalid");
@@ -179,7 +183,8 @@ class Together implements TogetherCalls {
         Long person = personOf(workspaceId, session);
         Picture plan = plans.picture(workspaceId, itemId).seenBy(person == null ? null : People.person(person));
         ObjectNode item = picture.putObject("item");
-        PlanJson.write(item, plan, workspaceId);
+        // Only the session that writes on the work reads the words there. A Mentor gets them when it takes an entry.
+        PlanJson.write(item, plan, workspaceId, person == null ? work.view(workspaceId, itemId, plan) : null);
         return picture;
     }
 
@@ -312,6 +317,29 @@ class Together implements TogetherCalls {
                 request.required("token").asString(),
                 text);
         return json.createObjectNode().put("n", n);
+    }
+
+    private ObjectNode say(long workspaceId, String by, JsonNode request) {
+        long itemId = PlanJson.item(request.required("item"));
+        if (!Sessions.work(itemId).equals(by)) {
+            throw new SecurityException("denied");
+        }
+        JsonNode action = request.required("action");
+        Map<String, String> inputs = new LinkedHashMap<>();
+        action.required("input")
+                .properties()
+                .forEach(input -> inputs.put(input.getKey(), input.getValue().asString()));
+        Answer<Intent> said = work.say(
+                workspaceId,
+                itemId,
+                PlanJson.send(request),
+                action.required("name").asString(),
+                inputs);
+        ObjectNode answer = PlanJson.answer(said);
+        if (said instanceof Answer.Done<Intent> done) {
+            PlanJson.intent(answer.putObject("intent"), done.value());
+        }
+        return answer;
     }
 
     private ObjectNode leave(long workspaceId, String by, JsonNode request) {

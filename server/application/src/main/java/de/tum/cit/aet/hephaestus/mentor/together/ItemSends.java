@@ -4,10 +4,12 @@ import de.tum.cit.aet.hephaestus.mentor.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentor.together.Answer.Reason;
 import de.tum.cit.aet.hephaestus.mentor.together.Answer.Refused;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -31,10 +33,10 @@ public class ItemSends {
 
     /**
      * A send with the state it was decided on: the number that the sender saw and what its text depends on. The text,
-     * the anchor and the words are checked and not stored.
+     * the notes and the words are checked and not stored.
      *
      * @param text what people will read
-     * @param anchor where the text stands on the work
+     * @param notes the texts that stand at a place of the work, sent together with the text
      * @param words for each entry whose problem has no place or name of its own: the words of the text that tell it
      */
     public record Send(
@@ -45,8 +47,13 @@ public class ItemSends {
             List<String> dependsOn,
             long seen,
             String text,
-            @Nullable Where anchor,
+            List<Note> notes,
             Map<EntryKey, String> words) {}
+
+    public record Note(String text, Where anchor) {}
+
+    /** A saved send with its item. */
+    public record Saved(long itemId, Intent intent) {}
 
     /** The answer to a sender that wants to start a write. */
     public enum Start {
@@ -78,9 +85,7 @@ public class ItemSends {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
         SendIntent known = intentRows.find(workspaceId, itemId, request.key()).orElse(null);
         if (known != null) {
-            return known.getState() == Intent.State.NOT_ATTEMPTED || known.getState() == Intent.State.FAILED
-                    ? step.refuse(Reason.STALE)
-                    : new Done<>(step.n(), known.intent());
+            return again(step, known);
         }
         for (EntryKey key : request.covers()) {
             PlanEntry entry = step.entries.get(key);
@@ -114,21 +119,18 @@ public class ItemSends {
             passes.save(pass);
             return new Refused<>(Reason.STALE, step.n(), step.since(request.by(), request.seen()));
         }
-        if (request.kind() == Intent.Kind.TELL) {
-            List<Problem> problems =
-                    step.problems.values().stream().map(PlanProblem::problem).toList();
-            for (EntryKey key : request.covers()) {
-                PlanProblem problem = step.problems.get(key.problem());
-                if (!AboutText.tells(
-                        problems,
-                        problem == null ? null : problem.problem(),
-                        key,
-                        request.text(),
-                        request.anchor(),
-                        request.words())) {
-                    return step.refuse(Reason.NOT_IN_TEXT);
-                }
+        List<List<String>> parts = new ArrayList<>();
+        List<Problem> problems =
+                step.problems.values().stream().map(PlanProblem::problem).toList();
+        for (EntryKey key : request.covers()) {
+            PlanProblem problem = step.problems.get(key.problem());
+            List<String> telling = request.kind() == Intent.Kind.TELL
+                    ? AboutText.tells(problems, problem == null ? null : problem.problem(), key, request)
+                    : List.of();
+            if (request.kind() == Intent.Kind.TELL && telling.isEmpty()) {
+                return step.refuse(Reason.NOT_IN_TEXT);
             }
+            parts.add(telling);
         }
         if (pass != null) {
             passes.used(workspaceId, itemId, request.by());
@@ -140,6 +142,7 @@ public class ItemSends {
                 request.by(),
                 request.kind(),
                 request.covers(),
+                parts,
                 request.dependsOn(),
                 request.seen()));
         for (EntryKey key : request.covers()) {
@@ -156,6 +159,49 @@ public class ItemSends {
                 Stops.NEVER,
                 request.by());
         return new Done<>(step.n(), intent.intent());
+    }
+
+    /** The answer to a key that the sender used before. It never claims or sends anything again. */
+    private static Answer<Intent> again(PlanLock.Step step, SendIntent known) {
+        return switch (known.getState()) {
+            case NOT_ATTEMPTED, FAILED ->
+                known.getReason() == null
+                        ? step.refuse(Reason.STALE)
+                        : new Refused<>(Reason.NOT_ALLOWED, step.n(), List.of(), known.getReason());
+            case SAVED, ATTEMPTING, CONFIRMED, UNCERTAIN -> new Done<>(step.n(), known.intent());
+        };
+    }
+
+    /** What became of a key that a sender used before. Empty for a new key. */
+    @Transactional
+    public Optional<Answer<Intent>> repeated(long workspaceId, long itemId, String key) {
+        locks.bind(workspaceId);
+        return intentRows.find(workspaceId, itemId, key).map(known -> again(locks.lock(workspaceId, itemId), known));
+    }
+
+    /** The saved send of a key, which is unique in the workspace. */
+    @Transactional(readOnly = true)
+    public Optional<Saved> find(long workspaceId, String key) {
+        locks.bind(workspaceId);
+        return intentRows.findByKey(workspaceId, key).map(intent -> new Saved(intent.itemId(), intent.intent()));
+    }
+
+    /** The answer to a sender whose text may not be sent now, with the news that it has not read. */
+    @Transactional
+    public Answer<Intent> notAllowed(long workspaceId, long itemId, Send request, String why) {
+        PlanLock.Step step = locks.lock(workspaceId, itemId);
+        return new Refused<>(Reason.NOT_ALLOWED, step.n(), step.since(request.by(), request.seen()), why);
+    }
+
+    /** Whether no text answers this thread yet: none waits, and none was sent or can have been sent. */
+    @Transactional(readOnly = true)
+    public boolean unanswered(long workspaceId, long itemId, String thread) {
+        locks.bind(workspaceId);
+        String ground = Touch.thread(thread);
+        return intentRows.of(workspaceId, itemId).stream()
+                .filter(intent -> intent.grounds().contains(ground))
+                .allMatch(intent ->
+                        intent.getState() == Intent.State.NOT_ATTEMPTED || intent.getState() == Intent.State.FAILED);
     }
 
     /**
@@ -181,16 +227,44 @@ public class ItemSends {
         return new Go(Start.GO, intent.intent());
     }
 
-    /** The send ended before the tool was reached. Its entries are free again. */
+    /**
+     * The send ended before the tool was reached. Its entries are free again, with the reason, and the sender learns it.
+     */
     @Transactional
-    public long notAttempted(long workspaceId, long itemId, String key) {
+    public long notAttempted(long workspaceId, long itemId, String key, String reason) {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
         SendIntent intent = intentRows.find(workspaceId, itemId, key).orElse(null);
         if (intent == null || !intent.open()) {
             return step.n();
         }
+        List<String> touches = touches(intent);
+        end(step, intent, reason);
+        return step.arrive("ended:" + key, "not sent: " + reason, touches, Stops.ONCE, null);
+    }
+
+    /** The door of the tool refused a send that was just saved. The caller gets the reason as its answer. */
+    @Transactional
+    public Answer<Intent> refusedAtOnce(long workspaceId, long itemId, String key, String reason) {
+        PlanLock.Step step = locks.lock(workspaceId, itemId);
+        SendIntent intent = intentRows.find(workspaceId, itemId, key).orElseThrow();
+        end(step, intent, reason);
+        step.arrive("ended:" + key, "not sent: " + reason, touches(intent), Stops.NEVER, intent.getBy());
+        return again(step, intent);
+    }
+
+    private static void end(PlanLock.Step step, SendIntent intent, String reason) {
         step.release(intent);
-        return step.arrive("ended:" + key, "not sent", List.of(), Stops.NEVER, null);
+        intent.because(reason);
+        giveReason(step, intent, reason);
+    }
+
+    private static void giveReason(PlanLock.Step step, SendIntent intent, String reason) {
+        for (EntryKey covered : intent.covered()) {
+            PlanEntry entry = step.entries.get(covered);
+            if (entry != null && entry.getState() == Entry.State.PLANNED) {
+                entry.reason(reason);
+            }
+        }
     }
 
     /** The tool refused the send and wrote nothing. Its entries are free again, with the reason. */
@@ -203,12 +277,7 @@ public class ItemSends {
         }
         step.release(intent);
         intent.failed(reason);
-        for (EntryKey covered : intent.covered()) {
-            PlanEntry entry = step.entries.get(covered);
-            if (entry != null && entry.getState() == Entry.State.PLANNED) {
-                entry.reason(reason);
-            }
-        }
+        giveReason(step, intent, reason);
         return step.arrive("failed:" + key, "the tool refused the text: " + reason, touches(intent), Stops.ONCE, null);
     }
 
@@ -243,20 +312,24 @@ public class ItemSends {
             return step.n();
         }
         if (sent) {
-            return confirm(step, key, "seen by a person");
+            return confirm(step, key, "seen by a person", List.of());
         }
         step.release(intent);
         return step.arrive(
                 "settled:" + key, "a person saw that the text was not sent", touches(intent), Stops.ONCE, null);
     }
 
-    /** The tool confirmed the send. A result that changed meanwhile leaves the correction owed. */
+    /**
+     * The tool confirmed the send. A result that changed meanwhile leaves the correction owed.
+     *
+     * @param missing the parts that the tool did not take. An entry that only such parts tell is free again
+     */
     @Transactional
-    public long receipt(long workspaceId, long itemId, String key, String nativeId) {
-        return confirm(locks.lock(workspaceId, itemId), key, nativeId);
+    public long receipt(long workspaceId, long itemId, String key, String nativeId, List<String> missing) {
+        return confirm(locks.lock(workspaceId, itemId), key, nativeId, missing);
     }
 
-    private long confirm(PlanLock.Step step, String key, String nativeId) {
+    private long confirm(PlanLock.Step step, String key, String nativeId, List<String> missing) {
         SendIntent intent = intentRows.find(step.workspaceId, step.itemId, key).orElse(null);
         if (intent == null || intent.getState() == Intent.State.CONFIRMED) {
             return step.n();
@@ -270,9 +343,18 @@ public class ItemSends {
             // writer of the place removes what was sent.
             return step.arrive("receipt:" + key, "sent after all", touches, Stops.ALWAYS, null);
         }
-        for (EntryKey covered : intent.covered()) {
-            PlanEntry entry = step.entries.get(covered);
+        List<EntryKey> covers = intent.covered();
+        List<List<String>> parts = intent.told();
+        for (int i = 0; i < covers.size(); i++) {
+            PlanEntry entry = step.entries.get(covers.get(i));
             if (entry == null || !key.equals(entry.getHeld())) {
+                continue;
+            }
+            if (!parts.get(i).isEmpty() && missing.containsAll(parts.get(i))) {
+                step.reopen(entry);
+                if (entry.getState() == Entry.State.PLANNED) {
+                    entry.reason("the tool did not take this part of the comment");
+                }
                 continue;
             }
             entry.said();

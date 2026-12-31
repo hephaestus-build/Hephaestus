@@ -188,10 +188,8 @@ public class FeedbackGate {
         return checks;
     }
 
-    @Transactional(readOnly = true)
-    public FeedbackCheck evaluateComposition(
-            ReviewSnapshot review, long developerId, List<Result> support, FeedbackDestination destination) {
-        var candidate = Feedback.builder()
+    private static Feedback candidate(ReviewSnapshot review, long developerId, FeedbackDestination destination) {
+        return Feedback.builder()
                 .id(review.id())
                 .workspaceId(review.workspaceId())
                 .reviewId(review.id())
@@ -202,6 +200,18 @@ public class FeedbackGate {
                                 ? null
                                 : review.item().itemId())
                 .build();
+    }
+
+    /** As {@link #hold(Feedback)}, for a text on the work that is not stored as feedback. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean holdForWork(ReviewSnapshot review, long developerId) {
+        return hold(candidate(review, developerId, FeedbackDestination.ON_WORK));
+    }
+
+    @Transactional(readOnly = true)
+    public FeedbackCheck evaluateComposition(
+            ReviewSnapshot review, long developerId, List<Result> support, FeedbackDestination destination) {
+        var candidate = candidate(review, developerId, destination);
         var ids = support.stream().map(Result::getId).distinct().toList();
         return evaluate(
                 candidate,
