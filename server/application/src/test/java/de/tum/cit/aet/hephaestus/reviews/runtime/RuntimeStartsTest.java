@@ -211,15 +211,13 @@ class RuntimeStartsTest {
                 reviews,
                 mock(RunAuthority.class),
                 tx,
-                mock(RuntimePackages.class),
                 mock(ReviewStart.class),
                 mock(PinnedEvidence.class),
                 mock(RuntimeClient.class),
                 outcomes,
                 stop,
-                mock(KnownWork.class),
-                Clock.systemUTC(),
-                JsonMapper.builder().build());
+                mock(RuntimeStartBody.class),
+                Clock.systemUTC());
         when(reviews.unfinishedReviewWorkspaces()).thenReturn(List.of(7L));
         when(tx.writeOfWorkspace(eq(7L), any()))
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
