@@ -191,7 +191,12 @@ const ready = withComparison({
 	before: "Use the current scale.",
 	after: "Keep the scale fixed.",
 });
-const unavailable = withComparison({ status: "unavailable" });
+const retryComparison = fn();
+const unavailable = withComparison({
+	status: "unavailable",
+	onRetry: retryComparison,
+	pending: false,
+});
 const loading = withComparison({ status: "loading" });
 const failed = withComparison({
 	status: "error",
@@ -288,7 +293,9 @@ export const ComparisonUnavailable = meta.story({
 	),
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Compare with previous" }));
-		await expect(canvas.getByText("This comparison is unavailable.")).toBeVisible();
+		await expect(canvas.getByText("We could not compare these revisions")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(retryComparison).toHaveBeenCalled();
 		await expect(canvas.getByRole("heading", { name: "Revision history" })).toBeVisible();
 		await expect(await canvas.findByText(/Keep the same scale/u)).toBeVisible();
 		await expectNoPageOverflow();

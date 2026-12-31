@@ -8,6 +8,8 @@ import type {
 import { UntrustedMarkdown } from "@/components/patterns/content/UntrustedMarkdown";
 import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
@@ -516,7 +518,23 @@ function RevisionComparison({ comparison }: { comparison: ComparisonState }) {
 			return <p role="status">Loading comparison…</p>;
 		}
 		case "unavailable": {
-			return <p role="status">This comparison is unavailable.</p>;
+			return (
+				<Alert variant="warning">
+					<AlertTitle>We could not compare these revisions</AlertTitle>
+					<AlertDescription>We could not get both of them from Outline.</AlertDescription>
+					<AlertAction>
+						<Button
+							variant="outline"
+							size="sm"
+							pending={comparison.pending}
+							focusableWhenDisabled
+							onClick={comparison.onRetry}
+						>
+							Retry
+						</Button>
+					</AlertAction>
+				</Alert>
+			);
 		}
 		case "error": {
 			return <QueryErrorAlert title="We could not load the comparison" {...comparison} />;

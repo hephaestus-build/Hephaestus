@@ -3,7 +3,8 @@ import type { PanelState } from "@/lib/panel-state";
 
 export type ComparisonState =
 	| PanelState<{ before: string; after: string }>
-	| { status: "unavailable" };
+	/** The tool did not give both texts, or the reader can no longer open one of them. */
+	| { status: "unavailable"; onRetry: () => void; pending: boolean };
 
 export interface ComparisonProps {
 	workspaceSlug: string;

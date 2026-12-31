@@ -89,7 +89,9 @@ it("compares only the requested revisions in History and hides cached text pendi
 	expect(reads[0]?.pathname).toContain(`/work/outline/documents/${request.id}/comparison`);
 	expect(reads[0]?.searchParams.get("from")).toBe(from);
 	expect(reads[0]?.searchParams.get("to")).toBe(to);
-	await screen.findByText("This comparison is unavailable.");
+	await screen.findByText("We could not compare these revisions");
+	await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
+	await waitFor(() => expect(reads).toHaveLength(2));
 
 	screen.getByRole("heading", { name: "Revision history" });
 	await waitFor(() => expect(client.getQueryData(key)).toBeUndefined());
