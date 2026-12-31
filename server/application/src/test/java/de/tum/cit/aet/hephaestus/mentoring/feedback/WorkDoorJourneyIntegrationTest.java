@@ -75,6 +75,7 @@ import org.springframework.web.server.ResponseStatusException;
  * tool is {@link StampIntegration}. Only the question whether a point may be written has a fixed answer.
  */
 class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final String SLUG = "door";
     private static final String TEXT = "The upload has no error path.";
     /** The read by which a purge learns of a started write. */
     private static final String STARTED_WRITES = "AND write_started_at IS NOT NULL AND ended_at IS NULL)";
@@ -178,8 +179,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         when(points.read(anyLong(), any())).thenReturn(new Points(Map.of(), Map.of()));
         User person = persistUser("door-author");
         author = accountId(person);
-        ws = createWorkspace("door", "Door", "door-org", AccountType.ORG, person)
-                .getId();
+        ws = createWorkspace(SLUG, "Door", "door-org", AccountType.ORG, person).getId();
         connection = Objects.requireNonNull(
                 connections.saveAndFlush(StampIntegration.connection(ws)).getId());
         widgets.connection = connection;
@@ -483,6 +483,35 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isTrue();
     }
 
+    @Test
+    void shouldEndAWaitingCommentWithItsWorkspaceAndNeverSendIt() {
+        say("w1");
+
+        lifecycle.purgeWorkspace(SLUG);
+
+        assertNothingIsLeftToSend();
+        assertThat(tool.writes).hasValue(0);
+    }
+
+    /** The tool took the comment, and its answer was lost. The next look at the tool finds it. */
+    @Test
+    void shouldKeepTheWorkspaceWhileACommentIsUnderWay() {
+        tool.losesAnswer = true;
+        say("w1");
+        assertThat(run()).containsInstanceOf(ActionResult.Reread.class);
+
+        assertThatThrownBy(() -> lifecycle.purgeWorkspace(SLUG))
+                .isInstanceOf(WorkspacePurgeBlockedException.class)
+                .hasMessageContaining("the tool has not answered yet");
+        assertThat(intent("w1").state()).isEqualTo(Intent.State.ATTEMPTING);
+
+        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
+        lifecycle.purgeWorkspace(SLUG);
+
+        assertNothingIsLeftToSend();
+        assertThat(tool.writes).hasValue(1);
+    }
+
     /** Both looked at the send before either could decide. The second one waits, and then it changes nothing. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -561,6 +590,16 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .extracting(one -> one.key().person())
                 .containsOnly(entry.person());
         assertThat(entry().state()).isEqualTo(sent ? Entry.State.SAID : Entry.State.PLANNED);
+    }
+
+    private void assertNothingIsLeftToSend() {
+        for (String table : List.of("send_intent", "agent_action"))
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForObject(
+                                    "SELECT count(*) FROM " + table + " WHERE workspace_id = ?", Long.class, ws))
+                    .as(table)
+                    .isZero();
+        assertThat(run()).isEmpty();
     }
 
     private void unproven() {

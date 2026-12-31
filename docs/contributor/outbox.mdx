@@ -192,8 +192,9 @@ The readback of a started write on the work still reaches GitHub and GitLab (`Co
 Slack has no such purpose, so a started Slack post or notice of a suspended workspace is not read back and ends `UNCERTAIN`.
 An erasure or a purge that stops for such a write queues the readback itself, one time (`UnresolvedCopyChecks`).
 A purge refuses such a write before it ends a connection (`UnresolvedCopyPurgeGuard`), because the readback needs it.
-A purge also refuses while the comment of a work session is uncertain (`UnsettledSendPurgeGuard`).
-The send is the only record of that comment, and the answer of a person ends the wait.
+A purge also refuses while the comment of a work session is under way or uncertain (`UnsettledSendPurgeGuard`).
+The send is the only record of that comment.
+The readback ends the wait for a comment under way, and the answer of a person ends the wait for an uncertain one.
 
 A purge deletes the actions after the rows that they serve.
 Until then, this stops an attempt that would start a write:
