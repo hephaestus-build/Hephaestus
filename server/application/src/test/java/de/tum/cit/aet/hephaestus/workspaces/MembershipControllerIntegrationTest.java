@@ -840,7 +840,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"missingField", "publicActivitySeen", "onboardingSeenRevision", "workspace.id"})
+    @ValueSource(strings = {"missingField", "onboardingSeenRevision", "workspace.id"})
     @WithAdminUser
     void shouldRejectASortFieldThatTheListDoesNotShow(String field) {
         var owner = persistUser("invalid-sort-owner");

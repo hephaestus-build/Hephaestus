@@ -213,7 +213,6 @@ class ScmSparseCountersIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                null,
                 /* sameItemOnly= */ false,
                 null);
     }

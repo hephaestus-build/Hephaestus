@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationToolResultCopyPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.PersonChannelWorkspaces;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.RecordedChats;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoredResults;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -74,7 +74,7 @@ class ConversationCopySelectionIntegrationTest extends AbstractWorkspaceIntegrat
                         beans.getBean(ConversationContextChanges.class),
                         beans.getBean(ConversationContextFence.class),
                         beans.getBean(WorkspaceMemberships.class),
-                        mock(PersonChannelWorkspaces.class),
+                        mock(RecordedChats.class),
                         outline,
                         beans.getBean(ConversationBasis.class),
                         beans.getBean(RecordedScmWork.class),

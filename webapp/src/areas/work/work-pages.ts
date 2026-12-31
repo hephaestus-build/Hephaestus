@@ -5,6 +5,7 @@ import type { ProviderOrigin } from "@/api/types.gen";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 
 import type { WorkGroup, WorkSearch } from "./activity/activity-search";
+import { NO_OUTLINE_FILTER } from "./outline/outline-filter";
 import { parseWorkQuery, toolKey, type WorkQuery } from "./work-address";
 
 /**
@@ -70,6 +71,8 @@ export function filterLink(workspaceSlug: string, search: WorkSearch, patch: Wor
 			// A tool replaces the page's own key of a connection, with its repositories. A link
 			// that names no tool leaves the connection of the page.
 			...(patch.tool !== undefined && { source: undefined, repo: undefined }),
+			// The filters of one tool mean nothing under another.
+			...("tool" in patch && NO_OUTLINE_FILTER),
 		},
 	});
 }

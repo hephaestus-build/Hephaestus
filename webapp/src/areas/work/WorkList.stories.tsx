@@ -87,9 +87,10 @@ export const Normal = meta.story({
 export const Mixed = meta.story({
 	args: { state: mixed },
 	play: async ({ canvas }) => {
-		await expect(
-			await canvas.findByRole("link", { name: /Where did the stops go/u }),
-		).toBeVisible();
+		// The tool's own row replaces the plain one when it loads, so each attempt queries again.
+		await waitFor(async () =>
+			expect(canvas.getByRole("link", { name: /Where did the stops go/u })).toBeVisible(),
+		);
 		await expect(canvas.queryByRole("status")).toBeNull();
 		await expect(canvas.getAllByRole("time").map((time) => time.getAttribute("datetime"))).toEqual(
 			mixed.page.content.map((item) => item.lastEventAt?.toISOString()),
@@ -111,9 +112,10 @@ export const Mixed = meta.story({
 export const WithoutTime = meta.story({
 	args: { state: mixed, hideTime: true },
 	play: async ({ canvas }) => {
-		await expect(
-			await canvas.findByRole("link", { name: /Where did the stops go/u }),
-		).toBeVisible();
+		// The tool's own row replaces the plain one when it loads, so each attempt queries again.
+		await waitFor(async () =>
+			expect(canvas.getByRole("link", { name: /Where did the stops go/u })).toBeVisible(),
+		);
 		await expect(canvas.queryByText("Last change")).toBeNull();
 	},
 });

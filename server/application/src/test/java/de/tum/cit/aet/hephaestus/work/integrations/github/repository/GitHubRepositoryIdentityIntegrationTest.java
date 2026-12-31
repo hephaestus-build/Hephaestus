@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservatio
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -69,7 +69,7 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
     private RepositoryToMonitorRepository monitors;
 
     @Autowired
-    private RepositorySyncTargets syncTargets;
+    private SyncTargetProvider syncTargets;
 
     @Autowired
     private JdbcTemplate jdbc;

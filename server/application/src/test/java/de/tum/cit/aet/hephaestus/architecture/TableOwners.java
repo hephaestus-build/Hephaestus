@@ -26,7 +26,6 @@ final class TableOwners {
             Map.entry("shedlock", "platform"),
             Map.entry("auth_rate_limit_bucket", "accounts"),
             Map.entry("account_public_activity_hidden_by_default", "accounts"),
-            Map.entry("public_activity_policy", "workspaces"),
             Map.entry("restore_barrier", "actions"),
             Map.entry("review_history", "reviews"),
             Map.entry("review_person", "reviews"),

@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipR
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
@@ -230,7 +229,7 @@ public class GitHubTeamSyncService {
         List<StoredTeam> stored = new ArrayList<>();
         for (FetchedTeam entry : fetched) {
             GHTeam graphQlTeam = entry.team();
-            Team team = processTeam(graphQlTeam, organization, context);
+            Team team = processTeam(graphQlTeam, organization);
             if (team == null) {
                 continue;
             }
@@ -268,12 +267,11 @@ public class GitHubTeamSyncService {
      *
      * @param graphQlTeam       the GraphQL team object
      * @param organization      the organization that lists the team
-     * @param context           the processing context
      * @return the persisted Team entity, or null if processing failed
      */
-    private @Nullable Team processTeam(GHTeam graphQlTeam, Organization organization, ProcessingContext context) {
+    private @Nullable Team processTeam(GHTeam graphQlTeam, Organization organization) {
         GitHubTeamEventDTO.GitHubTeamDTO dto = convertToDTO(graphQlTeam);
-        Team team = teamProcessor.process(dto, organization, EventContext.from(context));
+        Team team = teamProcessor.process(dto, organization);
 
         if (team != null) {
             // NOTE: parentId resolution is deferred to resolveParents()
@@ -575,7 +573,7 @@ public class GitHubTeamSyncService {
 
         for (Team team : existingTeams) {
             if (!syncedTeamIds.contains(team.getNativeId())) {
-                teamProcessor.delete(team.getNativeId(), providerId, EventContext.from(context));
+                teamProcessor.delete(team.getNativeId(), providerId);
                 removed++;
             }
         }

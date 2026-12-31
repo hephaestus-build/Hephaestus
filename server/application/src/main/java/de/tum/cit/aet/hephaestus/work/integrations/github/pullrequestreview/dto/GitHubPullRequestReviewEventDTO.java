@@ -49,8 +49,7 @@ public record GitHubPullRequestReviewEventDTO(
             @JsonProperty("submitted_at") @Nullable Instant submittedAt,
             @JsonProperty("commit_id") @Nullable String commitId,
             @Nullable Instant createdAt,
-            @JsonProperty("updated_at") @Nullable Instant updatedAt,
-            @Nullable Boolean authorCanPushToRepository) {
+            @JsonProperty("updated_at") @Nullable Instant updatedAt) {
         // STATIC FACTORY METHODS FOR GRAPHQL RESPONSES
 
         /**
@@ -74,8 +73,7 @@ public record GitHubPullRequestReviewEventDTO(
                     toInstant(review.getSubmittedAt()),
                     review.getCommit() != null ? review.getCommit().getOid() : null,
                     toInstant(review.getCreatedAt()),
-                    toInstant(review.getUpdatedAt()),
-                    review.getAuthorCanPushToRepository());
+                    toInstant(review.getUpdatedAt()));
         }
     }
 }

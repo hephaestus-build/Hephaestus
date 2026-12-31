@@ -15,16 +15,15 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.BackfillTally;
-import de.tum.cit.aet.hephaestus.work.spi.BackfillRestartProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncPass;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,7 +47,7 @@ import org.springframework.stereotype.Service;
  * sync services with {@code CREATED_DESC} ordering to fetch historical data
  * that predates the initial incremental sync window.
  * <p>
- * Backfill state is tracked via the {@link BackfillStateProvider} SPI using the same
+ * Backfill state is tracked via the {@link SyncTargetProvider} SPI using the same
  * fields as GitHub backfill (highWaterMark, checkpoint, backfillLastRunAt).
  * <p>
  * Each cycle processes one batch per repository, respecting cooldowns between runs.
@@ -144,7 +143,7 @@ public class GitLabHistoricalBackfillService {
                 long stored = pullRequests.countStoredByRepositoryId(repo.getId());
                 boolean incompleteCoverage = pullRequests.existsUnfinishedDiscussionRead(repo.getId())
                         || issues.existsUnknownCommentCount(workspaceId, repo.getId());
-                if (!BackfillRestartProvider.hasMaterialGap(stored, total) && !incompleteCoverage) continue;
+                if (!SyncTargetProvider.hasMaterialGap(stored, total) && !incompleteCoverage) continue;
                 var restarted = admission.write(
                         read,
                         () -> syncTargetProvider
@@ -415,7 +414,9 @@ public class GitLabHistoricalBackfillService {
 
         if (didWork) {
             admission.runWrite(
-                    read, () -> syncTargetProvider.updateIssueBackfillState(target.id(), null, null, Instant.now()));
+                    read,
+                    () -> syncTargetProvider.updateBackfillState(
+                            target.id(), SyncCursorKind.ISSUE, null, null, Instant.now()));
             // A re-read of skipped items waits like an error, so an item that keeps failing is not read
             // again in a tight loop, also not by a manually started backfill.
             repositoryCooldowns.put(
@@ -476,9 +477,11 @@ public class GitLabHistoricalBackfillService {
 
         boolean saved = admission.runWrite(read, () -> {
             if (issues) {
-                syncTargetProvider.updateIssueBackfillState(target.id(), highWaterMark, savedCheckpoint, null);
+                syncTargetProvider.updateBackfillState(
+                        target.id(), SyncCursorKind.ISSUE, highWaterMark, savedCheckpoint, null);
             } else {
-                syncTargetProvider.updatePullRequestBackfillState(target.id(), highWaterMark, savedCheckpoint, null);
+                syncTargetProvider.updateBackfillState(
+                        target.id(), SyncCursorKind.PULL_REQUEST, highWaterMark, savedCheckpoint, null);
             }
             if (held == null) syncTargetProvider.updateSyncCursor(target.id(), key.kind(), savedCursor);
             if (result.skipped() > 0) {

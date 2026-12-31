@@ -76,7 +76,7 @@ public class GitLabPullRequestReviewThreadProcessor {
      * Groups the discussion-level data needed to find or create a review thread.
      * <p>
      * Position fields ({@code filePath}, {@code newLine}, {@code oldLine},
-     * {@code side}, {@code commitSha}, {@code originalCommitSha}) come from the
+     * {@code side}, {@code commitSha}) come from the
      * root diff note's {@code position} and are copied onto the thread so
      * downstream consumers can index review threads by file/line/side without
      * joining through comments.
@@ -94,7 +94,6 @@ public class GitLabPullRequestReviewThreadProcessor {
             @Nullable Integer oldLine,
             PullRequestReviewComment.@Nullable Side side,
             @Nullable String commitSha,
-            @Nullable String originalCommitSha,
             @Nullable Boolean outdated,
             @Nullable Instant createdAt,
             @Nullable Instant resolvedAt) {
@@ -109,7 +108,6 @@ public class GitLabPullRequestReviewThreadProcessor {
                     oldLine,
                     side,
                     commitSha,
-                    originalCommitSha,
                     outdated,
                     createdAt,
                     resolvedAt);
@@ -126,7 +124,6 @@ public class GitLabPullRequestReviewThreadProcessor {
                     oldLine,
                     side,
                     commitSha,
-                    originalCommitSha,
                     outdated,
                     createdAt,
                     null);
@@ -395,10 +392,6 @@ public class GitLabPullRequestReviewThreadProcessor {
             existing.setCommitSha(data.commitSha());
             changed = true;
         }
-        if (existing.getOriginalCommitSha() == null && data.originalCommitSha() != null) {
-            existing.setOriginalCommitSha(data.originalCommitSha());
-            changed = true;
-        }
         if (existing.getOutdated() == null && data.outdated() != null) {
             existing.setOutdated(data.outdated());
             changed = true;
@@ -432,7 +425,6 @@ public class GitLabPullRequestReviewThreadProcessor {
         // anchor; startSide mirrors side to match GitHub semantics for single-line threads.
         thread.setStartSide(data.side());
         thread.setCommitSha(data.commitSha());
-        thread.setOriginalCommitSha(data.originalCommitSha());
         thread.setOutdated(data.outdated());
         boolean resolved = Boolean.TRUE.equals(data.resolved());
         thread.setState(resolved ? PullRequestReviewThread.State.RESOLVED : PullRequestReviewThread.State.UNRESOLVED);

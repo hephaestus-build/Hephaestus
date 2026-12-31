@@ -70,7 +70,6 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
-import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
@@ -268,7 +267,6 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @AfterEach
     void resetSlack() {
         reset(slackOAuthClient, slackMessageService);
-        SharedTestDoubles.declareSlackMessaging(slackMessageService);
     }
 
     @Test

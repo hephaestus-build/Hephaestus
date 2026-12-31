@@ -9,9 +9,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import com.github.benmanes.caffeine.cache.Ticker;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationSuspendedException;
@@ -106,9 +103,6 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
 
         assertThat(renewed).isNotEqualTo(ending).isEqualTo("ghs_" + mints.get());
         assertThat(tokens.installationToken(11)).as("the new token is kept").isEqualTo(renewed);
-        CapabilityImplementation declared = tokens;
-        assertThat(declared.kind()).isEqualTo(IntegrationKind.GITHUB);
-        assertThat(declared.capability()).isEqualTo(Capability.TOKEN_REFRESH);
     }
 
     /** GitHub lists the installations of the App in pages of 100; an account may be on any page. */
