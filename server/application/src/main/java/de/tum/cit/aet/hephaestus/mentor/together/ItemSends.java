@@ -284,6 +284,7 @@ public class ItemSends {
     /** The news on a send's own ground that arrived after its sender decided. */
     @Transactional(readOnly = true)
     public List<News> after(long workspaceId, long itemId, String key) {
+        locks.bind(workspaceId);
         SendIntent intent = intentRows.find(workspaceId, itemId, key).orElse(null);
         if (intent == null) {
             return List.of();

@@ -13,42 +13,19 @@ import {
 	yearTypesOf,
 	yearWeeksQuery,
 } from "@/areas/work/overview/year-calendars";
+import { toolKey } from "@/areas/work/work-address";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { capitalise } from "@/lib/text";
-
-interface CountedPage {
-	/** The tools of the workspace with their types, as the read of the tools gives them. */
-	tools: readonly Tool[];
-	/** The connections that the page can show, and the keys of those that it reads now. */
-	selection: {
-		choices: readonly { provider: string; sourceKey: string }[];
-		codeSources: readonly string[];
-		otherSources: readonly string[];
-	};
-	search: { team?: string; repo?: readonly string[] };
-}
 
 /** A counted type with its tool's word for one and for many in a sentence. */
 interface NamedType extends CountedType {
 	noun: Noun;
 }
 
-/**
- * The types of work that a page counts, in the order and the words of their tools. A count takes a type of
- * a tool: it has no team, no repository and no single connection. A page that is narrowed to one
- * of them has no such count, as the count would be wider than the page.
- */
-export function countedTypes({ tools, selection, search }: CountedPage): NamedType[] {
-	if (search.team !== undefined || (search.repo ?? []).length > 0) {
-		return [];
-	}
-	const read = new Set([...selection.codeSources, ...selection.otherSources]);
-	const ofTool = (tool: Tool) => selection.choices.filter(({ provider }) => provider === tool.key);
+/** The types of work that a page counts, in the order and the words of their tools: those of the chosen tools, else all. */
+export function countedTypes(tools: readonly Tool[], chosen?: readonly string[]): NamedType[] {
 	return tools
-		.filter(
-			(tool) =>
-				ofTool(tool).length > 0 && ofTool(tool).every(({ sourceKey }) => read.has(sourceKey)),
-		)
+		.filter(({ key }) => chosen === undefined || chosen.includes(toolKey(key)))
 		.flatMap((tool) =>
 			tool.types.map(({ key, name, kind, statuses }) => ({
 				key,
@@ -163,8 +140,8 @@ export function useCodeReviews(
 }
 
 /**
- * The last year of each of these types: one count for the weeks of all of them, then one for the
- * days of each type that had activity. The days are the reader's own page's when `own`. It
+ * The last year of each of these types: one count for the weeks of all types of their
+ * tools, then one for the days of each type that had activity. The days are the reader's own page's when `own`. It
  * counts the last year, whatever period the page counts.
  */
 export function useYears(
@@ -180,10 +157,7 @@ export function useYears(
 			path,
 			query:
 				scope &&
-				yearWeeksQuery(
-					types.map(({ key }) => key),
-					scope,
-				),
+				yearWeeksQuery([...new Set(types.map(({ provider }) => toolKey(provider)))], scope),
 		}),
 		enabled: scope !== undefined && types.length > 0,
 	});

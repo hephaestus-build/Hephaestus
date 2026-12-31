@@ -78,7 +78,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -90,12 +89,6 @@ import tools.jackson.databind.node.ObjectNode;
  * A person writes to Hephaestus in a Slack direct message and their Mentor answers there: from the signed event to the
  * answer that Slack holds. Slack and the runtime are stubs, and {@link Session} stands in for the Mentor's session.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.runtime.url=http://runtime.invalid",
-            "hephaestus.runtime.token=test-runtime-credential-that-is-not-real",
-            "hephaestus.runtime.port=0"
-        })
 class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String TEAM = "TDIRECT";
     private static final String USER = "UASKS";
@@ -115,7 +108,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ANSWER_SENT
     }
 
-    @MockitoBean
+    @Autowired
     private RuntimeClient runtime;
 
     // Which model answers a person has its own tests.
@@ -209,9 +202,10 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
             posts.add(post);
             return new SlackMessageService.Posted(post.channelId(), SlackTs.ofInstant(Instant.now()));
         }));
-        when(runtime.post(anyString(), anyLong(), anyString(), anyString(), anyString(), any()))
-                .thenAnswer(call -> session.take(
-                        call.getArgument(0), call.getArgument(2), call.getArgument(4), call.getArgument(5)));
+        doAnswer(call -> session.take(
+                        call.getArgument(0), call.getArgument(2), call.getArgument(4), call.getArgument(5)))
+                .when(runtime)
+                .post(anyString(), anyLong(), anyString(), anyString(), anyString(), any());
         logged.start();
         rootLogger().addAppender(logged);
     }

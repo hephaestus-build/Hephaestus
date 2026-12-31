@@ -107,7 +107,7 @@ export const Workspace = meta.story({
 });
 
 /**
- * "Show all charts" opens the time to merge, the calendar and the code reviews. The trends are a part of the page: `WorkspaceActivityPage` → `AllCharts` shows them.
+ * "Show all charts" opens the time to merge, the calendar and the code reviews.
  */
 export const AllCharts = meta.story({
 	play: async ({ canvas, userEvent }) => {
