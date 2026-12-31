@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,7 @@ import tools.jackson.databind.node.ObjectNode;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @OwnerScope.StoredOwnerOperation
@@ -88,6 +90,15 @@ public class MentorOperations {
         return node;
     }
 
+    /** Another transaction holds the row, so the person can ask again at once. This line is the only trace of it. */
+    private static ResponseStatusException busy(String row) {
+        log.atInfo()
+                .addKeyValue("event.name", "mentor.access.busy")
+                .addKeyValue("mentor.busy_row", row)
+                .log("Refused a conversation request while another request holds a row of the person");
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
     private void check(long workspace, long account, boolean writes) {
         transactions.executeWithoutResult(status -> {
             // An erasure that starts now waits, so it finds the row of a store that this call makes.
@@ -97,12 +108,12 @@ public class MentorOperations {
             switch (accounts.holdActive(account)) {
                 case Hold.Held<Long> _ -> {}
                 case Hold.Missing<Long> _ -> throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-                case Hold.Busy<Long> _ -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+                case Hold.Busy<Long> _ -> throw busy("account");
             }
             switch (members.tryHold(workspace, account)) {
                 case ACTIVE -> absorption.check(workspace, account);
                 case INACTIVE -> throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-                case BUSY -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+                case BUSY -> throw busy("membership");
             }
             if (writes) {
                 // The store can exist from now on, also when the answer of the runtime is lost.
