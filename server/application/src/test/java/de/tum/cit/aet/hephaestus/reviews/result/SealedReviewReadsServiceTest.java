@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewAvailability;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -79,11 +80,11 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(origin));
         lenient().when(result.getId()).thenReturn(row);
         lenient().when(result.getItemId()).thenReturn(ITEM);
-        lenient().when(result.getItemVersion()).thenReturn(version.toString());
+        lenient().when(result.getRevision()).thenReturn(version.toString());
         lenient().when(result.isAdmissibleProof()).thenReturn(true);
         lenient().when(results.findOfBoardReview(WORKSPACE, ITEM, review)).thenReturn(List.of(result));
         lenient().when(removals.held(eq(Removals.Held.RESULT), any())).thenReturn(Set.of());
-        var item = new ItemRef(WORKSPACE, ITEM, new ItemKind(ItemKind.CAPTURED_BOARD), BOARD, null, null);
+        var item = new ItemRef(WORKSPACE, ITEM, new ItemKind(ItemKind.CAPTURED_BOARD), BOARD, null);
         lenient()
                 .when(items.findSource(WORKSPACE, ItemKind.CAPTURED_BOARD, BOARD))
                 .thenReturn(Optional.of(item));
@@ -118,7 +119,6 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
                                 title,
                                 PRACTICE_VERSION,
                                 PRACTICE_VERSION,
-                                null,
                                 null,
                                 null,
                                 null)));

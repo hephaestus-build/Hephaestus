@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeGuidance;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.practices.version.ScanDefinition;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -29,7 +28,6 @@ public record PracticeDefinitionInputDTO(
         @JsonProperty(required = true) @NotNull @Valid ReviewedByInputDTO reviewedBy,
         @JsonProperty(required = true) @NotBlank String criteria,
         @JsonProperty(required = true) @Nullable String script,
-        @JsonProperty(required = true) @Valid @Nullable ScanDefinition scan,
 
         @JsonProperty(required = true) @JsonSetter(nulls = Nulls.FAIL)
         boolean lineNotes,
@@ -46,7 +44,6 @@ public record PracticeDefinitionInputDTO(
                 reviewedBy.toReviewedBy(),
                 criteria,
                 script,
-                scan,
                 lineNotes,
                 guidance);
     }

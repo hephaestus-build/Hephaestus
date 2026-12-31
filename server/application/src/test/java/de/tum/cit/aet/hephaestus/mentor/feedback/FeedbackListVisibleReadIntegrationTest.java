@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
@@ -136,7 +137,8 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(Set.of(permitted.getId()));
         var query = query(policy);
 
-        var measured = reads.measure(() -> query.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32)));
+        var measured = reads.measure(
+                () -> query.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32), QuoteAccess.CLOSED));
 
         var byId = measured.value().getContent().stream().collect(Collectors.toMap(row -> row.id(), row -> row));
         var visible = Objects.requireNonNull(byId.get(visibleId));
@@ -172,7 +174,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         when(policy.permitsHistory(eq(ws), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenReturn(Set.of(result.getId()));
 
-        var byId = query(policy).list(ws, ALL, PageRequest.of(0, 32)).getContent().stream()
+        var byId = query(policy).list(ws, ALL, PageRequest.of(0, 32), QuoteAccess.CLOSED).getContent().stream()
                 .collect(Collectors.toMap(row -> row.id(), row -> row));
 
         assertThat(Objects.requireNonNull(byId.get(onWork)).person()).isNotNull();
@@ -203,7 +205,8 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
                     return rows.stream().map(ResultFacts::id).collect(Collectors.toSet());
                 });
         var query = query(policy);
-        var small = reads.measure(() -> query.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32)));
+        var small = reads.measure(
+                () -> query.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32), QuoteAccess.CLOSED));
         for (int index = 2; index < 8; index++) {
             var work = data.onOtherWork(scenario);
             var developer = data.member(scenario.workspace().getId());
@@ -217,7 +220,8 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
                     "Visible feedback");
         }
 
-        var larger = reads.measure(() -> query.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32)));
+        var larger = reads.measure(
+                () -> query.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32), QuoteAccess.CLOSED));
 
         assertThat(small.value().getContent()).hasSize(2);
         assertThat(larger.value().getContent()).hasSize(8).allSatisfy(row -> {
@@ -232,10 +236,13 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         assertThat(plans.fullScans(larger.sql())).isEmpty();
     }
 
+    @Autowired
+    private FeedbackQuotes quotes;
+
     // Substitute only the policy without adding a Spring context for this visibility matrix.
     private FeedbackListReadQuery query(ResultVisibilityPolicy policy) {
         var snapshots = new FeedbackBasisRead(basisRows, results, policy, views);
-        return new FeedbackListReadQuery(queries, snapshots, references, copies, visibility, practices, mapper);
+        return new FeedbackListReadQuery(queries, snapshots, references, copies, visibility, practices, mapper, quotes);
     }
 
     private void authenticate(ReviewIntegrationData.Scenario scenario) {
@@ -253,7 +260,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("review", result.getReviewId())
                 .param("item", result.getItemId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("destination", destination.name())
                 .param("body", body)
                 .param("at", Timestamp.from(result.getRecordedAt()))
@@ -271,7 +278,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("feedback", feedbackId)
                 .param("result", result.getId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("ordinal", ordinal)
                 .update();
     }

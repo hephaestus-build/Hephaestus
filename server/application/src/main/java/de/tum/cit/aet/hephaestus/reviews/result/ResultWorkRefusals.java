@@ -6,16 +6,18 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,6 +30,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The refusals of the people of a result's work: the developer whom the result is about, and anyone who keeps a part of
@@ -40,11 +43,14 @@ import org.springframework.stereotype.Component;
 class ResultWorkRefusals {
     private final List<ItemSourceAccess> access;
     private final SourceSuppressions sources;
-    private final ReviewablePractices practices;
+    private final ReviewPracticeQueries practices;
+    private final JsonMapper json;
+    private final ClasspathSourceCatalogRegistry catalog;
 
     /** What tells which part of its work a result could read. */
     interface SourceReads {
-        List<Problem> problems(ResultFacts result);
+        /** Where the problems that the result saw are quoted. */
+        List<EvidenceRepository.ProblemQuote> problemQuotes(ResultFacts result);
 
         /** Empty when the result names no practice version, or its definition cannot be read. */
         Optional<Set<SourceKind>> declaredSources(ResultFacts result);
@@ -79,6 +85,15 @@ class ResultWorkRefusals {
         return ItemSourceAccess.owner(access, item);
     }
 
+    /** Whether {@code purpose} may use each of these source kinds. A name that no source has refuses. */
+    boolean permitsKinds(Collection<String> kinds, SourceUsePurpose purpose) {
+        try {
+            return kinds.stream().allMatch(kind -> catalog.isSourceUsePermitted(new SourceKind(kind), purpose));
+        } catch (IllegalArgumentException unavailable) {
+            return false;
+        }
+    }
+
     /** The ids of the items among {@code items}, each of {@code kind} and with a source, whose source is suppressed. */
     Set<Long> suppressedItems(long workspaceId, ItemKind kind, Collection<ItemRef> items) {
         if (kind.isDocument())
@@ -105,7 +120,7 @@ class ResultWorkRefusals {
      * subjects of the work, and the developer need not be one of them.
      */
     static boolean developerPermits(ResultFacts result, SourceReadAudience audience, Reads reads) {
-        var developerId = result.developerId();
+        var developerId = result.about().accountId();
         return developerId == null || accountPermits(developerId, audience, reads);
     }
 
@@ -116,7 +131,7 @@ class ResultWorkRefusals {
 
     /** The developer whom the result is about, if any. */
     static Set<Long> developers(ResultFacts result) {
-        var developerId = result.developerId();
+        var developerId = result.about().accountId();
         return developerId == null ? Set.of() : Set.of(developerId);
     }
 
@@ -218,13 +233,11 @@ class ResultWorkRefusals {
         try {
             if (kinds != null)
                 consulted = kinds.stream().map(SourceKind::new).collect(Collectors.toCollection(HashSet::new));
-            for (var problem : reads.problems(result))
-                for (var citation : problem.getCitations()) {
-                    var kind = citation.path("sourceKind");
-                    if (consulted != null && kind.isString()) consulted.add(new SourceKind(kind.asString()));
-                    var path = citation.path("path");
-                    if (path.isString()) cited.add(path.asString());
-                }
+            for (var quote : reads.problemQuotes(result)) {
+                if (consulted != null) consulted.add(new SourceKind(quote.source()));
+                var path = quote.path();
+                if (path != null) cited.add(path);
+            }
         } catch (IllegalArgumentException unreadable) {
             return Optional.empty();
         }
@@ -234,15 +247,15 @@ class ResultWorkRefusals {
     /** The sources each readable version declares. Callers treat an absent version as unknown. */
     Map<Long, Optional<Set<SourceKind>>> declaredSources(long workspaceId, Collection<Long> versionIds) {
         Map<Long, Optional<Set<SourceKind>>> declared = new HashMap<>();
-        practices.contents(workspaceId, Set.copyOf(versionIds)).forEach((id, version) -> {
-            var reads = new ArrayList<>(version.reads().sources());
-            var scan = version.scan();
-            if (scan != null) reads.addAll(scan.reads().sources());
-            declared.put(
-                    id,
-                    Optional.of(reads.stream()
-                            .map(read -> new SourceKind(read.source()))
-                            .collect(Collectors.toSet())));
+        practices.versions(workspaceId, Set.copyOf(versionIds)).forEach((id, version) -> {
+            var definition = PracticeDefinition.readable(json, version.definition());
+            if (definition != null) {
+                declared.put(
+                        id,
+                        Optional.of(definition.reads().sources().stream()
+                                .map(PracticeReadSource::source)
+                                .collect(Collectors.toSet())));
+            }
         });
         return declared;
     }

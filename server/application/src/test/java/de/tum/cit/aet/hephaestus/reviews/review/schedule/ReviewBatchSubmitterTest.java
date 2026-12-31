@@ -19,17 +19,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
-import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -38,64 +35,49 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 
 class ReviewBatchSubmitterTest extends BaseUnitTest {
-    private static final ItemRef PULL_REQUEST = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null, null);
+    private static final ItemRef PULL_REQUEST = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null);
 
     final ProductItemQuery items = mock(ProductItemQuery.class);
     final ReviewService reviews = mock(ReviewService.class);
     final ReviewRepository ledger = mock(ReviewRepository.class);
-    final ReviewBatchSubmitter submitter =
-            new ReviewBatchSubmitter(items, reviews, ledger, ScanScopesFixtures.repositories());
+    final ReviewBatchSubmitter submitter = new ReviewBatchSubmitter(items, reviews, ledger);
 
     @Test
     void missingItemIsSkipped() {
         var batch = batch();
         when(items.find(1, 7)).thenReturn(Optional.empty());
-        assertThat(submitter.offer(batch, 7, null))
+        assertThat(submitter.offer(batch, 7))
                 .isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Skipped(ReviewBatchSkipReason.ITEM_NOT_VISIBLE));
         verifyNoInteractions(reviews);
     }
 
     @Test
     void datedWorkUsesBackfillOriginWithoutASyntheticEvent() {
-        assertRequest("scm.pull_request", ReviewBatchOrigin.BACKFILL, ReviewKind.ITEM, ReviewOrigin.BACKFILL, null);
+        assertRequest(ReviewBatchOrigin.BACKFILL, ReviewOrigin.BACKFILL);
     }
 
     @Test
-    void repositoryUsesScanAndTheReservedScheduleBudget() {
-        assertRequest(
-                "scm.repository",
-                ReviewBatchOrigin.SCHEDULE,
-                ReviewKind.SCAN,
-                ReviewOrigin.SCHEDULE,
-                new BigDecimal("2.0000"));
+    void datedWorkUsesScheduleOrigin() {
+        assertRequest(ReviewBatchOrigin.SCHEDULE, ReviewOrigin.SCHEDULE);
     }
 
-    void assertRequest(
-            String kind,
-            ReviewBatchOrigin origin,
-            ReviewKind reviewKind,
-            ReviewOrigin expected,
-            @Nullable BigDecimal reserved) {
+    void assertRequest(ReviewBatchOrigin origin, ReviewOrigin expected) {
         var batch = batch();
         batch.setOrigin(origin);
-        batch.setBudgetUsd(reserved);
-        var ref = new ItemRef(1, 7, new ItemKind(kind), 7L, null, null);
+        var ref = PULL_REQUEST;
         when(items.find(1, 7)).thenReturn(Optional.of(ref));
         var id = UUID.randomUUID();
         when(reviews.request(ArgumentMatchers.any())).thenReturn(id);
-        assertThat(submitter.offer(batch, 7, reserved))
-                .isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
+        assertThat(submitter.offer(batch, 7)).isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
         var capture = ArgumentCaptor.forClass(ReviewRequest.class);
         verify(reviews).request(capture.capture());
         var request = capture.getValue();
-        assertThat(request.kind()).isEqualTo(reviewKind);
+        assertThat(request.kind()).isEqualTo(ReviewKind.ITEM);
         assertThat(request.origin()).isEqualTo(expected);
         assertThat(request.eventId()).isNull();
         assertThat(request.batchId()).isEqualTo(batch.getId());
         assertThat(request.requestKey()).isNull();
         assertThat(request.requestDigest()).isNull();
-        if (reserved == null) assertThat(request.budgetUsd()).isNull();
-        else assertThat(request.budgetUsd()).isEqualByComparingTo(reserved);
     }
 
     ReviewBatch batch() {
@@ -108,12 +90,7 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({
-        "SOURCE_UNAVAILABLE,SOURCE_UNAVAILABLE",
-        "REQUEST_CONFLICT,REQUEST_CONFLICT",
-        "REF_UNSUPPORTED,REF_UNSUPPORTED",
-        "ITEM_INELIGIBLE,ITEM_INELIGIBLE"
-    })
+    @CsvSource({"REQUEST_CONFLICT,REQUEST_CONFLICT", "ITEM_INELIGIBLE,ITEM_INELIGIBLE"})
     void shouldRecordTheReasonWhenTheRefusalHasNoEventReason(
             ReviewRequestRejected.Reason reason, ReviewBatchSkipReason expected) {
         assertThat(refusal(reason)).isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Skipped(expected));
@@ -140,7 +117,7 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
         when(items.find(1, 7)).thenReturn(Optional.of(PULL_REQUEST));
         when(items.toolPaused(PULL_REQUEST)).thenReturn(true);
 
-        assertThat(submitter.offer(batch(), 7, null)).isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Deferred());
+        assertThat(submitter.offer(batch(), 7)).isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Deferred());
         verifyNoInteractions(reviews);
     }
 
@@ -181,8 +158,7 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
         return offerRefusedWith(
                 switch (reason) {
                     // A refusal of the request (422) names its ReviewRefusal.
-                    case ITEM_INELIGIBLE, REF_UNSUPPORTED ->
-                        new ReviewRequestRejected(reason, ReviewRefusal.NO_PRACTICE);
+                    case ITEM_INELIGIBLE -> new ReviewRequestRejected(reason, ReviewRefusal.NO_PRACTICE);
                     default -> new ReviewRequestRejected(reason, "Unavailable");
                 });
     }
@@ -191,6 +167,6 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
         var batch = batch();
         when(items.find(1, 7)).thenReturn(Optional.of(PULL_REQUEST));
         when(reviews.request(ArgumentMatchers.any())).thenThrow(refusal);
-        return submitter.offer(batch, 7, null);
+        return submitter.offer(batch, 7);
     }
 }

@@ -12,8 +12,6 @@ public interface RepositoryMonitorQuery {
     /** The workspaces that monitor a repository with exactly this name, in any state. */
     List<Long> workspacesMonitoringPath(String nameWithOwner);
 
-    List<String> monitoredPaths(long workspaceId, long connectionId);
-
     /** The workspace's monitored repositories that the provider has not reported as missing. */
     List<MonitoredRepository> available(long workspaceId, long connectionId);
 

@@ -86,7 +86,7 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
                 erasureWaits.run();
                 new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                     ours.add(backend(jdbc));
-                    receipts.holdCopyAdmission();
+                    copyFence.holdForCapture();
                     assertThat(copyFence.heldForCapture()).isTrue();
                     assertThat(count(jdbc))
                             .as("the transaction relies on its thread's lease and asks for nothing")
@@ -104,7 +104,7 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
         assertAskingAgainFinishes((ours, erasureWaits) -> new TransactionTemplate(transactionManager)
                 .executeWithoutResult(status -> {
                     ours.add(backend(jdbc));
-                    receipts.holdCopyAdmission();
+                    copyFence.holdForCapture();
                     erasureWaits.run();
                     assertThat(receipts.custody(1L, List.of(UUID.randomUUID()), null))
                             .isNotNull();
@@ -120,7 +120,7 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
                 new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                     int transaction = backend(jdbc);
                     ours.add(transaction);
-                    receipts.holdCopyAdmission();
+                    copyFence.holdForCapture();
                     erasureWaits.run();
                     served[0] = copyFence.capture();
                     assertThat(backend(served[0].jdbc()))
@@ -194,7 +194,7 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
     void shouldGiveALeaseItsOwnLockWhenItsThreadsTransactionHoldsTheFence() throws SQLException {
         var transactions = new TransactionTemplate(transactionManager);
         var lease = Objects.requireNonNull(transactions.execute(status -> {
-            receipts.holdCopyAdmission();
+            copyFence.holdForCapture();
             return copyFence.capture();
         }));
         try {
@@ -219,7 +219,7 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
         try {
             var lease = copyFence.capture();
             transactions.executeWithoutResult(status -> {
-                receipts.holdCopyAdmission();
+                copyFence.holdForCapture();
                 try {
                     other.submit(lease::close).get(15, TimeUnit.SECONDS);
                     assertThat(erasureCouldStart())

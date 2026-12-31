@@ -8,7 +8,7 @@
 // Usage: node scripts/server-image-startup.ts <server-image> <postgres-image> <base-server-image>
 
 import { spawnSync } from "node:child_process";
-import { randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -241,11 +241,11 @@ async function start(
 		"SPRING_LIQUIBASE_ENABLED=false",
 		"--env",
 		`MANAGEMENT_SERVER_ADDRESS=${address}`,
-		// The agent runtime starts, as with the chart's sandboxes. No cluster answers, so it starts no sandbox.
+		// The beans of the agent runtime start, as with the chart. No runtime answers at this address.
 		"--env",
-		"AGENT_ENABLED=true",
+		"HEPHAESTUS_RUNTIME_URL=http://127.0.0.1:1",
 		"--env",
-		`HEPHAESTUS_SANDBOX_KUBERNETES_NAMESPACE=${runId}`,
+		`HEPHAESTUS_RUNTIME_TOKEN=${randomBytes(32).toString("hex")}`,
 		"--env",
 		"GIT_CHECKOUT_ENABLED=true",
 		"--env",

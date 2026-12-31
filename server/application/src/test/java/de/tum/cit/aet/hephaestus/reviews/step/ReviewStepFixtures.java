@@ -1,40 +1,20 @@
 package de.tum.cit.aet.hephaestus.reviews.step;
 
-import static org.mockito.Mockito.mock;
-
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxBinding;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 public final class ReviewStepFixtures {
     private ReviewStepFixtures() {}
-
-    public static Object steps() {
-        return mock(ReviewSteps.class);
-    }
-
-    public static ReviewStepController controller(ApplicationContext context) {
-        var json = new JsonMapper();
-        return new ReviewStepController(context.getBean(ReviewSteps.class), json, mock(ReviewSandboxBinding.class));
-    }
-
-    public static ReviewStepController controller(Object steps) {
-        var json = new JsonMapper();
-        return new ReviewStepController((ReviewSteps) steps, json, mock(ReviewSandboxBinding.class));
-    }
 
     public static void copied(long workspace, UUID job, String identities, String repositories) {
         PostgreSQLTestContainer.ownerJdbc().update("""
@@ -44,7 +24,7 @@ public final class ReviewStepFixtures {
                 """, workspace, job, identities, repositories);
     }
 
-    /** Record a workflow through the journal that handles calls of a running job. */
+    /** Stores an ended workflow of the job's current copy, with the practice that it checked. */
     public static UUID workflow(ApplicationContext context, UUID jobId, String practice) {
         var job = context.getBean(ReviewJobRepository.class).findById(jobId).orElseThrow();
         var jdbc = PostgreSQLTestContainer.ownerJdbc();
@@ -59,33 +39,16 @@ public final class ReviewStepFixtures {
                 copy,
                 job.getWorkspaceId(),
                 jobId);
-        var journal = context.getBean(ReviewSteps.class);
-        var fence = RuntimeJobTestData.fence(jdbc, job);
-        var json = new JsonMapper();
-        var asked = json.createObjectNode().put("workflow", "review");
+        var content = new JsonMapper().createObjectNode();
+        var asked = content.putObject("asked").put("workflow", "review");
         asked.putArray("practices").add(practice);
         asked.putArray("people");
-        var id = journal.begin(
-                        fence,
-                        new ReviewSteps.Begin(
-                                CanonicalDigest.sha256Hex("root"),
-                                null,
-                                ReviewStepKind.WORKFLOW,
-                                null,
-                                null,
-                                null,
-                                null,
-                                asked))
-                .id();
-        journal.start(fence, id);
-        var content = json.createObjectNode();
         content.putArray("answer")
                 .addObject()
                 .put("practice", practice)
                 .put("outcome", "MET")
                 .put("reason", "The guard is present.");
-        journal.end(fence, id, new ReviewSteps.Finish(null, content));
-        return id;
+        return store(job.getWorkspaceId(), jobId, "root", ReviewStepView.State.SUCCEEDED, content.toString());
     }
 
     public static UUID store(
@@ -114,83 +77,34 @@ public final class ReviewStepFixtures {
         return id;
     }
 
-    public static UUID answeredFeedback(
-            ApplicationContext context, UUID jobId, UUID reader, JsonNode data, JsonNode answer) {
-        var job = context.getBean(ReviewJobRepository.class).findById(jobId).orElseThrow();
-        var fence = RuntimeJobTestData.fence(PostgreSQLTestContainer.ownerJdbc(), job);
-        var journal = context.getBean(ReviewSteps.class);
-        var json = new JsonMapper();
-        var asked = json.createObjectNode().set("data", data);
-        var call = journal.begin(
-                        fence,
-                        new ReviewSteps.Begin(
-                                CanonicalDigest.sha256Hex(reader.toString()),
-                                null,
-                                ReviewStepKind.AGENT,
-                                null,
-                                null,
-                                ReviewStepView.Model.STRONG,
-                                null,
-                                asked),
-                        reader)
-                .id();
-        journal.start(fence, call);
-        journal.end(
-                fence,
-                call,
-                new ReviewSteps.Finish(null, json.createObjectNode().set("answer", answer)));
-        return call;
+    /** The key under which a sandbox stored the calls for one reader's feedback at one place. */
+    public static UUID readerKey(UUID reviewId, long person, String place) {
+        return UUID.nameUUIDFromBytes((reviewId + "/" + person + "/" + place).getBytes(StandardCharsets.UTF_8));
     }
 
-    public static List<UUID> agents(ReviewJob job, List<Long> practices) {
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        UUID copy = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload) VALUES (?,?,?,'READY',
-                  jsonb_build_object('attempt',0,'identities','[]'::jsonb,'repositories','[]'::jsonb,'dependencies','COMPLETE',
-                    'copy',jsonb_build_object('expiresAt',now()+interval '24 hours')))
-                """, copy, job.getWorkspaceId(), job.getId());
-        owner.update("UPDATE review_job SET evidence_copy_id=? WHERE id=?", copy, job.getId());
-        return practices.stream().map(practice -> agent(owner, job, copy)).toList();
-    }
-
-    private static UUID agent(JdbcTemplate owner, ReviewJob job, UUID copy) {
-        UUID step = UUID.randomUUID();
-        owner.update(
-                """
-            INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,model,evidence_copy_id,job_attempt,
-              run_id,lease_epoch,status,asked_at,started_at,content,content_bytes)
-            VALUES (?,?,?,?,'AGENT','STRONG',?,?,?,?,'RUNNING',now(),now(),'{}',2)
-            """,
-                step,
-                job.getWorkspaceId(),
-                job.getId(),
-                CanonicalDigest.sha256Hex(step.toString()),
-                copy,
-                job.getAttempt(),
-                job.getRunId(),
-                ReviewRunKind.epoch(job.getAttempt()));
-        return step;
-    }
-
-    public static void changeEpoch(ReviewJob job, int delta) {
+    /**
+     * Stores an ended call that wrote feedback for the reader in {@code plan}: its {@code person}, {@code place},
+     * {@code results} and {@code history}. Only a call for the practice page belongs to its reader.
+     */
+    public static UUID answeredFeedback(long workspace, UUID reviewId, UUID jobId, ObjectNode plan, JsonNode answer) {
+        long person = plan.path("person").asLong();
+        String place = plan.path("place").asString();
+        UUID key = readerKey(reviewId, person, place);
+        var content = new JsonMapper().createObjectNode();
+        content.putObject("asked").putObject("data");
+        content.put("feedbackReaderId", key.toString());
+        content.set("feedbackReader", plan);
+        content.set("answer", answer);
+        UUID call = store(workspace, jobId, key.toString(), ReviewStepView.State.SUCCEEDED, content.toString());
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
-                        "UPDATE review_step SET lease_epoch=lease_epoch+? WHERE workspace_id=? AND job_id=?",
-                        delta,
-                        job.getWorkspaceId(),
-                        job.getId());
-    }
-
-    public static int finishAgent(ApplicationContext context, ReviewJob job, UUID step) {
-        context.getBean(OwnerScope.class).ofWorkspaceJob(job.getWorkspaceId());
-        return context.getBean(ReviewStepRepository.class).end(job.getWorkspaceId(), step, "FAILED", "TIME", "{}");
-    }
-
-    public static void closeAgent(ReviewJob job) {
-        PostgreSQLTestContainer.ownerJdbc().update("""
-                UPDATE review_step SET status='FAILED',reason='TIME',ended_at=now() WHERE workspace_id=? AND job_id=?
-                """, job.getWorkspaceId(), job.getId());
+                        "UPDATE review_step SET kind='AGENT', model='STRONG', reader_key=?, reader_id=?"
+                                + " WHERE workspace_id=? AND id=?",
+                        key,
+                        place.equals("PAGE") ? person : null,
+                        workspace,
+                        call);
+        return call;
     }
 
     public static void store(long workspaceId, UUID jobId, UUID copyId) {

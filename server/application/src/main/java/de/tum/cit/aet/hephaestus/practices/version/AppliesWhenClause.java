@@ -28,7 +28,7 @@ public record AppliesWhenClause(
         }
         if (changedPath != null) {
             changedPath = canonical(changedPath);
-            changedPath.forEach(ScanDefinition::validatePath);
+            changedPath.forEach(AppliesWhenClause::validatePath);
         }
         if (diffContains != null) diffContains = canonical(diffContains);
         if (hasItems != null && (hasItems.isBlank() || hasItems.length() > 4096)) {
@@ -44,5 +44,23 @@ public record AppliesWhenClause(
             throw new InvalidInputException("Use 1 to 100 distinct condition values, each with 1 to 200 characters.");
         }
         return values.stream().sorted().toList();
+    }
+
+    private static void validatePath(String value) {
+        if (value.isBlank()
+                || value.length() > 512
+                || value.startsWith("/")
+                || value.matches("^[A-Za-z]:.*")
+                || value.contains("\\")
+                || value.indexOf(0) >= 0
+                || value.contains("{")
+                || value.contains("}")) {
+            throw new InvalidInputException("Use a relative path without brace expansion.");
+        }
+        for (String part : value.split("/", -1)) {
+            if (part.isEmpty() || part.equals(".") || part.equals("..") || part.equals(".git")) {
+                throw new InvalidInputException("Paths cannot contain empty, dot, parent or .git components.");
+            }
+        }
     }
 }

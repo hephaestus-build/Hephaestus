@@ -63,11 +63,6 @@ final class OutputLimit {
         };
     }
 
-    /** Whether calls on this protocol write output. */
-    static boolean generative(LlmApiProtocol protocol) {
-        return !fields(protocol).isEmpty();
-    }
-
     /**
      * Sets each output-limit field of the protocol that the request names to at most {@code limit}, or writes {@code
      * limit} into the protocol's default field when the request names none. A JSON {@code null} counts as absent.

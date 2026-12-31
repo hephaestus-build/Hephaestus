@@ -26,9 +26,18 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static final String WORKSPACE_POLICY = "(workspace_id = current_owner_workspace())";
     private static final String SHARED_POLICY = "(workspace_id = COALESCE(current_owner_workspace(), workspace_id))";
     // Comment addresses can name the repository owner. A thread actor can be a personal provider account.
-    // practice_version_use has no names. A sync and an erasure reach the people of an item in every workspace.
-    private static final Set<String> SHARED_WORKSPACE_TABLES =
-            Set.of("captured_work", "comment_placement", "item_person", "practice_version_use", "thread_message");
+    // practice_version_use has no names. evidence, problem and sighting are read with result, which has no policy.
+    // tool_action has only ids of the tool. A sync and an erasure reach the people of an item in every workspace.
+    private static final Set<String> SHARED_WORKSPACE_TABLES = Set.of(
+            "captured_work",
+            "comment_placement",
+            "evidence",
+            "item_person",
+            "practice_version_use",
+            "problem",
+            "sighting",
+            "thread_message",
+            "tool_action");
     private static final String BOARD_OWNER = "(" + WORKSPACE_POLICY + " AND (board_id = current_owner_board()))";
     private static final List<Policy> ACCOUNT_POLICIES = List.of(new Policy("*", OWNER_POLICY, OWNER_POLICY));
 
@@ -132,6 +141,23 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
         }
         if (table.equals("review_person")) {
             assertReviewPeopleSecurity();
+            return;
+        }
+        if (table.equals("workflow_decision")) {
+            // The export of an admin reads the decisions that the admin made.
+            assertPolicies(
+                    table,
+                    List.of(
+                            new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
+                            new Policy("r", "(admin_id = current_owner_account())", null)));
+            assertInvokerViews(table);
+            return;
+        }
+        if (table.equals("session")) {
+            // A person who left a workspace still exports and erases the session that they have there.
+            String policy = "((" + WORKSPACE_POLICY + " AND (current_owner_board() IS NULL)) OR " + OWNER_POLICY + ")";
+            assertPolicies(table, List.of(new Policy("*", policy, policy)));
+            assertInvokerViews(table);
             return;
         }
         String policy = SHARED_WORKSPACE_TABLES.contains(table) ? SHARED_POLICY : WORKSPACE_POLICY;

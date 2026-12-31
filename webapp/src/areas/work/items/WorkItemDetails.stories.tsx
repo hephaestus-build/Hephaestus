@@ -602,6 +602,7 @@ function reviewedChange(
 	const citation = {
 		...location,
 		sourceKind: "scm.pull-request.diff",
+		hidden: null,
 		sourcePath: null,
 		quote: selected.text,
 		commit: version ?? changes.headSha,

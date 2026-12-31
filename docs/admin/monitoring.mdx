@@ -1,6 +1,6 @@
 ---
 title: Set up monitoring
-description: Scrape the metrics of each role, run the bundled monitoring stack, load the alert rules, and collect logs and traces.
+description: Scrape the server metrics, run the bundled monitoring stack, load the alert rules, and collect logs and traces.
 page_type: how-to
 ---
 
@@ -10,13 +10,14 @@ Use these procedures to collect them with tools that you operate.
 
 ## Scrape metrics
 
-Each runtime role serves `GET /actuator/prometheus` without a user token on a separate management
+The server serves `GET /actuator/prometheus` without a user token on a separate management
 listener, port **9090** by default. The
-application listener refuses this metrics path, including requests with a user token. Port 8081 is
-the sandbox gateway, not a metrics endpoint. Liveness and readiness also remain available on the
-application listener at `/livez` and `/readyz`. Container probes use these application-listener paths.
+application listener refuses this metrics path, including requests with a user token. Liveness and readiness also remain available on the
+application listener at `/livez` and `/readyz`. Server probes use these paths.
+The runtime Pod has no management port.
+Use [cluster metrics](./alert-rules#labels-and-exporters) to monitor its availability and container restarts.
 
-The chart exposes this listener only to the private cluster network.
+The chart exposes the management listener only to the private cluster network.
 Set `networkPolicy.metrics` to the namespace and Pod labels of your trusted Prometheus.
 Do not create an internet route to management.
 The application exports no metrics to an external service.
@@ -24,7 +25,7 @@ Operators without Prometheus need no scrape configuration.
 
 For multiple replicas:
 
-1. Discover and scrape **all Pods**, not a load-balanced service address that can switch replicas between scrapes.
+1. Discover and scrape **all server Pods**, not a load-balanced service address that can switch replicas between scrapes.
 2. Keep each target's `instance` label distinct.
 3. Apply `increase` or `rate` to each counter before you sum them.
 4. Never add `workspace.id` or `job.id` as metric labels.
@@ -74,7 +75,7 @@ This is optional.
 
 | Part | Does |
 | --- | --- |
-| VictoriaMetrics | Scrapes the management port of each role of this release every 30 seconds, as [Scrape metrics](#scrape-metrics) describes. Keeps the samples for `observability.stack.retention`, by default 30 days, on a volume of `observability.stack.persistence.size` |
+| VictoriaMetrics | Scrapes the management port of each server of this release every 30 seconds, as [Scrape metrics](#scrape-metrics) describes. Keeps the samples for `observability.stack.retention`, by default 30 days, on a volume of `observability.stack.persistence.size` |
 | vmalert | Evaluates the release's [alert rules](./alert-rules) every 30 seconds |
 | Alertmanager | Sends the alerts to the receivers of your configuration |
 
@@ -251,7 +252,7 @@ kubectl --namespace <namespace> port-forward service/<release>-victoria-metrics 
 | Dashboard | Answers |
 | --- | --- |
 | Overview | Is the release up, do the objectives hold, and what runs out first? |
-| Reviews and feedback | Do reviews finish, where does an attempt spend its time, and does feedback reach people? |
+| Reviews and feedback | Do reviews finish, where do reviews stop, and does feedback reach people? |
 | Model calls | Do calls wait, how do they end, and do workers keep their calls? |
 | Database and tenancy | Does the pool make requests wait, does tenancy hold, and do privacy jobs run? |
 | Provider events and messaging | Do events arrive, and do consumers keep up? |
@@ -532,7 +533,7 @@ The browser app sends only its [page experience metrics](./metrics#page-experien
 
 ### What the cluster keeps by default
 
-Each runtime role writes its log records to standard output.
+Each server writes its log records to standard output.
 The kubelet writes them to files below `/var/log/pods` on the node and rotates them.
 It keeps at most `containerLogMaxFiles` files of `containerLogMaxSize` for each container, by default 5 files of 10 MiB.
 When the kubelet deletes a Pod, it also deletes that Pod's log files.
@@ -549,10 +550,10 @@ Hephaestus ships no collector and names no destination.
 Read only the server and migration Pods.
 Their records hold no content.
 
-Do not read PostgreSQL or any Pod of the sandbox namespace:
+Exclude the PostgreSQL and runtime Pods.
 
 - PostgreSQL's error lines can quote row values.
-- A sandbox's output can hold reviewed code, a tool result, a provider's error message, the conversation or a credential.
+- The runtime output can hold reviewed code, a tool result, a provider's error message, the conversation or a credential.
   This includes the lines that the review runtime writes itself.
 
 The example below is a `values.yaml` for the collector chart.
@@ -672,15 +673,6 @@ Do not put collector credentials in a URL. OTLP log and metric export stay disab
 start exporting application logs, private transcripts or a second metrics stream. Prometheus metrics
 are available through the private listener described in [Scrape metrics](#scrape-metrics).
 
-Each practice-review attempt starts a `practice_review.execute` span. Its trace ID can differ from
-the job's submission correlation ID, which is carried as the `hephaestus.job.submission_trace_id`
-attribute rather than as a parent span. The span names its agent run as `hephaestus.run.id`,
-`hephaestus.run.epoch` and `hephaestus.subject.key`. A gateway request for one run names the same attributes and `hephaestus.sandbox.name` on its server span.
-
-Sandbox proxy requests propagate the execution trace's sampling decision. A `gen_ai.chat` span covers each authenticated model request, streamed or not. It records the model,
-the HTTP outcome and the token usage that the provider reported, as `gen_ai.usage.input_tokens` and
-`gen_ai.usage.output_tokens`.
-
 A provider event is stored in the PostgreSQL inbox between the server's receiver and its consumer.
 The receiver writes the trace context of its request into the message, as the W3C `traceparent` header.
 The server continues that trace in a consumer span, `process <stream>`, around the handler.
@@ -723,11 +715,6 @@ from user attributes. While a trace scope is active, JSON logs carry its IDs as 
 `span.id`. With tracing disabled, the correlation filter passes through without inventing an ID.
 Access logs stay off at every layer.
 
-A queued review records its submission correlation, but an execution attempt starts its own trace.
-Join the request and subsequent lifecycle by `job.id`. Do not assume every log for a job shares the
-request's trace ID. Sandbox proxy calls propagate the execution trace. The
-[trace export contract](#export-traces) describes the separate submission attribute.
-
 Every problem response also carries the ID in its body as `requestId`.
 The web app's error page shows the first eight characters as **Reference**, and its **Copy reference** button copies the whole ID.
 A reader who reports a failure can quote either one.
@@ -736,19 +723,15 @@ No collector or log aggregator is necessary.
 On Kubernetes:
 
 1. Take the reference that a reader reports, or the `X-Request-Id` from a failed response.
-2. Search the logs of the release's Pods. Eight characters match the start of the ID.
+2. Search the server logs. Eight characters match the start of the ID.
    Without `--tail=-1`, a selector returns only the last 10 lines of each container:
 
    ```bash
-   kubectl logs --namespace <namespace> --selector app.kubernetes.io/name=hephaestus,app.kubernetes.io/instance=<release> \
+   kubectl logs --namespace <namespace> --selector app.kubernetes.io/name=hephaestus,app.kubernetes.io/instance=<release>,app.kubernetes.io/component=server \
      --all-containers --prefix --since=24h --tail=-1 | grep '"trace":{"id":"<the-reference>'
    ```
 
    That command finds records in the matching trace scope.
-   To follow a queued job into later execution attempts:
-
-3. Take its `job.id` from the queued event.
-4. Search that identifier too.
 
 Scheduler work can have execution traces without an original HTTP response.
 A trace ID proves that correlation context was present, not that a collector received the trace.

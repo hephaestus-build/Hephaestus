@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.export;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Duration;
@@ -23,7 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class AccountExportWriter {
+public class AccountExportWriter implements ExportSources {
     /** Retention window for a READY export before the sweep expires it and frees the payload. */
     static final Duration RETENTION = Duration.ofDays(2);
 
@@ -42,6 +43,13 @@ public class AccountExportWriter {
     private static ResponseStatusException inFlightConflict(@Nullable Throwable cause) {
         return new ResponseStatusException(
                 HttpStatus.CONFLICT, "An export is already in progress for this account.", cause);
+    }
+
+    @Override
+    public void changed(long accountId) {
+        // Use a separate statement after the fence. A publisher that held it can have just committed a new copy.
+        accountExportRepository.lockSourceChange(accountId);
+        accountExportRepository.expireReadyForOwner(accountId);
     }
 
     public AccountExport createPending(long accountId) {

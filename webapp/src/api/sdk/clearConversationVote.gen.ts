@@ -10,9 +10,6 @@ import type {
 	ClearConversationVoteResponses,
 } from "../types.gen.js";
 
-/**
- * Clear the vote on one of Hephaestus's messages
- */
 export const clearConversationVote = <ThrowOnError extends boolean = false>(
 	options: Options<ClearConversationVoteData, ThrowOnError>,
 ): RequestResult<ClearConversationVoteResponses, ClearConversationVoteErrors, ThrowOnError> =>

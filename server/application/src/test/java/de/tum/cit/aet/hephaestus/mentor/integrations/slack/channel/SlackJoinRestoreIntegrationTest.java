@@ -7,7 +7,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
@@ -105,7 +104,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
         long row = Objects.requireNonNull(channels.saveAndFlush(channel).getId());
         String key = "slack_join:" + workspace + ":" + row + ":1";
         join = actions.enqueue(new ActionRequest(
-                ActionKind.SLACK_JOIN,
+                SlackChannelJoinActions.KIND,
                 workspace,
                 SlackChannelJoinActions.lane(workspace, CHANNEL),
                 key,

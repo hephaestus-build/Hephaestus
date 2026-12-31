@@ -6,11 +6,6 @@ import { expectSettledVisible } from "@/stories/overlay";
 
 import { WorkspaceRepositoriesSettings } from "./WorkspaceRepositoriesSettings";
 
-const github = {
-	kind: "GITHUB",
-	scope: { one: "repository", many: "repositories" },
-	reference: exampleReference({ kind: "tool", provider: "GITHUB", id: "7", title: "GitHub" }),
-};
 const gitlab = {
 	kind: "GITLAB",
 	scope: { one: "project", many: "projects" },
@@ -28,11 +23,11 @@ const meta = preview.meta({
 	args: {
 		state: { status: "ready" },
 		repositories: [
-			{ nameWithOwner: "octocat/Hello-World" },
-			{ nameWithOwner: "microsoft/vscode" },
-			{ nameWithOwner: "facebook/react" },
+			{ nameWithOwner: "acme/platform/api" },
+			{ nameWithOwner: "acme/platform/web" },
+			{ nameWithOwner: "acme/platform/docs" },
 		],
-		entry: github,
+		entry: gitlab,
 		addState: { status: "idle" },
 		onAddRepository: fn(async () => true),
 		onRemoveRepository: fn(),
@@ -41,8 +36,8 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ args, canvas }) => {
-		const input = canvas.getByLabelText("Add a repository");
-		const addButton = canvas.getByRole("button", { name: /^add repository$/iu });
+		const input = canvas.getByLabelText("Add a project");
+		const addButton = canvas.getByRole("button", { name: /^add project$/iu });
 
 		await expect(addButton).toBeDisabled();
 		await userEvent.type(input, "not-a-repo{Enter}");
@@ -58,10 +53,10 @@ export const Default = meta.story({
 	},
 });
 
-export const ManyRepositories = meta.story({
+export const ManyProjects = meta.story({
 	args: {
 		repositories: Array.from({ length: 40 }, (_, index) => ({
-			nameWithOwner: `ls1intum/repository-number-${index + 1}`,
+			nameWithOwner: `acme/platform/service-${index + 1}`,
 		})),
 	},
 	play: async ({ canvas, canvasElement }) => {
@@ -74,33 +69,13 @@ export const ManyRepositories = meta.story({
 		await expect(viewport.clientHeight).toBeLessThanOrEqual(320);
 		await expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight);
 
-		await expect(canvas.getByLabelText("Add a repository")).toBeVisible();
+		await expect(canvas.getByLabelText("Add a project")).toBeVisible();
 	},
 });
 
 export const RemoveConfirm = meta.story({
-	play: async ({ canvas }) => {
-		await userEvent.click(
-			canvas.getByRole("button", { name: /stop monitoring octocat\/Hello-World/iu }),
-		);
-
-		const dialog = await screen.findByRole("alertdialog");
-		await expect(dialog).toHaveAccessibleName(/Stop monitoring GitHub octocat\/Hello-World/u);
-		const description = within(dialog).getByText(/repository on GitHub is not affected/iu);
-		await expect(description).toHaveTextContent(
-			/if no other workspace on this instance still monitors it, Hephaestus also erases/iu,
-		);
-		await expect(description).toHaveTextContent(/practice reviews and feedback can remain/iu);
-		await expect(description).toHaveTextContent(/to sync it again, add it below/iu);
-		await expect(description).not.toHaveTextContent(/permanently|stays stopped/iu);
-		await expect(within(dialog).getByRole("button", { name: /stop monitoring/iu })).toBeEnabled();
-	},
-});
-
-export const RemoveConfirmGitLab = meta.story({
 	args: {
 		repositories: [{ nameWithOwner: "acme/platform/api" }],
-		entry: gitlab,
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(
@@ -119,8 +94,8 @@ export const RemoveConfirmGitLab = meta.story({
 	},
 });
 
-export const AddGitLabProject = meta.story({
-	args: { entry: gitlab, repositories: [] },
+export const AddProjectOnAPhone = meta.story({
+	args: { repositories: [] },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ args, canvas, userEvent: interaction }) => {
 		await expect(canvas.getByRole("heading", { name: "Manage projects" })).toBeVisible();
@@ -132,11 +107,11 @@ export const AddGitLabProject = meta.story({
 
 export const RemoveInProgress = meta.story({
 	args: {
-		removingRepository: "microsoft/vscode",
+		removingRepository: "acme/platform/web",
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(
-			canvas.getByRole("button", { name: /stop monitoring microsoft\/vscode/iu }),
+			canvas.getByRole("button", { name: /stop monitoring acme\/platform\/web/iu }),
 		);
 
 		const dialog = await screen.findByRole("alertdialog");
@@ -149,13 +124,13 @@ export const RemoveInProgress = meta.story({
 export const RemoveHoldsDialogOpen = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(
-			canvas.getByRole("button", { name: /stop monitoring facebook\/react/iu }),
+			canvas.getByRole("button", { name: /stop monitoring acme\/platform\/docs/iu }),
 		);
 
 		const dialog = await screen.findByRole("alertdialog");
 		await userEvent.click(within(dialog).getByRole("button", { name: /stop monitoring/iu }));
 
-		await expect(args.onRemoveRepository).toHaveBeenCalledWith("facebook/react");
+		await expect(args.onRemoveRepository).toHaveBeenCalledWith("acme/platform/docs");
 		await expectSettledVisible(await screen.findByRole("alertdialog"));
 	},
 });
@@ -172,7 +147,7 @@ export const Empty = meta.story({
 		repositories: [],
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText(/no repositories monitored yet/iu);
+		canvas.getByText(/no projects monitored yet/iu);
 	},
 });
 
@@ -184,25 +159,24 @@ export const LoadError = meta.story({
 			pending: false,
 			error: Object.assign(new Error("request failed"), {
 				status: 503,
-				detail: "The repositories service is unavailable.",
+				detail: "The projects service is unavailable.",
 			}),
 			onRetry: fn(),
 		},
 	},
 	play: async ({ args, canvas }) => {
-		canvas.getByText(/couldn’t load the monitored repositories/iu);
-		canvas.getByText(/repositories service is unavailable/iu);
-		await expect(canvas.queryByLabelText("Add a repository")).not.toBeInTheDocument();
+		canvas.getByText(/couldn’t load the monitored projects/iu);
+		canvas.getByText(/projects service is unavailable/iu);
+		await expect(canvas.queryByLabelText("Add a project")).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalledTimes(1);
 	},
 });
 
-/** A failed refresh keeps the repositories last read, and their Stop, beside the failure. */
+/** A failed refresh keeps the projects last read, and their Stop, beside the failure. */
 export const RefreshFailed = meta.story({
 	args: {
 		repositories: [{ nameWithOwner: "acme/platform/api" }],
-		entry: gitlab,
 		state: {
 			status: "ready",
 			refreshFailure: {
@@ -253,11 +227,10 @@ export const RefreshRetrying = meta.story({
 	},
 });
 
-/** A refused read shows no repositories, and no Add until the list reads again. */
+/** A refused read shows no projects, and no Add until the list reads again. */
 export const ListRefused = meta.story({
 	args: {
 		repositories: [],
-		entry: gitlab,
 		state: {
 			status: "error",
 			pending: false,
@@ -284,14 +257,14 @@ export const AddValidationError = meta.story({
 			status: "error",
 			error: Object.assign(new Error("request failed"), {
 				status: 404,
-				detail: "Repository owner/name was not found, or the token cannot see it.",
+				detail: "Project acme/name was not found, or the token cannot see it.",
 			}),
 		},
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/was not found, or the token cannot see it/iu);
 		await expect(
-			canvas.queryByText(/an error occurred while adding the repository/iu),
+			canvas.queryByText(/an error occurred while adding the project/iu),
 		).not.toBeInTheDocument();
 	},
 });
@@ -299,7 +272,6 @@ export const AddValidationError = meta.story({
 /** A failed add keeps the entered path, so the admin can retry without typing it again. */
 export const AddFailedKeepsPath = meta.story({
 	args: {
-		entry: gitlab,
 		onAddRepository: fn(async () => false),
 		addState: {
 			status: "error",
@@ -321,7 +293,7 @@ export const AddFailedKeepsPath = meta.story({
 	},
 });
 
-export const AddingRepository = meta.story({
+export const AddingProject = meta.story({
 	args: {
 		addState: { status: "pending" },
 	},

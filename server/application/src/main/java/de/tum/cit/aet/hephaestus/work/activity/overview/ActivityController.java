@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -154,6 +156,7 @@ public class ActivityController {
                 peopleService.person(workspaceContext.id(), userId, range, team, repo == null ? Set.of() : repo));
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/people/{userId}/work")
     @Operation(operationId = "getActivityPersonWork", summary = "List a contributor's work one page at a time")
     @ApiResponse(responseCode = "200", description = "One page of contributor work")
@@ -168,6 +171,7 @@ public class ActivityController {
                 workspaceContext.id(), userId, range, team, repo == null ? Set.of() : repo, work));
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/people/{userId}/work/list")
     @Operation(
             operationId = "getActivityPersonWorkList",
@@ -187,6 +191,7 @@ public class ActivityController {
                 workspaceContext.id(), userId, range, team, repo == null ? Set.of() : repo, kinds));
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/work")
     @Operation(
             operationId = "getActivityWork",
@@ -206,6 +211,7 @@ public class ActivityController {
                 activityService.work(workspaceContext.id(), login, team, repo == null ? Set.of() : repo, range, work));
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/work/list")
     @Operation(
             operationId = "getActivityWorkList",
@@ -236,6 +242,7 @@ public class ActivityController {
                 peopleService.ownActivity(workspaceContext.id(), range, team, repo == null ? Set.of() : repo));
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/me/work")
     @Operation(operationId = "getOwnActivityWork", summary = "List the work on which your activity happened")
     @ApiResponse(responseCode = "200", description = "Your work listed")
@@ -249,6 +256,7 @@ public class ActivityController {
                 activityService.ownWork(workspaceContext.id(), range, team, repo == null ? Set.of() : repo, work));
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/me/work/list")
     @Operation(operationId = "getOwnActivityWorkList", summary = "List all of your work in the range at once")
     @ApiResponse(responseCode = "200", description = "The complete list, or none of it when it is too long")

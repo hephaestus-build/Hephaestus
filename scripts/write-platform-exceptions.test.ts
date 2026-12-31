@@ -98,10 +98,7 @@ await test("the newest stable release skips candidates, drafts and other tag sha
 });
 
 await test("each platform pin is read from the files that pin it", async () => {
-	const pins = platformPinsOf(
-		await readFile("deploy/platform/k3s-platform.yaml", "utf8"),
-		await readFile("deploy/platform/k3s-agent-sandbox.yaml", "utf8"),
-	);
+	const pins = platformPinsOf(await readFile("deploy/platform/k3s-platform.yaml", "utf8"));
 	assert.deepEqual(
 		pins.map((pin) => `${pin.source.kind}:${pin.source.repository}`),
 		[
@@ -109,7 +106,6 @@ await test("each platform pin is read from the files that pin it", async () => {
 			"github:cert-manager/cert-manager",
 			"github:traefik/traefik-helm-chart",
 			"dockerhub:library/traefik",
-			"github:kubernetes-sigs/agent-sandbox",
 		],
 	);
 	for (const pin of pins) {
@@ -119,7 +115,6 @@ await test("each platform pin is read from the files that pin it", async () => {
 	assert.equal(owner("k3s-klipper-helm"), "k3s");
 	assert.equal(owner("cert-manager-webhook"), "cert-manager");
 	assert.equal(owner("platform-traefik"), "Traefik");
-	assert.equal(owner("agent-sandbox-controller"), "agent-sandbox");
 });
 
 const digest = `sha256:${"a".repeat(64)}`;

@@ -6,6 +6,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import java.net.ConnectException;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.sql.SQLException;
@@ -22,6 +23,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 
 @Tag("unit")
@@ -73,6 +75,22 @@ class GlobalControllerAdviceLoggingTest {
                         UnknownHostException.class.getName()));
         assertThat(event.getFormattedMessage()).isEqualTo("External service request failed");
         assertThat(event.getArgumentArray()).isNullOrEmpty();
+        assertThat(event.getThrowableProxy()).isNull();
+    }
+
+    @Test
+    void shouldAskToTryAgainWithoutLoggingTheUrlWhenAServiceRefusesTheConnection() {
+        var response = advice.handleResourceAccessException(new ResourceAccessException(
+                "I/O error on POST request for \"http://private-host/private-path\"",
+                new ConnectException("private-error")));
+
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(appender.list).hasSize(1);
+        ILoggingEvent event = appender.list.getFirst();
+        assertThat(event.getLevel()).isEqualTo(Level.WARN);
+        assertThat(fields(event))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(
+                        "event.name", "integration.request.failed", "error.type", ConnectException.class.getName()));
         assertThat(event.getThrowableProxy()).isNull();
     }
 

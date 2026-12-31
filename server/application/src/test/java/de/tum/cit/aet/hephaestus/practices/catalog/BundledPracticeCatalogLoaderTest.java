@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.version.BundledWorkflowCheck;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionValidator;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
+import de.tum.cit.aet.hephaestus.practices.version.ShippedWorkflows;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -28,9 +29,10 @@ class BundledPracticeCatalogLoaderTest extends BaseUnitTest {
     void shouldOfferEachPackageWithItsPractice() {
         var mapper = JsonMapper.builder().build();
         var validator = mock(PracticeDefinitionValidator.class);
-        assertThat(ShippedPractices.workflows()).isNotEmpty();
+        assertThat(ShippedWorkflows.bundled())
+                .containsOnlyKeys(ShippedPractices.workflows().keySet());
         var loader = new BundledPracticeCatalogLoader(mapper, validator);
-        var workflows = ShippedPractices.workflows();
+        var workflows = ShippedWorkflows.bundled();
         for (var entry : loader.catalog().practices()) {
             var document = entry.definition();
             var tree = mapper.valueToTree(document);

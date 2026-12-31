@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.groupdetail;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileReviewDTO;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class PracticeGroupDetailController {
     private final PracticeGroupReviewService reviews;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @Operation(operationId = "listOwnGroupReviews", summary = "List your reviews in a practice group")
     public OffsetPageDTO<ProfileReviewDTO> list(

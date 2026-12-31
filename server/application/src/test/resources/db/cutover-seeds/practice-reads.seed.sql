@@ -11,10 +11,15 @@ DECLARE
           "reads":{"contract":"3.1.0","sources":[{"source":"scm.repository.tree","need":"COMPLETE"}]}},
         "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,
         "goingWell":"You explain why.","visual":null,"guide":null}}';
+    -- The runtime release removed the part that describes a whole repository.
+    scans boolean := NOT EXISTS (SELECT FROM databasechangelog WHERE id = '1798604671463-8');
     document jsonb;
 BEGIN
     IF migrated THEN
         current_definition := current_definition #- '{reads,contract}' #- '{scan,reads,contract}';
+    END IF;
+    IF NOT scans THEN
+        current_definition := current_definition - 'scan';
     END IF;
     document := jsonb_build_object('definition', current_definition, 'groupSlug', NULL, 'kind', 'scm.pull_request');
     INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
@@ -23,7 +28,7 @@ BEGIN
     VALUES (978861, 978860, 'read-document', 'scm.pull_request', 978864, 'read-document', document);
     INSERT INTO practice_version(id, workspace_id, practice_id, number, definition, tried)
     VALUES (978862, 978860, 978861, 1, jsonb_set(current_definition, '{reads,sources,0,source}',
-        '"workspace.project-inventory"') || '{"scan":null}', false),
+        '"workspace.project-inventory"') || CASE WHEN scans THEN '{"scan":null}'::jsonb ELSE '{}'::jsonb END, false),
         (978863, 978860, 978861, 2, jsonb_set(jsonb_set(current_definition, '{reads,contract}', '"3.0.0"', false),
             '{scan,reads,contract}', '"3.0.0"', false), false),
         (978864, 978860, 978861, 3, current_definition, false),

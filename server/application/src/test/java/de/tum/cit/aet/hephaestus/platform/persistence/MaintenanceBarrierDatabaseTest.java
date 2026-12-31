@@ -28,8 +28,6 @@ class MaintenanceBarrierDatabaseTest {
             "scope_epoch counts history removals; agent_run leases conversation work",
             "llm_usage_event",
             "lease_epoch names the epoch of the run whose model call it counts",
-            "review_job",
-            "scan_call_lease serializes the model calls of a running review, which finishes",
             "review_step",
             "lease_epoch names the epoch of the run that began the step; agent_run holds the lease");
 

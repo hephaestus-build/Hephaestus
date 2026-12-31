@@ -11,9 +11,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
+import de.tum.cit.aet.hephaestus.actions.action.IssueActions;
 import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssues;
@@ -215,7 +215,7 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
         return new ActionAttempt(
                 action.id(),
                 null,
-                ActionKind.FILE_ISSUE,
+                IssueActions.KIND,
                 action.key(),
                 action.key(),
                 FileIssueAdapter.payload(mapper, wish),

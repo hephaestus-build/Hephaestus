@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import java.math.BigDecimal;
 import org.jspecify.annotations.Nullable;
 
@@ -26,28 +25,6 @@ public record LlmBudgetHeadroom(
         return new LlmBudgetDecision(
                 reason(instanceSpentUsd, instanceBudgetUsd, instanceHasUnpricedSpend),
                 reason(workspaceSpentUsd, workspaceBudgetUsd, workspaceHasUnpricedSpend));
-    }
-
-    /**
-     * Whether a cap applies to a call that this purse pays.
-     *
-     * @param purse who pays; {@code null} means unattributable, and such a call is judged against both caps
-     */
-    public boolean cappedFor(@Nullable UsageFundingSource purse) {
-        boolean instance = instanceBudgetUsd != null && purse != UsageFundingSource.WORKSPACE;
-        boolean workspace = workspaceBudgetUsd != null && purse != UsageFundingSource.INSTANCE;
-        return instance || workspace;
-    }
-
-    /** This headroom once calls of the given open bounds have ended at no cost: what they hold only while they run. */
-    public LlmBudgetHeadroom withoutOpenCalls(BigDecimal instanceOpenUsd, BigDecimal ownProviderOpenUsd) {
-        return new LlmBudgetHeadroom(
-                instanceSpentUsd == null ? null : instanceSpentUsd.subtract(instanceOpenUsd),
-                instanceBudgetUsd,
-                instanceHasUnpricedSpend,
-                workspaceSpentUsd == null ? null : workspaceSpentUsd.subtract(ownProviderOpenUsd),
-                workspaceBudgetUsd,
-                workspaceHasUnpricedSpend);
     }
 
     private static LlmBudgetBlockReason reason(

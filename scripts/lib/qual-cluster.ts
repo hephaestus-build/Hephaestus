@@ -21,7 +21,6 @@ export interface ClusterOptions {
 	/** k3d: the kubeconfig file. Every kubectl call names it, so the current context is never used. */
 	kubeconfig: string | undefined;
 	namespace: string;
-	sandboxes: string;
 }
 
 /** Quotes one word for a POSIX shell. */
@@ -105,10 +104,6 @@ export class Cluster {
 
 	get namespace(): string {
 		return this.options.namespace;
-	}
-
-	get sandboxes(): string {
-		return this.options.sandboxes;
 	}
 
 	async kubectlRaw(args: readonly string[], input?: string, timeoutMs = 600_000): Promise<Result> {
@@ -290,7 +285,6 @@ export class Cluster {
 			target: this.target,
 			...(this.target === "k3d" ? { name: `k3d-${this.options.k3dCluster}` } : {}),
 			namespace: this.namespace,
-			sandboxes: this.sandboxes,
 			nodes,
 			images: Object.fromEntries(
 				items(workloads).map((item) => [

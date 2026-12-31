@@ -89,11 +89,24 @@ export const LongPage = meta.story({
 	},
 });
 
-/** On a phone the filters and the period wrap to lines of their own. */
+/**
+ * On a phone the filters and the period wrap to lines of their own, and every line starts at the
+ * edge of the page. The bar scrolls away, so it leaves no room for the navigation button.
+ */
 export const Phone = meta.story({
+	decorators: [
+		(Story) => (
+			<div className="[--navigation-button-inset:2.5rem]">
+				<Story />
+			</div>
+		),
+	],
 	globals: { viewport: { value: "phone390", isRotated: false } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "All tools" })).toBeVisible();
+		const filter = canvas.getByRole("button", { name: "All tools" });
+		await expect(filter.getBoundingClientRect().left).toBe(
+			canvas.getByRole("list").getBoundingClientRect().left,
+		);
 		await expectNoPageOverflow();
 	},
 });

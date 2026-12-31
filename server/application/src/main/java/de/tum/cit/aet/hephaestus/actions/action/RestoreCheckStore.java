@@ -35,6 +35,7 @@ public class RestoreCheckStore {
             boolean mayHaveWritten) {}
 
     private final AgentActionRepository actions;
+    private final ActionKinds registry;
     private final RestoreBarrierRepository barrier;
     private final RestoreBarrier restore;
 
@@ -51,18 +52,18 @@ public class RestoreCheckStore {
     @Transactional
     public boolean lift() {
         barrier.lockForLift();
-        return barrier.lift(ActionKind.names()) == 1;
+        return barrier.lift(registry.names()) == 1;
     }
 
     @Transactional(readOnly = true)
     public List<UUID> findSuppressible(int limit) {
-        return barrier.findSuppressible(RestoreBarrier.SUPPRESS, limit);
+        return barrier.findSuppressible(registry.names(RestoreTreatment.SUPPRESS), limit);
     }
 
     /** Ends one pending action that no provider can prove. Its owner's row ends in this transaction. */
     @Transactional
     public Optional<ActionStore.Settled> suppress(UUID id, ActionOwners owners) {
-        actions.findRef(id).ifPresent(owners::hold);
+        actions.findRef(id, registry.names()).map(registry::ref).ifPresent(owners::hold);
         return ended(barrier.endUnproven(id, "SUPPRESSED", null, null), false, owners);
     }
 
@@ -74,7 +75,7 @@ public class RestoreCheckStore {
 
     @Transactional(readOnly = true)
     public List<UUID> findPendingChecks(Instant heldSince) {
-        return barrier.findPendingChecks(heldSince, RestoreBarrier.CHECK);
+        return barrier.findPendingChecks(heldSince, registry.names(RestoreTreatment.CHECK));
     }
 
     @Transactional(readOnly = true)
@@ -100,7 +101,7 @@ public class RestoreCheckStore {
      */
     @Transactional
     public Optional<ActionStore.Settled> stop(UUID id, Instant heldSince, ActionOwners owners) {
-        actions.findRef(id).ifPresent(owners::hold);
+        actions.findRef(id, registry.names()).map(registry::ref).ifPresent(owners::hold);
         if (barrier.lockIfHolds(heldSince) != 1) throw new BarrierChanged();
         return ended(barrier.endUnproven(id, "UNPROVEN", null, RestoreChecks.STOPPED), false, owners);
     }
@@ -113,11 +114,13 @@ public class RestoreCheckStore {
 
     @Transactional
     public List<CheckClaim> claim(int limit, Duration lease) {
-        return barrier.claim(limit, lease.toSeconds(), RestoreBarrier.CHECK, ActionKind.names()).stream()
+        return barrier
+                .claim(limit, lease.toSeconds(), registry.names(RestoreTreatment.CHECK), registry.names())
+                .stream()
                 .map(row -> new CheckClaim(
                         row.getId(),
                         row.getWorkspaceId(),
-                        ActionKind.valueOf(row.getKind()),
+                        registry.of(row.getKind()),
                         row.getIdempotencyKey(),
                         row.getDeliveryKey(),
                         row.getPayload(),
@@ -166,9 +169,9 @@ public class RestoreCheckStore {
         return Optional.empty();
     }
 
-    private static Optional<ActionStore.Settled> ended(
+    private Optional<ActionStore.Settled> ended(
             Optional<AgentActionRepository.SettledRow> row, boolean foundDuringRestore, ActionOwners owners) {
-        Optional<ActionStore.Settled> settled = row.map(ActionStore::settled);
+        Optional<ActionStore.Settled> settled = row.map(found -> ActionStore.settled(found, registry));
         settled.flatMap(result -> result.ended(null, foundDuringRestore)).ifPresent(owners::ended);
         return settled;
     }

@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -45,6 +46,19 @@ public sealed interface FeedbackCardDTO {
     String copyState();
 
     ItemRefDTO item();
+
+    /** The card with each text of the copy as {@code shown} gives it. The label of a problem stays. */
+    default FeedbackCardDTO withWords(UnaryOperator<String> shown) {
+        return switch (this) {
+            case Staged card ->
+                new Staged(card.item(), card.deadlineAt(), card.words().with(shown), card.problems());
+            case Withdrawn card ->
+                new Withdrawn(card.item(), card.words().with(shown), card.withdrawnAt(), card.withdrawnBy());
+            case DeadlinePassed card ->
+                new DeadlinePassed(card.item(), card.words().with(shown));
+            case NoCopy _, WriteStarted _, Posted _, Withheld _, UpdatedLater _, Removal _ -> this;
+        };
+    }
 
     /** The review put no copy on the work. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -246,6 +260,25 @@ public sealed interface FeedbackCardDTO {
             List<CopyNoteDTO> notes) {
         public CopyWordsDTO {
             notes = List.copyOf(notes);
+        }
+
+        private CopyWordsDTO with(UnaryOperator<String> shown) {
+            return new CopyWordsDTO(
+                    summary == null ? null : shown.apply(summary),
+                    notes.stream()
+                            .<CopyNoteDTO>map(note -> switch (note) {
+                                case CopyNoteDTO.LineNote line ->
+                                    new CopyNoteDTO.LineNote(
+                                            line.kind(),
+                                            line.path(),
+                                            line.startLine(),
+                                            line.endLine(),
+                                            line.side(),
+                                            shown.apply(line.body()));
+                                case CopyNoteDTO.FileNote file ->
+                                    new CopyNoteDTO.FileNote(file.kind(), file.path(), shown.apply(file.body()));
+                            })
+                            .toList());
         }
     }
 

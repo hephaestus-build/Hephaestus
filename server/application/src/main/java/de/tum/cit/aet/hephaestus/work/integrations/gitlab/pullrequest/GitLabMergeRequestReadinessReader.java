@@ -9,7 +9,10 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -124,6 +127,24 @@ public class GitLabMergeRequestReadinessReader {
                     rows,
                     diffRefs);
         }
+
+        Facts withHeadPipeline(GitLabHeadPipeline pipeline) {
+            return new Facts(
+                    projectNativeId,
+                    mergeRequestNativeId,
+                    state,
+                    updatedAt,
+                    headSha,
+                    mergeable,
+                    detailedMergeStatus,
+                    approved,
+                    pipeline,
+                    reviewers,
+                    approvers,
+                    merge,
+                    approvalRows,
+                    diffRefs);
+        }
     }
 
     /** The immutable head and base from one GitLab diff version. */
@@ -186,6 +207,7 @@ public class GitLabMergeRequestReadinessReader {
                 return null;
             }
             Facts facts = decode(Objects.requireNonNull(response));
+            if (facts != null) facts = withAllJobs(client, projectPath, iid, response, facts);
             if (facts == null) {
                 log.warn("GitLab did not describe the merge request whole: context={}", context);
             }
@@ -204,6 +226,46 @@ public class GitLabMergeRequestReadinessReader {
                     e.getClass().getSimpleName());
             return null;
         }
+    }
+
+    /** Adds the later pages of jobs. If a page is missing, the list stays incomplete. */
+    private static Facts withAllJobs(
+            HttpGraphQlClient client, String projectPath, int iid, ClientGraphQlResponse first, Facts facts) {
+        var pipeline = facts.headPipeline();
+        var details = pipeline.details();
+        String page = MERGE_REQUEST + ".workPipeline.jobs";
+        if (details == null
+                || details.complete()
+                || !(first.field(page + ".nodes").getValue() instanceof List<?> rows)
+                || rows.size() != details.jobs().size()
+                || !Boolean.TRUE.equals(
+                        first.field(page + ".pageInfo.hasNextPage").getValue())) return facts;
+        var jobs = new ArrayList<>(details.jobs());
+        var seen = new HashSet<String>();
+        Object cursor = first.field(page + ".pageInfo.endCursor").getValue();
+        boolean complete = false;
+        while (!complete && cursor instanceof String after && seen.add(after)) {
+            var response = ScmGraphQlRead.execute(client.documentName("GetMergeRequestJobs")
+                    .variable("fullPath", projectPath)
+                    .variable("iid", String.valueOf(iid))
+                    .variable("after", after));
+            if (response == null
+                    || ScmGraphQlRead.refusal(response) != null
+                    || !(response.field(MERGE_REQUEST + ".headPipeline").getValue() instanceof Map<?, ?> shown)
+                    || !details.sha().equals(shown.get("sha"))
+                    || !details.path().equals(shown.get("path"))) break;
+            var next = GitLabMergeRequestFields.jobs(shown, details.sha());
+            if (next == null) break;
+            jobs.addAll(next.jobs());
+            complete = next.complete();
+            cursor = response.field(MERGE_REQUEST + ".headPipeline.jobs.pageInfo.endCursor")
+                    .getValue();
+        }
+        return facts.withHeadPipeline(new GitLabHeadPipeline(
+                pipeline.kind(),
+                pipeline.status(),
+                pipeline.sha(),
+                new HeadPipelineDetails(details.sha(), details.path(), jobs, complete, details.testReport())));
     }
 
     /** The facts in a response to {@link #DOCUMENT}, or {@code null} where it does not identify the merge request. */

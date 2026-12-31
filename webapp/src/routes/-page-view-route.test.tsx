@@ -4,14 +4,13 @@ import { http, type HttpHandler, HttpResponse } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { WorkspaceMembership } from "@/api/types.gen";
-import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { NOTHING_OPEN, OPEN_WORK } from "@/stories/activity-story-data";
+import { pull } from "@/stories/integrations/examples";
 import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import {
 	accountHandlers,
 	instanceHandlers,
-	ownActivity,
 	workspaceHandlers,
 } from "@/test/confirm-sweep-fixtures";
 import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/test/router-harness";
@@ -58,6 +57,29 @@ async function workScope() {
 
 const textOf = (links: HTMLElement[]) => links.map((link) => link.textContent);
 
+/**
+ * Answers the two questions of the entry about the reader's own work, which ask for one row, and
+ * keeps them. The page under the entry reads its own lists, and those are empty.
+ */
+function serveOwnWork(answers: { activity: () => Response; open: () => Response }) {
+	const asked: URLSearchParams[] = [];
+	const handler = http.get("*/workspaces/acme/work/items", ({ request }) => {
+		const query = new URL(request.url).searchParams;
+		if (query.get("size") !== "1") {
+			return noRow();
+		}
+		asked.push(query);
+		return query.has("of") ? answers.activity() : answers.open();
+	});
+	return { asked, handler };
+}
+const oneRow = () =>
+	HttpResponse.json({
+		content: [{ id: "101", type: "github.pull_request", reference: pull, people: [] }],
+	});
+const noRow = () => HttpResponse.json({ content: [] });
+const unavailable = () => new HttpResponse(null, { status: 503 });
+
 describe("the view that an entry opens", () => {
 	it.each([
 		{ entry: "Work", path: WORK, role: "radio" },
@@ -87,56 +109,23 @@ describe("the view that an entry opens", () => {
 	});
 
 	it.each([
-		{ waiting: "open work", openWork: OPEN_WORK, view: "yours" },
-		{ waiting: "nothing", openWork: NOTHING_OPEN, view: "workspace" },
-	])(
-		"follows open work when the period holds no activity: $waiting",
-		async ({ openWork, view }) => {
-			const { router } = openAs(
-				"MEMBER",
-				WORK,
-				http.get("*/workspaces/acme/activity/me", () =>
-					HttpResponse.json({ ...ownActivity, counts: {} }),
-				),
-				http.get("*/workspaces/acme/activity/me/open-work", () => HttpResponse.json(openWork)),
-			);
-			await workScope();
-			expect(router.state.location.search).toMatchObject({ view });
-		},
-	);
-
-	it("opens the workspace without requesting own activity when there is no code identity", async () => {
-		const reads: string[] = [];
-		const { router } = openAs(
-			"MEMBER",
-			WORK,
-			http.get("*/workspaces/acme", () =>
-				HttpResponse.json({
-					...workspaceListItem("acme"),
-					hasScmIdentity: false,
-					ownActivitySources: [],
-				}),
-			),
-			http.get("*/workspaces/acme/activity/me", ({ request }) => {
-				reads.push(request.url);
-				return HttpResponse.json(ownActivity);
-			}),
-			http.get("*/workspaces/acme/activity/me/open-work", ({ request }) => {
-				reads.push(request.url);
-				return HttpResponse.json(OPEN_WORK);
-			}),
-		);
+		{ case: "activity in the period", activity: oneRow, open: noRow, view: "yours", questions: 1 },
+		{ case: "open work alone", activity: noRow, open: oneRow, view: "yours", questions: 2 },
+		{ case: "nothing", activity: noRow, open: noRow, view: "workspace", questions: 2 },
+	])("follows the reader's own work: $case", async ({ activity, open, view, questions }) => {
+		const { asked, handler } = serveOwnWork({ activity, open });
+		const { router } = openAs("MEMBER", WORK, handler);
 		await workScope();
-		expect(router.state.location.search).toMatchObject({ view: "workspace" });
-		expect(reads).toStrictEqual([]);
+		expect(router.state.location.search).toMatchObject({ view });
+		expect(asked).toHaveLength(questions);
+		expect(asked.map((query) => query.get("person"))).toStrictEqual(
+			Array.from({ length: questions }, () => "me"),
+		);
 	});
 
 	it("is their own when the read fails", async () => {
-		const { router } = openAs(
-			"MEMBER",
-			WORK,
-			http.get("*/workspaces/acme/activity/me", () => new HttpResponse(null, { status: 503 })),
-		);
+		const { handler } = serveOwnWork({ activity: unavailable, open: unavailable });
+		const { router } = openAs("MEMBER", WORK, handler);
 		await workScope();
 		expect(router.state.location.search).toMatchObject({ view: "yours" });
 	});
@@ -144,7 +133,7 @@ describe("the view that an entry opens", () => {
 
 describe("switching views", () => {
 	it("keeps the active Work scope checked with filters", async () => {
-		openAs("MEMBER", `${WORK}?view=workspace&list=timeline&team=core`);
+		openAs("MEMBER", `${WORK}?view=workspace&type=github.issue`);
 		const scope = await workScope();
 		expect(scope.getByRole("radio", { name: "Workspace" }).getAttribute("aria-checked")).toBe(
 			"true",
@@ -210,13 +199,13 @@ describe("switching views", () => {
 		expect(screen.queryByRole("link", { name: "Practice setup" })).toBeNull();
 	});
 
-	it("lead from a person's own practices to their goal and plans", async () => {
+	it("lead from a person's own practices to their goals and plans", async () => {
 		const { router } = openAs("MEMBER", `${PRACTICES}?view=yours`);
 		await tabsOf("Practices");
-		fireEvent.click(screen.getByRole("link", { name: "Goal and plans" }));
+		fireEvent.click(screen.getByRole("link", { name: "Goals and plans" }));
 		await waitFor(() => expect(router.state.location.pathname).toBe("/our-work"));
-		const links = await tabsOf("Goal and plans");
-		expect(textOf(links)).toStrictEqual(["Goal", "Plans"]);
+		const links = await tabsOf("Goals and plans");
+		expect(textOf(links)).toStrictEqual(["Goals", "Plans"]);
 	});
 
 	it.each(["MEMBER", "ADMIN"] as const)("shows %s the directory without tabs", async (role) => {

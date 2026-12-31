@@ -1,4 +1,3 @@
-import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,10 +6,7 @@ import path from "node:path";
 import { parse, parseAllDocuments } from "yaml";
 
 import { artifactFailure, type ArtifactPolicy, requestArtifact } from "./lib/artifact-http.ts";
-import { gvisorPin } from "./lib/gvisor-pin.ts";
 import {
-	isImageIndex,
-	manifestDigest,
 	resolvePlatformDigest,
 	scanAll,
 	type Subject,
@@ -18,7 +14,6 @@ import {
 } from "./lib/image-scan.ts";
 import { asArray, asRecord, asString, isRecord, parseJson } from "./lib/json.ts";
 import { output, run } from "./lib/process.ts";
-import { readImageIndex, retryRegistryRead } from "./lib/registry.ts";
 import { PLATFORMS } from "./scan-upstream-images.ts";
 
 export function platformPins(source: string) {
@@ -79,101 +74,6 @@ export function platformPins(source: string) {
 		reference: `${repository}:${pin.version.replace("+", "-")}`,
 	});
 	return { version: pin.version, installerSha256: pin.checksum, subjects };
-}
-
-/** Both pinned archive checksums are the ones in the release's own `SHA512SUMS`. */
-export function verifyGvisorSums(sums: string, template: string): void {
-	const { sha512 } = gvisorPin(template);
-	const published = new Map(
-		sums
-			.split("\n")
-			.map((line) => line.trim().split(/\s+/u))
-			.filter((fields) => fields.length === 2)
-			.map(([sum, file]) => [file, sum]),
-	);
-	if (
-		published.get("gvisor-x86_64.tar.bz2") !== sha512.x64 ||
-		published.get("gvisor-aarch64.tar.bz2") !== sha512.arm64
-	) {
-		throw new Error("The pinned gVisor checksums are not those of its release");
-	}
-}
-
-/** The agent-sandbox release that k3s-agent-sandbox.yaml carries, and its controller image. */
-export function agentSandboxPin(source: string) {
-	const pin = /^# pin: agent-sandbox (?<version>v\d+\.\d+\.\d+) (?<checksum>[a-f0-9]{64})$/mu.exec(
-		source,
-	)?.groups;
-	if (pin?.version === undefined || pin.checksum === undefined) {
-		throw new Error("The platform must pin agent-sandbox and its release manifest checksum");
-	}
-	const [reference, ...others] = renderedSubjects(source);
-	if (reference === undefined || others.length > 0) {
-		throw new Error("The agent-sandbox manifest must run exactly one image");
-	}
-	const repository = reference.split("@")[0] ?? "";
-	const subject: Subject = { image: "agent-sandbox-controller", repository, reference };
-	return { version: pin.version, manifestSha256: pin.checksum, subject };
-}
-
-/**
- * The manifest without the changes that k3s-agent-sandbox.yaml makes to the controller's Deployment
- * (docs/contributor/release-management.mdx § Platform pins lists them). Anything else must be upstream's.
- */
-function controllerManifest(source: string, origin: "platform" | "upstream"): unknown[] {
-	return parseAllDocuments(source).map((document) => {
-		if (document.errors.length > 0) {
-			throw new Error("Invalid agent-sandbox YAML");
-		}
-		const resource = document.toJS() as unknown;
-		if (!isRecord(resource) || resource.kind !== "Deployment") {
-			return resource;
-		}
-		const spec = asRecord(resource.spec, "spec");
-		if (origin === "platform") {
-			// Keep the default strategy type for server-side upgrades and prevent surge replicas.
-			assert.deepEqual(spec.strategy, {
-				type: "RollingUpdate",
-				rollingUpdate: { maxSurge: 0, maxUnavailable: 1 },
-			});
-			delete spec.strategy;
-		}
-		const pod = asRecord(asRecord(spec.template, "template").spec, "pod");
-		delete pod.priorityClassName;
-		delete pod.securityContext;
-		for (const container of asArray(pod.containers, "containers")) {
-			const entry = asRecord(container, "container");
-			delete entry.resources;
-			delete entry.securityContext;
-			entry.image = asString(entry.image, "image").replace(/@sha256:[a-f0-9]{64}$/u, "");
-		}
-		return resource;
-	});
-}
-
-/** The release manifest matches its pin, and the platform's copy differs from it only as stated. */
-export function verifyAgentSandbox(upstream: Uint8Array, source: string): void {
-	const { manifestSha256 } = agentSandboxPin(source);
-	if (createHash("sha256").update(upstream).digest("hex") !== manifestSha256) {
-		throw new Error("The pinned agent-sandbox manifest checksum does not match its release");
-	}
-	// assert's own message names the first field that differs.
-	assert.deepEqual(
-		controllerManifest(source, "platform"),
-		controllerManifest(Buffer.from(upstream).toString("utf8"), "upstream"),
-	);
-}
-
-/** The pinned digest is the multi-platform index that the release tag names, not one platform's manifest. */
-export function verifyIndexDigest(raw: unknown, resolved: string, pinned: string): void {
-	if (!isImageIndex(raw)) {
-		throw new Error("The agent-sandbox release tag names no multi-platform image index");
-	}
-	if (resolved !== pinned) {
-		throw new Error(
-			"The pinned agent-sandbox controller digest is not the index of its release tag",
-		);
-	}
 }
 
 export function verifyInstaller(installer: Uint8Array, expected: string): void {
@@ -315,44 +215,8 @@ export function renderedSubjects(source: string): string[] {
 	return [...references];
 }
 
-/** The index that a tag names now and its digest. A registry that keeps refusing a read fails the check. */
-export async function readTaggedIndex(
-	tagged: string,
-	readRaw?: (reference: string) => Promise<string>,
-	readDigest: (reference: string) => Promise<string> = async (reference) =>
-		manifestDigest(reference, AbortSignal.timeout(120_000)),
-	wait?: (milliseconds: number) => Promise<unknown>,
-): Promise<{ index: unknown; digest: string }> {
-	return {
-		index: await readImageIndex(tagged, readRaw, wait),
-		digest: await retryRegistryRead(tagged, async () => readDigest(tagged), wait),
-	};
-}
-
 /** Network proof used only for platform-pin pull requests and scheduled rescans. */
-export async function checkPlatformPins(
-	source: string,
-	agentSandbox: string,
-	containerd: string,
-): Promise<void> {
-	verifyGvisorSums(
-		await releaseText(
-			`https://github.com/google/gvisor/releases/download/release-${gvisorPin(containerd).release}/SHA512SUMS`,
-		),
-		containerd,
-	);
-	const { version, subject: controller } = agentSandboxPin(agentSandbox);
-	const tagged = `${controller.repository}:${version}`;
-	const { index, digest } = await readTaggedIndex(tagged);
-	verifyIndexDigest(index, digest, controller.reference.split("@")[1] ?? "");
-	verifyAgentSandbox(
-		Buffer.from(
-			await releaseText(
-				`https://github.com/kubernetes-sigs/agent-sandbox/releases/download/${encodeURIComponent(version)}/sandbox-with-extensions.yaml`,
-			),
-		),
-		agentSandbox,
-	);
+export async function checkPlatformPins(source: string): Promise<void> {
 	const pins = platformPins(source);
 	verifyInstaller(
 		Buffer.from(
@@ -409,9 +273,7 @@ export async function checkPlatformPins(
 /** The images that a host runs from the platform pins on disk, after checking the pins against their releases. */
 export async function verifiedPlatformSubjects(): Promise<Subject[]> {
 	const source = await readFile("deploy/platform/k3s-platform.yaml", "utf8");
-	const agentSandbox = await readFile("deploy/platform/k3s-agent-sandbox.yaml", "utf8");
-	const containerd = await readFile("deploy/platform/k3s-containerd.toml.tmpl", "utf8");
-	await checkPlatformPins(source, agentSandbox, containerd);
+	await checkPlatformPins(source);
 	const pins = platformPins(source);
 	// The complete upstream list less the add-ons that the host disables. A config change that turns one on scans it again.
 	const bundled = runningBundledSubjects(
@@ -422,7 +284,7 @@ export async function verifiedPlatformSubjects(): Promise<Subject[]> {
 		),
 		await readFile("deploy/platform/k3s-config.yaml", "utf8"),
 	);
-	return [...pins.subjects, agentSandboxPin(agentSandbox).subject, ...bundled];
+	return [...pins.subjects, ...bundled];
 }
 
 /** The directory of the policy reports of one platform. */

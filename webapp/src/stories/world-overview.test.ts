@@ -8,9 +8,6 @@ import { need } from "./world/world-types";
 // The world on its own fixed clock: the numbers of a test must not move with the day it runs on.
 const world = buildWorld();
 const itemById = new Map(world.items.map((item) => [item.id, item]));
-const readablePlaces = new Set(
-	world.places.filter((place) => place.readable).map((place) => place.id),
-);
 const TOOLS = ["GITHUB", "GITLAB"] as const;
 
 /** The places whose work a scope holds: everything, or the repositories that a team reaches. */
@@ -36,15 +33,10 @@ function numbersOf(placeId: string | undefined) {
 	const { from, to } = need(overview.period.span, "span of the period");
 	const openWork = overview.openWork ?? [];
 	const flows = overview.flows ?? [];
-	const tables = overview.places ?? [];
 	const ofTool = (tool: string) => {
 		const requests = items.filter((item) => item.tool === tool && isRequest(item));
 		const open = requests.filter((item) => item.state === "OPEN");
 		const openOfTool = openWork.find((work) => work.provider === tool);
-		// A repository or a project. A team counts the same requests a second time.
-		const rows = tables
-			.filter((table) => table.provider === tool && table.key.endsWith(":scm.repository"))
-			.flatMap((table) => table.rows);
 		const flow = flows.find((entry) => entry.provider === tool);
 		const counts = (overview.measures ?? []).filter((measure) => measure.provider === tool);
 		return {
@@ -54,10 +46,6 @@ function numbersOf(placeId: string | undefined) {
 				counted: sum((openOfTool?.lanes ?? []).map((lane) => lane.count)),
 				total: openOfTool?.total ?? 0,
 				open: open.length,
-			},
-			open: {
-				inTables: sum(rows.map((row) => row.open)),
-				inWorld: open.filter((item) => readablePlaces.has(item.placeId)).length,
 			},
 			merged: {
 				inFlow: flow?.steps.find((step) => step.key === "merge")?.count ?? 0,
@@ -76,17 +64,11 @@ function numbersOf(placeId: string | undefined) {
 			})),
 			reviewing: (overview.reviewing ?? [])
 				.filter((entry) => entry.provider === tool)
-				.map(({ merged, distribution }) => ({
-					merged: merged.count,
-					byPeople: merged.byPeople.count,
-					reviewers: distribution?.reviewers ?? 0,
-					halfBy: distribution?.halfBy ?? 0,
-				})),
+				.map(({ merged, reviewed }) => ({ merged: merged.count, byPeople: reviewed.count })),
 		};
 	};
 	return {
 		tools: TOOLS.map((tool) => ofTool(tool)),
-		tables: tables.map((table) => ({ total: table.total, rows: table.rows.length })),
 	};
 }
 
@@ -100,12 +82,6 @@ describe.each([
 		for (const { lanes } of numbers.tools) {
 			expect(lanes.counted).toBe(lanes.open);
 			expect(lanes.total).toBe(lanes.open);
-		}
-	});
-
-	it("counts in the tables the open requests of the world", () => {
-		for (const { open } of numbers.tools) {
-			expect(open.inTables).toBe(open.inWorld);
 		}
 	});
 
@@ -131,7 +107,6 @@ describe.each([
 			expect(reviewing.length).toBeLessThanOrEqual(1);
 			expect(sum(reviewing.map((entry) => entry.merged))).toBe(merged.inFlow);
 			expect(reviewing.every((entry) => entry.byPeople <= entry.merged)).toBe(true);
-			expect(reviewing.every((entry) => entry.halfBy <= entry.reviewers)).toBe(true);
 		}
 		expect(
 			numbers.tools.some(({ reviewing }) => reviewing.some((entry) => entry.byPeople > 0)),
@@ -144,13 +119,6 @@ describe.each([
 				steps.map((step) => step.count > 0),
 			);
 			expect(steps.every((step) => step.count <= merged.inFlow)).toBe(true);
-		}
-	});
-
-	it("says for each table how many rows it has", () => {
-		expect(numbers.tables.length).toBeGreaterThan(0);
-		for (const table of numbers.tables) {
-			expect(table.rows).toBe(table.total);
 		}
 	});
 });

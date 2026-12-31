@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { WorkCounts } from "@/api/types.gen";
-import { workTypeOfKey } from "@/integrations/registry";
+import { byProvider, workTypeOfKey } from "@/integrations/registry";
 import { formatCalendarDate } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
@@ -22,6 +22,8 @@ export interface GroupCount {
 export interface WorkTableGroup {
 	key: string;
 	name: string;
+	/** The name of the tool of the type. Two tools can have one word for a type, such as "Issues". */
+	tool?: string;
 	showAllLink: ReactElement;
 	/** The latest work of the group, at most three items. */
 	items: readonly WorkItem[];
@@ -37,7 +39,7 @@ export type WorkTableState = PanelState<{
 	current?: boolean;
 	/** The server gives only the first groups. */
 	cut?: boolean;
-	/** The names of the connections that did not answer in full, so work of them can be missing. */
+	/** The keys of the connections that did not answer in full, so work of them can be missing. */
 	incomplete?: readonly string[];
 	refreshFailure?: RefreshFailure;
 }>;
@@ -46,6 +48,8 @@ export interface CountedBy {
 	by: WorkGroup;
 	/** The link of the query of a group: the list of its work. */
 	listLink: (query: string) => ReactElement;
+	/** The word of a tool for a status of its type. */
+	statusName?: (type: string, status: string) => string | undefined;
 }
 
 const WEEKS = 12;
@@ -53,22 +57,25 @@ const WEEKS = 12;
 /** The groups of the counts, in the order of the server and in the words of each tool. */
 export function groupsOfCounts(
 	counts: Pick<WorkCounts, "groups">,
-	{ by, listLink }: CountedBy,
+	{ by, listLink, statusName }: CountedBy,
 ): WorkTableGroup[] {
 	return counts.groups.flatMap((group) => {
 		const key = group.by[by];
 		if (key === undefined) {
 			return [];
 		}
-		const type = workTypeOfKey(by === "type" ? key : (filtersOf(group.query).type?.[0] ?? ""));
+		const typeKey = by === "type" ? key : (filtersOf(group.query).type?.[0] ?? "");
+		const type = workTypeOfKey(typeKey);
 		const names = {
 			type: type?.label ?? group.latest[0]?.reference.noun.many ?? key,
+			status: statusName?.(typeKey, key) ?? "Unknown status",
 			week: `Week of ${formatCalendarDate(new Date(key))}`,
 		} satisfies Record<WorkGroup, string>;
 		return [
 			{
 				key,
 				name: names[by],
+				tool: by === "type" && type ? byProvider.get(type.provider)?.name : undefined,
 				showAllLink: listLink(group.query),
 				items: group.latest.map((item) => itemOfLatest(item)),
 				latest: group.at,

@@ -249,7 +249,7 @@ If the verifier itself needs replacement, use this procedure with another review
 1. A cluster and the platform items that [Helm chart reference](./helm-chart#supported-clusters) lists.
    On one k3s host, install and check them with [Install only the platform](./k3s#install-only-the-platform).
 2. The namespaces, the Secrets and the values that [Kubernetes § Install](./kubernetes#install) describes.
-3. `kubectl` on `PATH`, with access to read Pods and Jobs in the release and sandbox namespaces.
+3. `kubectl` on `PATH`, with access to read Pods and Jobs in the release namespace.
 4. Helm 4.3.3.
    Install the pinned binary and verify its checksum.
    On `amd64`:
@@ -395,7 +395,8 @@ Record the server count.
 
 Stop the source release as phase 1 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) describes.
 Use the verified source chart and your site values with `server.stopped=true`.
-Wait until every source role Pod and sandbox Pod is gone.
+Wait until every source role Pod is gone.
+If the source release used sandbox claims, [remove its sandbox workloads](./upgrade#remove-previous-sandbox-workloads).
 Record the stopped phase-1 Helm revision from `helm history "$release" --namespace "$namespace"`.
 
 Take the final restore point while the source is stopped.

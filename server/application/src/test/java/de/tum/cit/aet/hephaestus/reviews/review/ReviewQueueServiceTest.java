@@ -44,10 +44,10 @@ class ReviewQueueServiceTest extends BaseUnitTest {
     @BeforeEach
     void queueOneReviewOfOnePersonsWork() {
         var review = UUID.randomUUID();
-        var job = new ReviewQueueJob(UUID.randomUUID(), review, 5L, ReviewJobStatus.QUEUED, false, now);
+        var job = new ReviewQueueJob(UUID.randomUUID(), review, 5L, ReviewJobStatus.QUEUED, now);
         when(reviews.findReadableActiveIds(WORKSPACE, READER)).thenReturn(Set.of(review));
         when(runtime.queue(WORKSPACE, now, ReviewQueueService.HEAD_SIZE, Set.of(review)))
-                .thenReturn(new ReviewQueueSnapshot(now, 0, 1, now, 0, List.of(job), 0, 0));
+                .thenReturn(new ReviewQueueSnapshot(now, 0, 1, now, List.of(job), 0, 0));
         when(references.items(eq(WORKSPACE), anyCollection())).thenReturn(Map.of(5L, item()));
         when(progress.progress(anyLong(), any())).thenReturn(Map.of());
         var shown =

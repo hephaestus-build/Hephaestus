@@ -16,7 +16,7 @@ export const PEOPLE_REASON_HINT = "Name what a person can see that the captured 
 export type BulkReviewer = { by: "HEPHAESTUS" | "NOBODY" } | { by: "PEOPLE"; reason: string };
 
 /**
- * Keep the limits, reads and scan so choosing Hephaestus again restores how it was reviewed.
+ * Keep the limits and reads so choosing Hephaestus again restores how it was reviewed.
  */
 export function withReviewer(
 	definition: PracticeDefinition,

@@ -10,9 +10,6 @@ import type {
 	GetConversationResponses,
 } from "../types.gen.js";
 
-/**
- * The developer's conversation: what runs now, its threads and how far it reached
- */
 export const getConversation = <ThrowOnError extends boolean = false>(
 	options: Options<GetConversationData, ThrowOnError>,
 ): RequestResult<GetConversationResponses, GetConversationErrors, ThrowOnError> =>

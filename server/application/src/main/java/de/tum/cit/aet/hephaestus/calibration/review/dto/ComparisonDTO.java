@@ -40,7 +40,7 @@ public record ComparisonDTO(
                 case PARTIAL, FAILED, CANCELLED -> "incomplete";
             };
             var stop = trial.stopReason();
-            if (stop == ReviewStopReason.BUDGET || stop == ReviewStopReason.USAGE_UNVERIFIABLE) state = "budget";
+            if (stop == ReviewStopReason.BUDGET) state = "budget";
             else if (stop == ReviewStopReason.READINESS_REFUSED || stop == ReviewStopReason.AUTHORITY_CHANGED)
                 state = "blocked";
             var reason = trial.outcomeRemoved()

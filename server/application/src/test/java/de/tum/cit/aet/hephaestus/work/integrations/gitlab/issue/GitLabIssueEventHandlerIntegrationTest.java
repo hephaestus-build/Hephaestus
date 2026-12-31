@@ -13,7 +13,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultsNow;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -157,6 +159,9 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ResultRepository practiceResultRepository;
+
+    @Autowired
+    private ResultsNow resultsNow;
 
     @Autowired
     private IssueEvidenceVersion issueVersions;
@@ -552,11 +557,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueUpdated.class, savedRepo.getId()))
                     .isEmpty();
             assertThat(reviewRevision()).isEqualTo(reviewedRevision);
-            assertThat(practiceResultRepository
-                            .findById(practiceResultId)
-                            .orElseThrow()
-                            .getEndedAt())
-                    .isNull();
+            assertThat(lapsed(practiceResultId)).isNull();
 
             processor.processFromSync(
                     change.equals("content")
@@ -567,11 +568,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueUpdated.class, savedRepo.getId()))
                     .hasSize(1);
             assertThat(reviewRevision()).isNotEqualTo(reviewedRevision);
-            assertThat(practiceResultRepository
-                            .findById(practiceResultId)
-                            .orElseThrow()
-                            .getEndedAt())
-                    .isNotNull();
+            assertThat(lapsed(practiceResultId)).isEqualTo(NoLongerHolds.WORK_CHANGED);
         }
 
         @Test
@@ -698,6 +695,11 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             return Objects.requireNonNull(transactionTemplate.execute(status -> issueVersions
                     .of(ScmEventPayload.IssueData.from(currentIssue()))
                     .value()));
+        }
+
+        private @Nullable NoLongerHolds lapsed(UUID resultId) {
+            var result = practiceResultRepository.findById(resultId).orElseThrow();
+            return resultsNow.lapsed(result.getWorkspaceId(), List.of(result)).get(resultId);
         }
 
         private UUID recordResult(Issue issue) {

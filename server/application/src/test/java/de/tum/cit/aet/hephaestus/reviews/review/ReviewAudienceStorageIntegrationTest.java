@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -42,7 +41,6 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
 
     private Workspace course;
     private Workspace otherCourse;
-    private long repository;
     private long boardItem;
 
     @BeforeEach
@@ -50,7 +48,6 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         course = workspace("course");
         otherCourse = workspace("other-course");
-        repository = item(course, "scm.repository");
         boardItem = boardItem(course);
     }
 
@@ -97,23 +94,9 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
                 new Row(
                         "an audience without a kind of version",
                         "ck_review_audience_required",
-                        repository,
-                        "SCAN",
-                        null,
-                        "OPERATIONAL"),
-                new Row(
-                        "a scan of something else",
-                        "ck_review_version_kind_scan",
-                        repository,
-                        "SCAN",
-                        "SUBMITTED_VERSION",
-                        "BOARD"),
-                new Row(
-                        "a repository commit outside a scan",
-                        "ck_review_version_kind_scan",
                         pullRequest,
                         "ITEM",
-                        "REPOSITORY_COMMIT",
+                        null,
                         "PERSONAL"),
                 new Row("an unknown audience", "ck_review_audience", pullRequest, "ITEM", "ITEM_REVISION", "STAFF"),
                 new Row(
@@ -210,8 +193,8 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
-                        + " audience, budget_usd)"
-                        + " VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'v1', 'REQUEST', now(), ?, ?, ?)",
+                        + " audience)"
+                        + " VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'v1', 'REQUEST', now(), ?, ?)",
                 id,
                 id(workspace),
                 item,
@@ -219,9 +202,7 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
                 id(workspace),
                 kind,
                 versionKind,
-                audience,
-                // The database requires a budget of every scan.
-                "SCAN".equals(kind) ? BigDecimal.TEN : null);
+                audience);
         return id;
     }
 

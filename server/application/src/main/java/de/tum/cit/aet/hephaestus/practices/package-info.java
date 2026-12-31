@@ -4,6 +4,7 @@
 @org.springframework.modulith.ApplicationModule(
         displayName = "Practices",
         allowedDependencies = {
+            "aimodels::runtime",
             "accounts::access",
             "accounts::audited",
             "accounts::auth-dto",

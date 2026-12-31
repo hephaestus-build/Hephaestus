@@ -4,8 +4,10 @@ import { isIP } from "node:net";
 
 import { parse, parseAllDocuments, stringify } from "yaml";
 
-// oxlint-disable-next-line import/no-relative-parent-imports -- The test-only Helm entrypoint shares the repository's validated JSON reader.
+// oxlint-disable-next-line import/no-relative-parent-imports -- Reuse the repository’s validated JSON reader.
 import { asArray, asRecord, isRecord, parseJson } from "../lib/json.ts";
+// oxlint-disable-next-line import/no-relative-parent-imports -- The test-only Helm entrypoint shares the repository's validated JSON reader.
+import { replayEngine } from "../lib/replay-engine.ts";
 
 const namespace = "capacity-bench-20261030";
 if (process.env.HELM_NAMESPACE !== namespace) {
@@ -47,11 +49,7 @@ if (
 }
 for (const resource of resources) {
 	const metadata = asRecord(resource.metadata, "metadata");
-	if (
-		typeof metadata.namespace === "string" &&
-		metadata.namespace !== namespace &&
-		metadata.namespace !== `${namespace}-sandboxes`
-	) {
+	if (typeof metadata.namespace === "string" && metadata.namespace !== namespace) {
 		throw new Error("Post-renderer refuses another namespace");
 	}
 	if (resource.kind === "HTTPRoute") {
@@ -63,8 +61,7 @@ for (const resource of resources) {
 		}
 		const priorities = new Map([
 			["roles", 900],
-			["conversations", 800],
-			["reviews", 700],
+			["backups", 700],
 		]);
 		const priority = priorities.get(metadata.name.split("-").at(-1) ?? "");
 		if (priority === undefined) {
@@ -80,6 +77,29 @@ for (const resource of resources) {
 		const templateMetadata = asRecord(template.metadata, "template.metadata");
 		const labels = asRecord(templateMetadata.labels, "labels");
 		const role = labels["app.kubernetes.io/component"];
+		if (role === "runtime") {
+			const pod = asRecord(template.spec, "pod");
+			const engine = asArray(pod.containers, "containers")
+				.map((c) => asRecord(c, "container"))
+				.find((c) => c.name === "engine");
+			if (!engine) {
+				throw new Error("Missing runtime engine");
+			}
+			const name = "bench-replay-engine";
+			const file = "engine.capnp";
+			const config = replayEngine(
+				await readFile(new URL("../../runtime/engine.capnp", import.meta.url), "utf8"),
+				namespace,
+			);
+			process.stdout.write(
+				`---\n${stringify({ apiVersion: "v1", kind: "ConfigMap", metadata: { name, namespace }, data: { [file]: config } })}`,
+			);
+			pod.volumes = [...asArray(pod.volumes, "volumes"), { name, configMap: { name } }];
+			engine.volumeMounts = [
+				...asArray(engine.volumeMounts, "mounts"),
+				{ name, mountPath: "/app/dist/engine.capnp", subPath: file, readOnly: true },
+			];
+		}
 		if (role === "server") {
 			const pod = asRecord(template.spec, "pod");
 			const container = asRecord(asArray(pod.containers, "containers")[0], "container");
@@ -101,7 +121,6 @@ for (const resource of resources) {
 				"encryption-key": `\${HEPHAESTUS_SECURITY_ENCRYPTION_KEY}`,
 				"credential-encryption-key": `\${HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY}`,
 			};
-			asRecord(hephaestus.agent, "agent").enabled = `\${AGENT_ENABLED:false}`;
 			asRecord(hephaestus.integration, "integration").gitlab = {
 				enabled: `\${GITLAB_ENABLED:false}`,
 			};
@@ -179,7 +198,7 @@ for (const resource of resources) {
 								return false;
 							}
 							const target = match["kubernetes.io/metadata.name"];
-							if (target === namespace || target === `${namespace}-sandboxes`) {
+							if (target === namespace) {
 								return true;
 							}
 							if (

@@ -76,6 +76,12 @@ hephaestus:
     # Tests run background work by calling it, so no scheduler or claimer races them (ConditionalOnBackgroundWork).
     background-work:
         enabled: false
+    # The test server has an agent runtime, as the server that ships. Nothing listens at the address: a call that
+    # no test double takes is refused at once. Port 0 gives the listener for the calls of the runtime a free port.
+    runtime:
+        url: http://127.0.0.1:1
+        token: test-runtime-credential-that-is-not-real
+        port: 0
     conversation-loop:
         secret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     consent:
@@ -88,14 +94,7 @@ hephaestus:
             enabled: false
         # The development extension key's id: installed-client sign-in and its CORS origin under test.
         browser-extension-ids: ijkajblcbajjpjbknfgdiiiljipafiko
-    # Agent off in tests, pinned here rather than left to application.yml's AGENT_ENABLED default: the
-    # tests that need a resubmitter or the job event listener build it by hand, and some register a
-    # bean of the same type, so a leaked AGENT_ENABLED=true from server/.env would make the production
-    # bean a second candidate and let it settle signals before the test does.
     agent:
-        # Context pausing does not wait for deliberately leased fixture runs. Drain tests set their own bound.
-        drain-timeout: 0s
-        enabled: false
         capacity:
             # One Hephaestus slot, as a deployment with one worker that runs one turn: a question that a worker may start
             # says that Hephaestus answers other questions once any turn runs. Tests leave turns running, so a test that

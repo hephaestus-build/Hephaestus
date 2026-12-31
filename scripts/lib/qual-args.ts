@@ -15,7 +15,6 @@ export const COMMON = {
 	cluster: { type: "string", default: "hephaestus-qual" },
 	kubeconfig: { type: "string" },
 	namespace: { type: "string", default: "hephaestus" },
-	sandboxes: { type: "string", default: "hephaestus-sandboxes" },
 	out: { type: "string", default: OUT },
 	help: { type: "boolean", default: false },
 } as const satisfies ParseArgsOptionsConfig;
@@ -23,7 +22,7 @@ export const COMMON = {
 const COMMON_USAGE = `
 --target k3d       --kubeconfig <file> [--cluster <k3d cluster name>]
 --target staging   only under staging-hold.ts; QUAL_STAGING_EXEC runs a shell command on the host (such as \`ssh <host>\`)
-[--namespace hephaestus] [--sandboxes hephaestus-sandboxes] [--out <dir>]`;
+[--namespace hephaestus] [--out <dir>]`;
 
 export interface Common {
 	target: TargetName;
@@ -37,7 +36,6 @@ interface CommonValues {
 	cluster?: string | undefined;
 	kubeconfig?: string | undefined;
 	namespace?: string | undefined;
-	sandboxes?: string | undefined;
 	out?: string | undefined;
 	help?: boolean | undefined;
 }
@@ -83,7 +81,6 @@ export function commonFrom(
 			k3dCluster: values.cluster ?? "hephaestus-qual",
 			kubeconfig,
 			namespace: values.namespace ?? "hephaestus",
-			sandboxes: values.sandboxes ?? "hephaestus-sandboxes",
 		}),
 		command: ["node", path.relative(REPO, process.argv[1] ?? ""), ...process.argv.slice(2)]
 			.map((word) => (/\s/u.test(word) ? `'${word}'` : word))

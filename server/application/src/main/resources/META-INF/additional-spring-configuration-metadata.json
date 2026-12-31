@@ -19,13 +19,50 @@
     {
       "name": "hephaestus.integration.slack",
       "description": "Slack integration toggle and OAuth client credentials"
-    },
-    {
-      "name": "hephaestus.agent.image",
-      "description": "Shared image reference for the Pi practice and Hephaestus agent runtime"
     }
   ],
   "properties": [
+    {
+      "name": "hephaestus.runtime.url",
+      "type": "java.lang.String",
+      "description": "Internal URL of the workflow runtime."
+    },
+    {
+      "name": "hephaestus.runtime.token",
+      "type": "java.lang.String",
+      "description": "Shared secret for calls between the server and the workflow runtime."
+    },
+    {
+      "name": "hephaestus.runtime.port",
+      "type": "java.lang.Integer",
+      "description": "Port for callbacks from the workflow runtime.",
+      "defaultValue": 8098
+    },
+    {
+      "name": "hephaestus.evidence.bucket",
+      "type": "java.lang.String",
+      "description": "Versioned bucket for copies of evidence."
+    },
+    {
+      "name": "hephaestus.evidence.endpoint",
+      "type": "java.net.URI",
+      "description": "S3 service URL for evidence storage."
+    },
+    {
+      "name": "hephaestus.evidence.region",
+      "type": "java.lang.String",
+      "description": "Region of the evidence bucket."
+    },
+    {
+      "name": "hephaestus.evidence.access-key",
+      "type": "java.lang.String",
+      "description": "Access key ID for the evidence bucket."
+    },
+    {
+      "name": "hephaestus.evidence.secret-key",
+      "type": "java.lang.String",
+      "description": "Secret access key for the evidence bucket."
+    },
     {
       "name": "hephaestus.integration.github.sync.graphql-timeout",
       "type": "java.time.Duration",
@@ -73,19 +110,9 @@
       "sourceType": "de.tum.cit.aet.hephaestus.connections.integrations.slack.client.SlackProperties"
     },
     {
-      "name": "hephaestus.agent.image.reference",
-      "type": "java.lang.String",
-      "description": "Image reference used by Pi practice sandboxes and the Hephaestus container. Production must be digest-pinned (registry/path@sha256:<64 lowercase hex>)."
-    },
-    {
-      "name": "hephaestus.agent.image.require-digest",
-      "type": "java.lang.Boolean",
-      "description": "Refuses startup unless the agent image reference is pinned by digest."
-    },
-    {
       "name": "hephaestus.runtime.server.enabled",
       "type": "java.lang.Boolean",
-      "description": "Runs the server role, which serves the API, syncs provider work, runs the agent sandboxes and delivers feedback. Only the migration run turns it off. A server without it does not start.",
+      "description": "Runs the server role, which serves the API, syncs provider work, and delivers feedback. Only the migration run turns it off. A server without it does not start.",
       "sourceType": "de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole"
     },
     {
@@ -155,7 +182,7 @@
     {
       "name": "hephaestus.fabric.root",
       "type": "java.lang.String",
-      "description": "Local directory for the bare Git mirrors and the evidence folders of running reviews. The process must be able to write to it. Its contents are not durable application state.",
+      "description": "Local directory for the bare Git mirrors. The process must be able to write to it. Its contents are not durable application state.",
       "sourceType": "de.tum.cit.aet.hephaestus.work.fabric.FabricLayout"
     },
     {
@@ -323,11 +350,6 @@
       "name": "logging.structured.ecs.service.version",
       "type": "java.lang.String",
       "description": "Each log record names this version as its service version."
-    },
-    {
-      "name": "hephaestus.sandbox.kubernetes.namespace",
-      "type": "java.lang.String",
-      "description": "The dedicated Kubernetes namespace for this release's sandbox claims, Pods and warm pools."
     }
   ],
   "hints": [
@@ -367,19 +389,6 @@
         {
           "value": "30",
           "description": "One month"
-        }
-      ]
-    },
-    {
-      "name": "hephaestus.agent.image.reference",
-      "values": [
-        {
-          "value": "ghcr.io/hephaestus-build/agent:${spring.application.version}",
-          "description": "Follows this deployment's own image tag, so the pair always matches."
-        },
-        {
-          "value": "ghcr.io/hephaestus-build/agent@sha256:0000000000000000000000000000000000000000000000000000000000000000",
-          "description": "Production \u2014 digest-pinned. Imported by spring.config.import from the signed release asset."
         }
       ]
     }

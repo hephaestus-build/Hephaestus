@@ -3,12 +3,12 @@ import { CHART_PRESETS } from "@/areas/work/chart-level";
 import { filtersOf, filterText, narrow, type WorkQuery } from "@/areas/work/work-address";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 
-import type { ProviderReference, TimeBucketSize, UserInfo } from "@/api/types.gen";
+import type { TimeBucketSize } from "@/api/types.gen";
 import type { OverviewBlock } from "./overview-order";
 import type {
-	Noun,
 	OverviewFlow,
 	OverviewOpenWork,
+	OverviewReviewing,
 	OverviewYear,
 	WorkOverviewData,
 } from "./work-overview";
@@ -57,44 +57,20 @@ export type ChartDetailChart =
 	| { form: "bars"; series: readonly ChartSeries[] }
 	| { form: "lanes"; types: readonly OverviewOpenWork[] }
 	| { form: "steps"; flows: readonly OverviewFlow[] }
+	| { form: "share"; reviewing: readonly OverviewReviewing[] }
 	| { form: "calendar"; years: readonly OverviewYear[] };
-
-interface BreakdownRow {
-	key: string;
-	count?: number;
-	noun?: Noun;
-	/** The count per week, oldest first. */
-	weeks?: readonly number[];
-	/** What narrows the detail to this row. */
-	patch: WorkQuery;
-}
-
-/**
- * The data of the chart by one other cut. The rows of people stand in the order of their names,
- * never in the order of a number.
- */
-export type ChartBreakdown =
-	| { by: "place"; rows: readonly (BreakdownRow & { reference: ProviderReference })[] }
-	| { by: "person"; rows: readonly (BreakdownRow & { person: UserInfo })[] }
-	| {
-			by: "type";
-			rows: readonly (BreakdownRow & { label: string; provider: string; kind: string })[];
-	  };
 
 /** Everything that the detail of one chart shows. A part without data is left out. */
 export interface ChartDetailData {
 	period: WorkOverviewData["period"];
 	chart?: ChartDetailChart;
-	breakdowns?: readonly ChartBreakdown[];
 	/** The tools that the numbers come from. */
 	sources?: readonly ChartSource[];
 }
 
-/** One tool that the numbers of a chart come from, with its places in its own words. */
+/** One tool that the numbers of a chart come from. */
 export interface ChartSource {
 	provider: string;
-	/** How many places of each kind the tool holds here: 12 repositories, 3 teams. */
-	places?: readonly { count: number; noun: Noun }[];
 	/** When its data was last updated. Left out where no read says it. */
 	updatedAt?: Date;
 }
@@ -177,34 +153,11 @@ function seriesOf(
 	}));
 }
 
-function byPlace(overview: WorkOverviewData): ChartBreakdown | undefined {
-	const rows = (overview.places ?? []).flatMap((table) =>
-		table.rows.map((place) => ({
-			key: place.key,
-			reference: place.reference,
-			weeks: place.weeks,
-			patch: { place: [place.key] },
-		})),
-	);
-	return rows.length > 0 ? { by: "place", rows } : undefined;
-}
-
-function byPerson(overview: WorkOverviewData): ChartBreakdown | undefined {
-	const rows = (overview.newcomers?.rows ?? [])
-		.map(({ person }) => ({
-			key: person.login,
-			person,
-			patch: { person: [person.login] },
-		}))
-		.sort((a, b) => a.key.localeCompare(b.key));
-	return rows.length > 0 ? { by: "person", rows } : undefined;
-}
-
 function chartOf(
 	{ chart, query }: ChartDetailTarget,
 	overview: WorkOverviewData,
 	typeKey: (provider: string, kind: string) => string | undefined,
-): Pick<ChartDetailData, "chart" | "breakdowns"> & { providers: readonly string[] } {
+): Pick<ChartDetailData, "chart"> & { providers: readonly string[] } {
 	switch (chart) {
 		case "measures": {
 			const series = seriesOf(overview, query, typeKey);
@@ -240,20 +193,12 @@ function chartOf(
 				providers: years.map(({ provider }) => provider),
 			};
 		}
-		case "places": {
-			const cut = byPlace(overview);
+		case "reviewing": {
+			const reviewing = overview.reviewing ?? [];
 			return {
-				breakdowns: cut && [cut],
-				providers: (overview.places ?? []).map(({ provider }) => provider),
+				chart: reviewing.length > 0 ? { form: "share", reviewing } : undefined,
+				providers: reviewing.map(({ provider }) => provider),
 			};
-		}
-		case "newcomers": {
-			const cut = byPerson(overview);
-			return { breakdowns: cut && [cut], providers: [] };
-		}
-		case "reviewing":
-		case "trends": {
-			return { providers: [] };
 		}
 	}
 }
@@ -261,7 +206,7 @@ function chartOf(
 /**
  * The detail of one chart of the overview, for the filters of its drawer. The host reads the
  * overview again for the period and the filters of the drawer, so the card and one mark of it
- * give the same body with other data. Without a chart and without a cut there is no detail.
+ * give the same body with other data. Without a chart there is no detail.
  */
 export function chartDetailOf(
 	overview: WorkOverviewData,
@@ -270,31 +215,26 @@ export function chartDetailOf(
 ): ChartDetailData | undefined {
 	const ofTool = <Row extends { provider: string }>(rows: readonly Row[] | undefined) =>
 		rows?.filter((row) => target.provider === undefined || row.provider === target.provider);
-	const { providers, chart, breakdowns } = chartOf(
+	const { providers, chart } = chartOf(
 		target,
 		{
 			...overview,
 			measures: ofTool(overview.measures),
 			openWork: ofTool(overview.openWork),
 			flows: ofTool(overview.flows),
-			places: ofTool(overview.places),
+			reviewing: ofTool(overview.reviewing),
 			years: ofTool(overview.years),
 		},
 		typeKey,
 	);
-	if (chart === undefined && breakdowns === undefined) {
+	if (chart === undefined) {
 		return undefined;
 	}
-	const sources = [...new Set(providers)].map((provider) => {
-		const places = (overview.places ?? [])
-			.filter((table) => table.provider === provider && table.total > 0)
-			.map(({ total, noun }) => ({ count: total, noun }));
-		return { provider, places: places.length > 0 ? places : undefined };
-	});
+	const sources = [...new Set(providers)].map((provider) => ({ provider }));
+
 	return {
 		period: overview.period,
 		chart,
-		breakdowns,
 		sources: sources.length > 0 ? sources : undefined,
 	};
 }

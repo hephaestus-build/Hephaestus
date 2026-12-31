@@ -84,6 +84,11 @@ public record ActivityWorkDTO(
                         .collect(Collectors.toMap(action -> action.kind().name(), action -> action.count())));
     }
 
+    public ActivityWorkDTO withOutcome(@Nullable ActivityOutcomeDTO review) {
+        return new ActivityWorkDTO(
+                id, work, actions, lastOccurredAt, people, occurrences, itemId, hasLinkedWork, review);
+    }
+
     public record ActivityOccurrenceDTO(
             @NonNull ActivityKind kind,
             @NonNull Instant occurredAt,

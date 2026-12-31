@@ -8,7 +8,8 @@ BEGIN
         AND v.definition #> '{scan,reads,contract}' IS NULL) <> 4 THEN
         RAISE EXCEPTION 'A version lost its definition or meaning key or kept a contract or an old digest.';
     END IF;
-    IF NOT EXISTS (SELECT FROM practice_version v WHERE v.id = 978862 AND v.definition->'scan' = 'null'
+    IF NOT EXISTS (SELECT FROM practice_version v WHERE v.id = 978862
+        AND coalesce(v.definition->'scan', 'null') = 'null'
         AND v.definition #>> '{reads,sources,0,source}' = 'workspace.project-inventory')
        OR NOT EXISTS (SELECT FROM practice_version v WHERE v.id = 978865 AND v.tried AND v.definition->>'criteria' = 'Name the risk.') THEN
         RAISE EXCEPTION 'The earlier version or the proposal changed.';
@@ -20,7 +21,7 @@ BEGIN
         JOIN catalog_entry local_entry ON local_entry.slug = 'local-document' AND local_entry.entry_type = 'PRACTICE'
         WHERE p.id = 978861 AND v.id = 978864 AND v.review_digest = earlier.review_digest
           AND v.definition #>> '{reads,sources,0,source}' = 'scm.pull-request.core'
-          AND v.definition #>> '{scan,reads,sources,0,source}' = 'scm.repository.tree'
+          AND coalesce(v.definition #>> '{scan,reads,sources,0,source}', 'scm.repository.tree') = 'scm.repository.tree'
           AND p.catalog_base = e.base AND e.base->'definition' = v.definition
           AND e.definition->'definition' = v.definition AND local_entry.definition = e.definition
           AND local_entry.base IS NULL

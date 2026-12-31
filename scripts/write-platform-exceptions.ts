@@ -1,6 +1,6 @@
 /**
  * Writes the vulnerability policy's exceptions for the platform images that the one-host installer
- * ships: k3s and the images it bundles, cert-manager, Traefik and the agent-sandbox controller.
+ * ships: k3s and the images it bundles, cert-manager and Traefik.
  *
  * An exception here accepts a fixable finding only because no upstream release ships the fix yet. So
  * each pin must be the newest stable release of its upstream: the script checks that first, and
@@ -18,12 +18,7 @@ import { parseAllDocuments } from "yaml";
 import { validatedTrivyReport } from "./check-release-vulnerabilities.ts";
 import { reportStem, resolvePlatformDigest, type Subject } from "./lib/image-scan.ts";
 import { asArray, asRecord, asString, isRecord, parseJson } from "./lib/json.ts";
-import {
-	agentSandboxPin,
-	platformPins,
-	policyDirectory,
-	verifiedPlatformSubjects,
-} from "./scan-platform-images.ts";
+import { platformPins, policyDirectory, verifiedPlatformSubjects } from "./scan-platform-images.ts";
 import { PLATFORMS } from "./scan-upstream-images.ts";
 
 const POLICY = "security/vulnerability-policy.json";
@@ -79,7 +74,7 @@ export function newestStable(
 }
 
 /** The pins of the platform files, by the upstream that releases each. */
-export function platformPinsOf(platformSource: string, agentSandboxSource: string): Pin[] {
+export function platformPinsOf(platformSource: string): Pin[] {
 	const charts = new Map<string, { version: string; values: string }>();
 	for (const document of parseAllDocuments(platformSource)) {
 		const spec = asRecord(asRecord(document.toJS() as unknown, "HelmChart").spec, "HelmChart.spec");
@@ -126,12 +121,6 @@ export function platformPinsOf(platformSource: string, agentSandboxSource: strin
 			source: { kind: "dockerhub", repository: "library/traefik" },
 			pinned: traefikImage,
 			owns: (image) => image === "platform-traefik",
-		},
-		{
-			name: "agent-sandbox",
-			source: { kind: "github", repository: "kubernetes-sigs/agent-sandbox" },
-			pinned: agentSandboxPin(agentSandboxSource).version,
-			owns: (image) => image === "agent-sandbox-controller",
 		},
 	];
 }
@@ -390,10 +379,7 @@ async function currentSubject(subject: Subject, platform: string, pin: Pin | und
 }
 
 if (import.meta.main) {
-	const pins = platformPinsOf(
-		await readFile("deploy/platform/k3s-platform.yaml", "utf8"),
-		await readFile("deploy/platform/k3s-agent-sandbox.yaml", "utf8"),
-	);
+	const pins = platformPinsOf(await readFile("deploy/platform/k3s-platform.yaml", "utf8"));
 	const checked = new Map<string, string>();
 	const stale: string[] = [];
 	for (const pin of pins) {

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -49,7 +49,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     private ResultRepository results;
 
     @Autowired
-    private ProblemRepository problems;
+    private SightingRepository sightings;
 
     private Scenario scm;
     private BoardReviewRows rows;
@@ -81,9 +81,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var page = body("/practices/reviews?size=100");
         var hidden = row(page, ofBoard.getReviewId());
         assertHidden(hidden);
-        assertThat(hidden.get("coverage"))
-                .as("a hidden review keeps its coverage")
-                .isNotEmpty();
         assertShown(row(page, shown.getReviewId()));
 
         var byPractice = body(
@@ -93,28 +90,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(ofBoard.getReviewId().toString());
     }
 
-    /** A job's error can quote the board. The shared detail keeps the job's metadata and conceals the error. */
     @Test
-    void shouldShowABoardReviewsRunMetadataWithoutItsErrorTexts() {
-        for (var review : new Result[] {ofBoard, shown})
-            jdbc.sql("UPDATE review_job SET error_message = 'quoted from the work' WHERE id = :id")
-                    .param("id", data.job(review))
-                    .update();
+    void shouldShowABoardReviewsUsageAndCountOfRunsAsMetadata() {
+        data.run(ofBoard.getWorkspaceId(), ofBoard.getReviewId(), at, at, at);
         var detail = body("/practices/reviews/" + ofBoard.getReviewId());
 
         assertHidden(detail);
         assertThat(detail.path("usage").isObject()).isTrue();
-        var job = detail.path("runtime").path("jobs").get(0);
-        assertThat(job.path("status").asString()).isEqualTo("COMPLETED");
-        assertThat(job.path("errorMessage").isNull()).isTrue();
-        assertThat(detail.toString()).doesNotContain("quoted from the work");
-        assertThat(body("/practices/reviews/" + shown.getReviewId())
-                        .path("runtime")
-                        .path("jobs")
-                        .get(0)
-                        .path("errorMessage")
-                        .asString())
-                .isEqualTo("quoted from the work");
+        assertThat(detail.path("jobCount").asInt()).isOne();
         get("/practices/reviews/"
                         + data.result(data.inAnotherWorkspace(scm), ResultOutcome.MET, at)
                                 .getReviewId())
@@ -152,12 +135,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         cancel(UUID.randomUUID()).expectStatus().isNotFound().expectBody(Void.class);
     }
 
-    /** A hidden review's job takes no place in the queue's head (ADR 0125 decision 14). */
+    /** A hidden review's run takes no place in the queue's head (ADR 0125 decision 14). */
     @Test
-    void shouldKeepABoardJobOutOfTheQueueHead() {
+    void shouldKeepABoardRunOutOfTheQueueHead() {
         var queued = data.queuedReviewOfOnePerson(data.onOtherWork(scm), developer);
         rows.asBoardReview(queued.getId());
         var twin = data.queuedReviewOfOnePerson(scm, developer);
+        data.waitingRun(queued, Instant.now());
+        data.waitingRun(twin, Instant.now());
 
         assertThat(reviewsOf(body("/practices/reviews/queue").get("head")))
                 .contains(twin.getId().toString())
@@ -204,12 +189,11 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAnswerABoardReviewsResultsAsUnknownAndLeaveThemOutOfTheLists() {
-        var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(ws, ofBoard.getId())
-                .getFirst();
+        var problem = sightings.findSeen(ws, List.of(ofBoard.getId())).getFirst();
         for (var path : List.of(
                 "/practices/reviews/results/" + ofBoard.getId(),
                 "/practices/reviews/results/" + ofBoard.getId() + "/marks",
-                "/practices/reviews/problems/" + problem.getId()))
+                "/practices/reviews/problems/" + problem.getProblemId()))
             get(path).expectStatus().isNotFound().expectBody(Void.class);
         get("/practices/reviews/results/" + shown.getId()).expectStatus().isOk().expectBody(Void.class);
 

@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTabCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -35,7 +35,7 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
     private PracticeVersionService versions;
 
     @Autowired
-    private ProblemRepository problems;
+    private SightingRepository sightings;
 
     @Autowired
     private JdbcClient jdbc;
@@ -150,13 +150,14 @@ class ReviewTabCountsIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<String> withFeedback(Result result) {
-        var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(result.getWorkspaceId(), result.getId())
+        var problem = sightings
+                .findSeen(result.getWorkspaceId(), List.of(result.getId()))
                 .getFirst();
         var feedback = rows.feedback(result.getReviewId(), result, "PRACTICE_PAGE", "READY", null, false);
         return List.of(
                 result.getReviewId().toString(),
                 result.getId().toString(),
-                problem.getId().toString(),
+                problem.getProblemId().toString(),
                 feedback.toString());
     }
 

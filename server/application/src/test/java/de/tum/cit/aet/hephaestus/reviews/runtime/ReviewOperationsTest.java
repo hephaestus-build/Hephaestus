@@ -1,0 +1,218 @@
+package de.tum.cit.aet.hephaestus.reviews.runtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMethodVerifier;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
+
+@Tag("unit")
+class ReviewOperationsTest {
+    private final RunAuthority authority = mock(RunAuthority.class);
+    private final PinnedEvidence evidence = mock(PinnedEvidence.class);
+    private final StepDetails details = mock(StepDetails.class);
+    private final RunHistory history = mock(RunHistory.class);
+    private final ReviewOperations operations = new ReviewOperations(
+            authority,
+            mock(RuntimePackages.class),
+            evidence,
+            details,
+            mock(RunOutcomes.class),
+            mock(RuntimePayments.class),
+            mock(ReviewMemberAiPolicy.class),
+            mock(ReviewMethodVerifier.class),
+            history,
+            mock(AccountIdentityQuery.class),
+            new RunSections(List.of()));
+    private final JsonNode pin = RuntimeProtocol.object().put("revision", "1");
+    private static final String STEP = "b".repeat(64);
+    private final UUID source = UUID.randomUUID();
+    private final String text = "a".repeat(524_287) + "\uD83D\uDE00" + "end";
+    private final Review review = Review.builder()
+            .workspaceId(5)
+            .id(UUID.randomUUID())
+            .audience(ReviewAudience.OPERATIONAL)
+            .kind(ReviewKind.TRIAL)
+            .requestedById(8L)
+            .checks(checks())
+            .runtimePin(pin)
+            .status(ReviewStatus.RUNNING)
+            .build();
+    private ReviewRun run =
+            new ReviewRun(5, review.getId(), RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
+
+    private JsonNode checks() {
+        var checks = RuntimeProtocol.object();
+        checks.putObject("experiment")
+                .put("sourceRun", source.toString())
+                .putObject("originalOutput")
+                .put("id", STEP)
+                .put("digest", CanonicalDigest.sha256Hex(text));
+        return checks;
+    }
+
+    private JsonNode invoke(boolean permitted, String op, JsonNode body) {
+        var locked = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of());
+        when(authority.held(eq(5L), eq(run.getRunId()), any()))
+                .thenAnswer(i ->
+                        i.<Function<RunAuthority.Locked, Object>>getArgument(2).apply(locked));
+        when(evidence.permits(locked.access(), review.getId(), run.getRunId(), pin))
+                .thenReturn(permitted);
+        return operations.invoke(locked.binding(), op, body);
+    }
+
+    private static ObjectNode step(String id) {
+        return RuntimeProtocol.object().put("op", "step").put("id", id);
+    }
+
+    @Test
+    void shouldReturnTheNamedStepInPartsWithoutSplittingACharacter() {
+        when(history.step(any(), eq(source), eq(STEP))).thenReturn(new RunDetailDTO("available", text));
+        var first = invoke(true, "context", step(STEP)).required("value");
+        assertThat(first.path("text").asString()).hasSize(524_287);
+        var next = invoke(
+                        true,
+                        "context",
+                        step(STEP).put("cursor", first.path("cursor").asString()))
+                .required("value");
+        assertThat(first.path("text").asString() + next.path("text").asString()).isEqualTo(text);
+        assertThat(next.has("cursor")).isFalse();
+    }
+
+    @Test
+    void shouldRefuseEveryStepThatTheTrialDoesNotName() {
+        assertThatThrownBy(() -> invoke(true, "context", step("a".repeat(64)))).hasMessage("denied");
+        assertThatThrownBy(() -> invoke(false, "context", step(STEP))).hasMessage("denied");
+        verifyNoInteractions(history);
+        when(history.step(any(), eq(source), eq(STEP))).thenReturn(new RunDetailDTO("expired", null));
+        assertThat(invoke(true, "context", step(STEP)))
+                .isEqualTo(RuntimeProtocol.object().put("state", "expired"));
+    }
+
+    private ReviewRun continuing(UUID earlier) {
+        return new ReviewRun(
+                5, review.getId(), RuntimeProtocol.object(), RuntimeProtocol.object(), earlier, Instant.EPOCH);
+    }
+
+    private static ObjectNode earlier(String id) {
+        return RuntimeProtocol.object().put("op", "earlier").put("id", id);
+    }
+
+    private static final JsonNode UNAVAILABLE = RuntimeProtocol.object().put("state", "unavailable");
+
+    @Test
+    void shouldReadOnlyTheRunThatItContinuesAndOnlyWhileThatRunMayReadItsSource() {
+        assertThatThrownBy(() -> invoke(true, "context", earlier(STEP))).hasMessage("denied");
+
+        run = continuing(source);
+        when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP)).thenReturn(Optional.empty());
+        assertThat(invoke(true, "context", earlier(STEP))).isEqualTo(UNAVAILABLE);
+        verify(details, never()).detail(any(), any(), any(), any(), any(), any());
+
+        var before = UUID.randomUUID();
+        var access = RuntimeBinding.of(review, source).access("run", source);
+        var step = new RunHistory.KeptStep(before, source, access, pin, "d".repeat(64));
+        when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP)).thenReturn(Optional.of(step));
+        when(details.detail(access, before, source, pin, STEP, "d".repeat(64)))
+                .thenReturn(new StepDetails.Detail("available", text));
+        var first = invoke(true, "context", earlier(STEP)).required("value");
+        var next = invoke(
+                        true,
+                        "context",
+                        earlier(STEP).put("cursor", first.path("cursor").asString()))
+                .required("value");
+        assertThat(first.path("text").asString() + next.path("text").asString()).isEqualTo(text);
+
+        // The source closes while the bucket answers.
+        when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP))
+                .thenReturn(Optional.of(step))
+                .thenReturn(Optional.empty());
+        assertThat(invoke(true, "context", earlier(STEP))).isEqualTo(UNAVAILABLE);
+
+        when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP)).thenReturn(Optional.of(step));
+        when(details.detail(access, before, source, pin, STEP, "d".repeat(64)))
+                .thenReturn(new StepDetails.Detail("expired", null));
+        assertThat(invoke(true, "context", earlier(STEP)))
+                .isEqualTo(RuntimeProtocol.object().put("state", "expired"));
+    }
+
+    @Test
+    void shouldKeepATextForThePeopleOfTheEarlierTextsThatItContinues() {
+        var part = RuntimeProtocol.object()
+                .put("id", STEP)
+                .put("digest", "c".repeat(64))
+                .put("part", 1)
+                .put("parts", 1)
+                .put("text", "one");
+        part.putArray("continued").add("e".repeat(64));
+        assertThatThrownBy(() -> invoke(true, "detail", part)).hasMessage("denied");
+        run = continuing(source);
+        assertThatThrownBy(() -> invoke(true, "detail", part.deepCopy().put("continued", "e")))
+                .hasMessage("invalid");
+        invoke(true, "detail", part);
+        verify(details)
+                .keepDetail(
+                        any(),
+                        eq(review.getId()),
+                        eq(run.getRunId()),
+                        eq(pin),
+                        eq(new StepDetails.DetailPart(STEP, "c".repeat(64), 1, 1, "one")),
+                        eq(List.of(new StepDetails.KeptDetail(source, "e".repeat(64)))));
+    }
+
+    @Test
+    void shouldKeepAWellFormedPartOnlyWhileTheRunIsActive() {
+        var body = RuntimeProtocol.object()
+                .put("id", STEP)
+                .put("digest", "c".repeat(64))
+                .put("part", 1)
+                .put("parts", 2)
+                .put("text", "one");
+        for (var bad : List.of(
+                body.deepCopy().put("text", ""),
+                body.deepCopy().put("part", 3),
+                body.deepCopy().put("parts", 65),
+                body.deepCopy().put("id", "x"),
+                body.deepCopy().put("extra", 1)))
+            assertThatThrownBy(() -> invoke(true, "detail", bad)).hasMessage("invalid");
+        assertThat(invoke(true, "detail", body).path("id").asString()).isEqualTo(STEP);
+        verify(details)
+                .keepDetail(
+                        any(),
+                        eq(review.getId()),
+                        eq(run.getRunId()),
+                        eq(pin),
+                        eq(new StepDetails.DetailPart(STEP, "c".repeat(64), 1, 2, "one")),
+                        eq(List.of()));
+        review.requestCancel();
+        assertThatThrownBy(() -> invoke(true, "detail", body)).hasMessage("stale");
+    }
+}

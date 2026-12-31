@@ -11,47 +11,38 @@ reviewOn:
   state: {}
 about: AUTHOR
 reads:
+  extensions:
+    - ".c"
+    - ".cc"
+    - ".cjs"
+    - ".cpp"
+    - ".cs"
+    - ".cts"
+    - ".cxx"
+    - ".go"
+    - ".h"
+    - ".hpp"
+    - ".java"
+    - ".js"
+    - ".jsx"
+    - ".kt"
+    - ".kts"
+    - ".m"
+    - ".mjs"
+    - ".mm"
+    - ".mts"
+    - ".php"
+    - ".py"
+    - ".rb"
+    - ".rs"
+    - ".swift"
+    - ".ts"
+    - ".tsx"
   sources:
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.repository.tree
       need: OPTIONAL
-scan:
-  itemKind: scm.file
-  include:
-    - "**/*.swift"
-    - "**/*.kt"
-    - "**/*.kts"
-    - "**/*.java"
-    - "**/*.ts"
-    - "**/*.tsx"
-    - "**/*.mts"
-    - "**/*.cts"
-    - "**/*.js"
-    - "**/*.jsx"
-    - "**/*.mjs"
-    - "**/*.cjs"
-    - "**/*.cs"
-    - "**/*.go"
-    - "**/*.rs"
-    - "**/*.py"
-    - "**/*.rb"
-    - "**/*.php"
-    - "**/*.m"
-    - "**/*.mm"
-    - "**/*.c"
-    - "**/*.h"
-    - "**/*.cc"
-    - "**/*.cpp"
-    - "**/*.cxx"
-    - "**/*.hpp"
-  exclude: []
-  context:
-    - "**/*"
-  reads:
-    sources:
-      - source: scm.repository.tree
-        need: COMPLETE
 reviewedBy:
   by: HEPHAESTUS
   limits: []
@@ -62,13 +53,7 @@ guidance:
   goingWell: Application code logs through the logger, never print
   visualAlt: print("Save failed") writes plain text Save failed to the console, with no level to filter by. log.error("Save failed") writes ERROR Save failed to the platform log, so it is filterable by level.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
-
-## On a change
-Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
-
-## Sources
-For an ITEM, the captured diff bounds the change. For a SCAN, the assigned file and pinned tree establish present state. Shared context is limited to the declared capture.
+Review the selected code at its pinned commit. Judge only what the captured diff introduces or materially changes. Use the declared context to check the change. Before you report a problem, show what the change introduced, made worse or required for this event. Do not claim to have compiled or executed code.
 
 ---
 
@@ -78,10 +63,7 @@ REVIEW FOCUS: diagnostic messages selected go through the platform's logger, not
 Judge one thing about the selected application code: when it reports a diagnostic — a state, an error, a step reached — does it use the platform's logger or print-style output? Print-style output is the closed list `print(`, `debugPrint(`, `dump(` (Swift), `printf(` (Objective-C), `println(`/`print(` (Kotlin), `System.out.println`/`System.err.println`/`printStackTrace()` (JVM), `console.log/debug/info/warn/error` (TypeScript and JavaScript in application code), `print(` (Python). A logger is `Logger(subsystem:category:)`, the `os_log` functions or `NSLog`/`NSLogv`, which write to the Apple system log (Swift and Objective-C), Android's `android.util.Log` (`Log.v/d/i/w/e/wtf`, whatever its tag) or Timber, SLF4J/Log4j/`java.util.logging`, a `winston`/`pino`/framework logger, Python `logging`. Print-style output is not a lapse where it is the program's output: a command-line tool, a script, a build step, a test, a playground, a `#Preview`, or a `DEBUG`-only block (`#if DEBUG`) that removes itself from release. Exclude credential-bearing diagnostics that `avoids-insecure-defaults-and-over-broad-permissions` owns. The scope paragraphs select which diagnostic calls to judge.
 
 ## Applicability
-This is a gate for a review of a change. It applies when the added lines contain a diagnostic call that the standard judges: a print-style call from the closed list, or a platform logger call. Record DOES_NOT_APPLY, name the fact, and stop when the added lines contain no such call. A diagnostic that can carry credential material is not one this practice judges: `avoids-insecure-defaults-and-over-broad-permissions` owns it. When every added diagnostic is such a call, record DOES_NOT_APPLY and name it, and never record MET for it. Record COULD_NOT_DETERMINE only when the decision turns on whether a file is an application target or a tool, and neither the diff nor the checkout tells. Name that file. In a scan, the In a scan section decides.
-
-## In a scan
-Judge every diagnostic call in this file. Preserve deliberate program output and platform logger calls. A file with no diagnostic call does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+This is a gate for a review of a change. It applies when the added lines contain a diagnostic call that the standard judges: a print-style call from the closed list, or a platform logger call. Record DOES_NOT_APPLY, name the fact, and stop when the added lines contain no such call. A diagnostic that can carry credential material is not one this practice judges: `avoids-insecure-defaults-and-over-broad-permissions` owns it. When every added diagnostic is such a call, record DOES_NOT_APPLY and name it, and never record MET for it. Record COULD_NOT_DETERMINE only when the decision turns on whether a file is an application target or a tool, and neither the diff nor the checkout tells. Name that file.
 
 ## Sources
 1. The diff with markers and the file list: each added print-style or logger call, the file it lands in, and whether a `#if DEBUG` or a test target encloses it. It establishes what was added where. It never establishes what an unchanged file does.

@@ -78,7 +78,7 @@ await test("a pull request does not alias from a default-branch commit whose run
 });
 
 const published = async () => true;
-// The base predates a rename: it published `application-server` and `agent-pi`, not `server` and `agent`.
+// The base predates a rename: it published `application-server` and `agent-pi`, not `server` and `runtime`.
 const renamed = async () => ["application-server", "agent-pi", "postgres"];
 
 await test("a base that published no image under a name this checkout builds leaves every image to build", async () => {
@@ -86,7 +86,7 @@ await test("a base that published no image under a name this checkout builds lea
 	assert.equal(
 		await resolveAliasBase(main, "main", { ...base, published, inventory: renamed }, [
 			"server",
-			"agent",
+			"runtime",
 			"postgres",
 		]),
 		undefined,
@@ -96,8 +96,8 @@ await test("a base that published no image under a name this checkout builds lea
 		await resolveAliasBase(
 			main,
 			"main",
-			{ ...base, published, inventory: async () => ["server", "postgres"] },
-			["server", "agent", "postgres"],
+			{ ...base, published, inventory: async () => ["server", "agent", "postgres"] },
+			["server", "runtime", "postgres"],
 		),
 		undefined,
 	);
@@ -106,8 +106,8 @@ await test("a base that published no image under a name this checkout builds lea
 		await resolveAliasBase(
 			main,
 			"main",
-			{ ...base, published, inventory: async () => ["webapp", "server", "agent", "postgres"] },
-			["server", "agent", "postgres"],
+			{ ...base, published, inventory: async () => ["webapp", "server", "runtime", "postgres"] },
+			["server", "runtime", "postgres"],
 		),
 		main,
 	);

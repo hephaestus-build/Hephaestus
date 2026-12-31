@@ -16,17 +16,6 @@ reads:
       need: COMPLETE
     - source: scm.repository.tree
       need: OPTIONAL
-scan:
-  itemKind: scm.file
-  include:
-    - "**/*"
-  exclude: []
-  context:
-    - "**/*"
-  reads:
-    sources:
-      - source: scm.repository.tree
-        need: COMPLETE
 reviewedBy:
   by: HEPHAESTUS
   limits: []
@@ -37,13 +26,7 @@ guidance:
   goingWell: New access grants exactly what it needs and no more
   visualAlt: With any origin allowed, both app.test and evil.test read the API. With the named origin https://app.test, app.test reads and evil.test cannot read.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
-
-## On a change
-Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
-
-## Sources
-For an ITEM, the captured diff bounds the change. For a SCAN, the assigned file and pinned tree establish present state. Shared context is limited to the declared capture.
+Review the selected code at its pinned commit. Judge only what the captured diff introduces or materially changes. Use the declared context to check the change. Before you report a problem, show what the change introduced, made worse or required for this event. Do not claim to have compiled or executed code.
 
 ---
 
@@ -60,10 +43,7 @@ Code should start locked down and open only what it can justify. Hunt the select
 Spotting one tightened setting (an ATS flag removed, say) does not discharge the hunt; finish every class. A candidate sink class establishes what to inspect, not an automatic defect. Clean: a setting correctly scoped, least-privilege or tightened; a widening whose quoted purpose and captured constraints establish an appropriate exception. A reason, or a test, sample or local filename, does not by itself make exposure safe: verify the actual boundary, the permitted audience and the applicable safeguards from the captured evidence. The absence of an insecure setting is a clean baseline, not a hardening act.
 
 ## Applicability
-This is a gate for a review of a change. It applies when the selected lines add, change or remove a setting or an exposure call of one of the six sink classes, or weaken a guard on one. Record DOES_NOT_APPLY, name the fact, and stop only after you walked every sink class and found that the selected lines touch none. State what you found for the credential-exposure class first. A line that the standard leaves out touches no setting: a value that the captured evidence shows is published for anyone, a nonfunctional placeholder credential, or a credential confined to a test fixture that no shipped target contains. When every candidate line is such a line, record DOES_NOT_APPLY and name the evidence. Never record MET for such a line, and never state that the change is secure. Record MET or NOT_MET only for a setting that the standard covers, when the captured evidence settles it. Record COULD_NOT_DETERMINE only while a fact that decides it stays unresolved, such as where the value comes from, what it contains or who can reach it, and name the fact that would settle it. In a scan, the In a scan section decides.
-
-## In a scan
-Judge every applicable setting and exposure call in this file against the six sink classes. Establish the boundary and permitted audience. A file with no applicable setting or exposure call does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+This is a gate for a review of a change. It applies when the selected lines add, change or remove a setting or an exposure call of one of the six sink classes, or weaken a guard on one. Record DOES_NOT_APPLY, name the fact, and stop only after you walked every sink class and found that the selected lines touch none. State what you found for the credential-exposure class first. A line that the standard leaves out touches no setting: a value that the captured evidence shows is published for anyone, a nonfunctional placeholder credential, or a credential confined to a test fixture that no shipped target contains. When every candidate line is such a line, record DOES_NOT_APPLY and name the evidence. Never record MET for such a line, and never state that the change is secure. Record MET or NOT_MET only for a setting that the standard covers, when the captured evidence settles it. Record COULD_NOT_DETERMINE only while a fact that decides it stays unresolved, such as where the value comes from, what it contains or who can reach it, and name the fact that would settle it.
 
 ## Sources
 1. The annotated diff: the added lines with their markers, and any removed or weakened guard line. It establishes every candidate sink the change introduces — a closed corpus you can walk — and any in-diff comment or profile guard that justifies a widening. It never establishes that the existing configuration is sound, that unchanged settings are safe, or that the system has no other exposure.

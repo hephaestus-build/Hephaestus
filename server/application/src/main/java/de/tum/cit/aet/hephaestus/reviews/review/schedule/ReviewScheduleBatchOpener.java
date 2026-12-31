@@ -2,12 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Duration;
 import java.time.Instant;
@@ -28,8 +24,6 @@ public class ReviewScheduleBatchOpener {
     private final ReviewBatchCostEstimator costs;
     private final ReviewBatchProperties properties;
     private final WorkspaceQueries workspaces;
-    private final ReviewRepository reviews;
-    private final ScanScopes scanScopes;
 
     @Transactional
     @WorkspaceAgnostic("Opens a globally selected due schedule using its stored workspace")
@@ -44,17 +38,9 @@ public class ReviewScheduleBatchOpener {
         if (batches.existsByWorkspaceIdAndStatusIn(
                 schedule.getWorkspaceId(), List.of(ReviewBatchStatus.RUNNING, ReviewBatchStatus.PAUSED)))
             return ReviewScheduleOutcome.SKIPPED_BATCH_UNDER_WAY;
-        if (scanScopes.contains(schedule.getKind())
-                && reviews.existsByWorkspaceIdAndKindAndStatusIn(
-                        schedule.getWorkspaceId(), ReviewKind.SCAN, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING)))
-            return ReviewScheduleOutcome.SKIPPED_BATCH_UNDER_WAY;
-        Instant
-                from =
-                        schedule.getLookbackDays() == null
-                                ? null
-                                : now.minus(Duration.ofDays(schedule.getLookbackDays())),
-                to = from == null ? null : now;
-        var selected = scope.select(schedule.getWorkspaceId(), schedule.getKind(), from, to, properties.maxItems() + 1);
+        var from = now.minus(Duration.ofDays(schedule.getLookbackDays()));
+        var selected =
+                scope.select(schedule.getWorkspaceId(), schedule.getKind(), from, now, properties.maxItems() + 1);
         if (selected.isEmpty()) return ReviewScheduleOutcome.SKIPPED_EMPTY_SCOPE;
         if (selected.size() > properties.maxItems()) return ReviewScheduleOutcome.SKIPPED_SCOPE_TOO_LARGE;
         var batch = ReviewBatch.builder()
@@ -64,9 +50,8 @@ public class ReviewScheduleBatchOpener {
                 .origin(ReviewBatchOrigin.SCHEDULE)
                 .scheduleId(scheduleId)
                 .fromAt(from)
-                .toAt(to)
+                .toAt(now)
                 .status(ReviewBatchStatus.RUNNING)
-                .budgetUsd(schedule.getBudgetUsd())
                 .estimatedItems(selected.size())
                 .estimatedCostUsd(
                         costs.estimateTotalUsd(schedule.getWorkspaceId(), schedule.getKind(), selected.size()))

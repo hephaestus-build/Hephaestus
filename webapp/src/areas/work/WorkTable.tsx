@@ -1,5 +1,5 @@
 import { ChevronRightIcon } from "lucide-react";
-import { useId, type ReactElement } from "react";
+import { type ReactElement, type ReactNode, useId } from "react";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Spark } from "@/components/patterns/metrics/Spark";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -27,6 +27,10 @@ export interface WorkTableProps extends Links {
 	groupBy: WorkGroup;
 	options: readonly { key: WorkGroup; label: string; link: ReactElement }[];
 	state: WorkTableState;
+	/** An action on the work of all groups, such as its copy as text. It leaves with the last group. */
+	action?: ReactNode;
+	/** The name of the one tool that the page shows. Without it the page shows the work of several. */
+	toolName?: string;
 }
 
 function Count({ count }: { count: GroupCount }) {
@@ -73,9 +77,17 @@ function GroupRow({
 	group,
 	columns,
 	countLabel,
+	namesTool,
 	itemLink,
-}: { group: WorkTableGroup; columns: Columns; countLabel: string } & Links) {
+}: {
+	group: WorkTableGroup;
+	columns: Columns;
+	countLabel: string;
+	namesTool: boolean;
+} & Links) {
 	const { name, items, latest, weeks, count } = group;
+	const tool = namesTool ? group.tool : undefined;
+	const fullName = tool === undefined ? name : `${name}, ${tool}`;
 	return (
 		<Collapsible render={<TableBody />}>
 			<TableRow variant="static">
@@ -83,12 +95,15 @@ function GroupRow({
 					<div className="flex min-w-0 items-center gap-2">
 						<CollapsibleTrigger
 							render={<Button variant="ghost" size="icon-sm" />}
-							aria-label={name}
+							aria-label={fullName}
 							className="group/disclosure"
 						>
 							<ChevronRightIcon className="group-data-open/disclosure:rotate-90" />
 						</CollapsibleTrigger>
-						{name}
+						<span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+							{name}
+							{tool !== undefined && <span className="text-xs text-muted-foreground">{tool}</span>}
+						</span>
 					</div>
 				</TableCell>
 				{columns.counts && (
@@ -128,7 +143,7 @@ function GroupRow({
 						/>
 					)}
 					<InlineLink render={group.showAllLink}>
-						Show all<span className="sr-only"> {name}</span>
+						Show all<span className="sr-only"> {fullName}</span>
 					</InlineLink>
 				</TableCell>
 			</CollapsibleContent>
@@ -137,7 +152,7 @@ function GroupRow({
 }
 
 /** The work of the page in groups, in the order of the server. Expand a group to read its latest work. */
-export function WorkTable({ groupBy, options, state, itemLink }: WorkTableProps) {
+export function WorkTable({ groupBy, options, state, action, toolName, itemLink }: WorkTableProps) {
 	if (state.status !== "ready") {
 		return <WorkList state={state} />;
 	}
@@ -147,11 +162,15 @@ export function WorkTable({ groupBy, options, state, itemLink }: WorkTableProps)
 		weeks: groups.some(({ weeks }) => (weeks?.length ?? 0) > 0),
 		latest: groups.some(({ latest }) => latest !== undefined),
 	};
+	const namesTool = new Set(groups.map(({ tool }) => tool)).size > 1;
 	const countLabel = current ? "Now" : "In the period";
 	const label = options.find((option) => option.key === groupBy)?.label ?? "Work";
 	return (
 		<div data-agent-hidden className="min-w-0 space-y-3">
-			<GroupBy options={options} groupBy={groupBy} />
+			<div className="flex flex-wrap items-center justify-between gap-2 empty:hidden">
+				<GroupBy options={options} groupBy={groupBy} />
+				{groups.length > 0 && action}
+			</div>
 			{refreshFailure && <QueryErrorAlert title="We could not refresh work" {...refreshFailure} />}
 			{groups.length > 0 ? (
 				<Table
@@ -180,6 +199,7 @@ export function WorkTable({ groupBy, options, state, itemLink }: WorkTableProps)
 							group={group}
 							columns={columns}
 							countLabel={countLabel}
+							namesTool={namesTool}
 							itemLink={itemLink}
 						/>
 					))}
@@ -193,7 +213,9 @@ export function WorkTable({ groupBy, options, state, itemLink }: WorkTableProps)
 			{cut && <p className="text-sm text-muted-foreground">Only the first groups are shown.</p>}
 			{incomplete.length > 0 && (
 				<p className="text-sm text-muted-foreground">
-					{`${incomplete.join(", ")} did not answer in full, so some work can be missing.`}
+					{toolName === undefined
+						? "Some work can be missing, because not every tool answered in full."
+						: `Some work can be missing, because ${toolName} did not answer in full.`}
 				</p>
 			)}
 		</div>

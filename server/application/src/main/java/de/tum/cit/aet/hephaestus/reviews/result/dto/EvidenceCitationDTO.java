@@ -41,9 +41,41 @@ public record EvidenceCitationDTO(
         @JsonProperty(access = JsonProperty.Access.READ_ONLY)
         @Nullable
         @With
-        EvidencePiece piece) {
-    /** The stored quote stays exact, because it is compared with the work. Outside the server, it shows no key. */
+        EvidencePiece piece,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Set when the quote comes from work that the reader cannot open in its tool now")
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        @Nullable
+        HiddenQuoteDTO hidden) {
+    /**
+     * The stored quote stays exact, because it is compared with the work. Outside the server, it shows no key.
+     * A stored line 0 says that the quote has no line in the file, so it is no line here.
+     */
     public EvidenceCitationDTO {
         quote = quote == null ? null : CredentialForm.withoutValues(quote);
+        startLine = line(startLine);
+        endLine = line(endLine);
+    }
+
+    /** The place of a quote without its words, for a reader who cannot open the quoted work. */
+    public EvidenceCitationDTO withoutQuote(@Nullable String link) {
+        return new EvidenceCitationDTO(
+                sourceKind,
+                sourcePath,
+                path,
+                side,
+                commit,
+                startLine,
+                endLine,
+                null,
+                null,
+                null,
+                new HiddenQuoteDTO(link));
+    }
+
+    private static @Nullable Integer line(@Nullable Integer stored) {
+        return stored == null || stored == 0 ? null : stored;
     }
 }

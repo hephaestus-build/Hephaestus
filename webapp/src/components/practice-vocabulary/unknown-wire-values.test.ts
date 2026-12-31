@@ -136,7 +136,6 @@ describe("an open enum value that this build does not know", () => {
 
 	it("names no scope for a review kind", () => {
 		expect(partialReviewScope(value)).toBeUndefined();
-		expect(partialReviewScope("SCAN")).toBe("Its observations cover only the work it reached.");
 	});
 
 	it("reads an observation's currentness as unknown, never as current", () => {

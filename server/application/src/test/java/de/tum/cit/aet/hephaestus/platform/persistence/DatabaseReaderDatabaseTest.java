@@ -63,7 +63,7 @@ class DatabaseReaderDatabaseTest {
 
     private static int daysOfAccess = 7;
 
-    /** A migrated database with the roles of the chart and one item, which the reader may partly read. */
+    /** A migrated database with the roles of the chart and a review job, which the reader may partly read. */
     private static final TestDatabase INSTALLED = install();
 
     private static TestDatabase install() {
@@ -78,9 +78,9 @@ class DatabaseReaderDatabaseTest {
                     + ITEM_ID + ", 'github.issue', 42)");
             statement.execute("""
                     INSERT INTO public.review_occasion (id,workspace_id,item_id,event_id,name,occurred_at,state,reason,decided_at,
-                        retry_at,wake_id,wake_at,wake_attempted_at,wake_retry_at,source_unavailable)
+                        retry_at,waiting_since,source_unavailable)
                     VALUES ('%s',%d,%d,'%s','scm.issue.opened',now(),'WAITING','QUIET_WINDOW',now(),
-                        now()+interval '1 minute',gen_random_uuid(),now(),now(),'2026-01-02T00:05:00Z',true)
+                        '2026-01-02T00:05:00Z',now(),true)
                     """.formatted(JOB_ID, ITEM_ID, ITEM_ID, JOB_ID));
             statement.execute("""
                     INSERT INTO public.review_job (id, review_id, workspace_id, run_id, submitted_at, status,
@@ -347,11 +347,10 @@ class DatabaseReaderDatabaseTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "SELECT path FROM public.item",
                 "SELECT output FROM public.review_job",
                 "SELECT config_snapshot FROM public.review_job",
                 "SELECT diagnosis.code('\"text\"'::jsonb)",
-                "SELECT * FROM public.item",
+                "SELECT * FROM public.review_item",
                 "SELECT error_message FROM public.review_job",
                 "SELECT input FROM public.review_job",
                 "SELECT checks FROM public.review",
@@ -360,8 +359,10 @@ class DatabaseReaderDatabaseTest {
                 "SELECT base_url FROM public.llm_connection",
                 "SELECT title FROM public.issue",
                 "SELECT summary FROM public.result",
-                "SELECT evidence FROM public.result",
-                "SELECT person_account_id FROM public.result",
+                "SELECT warrants FROM public.result",
+                "SELECT about_account_id FROM public.result",
+                "SELECT count(*) FROM public.sighting",
+                "SELECT count(*) FROM public.evidence",
                 "SELECT body FROM public.feedback",
                 "SELECT count(*) FROM public.personal_goal",
                 "SELECT count(*) FROM public.account_export",
@@ -482,13 +483,13 @@ class DatabaseReaderDatabaseTest {
     void shouldStopWhenPublicWidensTheReaderBeyondItsAllowlist() throws SQLException {
         try (Connection connection = connect(INSTALLED)) {
             var asSuperuser = jdbc(connection);
-            asSuperuser.execute("GRANT SELECT ON public.item TO PUBLIC");
+            asSuperuser.execute("GRANT SELECT ON public.review_item TO PUBLIC");
             try {
                 ExecResult refused = runReader(lastDay(7), "reader-" + UUID.randomUUID());
                 assertThat(refused.getExitCode()).isNotZero();
-                assertThat(refused.getStderr()).contains("SELECT on item.path");
+                assertThat(refused.getStderr()).contains("SELECT on review_item.detail");
             } finally {
-                asSuperuser.execute("REVOKE SELECT ON public.item FROM PUBLIC");
+                asSuperuser.execute("REVOKE SELECT ON public.review_item FROM PUBLIC");
             }
         }
         assertReaderUnchanged();

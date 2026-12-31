@@ -2,7 +2,7 @@ import { installations } from "@/runtime/tool-navigation";
 
 const work = "Work";
 const practices = "Practices";
-const goals = "Goal and plans";
+const goals = "Goals and plans";
 const people = "People";
 const reviews = "Reviews";
 const mentoring = "Mentoring";
@@ -30,6 +30,8 @@ export const PAGE_LABELS = {
 	teams: people,
 	members: `${people}: Members`,
 	"practice-reviews": reviews,
+	runs: "Runs",
+	workflows: "Workflows",
 	"all-reviews": `${reviews}: All reviews`,
 	"review-observations": `${reviews}: Observations`,
 	"review-problems": `${reviews}: Problems`,
@@ -61,7 +63,7 @@ export const PAGE_LABELS = {
 	"research-datasets": "Research",
 	"user-settings": settings,
 	"ai-choice": "Your AI choice",
-	"personal-goal": `${goals}: Goal`,
+	"personal-goal": `${goals}: Goals`,
 	"your-mentoring-plans": `${goals}: Plans`,
 	"feedback-history": "Feedback you sent",
 	"get-started": "Get started",

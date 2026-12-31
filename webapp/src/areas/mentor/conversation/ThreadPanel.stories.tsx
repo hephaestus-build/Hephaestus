@@ -21,7 +21,6 @@ const REPLY = {
 	used: {
 		recorded: true,
 		cited: false,
-		askedFromPage: false,
 		read: [],
 		couldNotCheck: [],
 		refs: [],

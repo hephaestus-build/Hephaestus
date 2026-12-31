@@ -71,6 +71,13 @@ export function DocumentFilters({ collections, filter, onChange }: DocumentFilte
 					))}
 				</SelectContent>
 			</Select>
+			{filter.anytime === true && (
+				<ReferenceFilterPill
+					label="Edited"
+					value="at any time"
+					onClear={() => onChange({ anytime: undefined })}
+				/>
+			)}
 			{filter.quietSince !== undefined && (
 				<ReferenceFilterPill
 					label="Not edited since"

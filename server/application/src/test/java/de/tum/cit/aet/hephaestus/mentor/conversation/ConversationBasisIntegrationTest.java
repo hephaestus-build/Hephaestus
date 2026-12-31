@@ -17,7 +17,6 @@ import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -29,11 +28,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -42,10 +38,6 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * removal then reaches. Each test is one assertion of the A0 prototype that belongs to the durable basis.
  */
 class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest {
-
-    private static final Logger log = LoggerFactory.getLogger(ConversationBasisIntegrationTest.class);
-
-    private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
 
     @Autowired
     private ConversationTurnClaims claims;
@@ -72,19 +64,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private ConversationTurnRepository turnRepository;
 
     @Autowired
-    private ConversationContextPathBuilder paths;
-
-    @Autowired
     private ConversationRedaction redaction;
-
-    @Autowired
-    private ConversationSituation situations;
-
-    @Autowired
-    private ConversationBasis basis;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     @Autowired
     private EntityManager entityManager;
@@ -119,20 +99,6 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         marker = "zebra" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }
 
-    /** A0 1: the server binds the path and the question to the attempt before the context leaves. */
-    @Test
-    void shouldBindThePathAndTheQuestionToTheAttemptBeforeTheContextLeaves() {
-        Answered first = answer(main, "Which base image?", "Pin the image by digest.");
-
-        ConversationTurn next = claim(ask(main, "And in CI?"));
-        ConversationContextPathBuilder.TurnContext context = context(next);
-
-        assertThat(context.entries()).hasSize(2);
-        assertThat(sources(next))
-                .containsExactlyInAnyOrder(first.question(), first.answer(), context.questionEntryId());
-        assertThat(revisions(next)).containsOnly(0);
-    }
-
     /** A0 2: each {@code search_conversation} hit is bound to the attempt before the hits leave. */
     @Test
     void shouldBindEachSearchHitToTheAttemptBeforeTheHitsLeave() {
@@ -141,7 +107,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         Answered sibling =
                 answer(thread, "We rebase " + marker + " weekly", "Weekly rebases keep " + marker + " small.");
         ConversationTurn searching = claim(ask(main, "What did we decide?"));
-        context(searching);
+        claims.read(searching);
         Set<UUID> before = sources(searching);
 
         List<ConversationSearch.SearchHit> hits = search(searching, marker);
@@ -162,7 +128,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         Answered concluded = answer(main, "Because the mails stand alone.", "Right.");
         ConversationTurn searching =
                 claim(ask(conversations.openThread(workspace.getId(), opening.answer()), "Can I use it here too?"));
-        String prompt = context(searching).prompt();
+        String prompt = claims.read(searching);
         assertThat(sources(searching)).doesNotContain(concluded.question());
 
         assertThat(search(searching, marker))
@@ -189,7 +155,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         Answered taken = answer(main, "My token is " + marker, "Noted the token " + marker + ".");
         Answered repeated = answer(main, "What next?", "Rotate " + marker + " soon.");
         ConversationTurn searching = claim(ask(searchingThread, "Find the token"));
-        String prompt = context(searching).prompt();
+        String prompt = claims.read(searching);
         assertThat(search(searching, marker)).isNotEmpty();
         UUID found = end(searching, prompt, "It was " + marker + ".");
         Answered quiet = answer(quietThread, "Something else", "Nothing about tokens.");
@@ -205,7 +171,6 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsOnly(false);
         assertThat(redacted(others.question(), others.answer())).containsOnly(false);
         ConversationTurn next = claim(ask(main, "Where were we?"));
-        assertThat(context(next).entries().toString()).doesNotContain(marker);
         assertThat(search(next, marker)).isEmpty();
     }
 
@@ -231,7 +196,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         Answered source = new Answered(
                 sourceTurn.getId(),
                 sourceAsked.question().getId(),
-                end(sourceTurn, context(sourceTurn).prompt(), "I understand."));
+                end(sourceTurn, claims.read(sourceTurn), "I understand."));
         ConversationTurn slackTurn = claim(turns.submit(
                 workspace.getId(),
                 main.getId(),
@@ -241,7 +206,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         "slack:" + UUID.randomUUID(),
                         "9.0",
                         null)));
-        String slackPrompt = context(slackTurn).prompt();
+        String slackPrompt = claims.read(slackTurn);
         assertThat(sources(slackTurn)).contains(source.question());
         // Written the day before, so the search below does not read these messages as neighbours of its hit.
         jdbc.update(
@@ -251,7 +216,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 source.answer());
         UUID slackAnswer = end(slackTurn, slackPrompt, "The code for Finch is " + marker);
         ConversationTurn searching = claim(ask(thread, "Find the code from Slack"));
-        String prompt = context(searching).prompt();
+        String prompt = claims.read(searching);
         assertThat(search(searching, marker))
                 .extracting(ConversationSearch.SearchHit::entryId)
                 .contains(slackAnswer);
@@ -280,9 +245,9 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         "slack:" + UUID.randomUUID(),
                         "9.0",
                         null)));
-        UUID slackAnswer = end(slackTurn, context(slackTurn).prompt(), "The code is " + marker);
+        UUID slackAnswer = end(slackTurn, claims.read(slackTurn), "The code is " + marker);
         ConversationTurn searching = claim(ask(thread, "Find the code from Slack"));
-        String prompt = context(searching).prompt();
+        String prompt = claims.read(searching);
         assertThat(search(searching, marker))
                 .extracting(ConversationSearch.SearchHit::entryId)
                 .contains(slackAnswer);
@@ -356,7 +321,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         "slack:" + UUID.randomUUID(),
                         "9.1",
                         null)));
-        String prompt = context(slackTurn).prompt();
+        String prompt = claims.read(slackTurn);
         turns.end(
                 slackTurn.getWorkspaceId(),
                 slackTurn.getId(),
@@ -577,30 +542,12 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(redacted(copied.answer(), later.answer())).containsExactly(false, false);
     }
 
-    /** An attempt that started before attempts recorded their basis can still search; what it stores stays unproven. */
-    @Test
-    void shouldSearchUnboundForAnAttemptStartedBeforeBasesWereRecorded() {
-        Answered earlier = answer(main, "Which base image?", "Pin " + marker + " by digest.");
-        ConversationTurn running = claim(ask(main, "What did we decide?"));
-        jdbc.update(
-                "UPDATE conversation_turn SET basis_id = NULL WHERE workspace_id = ? AND id = ?",
-                workspace.getId(),
-                running.getId());
-
-        assertThat(search(running, marker))
-                .extracting(ConversationSearch.SearchHit::entryId)
-                .contains(earlier.answer());
-
-        UUID answer = end(running, context(running).prompt(), "Pin by digest.");
-        assertThat(entryRepository.findById(answer).orElseThrow().getBasisId()).isNull();
-    }
-
     /** An attempt that read an entry erased while it ran keeps only skeletons and fails, also without a fence. */
     @Test
     void shouldStoreNoWordsOfAnAttemptWhenAnEntryItReadIsErasedWhileItRuns() {
         Answered earlier = answer(main, "Which base image?", "Pin " + marker + " by digest.");
         ConversationTurn running = claim(ask(main, "Why?"));
-        String prompt = context(running).prompt();
+        String prompt = claims.read(running);
         // A redaction that fences no running turn, as a Slack disconnect's.
         redaction.redact(List.of(earlier.answer()));
 
@@ -619,7 +566,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         Answered earlier = answer(main, "Which base image?", "Pin " + marker + " by digest.");
         ConversationTurnService.Submission asked = ask(main, "Why?");
         ConversationTurn running = claim(asked);
-        String prompt = context(running).prompt();
+        String prompt = claims.read(running);
         assertThat(sources(running)).contains(earlier.answer());
         ConversationEntry question =
                 entries.require(workspace.getId(), asked.question().getId());
@@ -647,59 +594,9 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(ended.getFailureCause()).isEqualTo(ConversationTurn.CONTEXT_CHANGED_CAUSE);
     }
 
-    /**
-     * #5277: the situation quotes an open thread's anchor that the path no longer holds, because a summary replaced it.
-     * The basis records the quoted anchor itself, so its erasure reaches the attempt directly, not only through the
-     * summary that covers the anchor.
-     */
-    @Test
-    void shouldBindAnAnchorThatTheSituationQuotesWhenASummaryReplacedItInThePath() {
-        Answered anchored = summarizedAnchor();
-        ConversationTurn running = claim(ask(main, "What threads are open?"));
-        String prompt = context(running).prompt();
-        assertThat(sources(running)).doesNotContain(anchored.answer());
-
-        assertThat(situation(running)).contains(marker);
-        assertThat(sources(running)).contains(anchored.answer());
-        UUID stored = end(running, prompt, "One thread, on the image.");
-        // A source erasure that takes back the anchor, as a feedback withdrawal does.
-        redaction.redactWithDerived(List.of(anchored.answer()));
-
-        assertThat(redacted(stored)).containsOnly(true);
-    }
-
-    /** #5277: an anchor erased after the situation quoted it and before the attempt ends leaves no words of the attempt. */
-    @Test
-    void shouldStoreNoWordsOfAnAttemptWhenTheAnchorItsSituationQuotedIsErasedWhileItRuns() {
-        Answered anchored = summarizedAnchor();
-        ConversationTurn running = claim(ask(main, "What threads are open?"));
-        String prompt = context(running).prompt();
-        assertThat(situation(running)).contains(marker);
-        assertThat(sources(running)).contains(anchored.answer());
-        redaction.redactWithDerived(List.of(anchored.answer()));
-
-        UUID stored = end(running, prompt, "The thread on " + marker + ".");
-
-        assertThat(redacted(stored)).containsOnly(true);
-        assertThat(turnRepository.findById(running.getId()).orElseThrow().getFailureCause())
-                .isEqualTo(ConversationTurn.CONTEXT_CHANGED_CAUSE);
-    }
-
-    /** An anchor erased before the situation renders is neither quoted nor bound. */
-    @Test
-    void shouldNeitherQuoteNorBindAnAnchorErasedBeforeTheSituationRenders() {
-        Answered anchored = summarizedAnchor();
-        redaction.redactWithDerived(List.of(anchored.answer()));
-        ConversationTurn running = claim(ask(main, "What threads are open?"));
-        context(running);
-
-        assertThat(situation(running)).doesNotContain(marker).contains("a message whose words are not available");
-        assertThat(sources(running)).doesNotContain(anchored.answer());
-    }
-
     /** A legacy entry of unknown basis stays the owner's app history: shown and exported, never read by Hephaestus. */
     @Test
-    void shouldKeepAnEntryOfUnknownBasisInTheAppButOutOfTheContextAndSearch() {
+    void shouldKeepAnEntryOfUnknownBasisInTheAppButOutOfSearch() {
         Answered legacy = answer(main, "Which base image?", "Pin " + marker + " by digest.");
         // As an attempt stored it before attempts recorded their basis.
         jdbc.update(
@@ -711,35 +608,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(entryRepository.findOwnMessages(developer))
                 .anyMatch(message -> message.getText().contains(marker));
         ConversationTurn next = claim(ask(main, "And in CI?"));
-        ConversationContextPathBuilder.TurnContext context = context(next);
-        assertThat(context.entries()).hasSize(1);
-        assertThat(context.entries().toString()).doesNotContain(marker);
         assertThat(search(next, marker)).isEmpty();
-        assertThat(sources(next)).containsExactlyInAnyOrder(legacy.question(), context.questionEntryId());
-    }
-
-    /**
-     * The write cost of the basis per turn: one row for each entry that the context releases, plus the question. It logs
-     * the time of the binding against the time of the whole context read, the hot read it adds to.
-     */
-    @Test
-    void shouldBindOneRowForEachReleasedEntryOfEachTurn() {
-        List<String> costs = new ArrayList<>();
-        for (int turn = 1; turn <= 12; turn++) {
-            ConversationTurn running = claim(ask(main, "Question " + turn));
-            long started = System.nanoTime();
-            ConversationContextPathBuilder.TurnContext context = context(running);
-            Duration read = Duration.ofNanos(System.nanoTime() - started);
-            List<UUID> released = new ArrayList<>(sources(running));
-            assertThat(released).hasSize(context.entries().size() + 1);
-            long bindStarted = System.nanoTime();
-            transactions.executeWithoutResult(status -> basis.bind(workspace.getId(), UUID.randomUUID(), released));
-            Duration bind = Duration.ofNanos(System.nanoTime() - bindStarted);
-            costs.add("turn=%d rows=%d context_ms=%.2f bind_ms=%.2f"
-                    .formatted(turn, released.size(), read.toNanos() / 1e6, bind.toNanos() / 1e6));
-            end(running, context.prompt(), "Answer " + turn);
-        }
-        costs.forEach(line -> log.atInfo().log("basis write cost {}", line));
     }
 
     private record Answered(UUID turn, UUID question, UUID answer) {}
@@ -766,7 +635,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private Copied answerAfterRead(Conversation conversation, String question, String read) {
         ConversationTurnService.Submission asked = ask(conversation, question);
         ConversationTurn turn = claim(asked);
-        String prompt = context(turn).prompt();
+        String prompt = claims.read(turn);
         List<JsonNode> appended = List.of(
                 ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), prompt),
                 ConversationLedgerFixtures.toolCall(
@@ -802,44 +671,8 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private Answered answer(Conversation conversation, String question, String answer) {
         ConversationTurnService.Submission asked = ask(conversation, question);
         ConversationTurn turn = claim(asked);
-        String prompt = context(turn).prompt();
+        String prompt = claims.read(turn);
         return new Answered(turn.getId(), asked.question().getId(), end(turn, prompt, answer));
-    }
-
-    /**
-     * An answer that holds the marker and anchors an open thread, before a summary that the path starts at: the path of a
-     * later main-conversation turn no longer holds it, but its situation quotes it.
-     */
-    private Answered summarizedAnchor() {
-        Answered anchored = answer(main, "Which base image?", "Pin " + marker + " by digest.");
-        Conversation thread = conversations.openThread(workspace.getId(), anchored.answer());
-        answer(thread, "Why?", "A tag can move.");
-        ConversationTurnService.Submission kept = ask(main, "Kept question");
-        ConversationTurn keptTurn = claim(kept);
-        end(keptTurn, context(keptTurn).prompt(), "Kept answer");
-        ConversationEntry keptQuestion =
-                entries.require(workspace.getId(), kept.question().getId());
-        String summary = "Talked about images.";
-        entries.append(
-                workspace.getId(),
-                main.getId(),
-                new ConversationEntryDraft(
-                                ConversationEntry.Kind.SUMMARY,
-                                ConversationEntry.Surface.APP,
-                                summary,
-                                ConversationLedgerFixtures.compaction(
-                                        ConversationLedgerFixtures.piId(),
-                                        summary,
-                                        ConversationLedgerFixtures.piIdOf(keptQuestion)),
-                                keptTurn.getId(),
-                                null,
-                                null)
-                        .withBasis(UUID.randomUUID()));
-        return anchored;
-    }
-
-    private String situation(ConversationTurn turn) {
-        return situations.render(workspace.getId(), turn.getId(), BERLIN);
     }
 
     private ConversationTurnService.Submission ask(Conversation conversation, String text) {
@@ -852,10 +685,6 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     private ConversationTurn claim(ConversationTurnService.Submission submission) {
         return claims.claim(submission.turn());
-    }
-
-    private ConversationContextPathBuilder.TurnContext context(ConversationTurn turn) {
-        return paths.forTurn(workspace.getId(), turn.getId(), BERLIN);
     }
 
     private List<ConversationSearch.SearchHit> search(ConversationTurn turn, String query) {
@@ -899,18 +728,6 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .stream()
                 .map(Objects::requireNonNull)
                 .collect(Collectors.toSet());
-    }
-
-    private List<Integer> revisions(ConversationTurn turn) {
-        return jdbc
-                .queryForList(
-                        "SELECT source_revision::int FROM text_source WHERE workspace_id = ? AND basis_id = ? AND source_kind = 'ENTRY'",
-                        Integer.class,
-                        workspace.getId(),
-                        attemptBasis(turn))
-                .stream()
-                .map(Objects::requireNonNull)
-                .toList();
     }
 
     private List<Boolean> redacted(UUID... ids) {

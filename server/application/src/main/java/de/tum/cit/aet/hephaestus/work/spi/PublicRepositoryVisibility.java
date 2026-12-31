@@ -7,7 +7,7 @@ import org.springframework.util.Assert;
 
 /**
  * How recently a sync, or on GitLab a system hook, must have confirmed a repository public on its provider for it to count as public: the one home of
- * that freshness rule (ADR 0093 decision 13). The scan export reads it.
+ * that freshness rule (ADR 0093 decision 13).
  * A proof of a private repository's readers has the same bound.
  * A repository that turned private stops counting at once when a sync or a provider event records it, and otherwise once
  * its confirmation ages out. A confirmation also stops counting when the access that it was made with changes, which

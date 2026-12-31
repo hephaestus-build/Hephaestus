@@ -129,6 +129,7 @@ function accountOf(adapter: LibraryAdapter, index: number, person: DirectoryEntr
 			key,
 			tool: adapter,
 			login,
+			automated: false,
 			places: [],
 			href: `https://${adapter.provider.toLowerCase()}.example.org/u/${index}`,
 		};

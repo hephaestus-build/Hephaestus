@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultExampleDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
@@ -88,12 +87,6 @@ public record ReviewResultDetailDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         WorkflowFacts facts,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        Instant endedAt,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        ResultEndReason endReason,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int evidenceVersion,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean evidenceHidden,

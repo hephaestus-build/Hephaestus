@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 
 import { adapters } from "@/integrations/registry";
 
@@ -10,7 +11,7 @@ import {
 	parseWorkLevels,
 	partLevel,
 	personLevel,
-	placeLevel,
+	structureLevel,
 	placeWorkLevel,
 	resultLevel,
 	reviewLevel,
@@ -57,11 +58,11 @@ describe("parseWorkLevels", () => {
 	it("opens the deepest path: a person in a place, their item, and the exact part", () => {
 		expect(
 			parseWorkLevels(
-				["place:atlas", "person:maya", "item:231", "part:file:src/SaveFlow.kt:R:44"],
+				["github.team:atlas", "person:maya", "item:231", "part:file:src/SaveFlow.kt:R:44"],
 				WORK_LEVEL_KINDS,
 			),
 		).toStrictEqual([
-			{ kind: "place", id: "atlas" },
+			{ kind: "structure", id: "github.team.atlas" },
 			{ kind: "person", id: "maya" },
 			{ kind: "item", id: "231" },
 			{ kind: "part", id: "file:src/SaveFlow.kt:R:44" },
@@ -72,18 +73,20 @@ describe("parseWorkLevels", () => {
 		expect(
 			parseWorkLevels(["person:maya", "list:status=open", "item:231"], WORK_LEVEL_KINDS),
 		).toHaveLength(3);
-		expect(parseWorkLevels(["place:atlas", "list:status=open"], WORK_LEVEL_KINDS)).toHaveLength(1);
+		expect(
+			parseWorkLevels(["github.team:atlas", "list:status=open"], WORK_LEVEL_KINDS),
+		).toHaveLength(1);
 		expect(parseWorkLevels(["list:status=open", "person:maya"], WORK_LEVEL_KINDS)).toHaveLength(1);
 	});
 
 	it.each([
 		["a part with no item under it", ["person:maya", "part:message:1712.33"], 1],
-		["a result with no item under it", ["place:atlas", "result:9"], 1],
+		["a result with no item under it", ["github.team:atlas", "result:9"], 1],
 		["a result over a part", ["item:231", "part:sticky:12", "result:9"], 2],
 		["a second item", ["list:stage=review", "item:231", "item:412"], 2],
-		["a place over a person", ["person:maya", "place:atlas"], 1],
-		["a place over a place", ["place:atlas", "place:atlas/api"], 1],
-		["a third context", ["place:atlas", "person:maya", "activity:reviews"], 2],
+		["a team over a person", ["person:maya", "github.team:atlas"], 1],
+		["a team over a team", ["github.team:atlas", "github.team:atlas/api"], 1],
+		["a third context", ["github.team:atlas", "person:maya", "list:type=github.issue"], 2],
 		["a context over an item", ["item:231", "person:maya"], 1],
 	])("stops at %s", (_name, raw, kept) => {
 		expect(parseWorkLevels(raw, WORK_LEVEL_KINDS)).toHaveLength(kept);
@@ -91,11 +94,11 @@ describe("parseWorkLevels", () => {
 
 	it("stops at the first level the page refuses and drops what follows", () => {
 		const levels = parseWorkLevels(
-			["place:atlas", "item:not-a-number", "part:sticky:12"],
+			["github.team:atlas", "item:not-a-number", "part:sticky:12"],
 			WORK_LEVEL_KINDS,
 			refusesItemsWithoutANumber,
 		);
-		expect(levels).toStrictEqual([{ kind: "place", id: "atlas" }]);
+		expect(levels).toStrictEqual([{ kind: "structure", id: "github.team.atlas" }]);
 	});
 
 	it("drops a kind the page does not render", () => {
@@ -107,10 +110,13 @@ describe("parseWorkLevels", () => {
 
 describe("levelContextAt", () => {
 	it("gives the nearest level of each kind behind a depth", () => {
-		const stack = [placeLevel("atlas/api"), personLevel("maya"), itemLevel("231")];
-		expect(levelContextAt(stack, 2)).toStrictEqual({ place: "atlas/api", person: "maya" });
+		const stack = [structureLevel("github.team.atlas/api"), personLevel("maya"), itemLevel("231")];
+		expect(levelContextAt(stack, 2)).toStrictEqual({
+			structure: "github.team.atlas/api",
+			person: "maya",
+		});
 		expect(levelContextAt([...stack, partLevel("file:a.ts:R:1")], 3)).toStrictEqual({
-			place: "atlas/api",
+			structure: "github.team.atlas/api",
 			person: "maya",
 			item: "231",
 		});
@@ -122,7 +128,7 @@ describe("placeWorkLevel", () => {
 	const pullRequest = itemLevel("482");
 	const issue = itemLevel("412");
 	const line = partLevel("file:src/SaveFlow.kt:R:44");
-	const team = placeLevel("atlas/platform");
+	const team = structureLevel("github.team.atlas/platform");
 	const maya = personLevel("maya");
 
 	it.each([
@@ -151,8 +157,8 @@ describe("placeWorkLevel", () => {
 		[
 			"an inner place in the place of the outer one",
 			[team],
-			placeLevel("atlas/api"),
-			[placeLevel("atlas/api")],
+			structureLevel("github.team.atlas/api"),
+			[structureLevel("github.team.atlas/api")],
 		],
 		[
 			"the next person of the same place",
@@ -169,8 +175,8 @@ describe("placeWorkLevel", () => {
 		[
 			"a place from a person as that place alone",
 			[team, maya],
-			placeLevel("atlas/api"),
-			[placeLevel("atlas/api")],
+			structureLevel("github.team.atlas/api"),
+			[structureLevel("github.team.atlas/api")],
 		],
 		["a list from a place as that list alone", [team], list, [list]],
 	])("puts %s", (_name, stack, level, placed) => {
@@ -225,7 +231,7 @@ describe("placeWorkLevel", () => {
 		let stack: WorkLevel[] = [];
 		for (const level of [...links, ...[...links].reverse(), ...links]) {
 			({ stack } = placeWorkLevel(stack, level));
-			const address = stack.map(({ kind, id }) => `${kind}:${id}`);
+			const address = stack.map(detailStackKey);
 			expect(parseWorkLevels(address, WORK_LEVEL_KINDS)).toStrictEqual(stack);
 			expect(stack.length).toBeLessThanOrEqual(4);
 		}

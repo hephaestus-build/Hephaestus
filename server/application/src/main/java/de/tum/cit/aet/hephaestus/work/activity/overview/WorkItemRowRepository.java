@@ -236,7 +236,6 @@ class WorkItemRowRepository {
                 new ItemKind((String) row[1]),
                 number(row[2]),
                 number(row[3]),
-                null,
                 number(row[4]),
                 (String) row[5]);
     }

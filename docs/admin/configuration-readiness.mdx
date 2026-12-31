@@ -21,7 +21,7 @@ The requirement is `REQUIRED`, `RECOMMENDED`, or `OPTIONAL`.
 | `SATISFIED` | The check passed. |
 | `ACTION_REQUIRED` | The check failed. A required deployment fact with this status prevents startup. |
 | `NOT_CONFIGURED` | An optional setting is absent. |
-| `NOT_APPLICABLE` | The check does not apply to this server, for example an agent check without `sandbox.enabled`. |
+| `NOT_APPLICABLE` | The check does not apply to this server. |
 
 | Fact `id` | Requirement | Section |
 | --- | --- | --- |
@@ -32,15 +32,13 @@ The requirement is `REQUIRED`, `RECOMMENDED`, or `OPTIONAL`.
 | `github.webhook-secret`, `connections.webhook-signing-key` | Required | [Webhooks](#webhooks) |
 | `connections.oauth-state-key` | Required | [Integration connections](#integration-connections) |
 | `auth.state-cookie-key`, `auth.login-provider` | Required | [Login](#login) |
-| `llm.proxy-egress` | Required with `sandbox.enabled` | [LLM proxy](#llm-proxy) |
-| `agent.image-contract` | Required with `sandbox.enabled` | [Agent image](#agent-image) |
+| `llm.proxy-egress` | Required | [Model connections](#model-connections) |
 | `api.description` | Required | [OpenAPI description](#openapi-description) |
 | `notification.email` | Optional | [Email](#email) |
 
 ## Server role [#runtime-roles]
 
 `runtime.roles` checks that the server role is on. The chart always turns it on.
-`sandbox.enabled` turns on reviews, conversation turns and their sandboxes ([Reviews and conversation turns](./runtime-roles#reviews-and-conversation-turns)).
 
 ## Database
 
@@ -146,15 +144,10 @@ An instance admin can end every session of one account with **Force sign out**, 
 To end every session on the instance, see [End every session on the instance](./contain-an-incident#end-every-session-on-the-instance).
 For shared computers or sensitive deployments, require MFA at the identity provider.
 
-## LLM proxy
+## Model connections
 
-`llm.proxy-egress` checks that `HEPHAESTUS_LLM_EGRESS_ALLOW_LOOPBACK` is `false` on a server with `sandbox.enabled`.
+`llm.proxy-egress` checks that `HEPHAESTUS_LLM_EGRESS_ALLOW_LOOPBACK` is `false`.
 Provider credentials and models are runtime settings in the database, not deployment settings ([AI providers](./ai-providers)).
-
-## Agent image
-
-`agent.image-contract` checks, on a server with `sandbox.enabled`, that `HEPHAESTUS_AGENT_IMAGE_REQUIRE_DIGEST` is on and that `HEPHAESTUS_AGENT_IMAGE_REFERENCE` is pinned by its SHA-256 digest.
-The chart sets both from the release ([Release image lock](./release-image-lock)).
 
 ## OpenAPI description
 

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
@@ -28,16 +29,18 @@ class ResearchResultsAdapter implements ResearchResults {
                                 row.getPracticeId(),
                                 row.getPracticeVersionId(),
                                 row.getItemId(),
-                                row.getDeveloperId(),
+                                row.getAboutAccountId(),
                                 row.getOutcome(),
                                 row.getSeverity(),
                                 row.getEvidenceVersion(),
                                 row.getEvidenceVersion() == EvidenceVersion.MIGRATED,
-                                row.getItemVersionRecorded(),
+                                row.getRevisionRecorded(),
                                 row.getCoverageRecorded(),
                                 row.getRecordedAt(),
-                                row.getEndedAt(),
-                                row.getEndReason(),
+                                // Nothing stores an end. A newer result is the one end that this read can compute
+                                // without the work in its tool.
+                                row.getReplacedAt(),
+                                row.getReplacedAt() == null ? null : NoLongerHolds.NEWER_RESULT.name(),
                                 row.getActiveMark()))
                         .toList(),
                 rows.problems(workspaceId, accountIds, from, to).stream()

@@ -23,15 +23,12 @@ export function isLongWait(from: Date, to: Date): boolean {
 /** How many of the queue's head the card lists before it links to the rest. */
 export const QUEUE_ROWS = 3;
 
-/** Every review the queue holds now: running, waiting and on hold. */
+/** Every review the queue holds now: running and waiting. */
 export function queueTotal(queue: ReviewQueue): number {
-	return queue.running + queue.waiting + queue.heldForBudget;
+	return queue.running + queue.waiting;
 }
 
-/**
- * Something waits for a worker or runs, so the queue is worth re-reading. A budget hold alone is
- * not: it waits for the monthly cap, which can take days, and nothing in the queue moves meanwhile.
- */
+/** Something waits for a worker or runs, so the queue is worth re-reading. */
 export function queueActive(queue: ReviewQueue): boolean {
 	return queue.running + queue.waiting > 0;
 }
@@ -53,13 +50,13 @@ export function waitsLong(queue: ReviewQueue): boolean {
 	return (oldestWaitSeconds(queue) ?? 0) >= LONG_WAIT_SECONDS;
 }
 
-export type QueueItemState = "running" | "waiting" | "held";
+export type QueueItemState = "running" | "waiting";
 
 /**
  * The Reviews list's `queueState`: the reviews whose job stands so in the queue now, split as the
  * queue counts its figures, so a figure opens exactly the reviews it counts.
  */
-export const QUEUE_STATES = ["WAITING", "HELD", "RUNNING"] as const satisfies readonly NonNullable<
+export const QUEUE_STATES = ["WAITING", "RUNNING"] as const satisfies readonly NonNullable<
 	NonNullable<ListReviewsData["query"]>["queueState"]
 >[];
 
@@ -68,13 +65,9 @@ export type QueueState = (typeof QUEUE_STATES)[number];
 /** Each queue state as the queue card says it, for the filter's pill. */
 export const QUEUE_STATE_LABELS: Record<QueueState, string> = {
 	WAITING: "Waiting",
-	HELD: "On hold for budget",
 	RUNNING: "Running",
 };
 
 export function queueItemState(item: ReviewQueueItem): QueueItemState {
-	if (item.status === "RUNNING") {
-		return "running";
-	}
-	return item.heldForBudget ? "held" : "waiting";
+	return item.status === "RUNNING" ? "running" : "waiting";
 }

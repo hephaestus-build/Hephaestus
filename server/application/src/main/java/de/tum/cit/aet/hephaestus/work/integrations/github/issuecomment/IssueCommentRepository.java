@@ -51,4 +51,11 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
     @Query("SELECT c FROM IssueComment c WHERE c.nativeId = :nativeId AND c.providerId = :providerId")
     Optional<IssueComment> findForUpdateByNativeIdAndProviderId(
             @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
+
+    /** The comments on the pull request itself with their author, oldest first. */
+    @Query("""
+        SELECT c FROM IssueComment c LEFT JOIN FETCH c.author
+        WHERE c.pullRequest.id = :pullRequestId ORDER BY c.createdAt, c.id
+        """)
+    List<IssueComment> findByPullRequestIdWithAuthor(@Param("pullRequestId") long pullRequestId);
 }

@@ -211,26 +211,6 @@ public class ScmReferences {
                     place);
         }
 
-        ProviderReference file(long providerId, long id, String path, Visible repository) {
-            var source = source(providerId, repository);
-            if (source == null) return ProviderReference.UNAVAILABLE;
-            var kind = ScmItemEvents.FILE;
-            return new Visible(
-                    "AVAILABLE",
-                    Long.toString(id),
-                    kind.value(),
-                    source.origin(),
-                    words.noun(source.kind(), kind),
-                    null,
-                    path.substring(path.lastIndexOf('/') + 1),
-                    path,
-                    null,
-                    null,
-                    null,
-                    null,
-                    repository.asPlace());
-        }
-
         public ProviderReference team(long providerId, long id, String name, @Nullable String slug) {
             var source = source(providerId);
             if (source == null) return ProviderReference.UNAVAILABLE;

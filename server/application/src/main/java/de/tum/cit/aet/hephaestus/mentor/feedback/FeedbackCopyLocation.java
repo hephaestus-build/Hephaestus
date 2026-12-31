@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Where one copy of deleted feedback still is outside Hephaestus, for one person whose erasure must ask for its
+ * Where a Slack answer or a copy of deleted feedback is outside Hephaestus, for one person whose erasure must ask for its
  * removal: the developer by their account, or a person whose words the copy can hold by their provider identity. It
  * holds no text of the feedback. {@link FeedbackCopyLocations} writes it.
  */
@@ -38,15 +38,16 @@ public class FeedbackCopyLocation {
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
-    /** The deleted copy. No row has this ID any more. */
+    /** The deleted copy, or the question ID for an answer in the account's own DM. */
     @Column(name = "copy_id", nullable = false)
     private UUID copyId;
 
     @Column(name = "locator", nullable = false, columnDefinition = "TEXT")
     private String locator;
 
-    @Column(name = "recorded_at", nullable = false)
-    private Instant recordedAt;
+    /** Deletion starts the retention period. An account's own Slack answers survive text redaction until erasure. */
+    @Column(name = "recorded_at")
+    private @Nullable Instant recordedAt;
 
     @Column(name = "person_account_id")
     private @Nullable Long personAccountId;

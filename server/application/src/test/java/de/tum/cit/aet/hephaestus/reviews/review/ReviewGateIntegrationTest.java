@@ -70,14 +70,16 @@ class ReviewGateIntegrationTest extends BaseIntegrationTest {
         assertThat(requests.refusal(
                         workspaceQueries.findById(ws).orElseThrow(),
                         scenario.item().getId(),
-                        account))
+                        account,
+                        false))
                 .isEmpty();
         scenario.workspace().getFeatures().setPracticeReviewRequestEnabled(false);
         workspaces.saveAndFlush(scenario.workspace());
         assertThat(requests.refusal(
                         workspaceQueries.findById(ws).orElseThrow(),
                         scenario.item().getId(),
-                        account))
+                        account,
+                        false))
                 .contains(ReviewRequestReason.GATE_WITHHELD);
     }
 
@@ -136,7 +138,6 @@ class ReviewGateIntegrationTest extends BaseIntegrationTest {
                                 scenario.item().getId(),
                                 scenario.item().getKind(),
                                 scenario.item().getSourceId(),
-                                null,
                                 null),
                         Map.of())
                 .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, "Test", 1L))

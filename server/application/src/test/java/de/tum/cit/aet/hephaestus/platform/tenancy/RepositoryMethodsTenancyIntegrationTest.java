@@ -5,10 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
-import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
-import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
-import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
@@ -171,8 +167,7 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type == IntegrationKind.class) return IntegrationKind.GITHUB;
         if (type == ScmReferences.Page.class)
             return context.getBean(ScmReferences.class).page(1L);
-        if (type == ItemRegistration.class)
-            return new ItemRegistration(1L, new ItemKind("source.kind"), 1L, null, null);
+        if (type == ItemRegistration.class) return new ItemRegistration(1L, new ItemKind("source.kind"), 1L, null);
         if (type == ItemKind.class) return new ItemKind("source.kind");
         if (type == ItemEventName.class) return new ItemEventName("source.kind.changed");
         // A `TYPE(x) = :type` parameter needs a mapped class, so the placeholder is the declared bound.
@@ -182,14 +177,10 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type.isArray()) return Array.newInstance(type.getComponentType(), 0);
         if (type == Review.class) return review();
         if (type == Organization.class) return organization();
-        // A route names its payer's terms only for its own payer, so a component-wise placeholder breaks its rule.
-        if (type == FrozenRoute.class) return FrozenRoute.workspace(0L, ModelCatalog.WORKSPACE, 0L, 0L);
         // An identity refuses a provider id of zero.
         if (type == PersonIdentity.class) return new PersonIdentity(1, "x", null);
         // A fence refuses an epoch of zero.
         if (type == AgentRunFence.class) return new AgentRunFence(new UUID(0, 0), 0L, 1);
-        // Only a refused check names its refusal step, so a component-wise placeholder breaks the decision's rule.
-        if (type == ReviewDecision.class) return new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.NOT_RUN);
         if (type.isAnnotationPresent(Entity.class)) return reference(type);
         if (type.isRecord()) return record(type);
         Class<?>[] permitted = type.getPermittedSubclasses();

@@ -425,6 +425,19 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             FROM locked WHERE moved.id = locked.id""", nativeQuery = true)
     int absorbAccount(long claimed, long unclaimed);
 
+    @Query(value = """
+            SELECT subject_account_id FROM agent_action
+            WHERE workspace_id = :workspaceId AND id = :id AND subject_account_id IS NOT NULL
+            """, nativeQuery = true)
+    Optional<Long> subjectAccount(long workspaceId, UUID id);
+
+    @Query(value = """
+            SELECT subject_account_id FROM agent_action
+            WHERE workspace_id = :workspaceId AND lane_key = :lane AND subject_account_id IS NOT NULL
+            ORDER BY created_at DESC, id DESC LIMIT 1
+            """, nativeQuery = true)
+    Optional<Long> newestSubjectInLane(@Param("workspaceId") long workspaceId, @Param("lane") String laneKey);
+
     /** The lease epoch of one action of a workspace: each claim raises it. */
     @Query(
             value = "SELECT lease_epoch FROM agent_action WHERE workspace_id = :workspaceId AND id = :id",
@@ -826,14 +839,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             SELECT id AS "id", workspace_id AS "workspaceId", kind AS "kind", idempotency_key AS "idempotencyKey"
               FROM agent_action WHERE id = :id AND state IN ('ADMITTED', 'EXECUTING') AND kind IN (:kinds)
             """, nativeQuery = true)
-    Optional<RefRow> findRefRow(@Param("id") UUID id, @Param("kinds") Collection<String> kinds);
-
-    /** The action, if it is live and this build knows its kind. */
-    default Optional<ActionRef> findRef(UUID id) {
-        return findRefRow(id, ActionKind.names())
-                .map(row -> new ActionRef(
-                        row.getId(), row.getWorkspaceId(), ActionKind.valueOf(row.getKind()), row.getIdempotencyKey()));
-    }
+    Optional<RefRow> findRef(@Param("id") UUID id, @Param("kinds") Collection<String> kinds);
 
     /** Locks the action while the attempt of {@code epoch} still holds it; empty when another claim or an end took it. */
     @WorkspaceAgnostic("Settles one claimed action by its id and epoch")

@@ -16,6 +16,9 @@ public final class ModelAssignmentLimits {
 
     public static final int MIN_TIMEOUT_SECONDS = 30;
 
+    /** A saved timeout can be shorter than a run needs to start and stop; a run gets at least this. */
+    public static final int MIN_RUN_SECONDS = 61;
+
     public static final int MAX_TIMEOUT_SECONDS = 10800;
 
     /**

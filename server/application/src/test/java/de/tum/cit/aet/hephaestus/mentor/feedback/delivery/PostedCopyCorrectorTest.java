@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateReceipt;
@@ -47,7 +46,7 @@ class PostedCopyCorrectorTest {
     static final ActionAttempt OWNER = new ActionAttempt(
             UUID.randomUUID(),
             1L,
-            ActionKind.WORK_COMMENT,
+            FeedbackSendAdapter.KIND,
             "feedback:" + UUID.randomUUID() + ":1:RETRACT",
             "v0:key",
             JsonNodeFactory.instance.objectNode(),
@@ -174,7 +173,7 @@ class PostedCopyCorrectorTest {
         var owner = new ActionAttempt(
                 OWNER.id(),
                 1L,
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 OWNER.idempotencyKey(),
                 "v0:key",
                 JsonNodeFactory.instance.objectNode(),

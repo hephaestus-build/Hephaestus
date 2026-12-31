@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.result.QuotesInText.Words;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
@@ -43,6 +45,7 @@ public class FeedbackListReadQuery {
     private final FeedbackVisibilityService visibility;
     private final Practices practices;
     private final ObjectMapper mapper;
+    private final FeedbackQuotes quotes;
 
     public long count(long workspaceId, FeedbackQueryFilter filter) {
         return queries.countMatching(workspaceId, parameter(workspaceId, filter));
@@ -69,7 +72,8 @@ public class FeedbackListReadQuery {
         return mapper.writeValueAsString(parameter);
     }
 
-    public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
+    public Page<ReviewFeedbackDTO> list(
+            long workspaceId, FeedbackQueryFilter filter, Pageable pageable, QuoteAccess access) {
         var request = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
         var filterJson = parameter(workspaceId, filter);
         var page = PageableExecutionUtils.getPage(
@@ -81,15 +85,15 @@ public class FeedbackListReadQuery {
         var locations = queries.locations(workspaceId, ids).stream()
                 .collect(Collectors.toMap(
                         FeedbackQueryRepository.LocationRow::getId, FeedbackQueryRepository.LocationRow::getLocation));
-        var facts = facts(workspaceId, page.getContent());
+        var facts = facts(workspaceId, page.getContent(), quotes.of(workspaceId, ids, access));
         return page.map(row -> summary(row, Objects.requireNonNull(locations.get(row.getId())), facts));
     }
 
-    public ReviewFeedbackDTO summary(Feedback row, FeedbackLocation location) {
-        return summary(row, location, facts(row.getWorkspaceId(), List.of(row)));
+    ReviewFeedbackDTO summary(Feedback row, FeedbackLocation location, Words words) {
+        return summary(row, location, facts(row.getWorkspaceId(), List.of(row), Map.of(row.getId(), words)));
     }
 
-    private Facts facts(long workspaceId, List<Feedback> feedback) {
+    private Facts facts(long workspaceId, List<Feedback> feedback, Map<UUID, Words> words) {
         var ids = feedback.stream().map(Feedback::getId).toList();
         var copyFacts = copies.copyCounts(workspaceId, ids, StaffStopReasons.NOT_SENT_AGAIN).stream()
                 .collect(Collectors.groupingBy(
@@ -112,7 +116,8 @@ public class FeedbackListReadQuery {
                                 .toList()),
                 basis.readAll(workspaceId, ids),
                 copyFacts,
-                visibility.withdrawnAt(workspaceId, ids).keySet());
+                visibility.withdrawnAt(workspaceId, ids).keySet(),
+                words);
     }
 
     /** Staff read every word that Hephaestus wrote, except those of a conversation. */
@@ -140,7 +145,10 @@ public class FeedbackListReadQuery {
         var copies = facts.copies().getOrDefault(id, NO_COPIES);
         boolean allowed = staffRead(row) && selected.readable();
         boolean folded = StaffStopReasons.folded(row.getStopReason());
-        String body = allowed && !folded ? row.getBody() : null;
+        String stored = allowed && !folded ? row.getBody() : null;
+        String body = stored == null
+                ? null
+                : Objects.requireNonNull(facts.words().get(id)).shown(stored);
         return new ReviewFeedbackDTO(
                 id,
                 row.getReviewId(),
@@ -172,5 +180,6 @@ public class FeedbackListReadQuery {
             Map<Long, ReviewPersonDTO> developers,
             Map<UUID, FeedbackBasisRead.Snapshot> basis,
             Map<UUID, CopyFacts> copies,
-            Set<UUID> withdrawn) {}
+            Set<UUID> withdrawn,
+            Map<UUID, Words> words) {}
 }

@@ -87,6 +87,19 @@ public class EventPublicationStore {
         return jdbc.query(sql, (row, index) -> stored(row), arguments.toArray());
     }
 
+    /** Check the unfinished publication in the same transaction that checks the owner's access. */
+    public boolean hasOpenTransfer(Class<?> event, long workspace, long account) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM event_publication
+                     WHERE event_type = ? AND completion_date IS NULL
+                       AND serialized_event::jsonb ->> 'workspace' = ?
+                       AND ? IN (serialized_event::jsonb ->> 'source', serialized_event::jsonb ->> 'target')
+                )
+                """, Boolean.class, event.getName(), Long.toString(workspace), Long.toString(account)));
+    }
+
     /** A publication blocks evaluation from its source transaction until its listener finishes. */
     public List<String> incompleteIds() {
         return jdbc.query(

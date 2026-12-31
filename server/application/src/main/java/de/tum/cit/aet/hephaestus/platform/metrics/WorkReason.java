@@ -30,31 +30,13 @@ public enum WorkReason {
     DEADLINE(Conclusion.FAILED),
     AUTHORITY_CHANGED(Conclusion.WITHHELD),
 
-    // Conversation turns, requests, attempts and events
+    // Conversation turns
     START_WAIT_EXPIRED(Conclusion.FAILED),
     CONTEXT_ERASED(Conclusion.CANCELLED),
     TURN_FAILURE_UNSPECIFIED(Conclusion.FAILED),
     DEADLINE_PASSED(Conclusion.CANCELLED),
     TIMED_OUT(Conclusion.FAILED),
-    AUTHORIZATION_CHANGED(Conclusion.WITHHELD),
-    BASIS_CHANGED(Conclusion.CANCELLED),
-    CONSENT_CHANGED(Conclusion.WITHHELD),
-    TEMPORARY(Conclusion.FAILED),
-    NOT_ADMITTED(Conclusion.WITHHELD),
-    DIGEST_CONFLICT(Conclusion.FAILED),
-    REVIEWED(Conclusion.DONE),
-    LIMIT_REACHED(Conclusion.WITHHELD),
-    PROVIDER_REFUSED(Conclusion.FAILED),
     PROVIDER_UNAVAILABLE(Conclusion.FAILED),
-    REVIEW_NOT_COMPLETED(Conclusion.CANCELLED),
-    ANSWERED(Conclusion.DONE),
-    FENCED(Conclusion.CANCELLED),
-    VERSION_STALE(Conclusion.CANCELLED),
-    REQUEST_EXPIRED(Conclusion.CANCELLED),
-    UNAUTHORIZED(Conclusion.WITHHELD),
-    EVENT_MISMATCH(Conclusion.WITHHELD),
-    AUTHOR_NOT_CONSENTING(Conclusion.WITHHELD),
-    BOARD_GONE(Conclusion.CANCELLED),
 
     // Reviews
     DRAIN_GRACEFUL(Conclusion.CANCELLED),
@@ -84,15 +66,8 @@ public enum WorkReason {
     CALL_UNKNOWN(Conclusion.FAILED),
     RESULT_WITHHELD(Conclusion.WITHHELD),
     READINESS_REFUSED(Conclusion.WITHHELD),
-    SUSPECT_LISTING(Conclusion.FAILED),
     BUDGET(Conclusion.WITHHELD),
-    USAGE_UNVERIFIABLE(Conclusion.FAILED),
-    ENUMERATION_FAILED(Conclusion.FAILED),
-    ENUMERATION_LIMIT(Conclusion.FAILED),
-    NO_SCAN_PRACTICES(Conclusion.NOTHING_TO_DO),
     ENGINE_CHANGED(Conclusion.CANCELLED),
-    MODEL_CHANGED(Conclusion.CANCELLED),
-    ERROR(Conclusion.FAILED),
     COMPOSITION_UNCONFIRMED(Conclusion.UNKNOWN),
     EVIDENCE_TOO_LARGE(Conclusion.WITHHELD),
     NOT_RUN(Conclusion.FAILED),
@@ -195,11 +170,7 @@ public enum WorkReason {
     UNFINISHED_RUN_CITED(Conclusion.FAILED),
     CITATION_ELEMENT_UNRESOLVED(Conclusion.FAILED),
     MET_ON_INCOMPLETE_CAPTURE(Conclusion.FAILED),
-    PROBLEM_UNCONFIRMED(Conclusion.FAILED),
-
-    // Board feedback
-    NOT_REQUESTED(Conclusion.WITHHELD),
-    NO_CURRENT_BOARD(Conclusion.WITHHELD);
+    PROBLEM_UNCONFIRMED(Conclusion.FAILED);
 
     public enum Conclusion {
         DONE,

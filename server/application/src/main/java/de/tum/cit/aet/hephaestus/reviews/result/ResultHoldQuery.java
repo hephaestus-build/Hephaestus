@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.util.Collection;
@@ -64,7 +64,7 @@ class ResultHoldQuery implements Results {
     private static Held held(ResultRepository.HeldState state) {
         if (state.getMarkedIncorrect()) return new Held.MarkedIncorrect();
         if (state.getEmptied()) return new Held.Emptied();
-        var ended = state.getEndReason();
-        return ended == null ? new Held.Stands() : new Held.Ended(ResultEndReason.valueOf(ended));
+        // A result whose work is gone is deleted with it, and whether the work changed is a read of the work.
+        return state.getReplaced() ? new Held.Lapsed(NoLongerHolds.NEWER_RESULT) : new Held.Stands();
     }
 }

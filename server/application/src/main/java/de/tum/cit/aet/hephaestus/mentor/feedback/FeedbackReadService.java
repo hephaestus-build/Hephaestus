@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.result.QuotesInText.Words;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
@@ -49,9 +51,11 @@ public class FeedbackReadService {
     private final FeedbackQueryRepository queries;
     private final FeedbackListReadQuery listRead;
     private final FeedbackResponseRepository responses;
+    private final FeedbackQuotes quotes;
 
-    public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
-        return listRead.list(workspaceId, filter, pageable);
+    public Page<ReviewFeedbackDTO> list(
+            long workspaceId, FeedbackQueryFilter filter, Pageable pageable, QuoteAccess access) {
+        return listRead.list(workspaceId, filter, pageable, access);
     }
 
     public long count(long workspaceId, FeedbackQueryFilter filter) {
@@ -77,10 +81,12 @@ public class FeedbackReadService {
         return Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 
-    public ReviewFeedbackDetailDTO detail(long workspaceId, UUID id) {
+    public ReviewFeedbackDetailDTO detail(long workspaceId, UUID id, QuoteAccess access) {
         var row = readable(workspaceId, id);
+        var words = Objects.requireNonNull(
+                quotes.of(workspaceId, List.of(id), access).get(id));
         var summary = listRead.summary(
-                row, queries.locations(workspaceId, List.of(id)).getFirst().getLocation());
+                row, queries.locations(workspaceId, List.of(id)).getFirst().getLocation(), words);
         var selected = basisRead.read(workspaceId, id);
         var bound = basisRead.bound(workspaceId, selected);
         boolean readable = FeedbackListReadQuery.staffRead(row) && selected.readable();
@@ -89,7 +95,7 @@ public class FeedbackReadService {
         var actualCopies = stored.stream()
                 .filter(copy ->
                         !StaffStopReasons.hidesCopy(row.getDestination(), row.getStopReason(), copy.getStopReason()))
-                .map(copy -> staffCopy(copy, readable, summary.withdrawn(), comments.marked()))
+                .map(copy -> staffCopy(copy, words, readable, summary.withdrawn(), comments.marked()))
                 .toList();
         // A send that a removal queued would say that the developer answered, and when. Without a withdrawal, staff
         // read no retraction at all: one that they read only for a mark would tell of a removal where it is missing.
@@ -135,7 +141,7 @@ public class FeedbackReadService {
                 summary.copyCounts(),
                 summary.withdrawn(),
                 summary.withdrawn() ? null : comments.state(),
-                readable && !StaffStopReasons.folded(row.getStopReason()) ? row.getBody() : null,
+                readable && !StaffStopReasons.folded(row.getStopReason()) ? shown(words, row.getBody()) : null,
                 readable ? response(row) : null,
                 bound,
                 actualCopies,
@@ -216,7 +222,12 @@ public class FeedbackReadService {
     }
 
     /** One copy as staff read it, without its text and place unless the work shows them. */
-    private static FeedbackCopyDTO staffCopy(FeedbackCopy copy, boolean readable, boolean withdrawn, Set<UUID> marked) {
+    private static @Nullable String shown(Words words, @Nullable String text) {
+        return text == null ? null : words.shown(text);
+    }
+
+    private static FeedbackCopyDTO staffCopy(
+            FeedbackCopy copy, Words words, boolean readable, boolean withdrawn, Set<UUID> marked) {
         // How the removal that a developer asked for went says that the developer asked. A marked copy hides the same,
         // because a marked copy that hid it only after a request would say so too.
         boolean removing = !withdrawn
@@ -227,7 +238,7 @@ public class FeedbackReadService {
                 copy.getId(),
                 copy.getKind(),
                 copy.getPosition(),
-                readable ? copy.getBody() : null,
+                readable ? shown(words, copy.getBody()) : null,
                 readable ? copy.getPath() : null,
                 readable ? copy.getStartLine() : null,
                 readable ? copy.getEndLine() : null,

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { workSearchSchema } from "./activity/activity-search";
-import { filterLink, groupLink, groupOf, personWorkLink, queryOf, typeLink } from "./work-pages";
+import { groupLink, groupOf, groupsOf, queryOf, toolSearch, typeSearch } from "./work-pages";
 
 const yours = workSearchSchema.parse({ view: "yours", range: "30d" });
-const workspace = workSearchSchema.parse({ view: "workspace", team: "core" });
+const workspace = workSearchSchema.parse({ view: "workspace" });
 describe("the keys of the table in the address of Work", () => {
 	it("are absent in an address without them", () => {
 		const { by, tool, type, status, place, person } = workSearchSchema.parse({
@@ -58,9 +58,9 @@ describe("the keys of the table in the address of Work", () => {
 		["a person that is no text", { person: { key: "member.7" } }, "person"],
 		["a status that is a number", { status: 7 }, "status"],
 	] as const)("drop %s and keep the rest of the address", (_name, raw, key) => {
-		const parsed = workSearchSchema.parse({ ...raw, view: "workspace", team: "core" });
+		const parsed = workSearchSchema.parse({ ...raw, view: "workspace" });
 		expect(parsed[key]).toBeUndefined();
-		expect(parsed).toMatchObject({ view: "workspace", team: "core" });
+		expect(parsed).toMatchObject({ view: "workspace" });
 	});
 });
 
@@ -71,8 +71,16 @@ describe("the group of the table", () => {
 		expect(groupOf({})).toBe("type");
 		expect(groupOf(one)).toBe("week");
 		expect(groupOf({ type: ["github.pull_request", "github.issue"] })).toBe("type");
-		// The activity of a period has no status.
+		// The activity of a period has no status and no role.
 		expect(groupOf({ ...one, status: ["open"] })).toBe("type");
+		expect(groupOf({ ...one, role: "reviewed" })).toBe("type");
+	});
+
+	it("can be the status of one type, unless one status is chosen", () => {
+		expect(groupsOf(one)).toStrictEqual(["week", "type", "status"]);
+		expect(groupsOf({ ...one, status: ["open", "draft"] })).toStrictEqual(["type", "status"]);
+		expect(groupsOf({ ...one, status: ["open"] })).toStrictEqual(["type"]);
+		expect(groupOf({ by: "status" })).toBe("type");
 	});
 
 	it("is the one that the address names when its filters offer it", () => {
@@ -82,11 +90,10 @@ describe("the group of the table", () => {
 });
 
 describe("the query of an address", () => {
-	it("is its filters, with the team and the days of the page", () => {
+	it("is its filters, with the days of the page", () => {
 		const search = workSearchSchema.parse({
 			view: "workspace",
 			by: "week",
-			team: "core",
 			type: "gitlab.merge_request",
 			status: ["open", "merged"],
 			from: "2026-03-01",
@@ -96,103 +103,74 @@ describe("the query of an address", () => {
 		expect(queryOf(search)).toStrictEqual({
 			type: ["gitlab.merge_request"],
 			status: ["open", "merged"],
-			team: ["core"],
 			from: "2026-03-01",
 			to: "2026-03-31",
 		});
 	});
 
+	it("names a person only on the view of everyone, and a role only with a person", () => {
+		const about = workSearchSchema.parse({ person: "member.7", role: "author" });
+		expect(queryOf({ ...about, view: "workspace" })).toStrictEqual({
+			person: ["member.7"],
+			role: "author",
+		});
+		expect(queryOf({ ...workspace, role: "author" })).toStrictEqual({});
+		expect(queryOf({ ...about, view: "yours" })).toStrictEqual({ role: "author" });
+	});
+
 	it("is empty for an address without filters", () => {
 		expect(queryOf(yours)).toStrictEqual({});
 	});
+});
 
-	it("takes the tool of the page's own connection, unless the address names a tool", () => {
-		const page = workSearchSchema.parse({ view: "yours", source: "gh" });
-		const connections = [
-			{ name: "GitHub", provider: "GITHUB", sourceKey: "gh" },
-			{ name: "GitLab", provider: "GITLAB", sourceKey: "gl" },
-		];
-		expect(queryOf(page, connections)).toStrictEqual({ tool: ["github"] });
-		expect(queryOf({ ...page, tool: ["gitlab"] }, connections)).toStrictEqual({
+describe("the choice of a tool", () => {
+	it("keeps the type and its status only under the tool of the type", () => {
+		const chosen = { type: ["github.issue"], status: ["open"] };
+		expect(toolSearch(chosen, "github")).toMatchObject({ tool: ["github"], ...chosen });
+		expect(toolSearch(chosen)).toMatchObject({ tool: undefined, ...chosen });
+		expect(toolSearch(chosen, "gitlab")).toMatchObject({
 			tool: ["gitlab"],
+			type: undefined,
+			status: undefined,
 		});
-		// A connection that the reader does not see names no tool.
-		expect(queryOf(page)).toStrictEqual({});
+	});
+
+	it("keeps a role only under the tool of its type", () => {
+		const chosen = workSearchSchema.parse({ type: "github.issue", role: "assignee" });
+		expect(toolSearch(chosen, "github").role).toBe("assignee");
+		expect(toolSearch(chosen, "slack").role).toBeUndefined();
+	});
+
+	it("clears the filters of the last tool and closes its levels", () => {
+		const outline = workSearchSchema.parse({
+			collection: "3",
+			place: "org:17",
+			detail: ["item:1"],
+		});
+		expect({ ...outline, ...toolSearch(outline, "github") }).toMatchObject({
+			collection: undefined,
+			unresolved: undefined,
+			quietSince: undefined,
+			place: undefined,
+			detail: undefined,
+		});
 	});
 });
 
+it("a choice of a type leaves the statuses and the group of the last one behind", () => {
+	expect(typeSearch("github.issue")).toStrictEqual({
+		type: ["github.issue"],
+		status: undefined,
+		by: undefined,
+	});
+	expect(typeSearch().type).toBeUndefined();
+});
+
 describe("the links of the Work page", () => {
-	it("set a filter and keep the view, the period and the other filters", () => {
-		const link = filterLink(
-			"acme",
-			{ ...workspace, place: ["org:17"] },
-			{ type: ["github.issue"] },
-		);
-		expect(link.to).toBe("/w/$workspaceSlug/work");
-		expect(link.params).toStrictEqual({ workspaceSlug: "acme" });
-		expect(link.search).toMatchObject({
-			view: "workspace",
-			team: "core",
-			place: ["org:17"],
-			type: ["github.issue"],
-		});
-	});
-
-	it("remove a filter that is set to nothing", () => {
-		const link = filterLink("acme", { ...workspace, type: ["github.issue"] }, { type: undefined });
-		expect(link.search.type).toBeUndefined();
-	});
-
-	it("narrow to a person only in the workspace's view", () => {
-		const person = ["member.7"];
-		expect(filterLink("acme", workspace, { person }).search.person).toStrictEqual(person);
-		expect(filterLink("acme", yours, { person }).search.person).toBeUndefined();
-		expect(
-			filterLink("acme", { ...yours, person }, { status: ["open"] }).search.person,
-		).toBeUndefined();
-	});
-
-	it("set a tool in place of the page's own connection, and without its repositories", () => {
-		const page = workSearchSchema.parse({ view: "workspace", source: "gh", repo: ["acme/web"] });
-		const { search } = filterLink("acme", page, { tool: ["gitlab"] });
-		expect([search.tool, search.source, search.repo]).toStrictEqual([
-			["gitlab"],
-			undefined,
-			undefined,
-		]);
-		// A link without a tool keeps the connection.
-		for (const patch of [{ tool: undefined, type: ["github.issue"] }, { type: ["github.issue"] }]) {
-			const kept = filterLink("acme", page, patch).search;
-			expect([kept.source, kept.repo]).toStrictEqual(["gh", ["acme/web"]]);
-		}
-	});
-
-	it("set or remove the one team of the page, and keep it otherwise", () => {
-		expect(filterLink("acme", workspace, { team: ["web", "core"] }).search.team).toBe("web");
-		expect(filterLink("acme", workspace, { team: undefined }).search.team).toBeUndefined();
-		expect(filterLink("acme", workspace, { type: ["github.issue"] }).search.team).toBe("core");
-	});
-
-	it("show all work of one type with the rest of the address kept", () => {
-		expect(typeLink("acme", yours, "github.pull_request").search).toMatchObject({
-			view: "yours",
-			range: "30d",
-			type: ["github.pull_request"],
-		});
-	});
-
 	it("name a group, and leave the first group of the filters out of the address", () => {
 		const one = { ...yours, type: ["github.pull_request"] };
 		expect(groupLink("acme", one, "type").search.by).toBe("type");
 		expect(groupLink("acme", { ...one, by: "type" }, "week").search.by).toBeUndefined();
 		expect(groupLink("acme", { ...workspace, by: "week" }, "type").search.by).toBeUndefined();
-	});
-
-	it("open the level of a person by their key in People, over the workspace's view", () => {
-		expect(personWorkLink("acme", "member.7")).toStrictEqual({
-			to: "/w/$workspaceSlug/work",
-			params: { workspaceSlug: "acme" },
-			search: { view: "workspace", detail: ["person:member.7"] },
-		});
 	});
 });

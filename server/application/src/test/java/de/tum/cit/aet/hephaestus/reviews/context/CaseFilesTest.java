@@ -34,7 +34,7 @@ class CaseFilesTest extends BaseUnitTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private final CaseFiles files = new CaseFiles(json, mock(CaseFileRepository.class));
     private final ItemSnapshot snapshot = new ItemSnapshot(
-            new ItemRef(1, 2, new ItemKind("scm.pull_request"), 3L, null, null),
+            new ItemRef(1, 2, new ItemKind("scm.pull_request"), 3L, null),
             new ItemVersion("1", null),
             null,
             Map.of(),
@@ -101,7 +101,7 @@ class CaseFilesTest extends BaseUnitTest {
         var checkout = Files.createDirectory(root.resolve("checkout"));
         var code = Files.writeString(checkout.resolve("App.java"), "class App {}");
         var record = Files.writeString(root.resolve("core"), "original");
-        var key = new CheckoutKey(1, "a".repeat(40), "b".repeat(40), null, null);
+        var key = new CheckoutKey(1, "a".repeat(40), "b".repeat(40), null);
         var directory = new EvidenceDirectory("repos/reviewed/", checkout, key);
         try (var evidence = new PreparedEvidence(
                 Map.of(),
@@ -122,7 +122,7 @@ class CaseFilesTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseADirectoryWithoutARebuildKeyOrAReadableCheckout(@TempDir Path root) {
-        var key = new CheckoutKey(1, "a".repeat(40), "b".repeat(40), null, null);
+        var key = new CheckoutKey(1, "a".repeat(40), "b".repeat(40), null);
         for (var directory : List.of(
                 new EvidenceDirectory("repos/reviewed/", root),
                 new EvidenceDirectory("repos/reviewed/", root.resolve("missing"), key))) {

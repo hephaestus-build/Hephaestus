@@ -58,7 +58,6 @@ public final class PracticeDefinitionMerge {
                         .criteria(),
                 source(PracticeDefinitionField.SCRIPT, current, offered, choices)
                         .script(),
-                source(PracticeDefinitionField.SCAN, current, offered, choices).scan(),
                 source(PracticeDefinitionField.LINE_NOTES, current, offered, choices)
                         .lineNotes(),
                 source(PracticeDefinitionField.GUIDANCE, current, offered, choices)
@@ -83,7 +82,6 @@ public final class PracticeDefinitionMerge {
             case REVIEWED_BY -> definition.reviewedBy();
             case CRITERIA -> definition.criteria();
             case SCRIPT -> definition.script();
-            case SCAN -> definition.scan();
             case LINE_NOTES -> definition.lineNotes();
             case GUIDANCE -> definition.guidance();
         };

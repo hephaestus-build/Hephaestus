@@ -336,7 +336,7 @@ class BoardCitationVerifierIntegrationTest extends BaseIntegrationTest {
     }
 
     private ItemRef ref(Submitted submitted) {
-        return new ItemRef(id(course), submitted.itemId(), BOARD, submitted.boardId(), null, null);
+        return new ItemRef(id(course), submitted.itemId(), BOARD, submitted.boardId(), null);
     }
 
     /** A new version of {@code boardId}, or of a new board when it is null. */

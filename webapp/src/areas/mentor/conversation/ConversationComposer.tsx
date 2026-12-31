@@ -32,7 +32,7 @@ export interface ConversationComposerProps {
 	 * follow-up. `label` names it apart from another scope's Stop.
 	 */
 	stop?: { label: string; onStop: () => void };
-	/** What travels with the message, such as the page it was asked from. */
+	/** What travels with the message, such as the work that it is about. */
 	context?: ReactNode;
 	/** Takes focus on mount, for a composer in a panel the developer just opened. */
 	focusOnMount?: boolean;

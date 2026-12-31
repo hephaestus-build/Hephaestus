@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -29,13 +27,12 @@ public interface PullRequestReviewRepository extends JpaRepository<PullRequestRe
 
     Optional<PullRequestReview> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
+    /** The submitted reviews with their author, oldest first. */
     @Query("""
         SELECT prr FROM PullRequestReview prr LEFT JOIN FETCH prr.author
-        WHERE prr.pullRequest.id = :pullRequestId AND prr.state NOT IN :excludedStates
-        ORDER BY prr.submittedAt DESC NULLS LAST, prr.id DESC
+        WHERE prr.pullRequest.id = :pullRequestId
+            AND prr.state <> de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview$State.PENDING
+        ORDER BY prr.submittedAt ASC NULLS FIRST, prr.id
         """)
-    List<PullRequestReview> findRecentByPullRequestIdWithAuthor(
-            @Param("pullRequestId") Long pullRequestId,
-            @Param("excludedStates") Collection<PullRequestReview.State> excludedStates,
-            Pageable pageable);
+    List<PullRequestReview> findSubmittedByPullRequestId(@Param("pullRequestId") long pullRequestId);
 }

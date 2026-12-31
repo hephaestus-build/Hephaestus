@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunsAdapter;
 import java.util.UUID;
 
 /**
@@ -30,11 +29,12 @@ public final class ConversationTurnRunRows {
                         state,
                         attempt,
                         state.equals("LEASED") ? "now() + interval '5 minutes'" : "NULL",
-                        state.equals("ENDED")
-                                ? "'"
-                                        + TurnRunsAdapter.endReason(ConversationTurn.Status.valueOf(turnStatus))
-                                                .name() + "'"
-                                : "NULL",
+                        switch (turnStatus) {
+                            case "DONE" -> "'COMPLETED'";
+                            case "FAILED" -> "'FAILED'";
+                            case "STOPPED" -> "'CANCELLED'";
+                            default -> "NULL";
+                        },
                         state.equals("QUEUED") ? "NULL" : "now()",
                         state.equals("ENDED") ? "now()" : "NULL");
     }

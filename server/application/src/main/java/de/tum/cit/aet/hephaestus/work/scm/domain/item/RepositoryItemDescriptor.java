@@ -43,13 +43,7 @@ public class RepositoryItemDescriptor implements ItemDescriptor, ItemDescriptor.
 
     @Override
     public boolean reviewable() {
-        return true;
-    }
-
-    @Override
-    public Set<ItemKind> memberKinds() {
-        return Set.of(
-                ScmItemEvents.FILE, ScmItemEvents.PULL_REQUEST, ScmItemEvents.PULL_REQUEST_REVIEW, ScmItemEvents.ISSUE);
+        return false;
     }
 
     @Override
@@ -71,7 +65,6 @@ public class RepositoryItemDescriptor implements ItemDescriptor, ItemDescriptor.
                         "Repository evidence does not establish behavior in a deployed runtime.")),
                 List.of(),
                 Set.of(),
-                Set.of(),
-                Set.of(ScmItemEvents.FILE));
+                Set.of());
     }
 }

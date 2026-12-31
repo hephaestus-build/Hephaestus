@@ -1,0 +1,39 @@
+# The later notes of a discussion that has more than one page. GitLab gives a discussion only through one of its notes.
+query GetDiscussionNotes($note: NoteID!, $after: String!) {
+    note(id: $note) {
+        discussion {
+            id
+            notes(first: 100, after: $after) {
+                pageInfo {
+                    hasNextPage
+                    endCursor
+                }
+                nodes {
+                    id
+                    body
+                    system
+                    internal
+                    url
+                    position {
+                        filePath
+                        newLine
+                        oldLine
+                        newPath
+                        oldPath
+                        positionType
+                        diffRefs {
+                            baseSha
+                            headSha
+                            startSha
+                        }
+                    }
+                    author {
+                        ...GitLabUserFields
+                    }
+                    createdAt
+                    updatedAt
+                }
+            }
+        }
+    }
+}

@@ -20,7 +20,7 @@ class PendingVersionEvaluationWork implements EvaluationWork {
 
     @Override
     public List<Item> items(List<Long> workspaceIds) {
-        if (!environment.getProperty(RuntimeRole.AGENT_ENABLED_PROPERTY, Boolean.class, false)) return List.of();
+        if (!RuntimeRole.hasAgentRuntime(environment)) return List.of();
         var now = clock.instant();
         return workspaceIds.stream()
                 .flatMap(ws -> events.pendingPins(ws, now.minus(properties.pendingLapseAfter())).stream())

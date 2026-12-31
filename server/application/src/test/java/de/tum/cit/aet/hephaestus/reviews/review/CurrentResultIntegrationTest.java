@@ -14,12 +14,11 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ResultAccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultClaimWriter;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -28,20 +27,20 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Which result of a practice, work and person counts as current, and what a later review does with it. */
+/** Which result of a practice, work and person holds, and what a later review does with it. */
 @Transactional
 class CurrentResultIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -51,7 +50,7 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
     ReviewAdmissionData admissions;
 
     @Autowired
-    ResultClaimWriter writer;
+    ResultAdmission writer;
 
     @Autowired
     ResultRepository results;
@@ -91,45 +90,19 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReplaceAnEarlierCurrentResultAndOutrankALateOne() {
-        var first = claim(now.minusSeconds(40));
-        var newer = claim(now.minusSeconds(30));
-        var late = claim(now.minusSeconds(60));
+    void shouldReplaceAnEarlierResultAndOneOfAnOlderReviewThatComesLate() {
+        var first = admitted(now.minusSeconds(40));
+        var newer = admitted(now.minusSeconds(30));
+        var late = admitted(now.minusSeconds(60));
 
-        assertThat(endReason(first)).isEqualTo(ResultEndReason.REPLACED.name());
-        assertThat(endReason(late)).isEqualTo(ResultEndReason.OUTRANKED.name());
-        assertThat(results.findCurrentClaim(ws, practice(), item(), developer))
-                .map(Result::getId)
-                .contains(newer.getId());
-    }
-
-    @Test
-    void shouldCompareAcrossEngineBuilds() {
-        var earlier = data.result(s, ResultOutcome.NOT_MET, now.minusSeconds(30));
-        jdbc.sql("""
-                UPDATE review_practice SET method = jsonb_set(method, '{engineBuild}', to_jsonb(repeat('0',64)))
-                WHERE workspace_id=:ws AND review_id=:review
-                """).param("ws", ws).param("review", earlier.getReviewId()).update();
-        jdbc.sql("""
-                UPDATE result SET ended_at=GREATEST(recorded_at,:at), end_reason='WORK_CHANGED'
-                WHERE workspace_id=:ws AND id=:id
-                """)
-                .param("at", Timestamp.from(now.minusSeconds(25)))
-                .param("ws", ws)
-                .param("id", earlier.getId())
-                .update();
-        var later = data.result(s, ResultOutcome.NOT_MET, now.minusSeconds(10));
-        assertThat(results.findPreviousComparable(
-                        ws, later.getId(), List.of(Objects.requireNonNull(later.getPracticeVersionId()))))
-                .map(Result::getId)
-                .contains(earlier.getId());
+        assertThat(replaced(first, newer, late)).containsExactlyInAnyOrder(first.getId(), late.getId());
     }
 
     @Test
     void shouldSkipOnlyThePracticeWhoseReviewDigestAndWorkAreCurrent() {
         var earlier = data.result(s, ResultOutcome.MET, now.minusSeconds(20));
         var pinned = ItemFixtures.snapshot(
-                        new ItemRef(ws, item(), s.item().getKind(), s.item().getSourceId(), null, null), Map.of())
+                        new ItemRef(ws, item(), s.item().getKind(), s.item().getSourceId(), null), Map.of())
                 .version(new ItemVersion(version(), null))
                 .build();
         var occasion = Set.of(new ItemEventName("scm.pull_request.closed"));
@@ -153,7 +126,7 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepOneOpenResultWhenAnAccountIsAbsorbed() {
+    void shouldLetOneResultHoldWhenAnAccountIsAbsorbed() {
         var unclaimed = accounts.saveAndFlush(Account.unclaimed("Roster developer"));
         jdbc.sql("INSERT INTO membership(workspace_id,account_id,role) VALUES(:ws,:account,'MEMBER')")
                 .param("ws", ws)
@@ -167,28 +140,30 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
                 developer, Objects.requireNonNull(unclaimed.getId()), new PersonIdentity(1, "roster-developer", null)));
         absorption.absorb(developer, Objects.requireNonNull(unclaimed.getId()));
 
-        assertThat(endReason(older)).isEqualTo(ResultEndReason.OUTRANKED.name());
-        assertThat(endReason(newer)).isEqualTo("OPEN");
+        assertThat(replaced(older, newer)).containsExactly(older.getId());
     }
 
-    /** A review of the work, ordered at {@code orderedAt}, claimed through the writer. */
-    private Result claim(Instant orderedAt) {
+    /** The result of a review of the work that was ordered at {@code orderedAt}, through its admission. */
+    private Result admitted(Instant orderedAt) {
         var pending = admissions.pending(s, orderedAt, developer, version(), ReviewOrigin.REQUEST);
-        return writer.write(
-                ws,
-                pending.review(),
-                admissions.candidate(pending, ResultOutcome.MET),
-                Instant.now(),
-                CapturedTextProbe.NONE,
-                null);
+        return writer.admit(
+                        ws,
+                        pending.review(),
+                        new ResultAdmission.Closed(
+                                admissions.candidate(pending, ResultOutcome.MET),
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                CapturedTextProbe.NONE),
+                        Instant.now())
+                .result();
     }
 
-    /** The stored end reason, or OPEN, read past the persistence context that a native update leaves stale. */
-    private String endReason(Result result) {
-        return jdbc.sql("SELECT coalesce(end_reason,'OPEN') FROM result WHERE id=:id")
-                .param("id", result.getId())
-                .query(String.class)
-                .single();
+    /** The ones among the results that a newer one replaced. */
+    private List<UUID> replaced(Result... among) {
+        return results.findReplacedIds(ws, Stream.of(among).map(Result::getId).toArray(UUID[]::new));
     }
 
     /** The scenario's practice as a review selects it, read again so that it carries the current version. */

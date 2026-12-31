@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 
 import type { Problem, ProblemSummary } from "@/api/types.gen";
 import { reviewResultDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
-import { ResultEvidence } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
+import { ResultEvidence } from "@/areas/reviews/vocabulary/ResultEvidence";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { precedes } from "@/test/dom";

@@ -77,7 +77,7 @@ class ScmCitableTextsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldOmitGitMetadataAndBinaryContentFromCitableScanText() throws Exception {
+    void shouldOmitGitMetadataAndBinaryContentFromCitableRepositoryEvidence() throws Exception {
         Files.createDirectories(root.resolve(".git"));
         Files.writeString(root.resolve(".git/HEAD"), "secret attribution");
         Files.write(root.resolve("image.bin"), new byte[] {0, 1, 2});

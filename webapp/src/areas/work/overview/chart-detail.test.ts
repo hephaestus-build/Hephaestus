@@ -41,17 +41,6 @@ function overview(days: number, more: Partial<WorkOverviewData> = {}): WorkOverv
 			measure("issues", "GITHUB", "scm.issue", days),
 			measure("threads", "SLACK", "chat.thread", days),
 		],
-		places: [
-			{
-				key: "channels",
-				title: "Channels",
-				noun: { one: "channel", many: "channels" },
-				provider: "SLACK",
-				rows: [],
-				total: 4,
-				query: "",
-			},
-		],
 		...more,
 	};
 }
@@ -82,9 +71,7 @@ describe("chartDetailOf", () => {
 		);
 		const series = barsOf(detail);
 		expect(series.map(({ key, patch }) => [key, patch])).toStrictEqual([["threads", undefined]]);
-		expect(detail?.sources).toStrictEqual([
-			{ provider: "SLACK", places: [{ count: 4, noun: { one: "channel", many: "channels" } }] },
-		]);
+		expect(detail?.sources).toStrictEqual([{ provider: "SLACK" }]);
 	});
 
 	it("counts a longer period in runs of seven days, the last one to the end of the period", () => {
@@ -101,14 +88,9 @@ describe("chartDetailOf", () => {
 		});
 	});
 
-	it("names each tool of the chart once, and no places where the tool has none", () => {
+	it("names each tool of the chart once", () => {
 		const detail = chartDetailOf(overview(30), { chart: "measures", query: {} }, typeKey);
-		expect(
-			detail?.sources?.map(({ provider, places }) => [provider, places?.length]),
-		).toStrictEqual([
-			["GITHUB", undefined],
-			["SLACK", 1],
-		]);
+		expect(detail?.sources).toStrictEqual([{ provider: "GITHUB" }, { provider: "SLACK" }]);
 	});
 
 	it("gives the card of one tool only the part of that tool", () => {
@@ -136,14 +118,7 @@ describe("chartDetailOf", () => {
 
 	it("has no detail where the chart has no data", () => {
 		const empty = overview(30, { measures: undefined });
-		for (const chart of [
-			"measures",
-			"openRequests",
-			"flows",
-			"years",
-			"places",
-			"newcomers",
-		] as const) {
+		for (const chart of ["measures", "openRequests", "flows", "reviewing", "years"] as const) {
 			expect(chartDetailOf(empty, { chart, query: {} }, typeKey)).toBeUndefined();
 		}
 		expect(

@@ -677,8 +677,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var work = modelFixtures.work(workspace, "history-" + ws, "chat.thread", 1L);
         // The item foreign key must permit removal of a child and its parent in the same statement.
         jdbcTemplate.update("""
-                INSERT INTO item(workspace_id, kind, parent_id, path)
-                VALUES (?, 'chat.message', ?, 'reply')
+                INSERT INTO item(workspace_id, kind, parent_id, source_id)
+                VALUES (?, 'chat.message', ?, 2)
                 """, ws, work.item().getId());
         var result = modelFixtures.resultWithProblem(work, accountId, "Review", "Problem");
         modelFixtures.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Guidance");

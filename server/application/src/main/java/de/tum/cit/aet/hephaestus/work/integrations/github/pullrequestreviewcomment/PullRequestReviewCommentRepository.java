@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -43,14 +42,19 @@ public interface PullRequestReviewCommentRepository extends JpaRepository<PullRe
         """, nativeQuery = true)
     int withhold(@Param("id") long id);
 
-    /** The newest comments with their author, thread and parent. The caller applies delivery provenance. */
-    @Query("SELECT prrc FROM PullRequestReviewComment prrc LEFT JOIN FETCH prrc.author "
-            + "LEFT JOIN FETCH prrc.thread LEFT JOIN FETCH prrc.inReplyTo "
-            + "WHERE prrc.pullRequest.id = :pullRequestId "
-            + "AND (:tool IN (:#{scmRules.standaloneCommentTools}) OR EXISTS (SELECT 1 FROM PullRequestReview linked WHERE linked.id=prrc.review.id "
-            + "AND linked.providerId=prrc.providerId AND linked.pullRequest.id=prrc.pullRequest.id AND linked.state NOT IN ('PENDING','UNKNOWN'))) "
-            + "ORDER BY prrc.createdAt DESC, prrc.id DESC")
+    /**
+     * The comments of submitted reviews with their author, thread and parent, oldest first. The caller leaves out what
+     * Hephaestus posted.
+     */
+    @Query("""
+        SELECT c FROM PullRequestReviewComment c
+        LEFT JOIN FETCH c.author LEFT JOIN FETCH c.thread LEFT JOIN FETCH c.inReplyTo
+        WHERE c.pullRequest.id = :pullRequestId AND EXISTS (
+            SELECT 1 FROM PullRequestReview r
+            WHERE r.id = c.review.id AND r.providerId = c.providerId AND r.pullRequest.id = c.pullRequest.id
+                AND r.state NOT IN ('PENDING', 'UNKNOWN'))
+        ORDER BY c.createdAt, c.id
+        """)
     @WorkspaceAgnostic("Reads the shared mirror rows of one pull request that the caller resolved in its workspace")
-    List<PullRequestReviewComment> findRecentWithContextByPullRequestId(
-            @Param("pullRequestId") Long pullRequestId, @Param("tool") String tool, Pageable pageable);
+    List<PullRequestReviewComment> findSubmittedByPullRequestId(@Param("pullRequestId") long pullRequestId);
 }

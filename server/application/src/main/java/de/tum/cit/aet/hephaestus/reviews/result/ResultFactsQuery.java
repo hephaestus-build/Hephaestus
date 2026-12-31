@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoredResults;
 import java.util.Collection;
 import java.util.List;
@@ -28,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @NamedInterface(name = "result", propagate = false)
 public class ResultFactsQuery implements StoredResults {
     private final ResultRepository results;
-    private final ProblemRepository problems;
+    private final SightingRepository sightings;
 
     /** The workspace's results among {@code ids}, in one read and in no order. */
     public List<ResultFacts> facts(long workspaceId, Collection<UUID> ids) {
@@ -42,11 +43,12 @@ public class ResultFactsQuery implements StoredResults {
         return results.findIdsWithWords(workspaceId, ids.toArray(UUID[]::new));
     }
 
-    /** The IDs of every problem of each of the results, in the order of the result. A result without one is absent. */
+    @Override
     public Map<UUID, List<UUID>> problemIds(long workspaceId, Collection<UUID> resultIds) {
-        return problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(workspaceId, resultIds).stream()
+        if (resultIds.isEmpty()) return Map.of();
+        return sightings.findSeen(workspaceId, resultIds).stream()
                 .collect(Collectors.groupingBy(
-                        Problem::getResultId, Collectors.mapping(Problem::getId, Collectors.toList())));
+                        Sighting::getResultId, Collectors.mapping(Sighting::getProblemId, Collectors.toList())));
     }
 
     /** The results among {@code ids} that Practice reviews shows to staff; it never shows a personal one. */

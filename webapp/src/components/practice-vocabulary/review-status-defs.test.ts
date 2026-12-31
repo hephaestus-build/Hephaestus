@@ -20,7 +20,7 @@ it("refreshes a finished review until both feedback decisions settle", () => {
 describe("reasons that only old rows hold", () => {
 	it("says what was not recorded about a stopped review, and nothing about the work", () => {
 		expect(REVIEW_STOP_REASON_SENTENCES.LEGACY_FAILURE).toBe(
-			"It was cancelled before Hephaestus recorded why.",
+			"It was canceled before Hephaestus recorded why.",
 		);
 		expect(REVIEW_STOP_REASON_SENTENCES.LEGACY_SCOPE_UNKNOWN).toBe(
 			"It ran before Hephaestus recorded what it covered.",

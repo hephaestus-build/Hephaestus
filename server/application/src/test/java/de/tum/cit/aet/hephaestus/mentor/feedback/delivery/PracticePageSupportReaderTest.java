@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -53,7 +52,8 @@ class PracticePageSupportReaderTest {
                 .workspaceId(1)
                 .reviewId(reviewId)
                 .practiceId(5)
-                .developerId(7L)
+                .aboutAccountId(7L)
+                .aboutRole("AUTHOR")
                 .recordedAt(recordedAt)
                 .evidenceVersion((short) 1)
                 .outcome(ResultOutcome.NOT_MET)
@@ -90,8 +90,7 @@ class PracticePageSupportReaderTest {
                 renamed);
         when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, resumed));
         when(previous.find(1, 7, 5L, stoppedAt, now, null)).thenReturn(Optional.empty());
-        when(queries.findPageSupport(1, 7, 5, now.minus(Duration.ofDays(90)), ResultMarkKind.INCORRECT))
-                .thenReturn(List.of(row));
+        when(queries.findPageSupport(1, 7, 5, now.minus(Duration.ofDays(90)))).thenReturn(List.of(row));
         when(context.readAsContext(1, reviewId, List.of(row))).thenReturn(List.of(row));
 
         assertThat(reader.select(1, 7, 5, reviewId, now, null).evidence()).containsExactly(row);

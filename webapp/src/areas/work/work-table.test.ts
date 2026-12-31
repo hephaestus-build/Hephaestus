@@ -30,13 +30,13 @@ describe("groupsOfCounts", () => {
 			{ by: { type: "gitlab.merge_request" }, query: "type=gitlab.merge_request", latest: [] },
 			{ by: { type: "github.pull_request" }, query: "q=1", count: 3, at, latest: [latest] },
 		);
-		expect(table.map(({ name, count, items }) => [name, count?.count, items.length])).toStrictEqual(
-			[
-				// No number is not zero.
-				["Merge requests", undefined, 0],
-				["Pull requests", 3, 1],
-			],
-		);
+		expect(
+			table.map(({ name, tool, count, items }) => [name, tool, count?.count, items.length]),
+		).toStrictEqual([
+			// No number is not zero.
+			["Merge requests", "GitLab", undefined, 0],
+			["Pull requests", "GitHub", 3, 1],
+		]);
 		expect(new Set(asked)).toStrictEqual(new Set(["type=gitlab.merge_request", "q=1"]));
 	});
 
@@ -50,6 +50,24 @@ describe("groupsOfCounts", () => {
 		expect(table.map(({ name, count }) => [name, count?.label])).toStrictEqual([
 			["Week of 21 December 2026", "Pull requests"],
 		]);
+	});
+
+	it("names a status in the word of its type, and says when no tool has it", () => {
+		const groups = ["draft", "waiting"].map((status) => ({
+			by: { status },
+			query: `status=${status}&type=github.pull_request`,
+			latest: [],
+		}));
+		const words = new Map([["github.pull_request draft", "Draft"]]);
+		const table = groupsOfCounts(
+			{ groups },
+			{
+				by: "status",
+				listLink: () => ({ type: "a", key: null, props: {} }),
+				statusName: (type, status) => words.get(`${type} ${status}`),
+			},
+		);
+		expect(table.map(({ name }) => name)).toStrictEqual(["Draft", "Unknown status"]);
 	});
 
 	it("names a type that the web does not know by the noun of its work", () => {

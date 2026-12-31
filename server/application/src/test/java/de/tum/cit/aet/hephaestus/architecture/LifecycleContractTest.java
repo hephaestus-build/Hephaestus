@@ -12,9 +12,12 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackState;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
+import de.tum.cit.aet.hephaestus.mentor.memory.LearningGoal;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
+import de.tum.cit.aet.hephaestus.mentor.runtime.SessionRecord;
+import de.tum.cit.aet.hephaestus.mentor.together.Entry;
+import de.tum.cit.aet.hephaestus.mentor.together.Intent;
+import de.tum.cit.aet.hephaestus.mentor.together.Problem;
 import de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
@@ -58,23 +61,14 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         ProviderEventState.class, Set.of(ProviderEventState.QUEUED, ProviderEventState.DONE), Set.of()),
                 new Contract<>(ConnectionState.class, Set.of(ConnectionState.ACTIVE), Set.of()),
                 new Contract<>(
-                        MentorAttempt.State.class,
-                        Set.of(MentorAttempt.State.QUEUED),
-                        Set.of(MentorAttempt.State.ENDED)),
-                new Contract<>(
                         MentorCheckIn.State.class,
                         EnumSet.allOf(MentorCheckIn.State.class),
                         EnumSet.allOf(MentorCheckIn.State.class)),
+                new Contract<>(LearningGoal.State.class, EnumSet.allOf(LearningGoal.State.class), Set.of()),
                 new Contract<>(
-                        MentorRequest.State.class,
-                        Set.of(MentorRequest.State.OPEN),
-                        Set.of(
-                                MentorRequest.State.ANSWERED,
-                                MentorRequest.State.CONTINUED,
-                                MentorRequest.State.FAILED,
-                                MentorRequest.State.STOPPED,
-                                MentorRequest.State.SUPERSEDED,
-                                MentorRequest.State.EXPIRED)),
+                        SessionRecord.State.class,
+                        Set.of(SessionRecord.State.OPEN),
+                        Set.of(SessionRecord.State.CLOSED)),
                 new Contract<>(
                         ReviewItemState.class,
                         Set.of(ReviewItemState.LISTED, ReviewItemState.WITHHELD),
@@ -82,10 +76,7 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                 new Contract<>(
                         ReviewBatchStatus.class,
                         Set.of(ReviewBatchStatus.AWAITING_CONFIRMATION, ReviewBatchStatus.RUNNING),
-                        Set.of(
-                                ReviewBatchStatus.COMPLETED,
-                                ReviewBatchStatus.CANCELLED,
-                                ReviewBatchStatus.BUDGET_EXHAUSTED)),
+                        Set.of(ReviewBatchStatus.COMPLETED, ReviewBatchStatus.CANCELLED)),
                 new Contract<>(
                         ReviewStatus.class,
                         Set.of(ReviewStatus.QUEUED),
@@ -115,6 +106,9 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         Workspace.WorkspaceStatus.class,
                         Set.of(Workspace.WorkspaceStatus.ACTIVE),
                         Set.of(Workspace.WorkspaceStatus.PURGED)),
+                new Contract<>(Entry.State.class, Set.of(Entry.State.PLANNED), Set.of()),
+                new Contract<>(Intent.State.class, Set.of(Intent.State.SAVED), Set.of(Intent.State.CONFIRMED)),
+                new Contract<>(Problem.State.class, Set.of(Problem.State.OPEN), Set.of(Problem.State.WITHDRAWN)),
                 new Contract<>(
                         HostPairing.Status.class,
                         Set.of(HostPairing.Status.PENDING),

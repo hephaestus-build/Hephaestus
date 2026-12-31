@@ -11,15 +11,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.RevocationAwareJwtDecoder;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
@@ -53,7 +49,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -85,7 +80,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -113,7 +107,6 @@ class EvaluationIntegrationTest {
             PostgreSQLTestContainer.createApplicationDatabase("controlled_evaluation");
     private static final MockWebServer COLLECTOR = new MockWebServer();
     private static final AtomicReference<@Nullable CountDownLatch> COLLECTOR_ACK = new AtomicReference<>();
-    private static final String SUBJECT = "evaluation-event";
 
     @Autowired
     private WebTestClient http;
@@ -152,16 +145,10 @@ class EvaluationIntegrationTest {
     private ConversationEntryService entries;
 
     @Autowired
-    private AgentRuns runs;
-
-    @Autowired
     private ProviderEventStore events;
 
     @Autowired
     private ProviderEventConsumer consumer;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     @Autowired
     private AgentActions actions;
@@ -266,26 +253,24 @@ class EvaluationIntegrationTest {
                 runListener.release();
             }
 
-            AgentRunLease lease = await().atMost(5, TimeUnit.SECONDS)
+            var owner = PostgreSQLTestContainer.ownerJdbc(DATABASE);
+            UUID run = await().atMost(5, TimeUnit.SECONDS)
                     .until(
-                            () -> Objects.requireNonNull(transactions.execute(
-                                    tx -> runs.claimSubject(workspace, SUBJECT, Set.of(AgentRunKind.REVIEW)))),
+                            () -> owner
+                                    .queryForList(
+                                            "SELECT run_id FROM review_assignment WHERE workspace_id = ?",
+                                            UUID.class,
+                                            workspace)
+                                    .stream()
+                                    .findFirst(),
                             Optional::isPresent)
                     .orElseThrow();
-
-            settle(50)
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.settled")
-                    .isEqualTo(false)
-                    .jsonPath("$.blocking[0].id")
-                    .isEqualTo(lease.fence().runId().toString())
-                    .jsonPath("$.blocking[0].state")
-                    .isEqualTo("LEASED");
+            blocks(run, "WAITS_FOR_START");
+            owner.update("UPDATE review_assignment SET start_ack_at = now() WHERE run_id = ?", run);
+            blocks(run, "RUNNING");
             assertThat(awaiting).isNotDone();
 
-            transactions.executeWithoutResult(tx -> runs.end(lease.fence(), AgentRunStopReason.COMPLETED));
+            owner.update("UPDATE review_assignment SET ended_at = now() WHERE run_id = ?", run);
 
             awaiting.get(12, TimeUnit.SECONDS)
                     .expectStatus()
@@ -294,6 +279,20 @@ class EvaluationIntegrationTest {
                     .jsonPath("$.settled")
                     .isEqualTo(true);
         }
+    }
+
+    private void blocks(UUID run, String state) {
+        settle(50)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.settled")
+                .isEqualTo(false)
+                // Not at a fixed index: the publication that made the run can still be open and sorts first.
+                .jsonPath("$.blocking[?(@.queue == 'review_run')].id")
+                .isEqualTo(List.of(run.toString()))
+                .jsonPath("$.blocking[?(@.queue == 'review_run')].state")
+                .isEqualTo(List.of(state));
     }
 
     @Test
@@ -330,7 +329,7 @@ class EvaluationIntegrationTest {
     void shouldReportAnInstanceActionWithoutAWorkspace() {
         String key = "evaluation:" + UUID.randomUUID();
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 null,
                 key,
                 key,
@@ -345,6 +344,34 @@ class EvaluationIntegrationTest {
                     .isEqualTo(List.of(id.toString()));
         } finally {
             jdbc.sql("DELETE FROM agent_action WHERE id = :id").param("id", id).update();
+        }
+    }
+
+    @Test
+    void shouldNotSettleWhileASessionCannotAnswer() {
+        long workspace = newWorkspace();
+        long account = EvaluationFixtures.developer(accounts, identities, providers);
+        String address = "mentor:" + workspace + "/" + account;
+        var owner = PostgreSQLTestContainer.ownerJdbc(DATABASE);
+        owner.update(
+                "INSERT INTO session (address, workspace_id, account_id, state, created_at) VALUES (?, ?, ?, 'OPEN', now())",
+                address,
+                workspace,
+                account);
+        try {
+            // The runtime of this server does not answer, so nobody can say whether a turn is open.
+            settle(50)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.settled")
+                    .isEqualTo(false)
+                    .jsonPath("$.blocking[?(@.queue == 'session')].id")
+                    .isEqualTo(List.of(address))
+                    .jsonPath("$.blocking[?(@.queue == 'session')].state")
+                    .isEqualTo(List.of("UNKNOWN"));
+        } finally {
+            owner.update("DELETE FROM session WHERE address = ?", address);
         }
     }
 
@@ -527,18 +554,20 @@ class EvaluationIntegrationTest {
         }
 
         @Bean
-        EvaluationRunListener evaluationRunListener(AgentRuns runs) {
-            return new EvaluationRunListener(runs);
+        EvaluationRunListener evaluationRunListener(OwnerScope owners, JdbcClient jdbc) {
+            return new EvaluationRunListener(owners, jdbc);
         }
     }
 
     static class EvaluationRunListener {
-        private final AgentRuns runs;
+        private final OwnerScope owners;
+        private final JdbcClient jdbc;
         private final CountDownLatch started = new CountDownLatch(1);
         private final CountDownLatch release = new CountDownLatch(1);
 
-        EvaluationRunListener(AgentRuns runs) {
-            this.runs = runs;
+        EvaluationRunListener(OwnerScope owners, JdbcClient jdbc) {
+            this.owners = owners;
+            this.jdbc = jdbc;
         }
 
         public boolean awaitStart() throws InterruptedException {
@@ -555,7 +584,25 @@ class EvaluationIntegrationTest {
             started.countDown();
             if (!release.await(5, TimeUnit.SECONDS))
                 throw new IllegalStateException("The test did not release the listener");
-            var _ = runs.enqueue(event.workspaceId(), AgentRunKind.REVIEW, AgentRunBand.BATCH, SUBJECT, null);
+            owners.ofWorkspaceJob(event.workspaceId());
+            var review = UUID.randomUUID();
+            jdbc.sql("""
+                    INSERT INTO review (id, workspace_id, item_id, item_kind, kind, item_version, origin, ordered_at,
+                      version_kind, audience)
+                    SELECT :review, workspace_id, id, kind, 'ITEM', 'v1', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL'
+                    FROM item WHERE workspace_id = :workspace
+                    """)
+                    .param("review", review)
+                    .param("workspace", event.workspaceId())
+                    .update();
+            jdbc.sql("""
+                    INSERT INTO review_assignment (run_id, workspace_id, review_id, workflow_version, dependencies,
+                      queued_at, last_position)
+                    VALUES (gen_random_uuid(), :workspace, :review, '{}', '[]', now(), 0)
+                    """)
+                    .param("workspace", event.workspaceId())
+                    .param("review", review)
+                    .update();
         }
     }
 }

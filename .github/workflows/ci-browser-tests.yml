@@ -38,6 +38,16 @@ env:
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
   GIT_HTTP_LOW_SPEED_TIME: 60
   SERVER_BUILD_ARTIFACT: server-build-${{ github.run_id }}
+  # Each server below has a runtime of its own with a stand-in model: scripts/e2e-runtime.ts.
+  HEPHAESTUS_RUNTIME_URL: http://127.0.0.1:8787
+  # Not the default 8098: the promise tests have their mail server there.
+  HEPHAESTUS_RUNTIME_PORT: "8097"
+  # The same script serves the evidence bucket. It checks no key.
+  HEPHAESTUS_EVIDENCE_ENDPOINT: http://127.0.0.1:8096
+  HEPHAESTUS_EVIDENCE_BUCKET: evidence
+  HEPHAESTUS_EVIDENCE_REGION: us-east-1
+  HEPHAESTUS_EVIDENCE_ACCESS_KEY: stand-in
+  HEPHAESTUS_EVIDENCE_SECRET_KEY: stand-in
 
 # Consumers must not recompile: API checks, browser tests and buildpacks share the package job's JAR.
 # docs/contributor/ci-cd.mdx § Build once owns the artifact contract.
@@ -81,6 +91,8 @@ jobs:
         with:
           phase: wait
       - name: Run end-to-end tests against the built server
+        env:
+          HEPHAESTUS_E2E_RUNTIME_STATE: ${{ runner.temp }}/e2e-runtime
         run: |
           POSTGRES_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::${POSTGRES_PASSWORD}"
@@ -112,6 +124,10 @@ jobs:
                 wait "$KILL_WATCHDOG" 2>/dev/null || true
               fi
             fi
+            if [[ -n "${RUNTIME_PID:-}" ]]; then
+              kill -TERM -- "-$RUNTIME_PID" 2>/dev/null || true
+              wait "$RUNTIME_PID" 2>/dev/null || true
+            fi
             docker compose -f server/compose.yaml down -v
           }
           trap cleanup EXIT
@@ -124,6 +140,12 @@ jobs:
           # carrier from the virtual thread that holds it, and the server stops answering.
           java -Djarmode=tools -jar "${SERVER_JARS[0]}" extract --destination "$RUNNER_TEMP/server"
           SERVER_JAR="$RUNNER_TEMP/server/${SERVER_JARS[0]##*/}"
+          HEPHAESTUS_RUNTIME_TOKEN="$(openssl rand -hex 24)"
+          echo "::add-mask::${HEPHAESTUS_RUNTIME_TOKEN}"
+          export HEPHAESTUS_RUNTIME_TOKEN
+          setsid node scripts/e2e-runtime.ts > e2e-runtime.log 2>&1 &
+          RUNTIME_PID=$!
+          timeout 2m bash -c 'until curl --silent "$HEPHAESTUS_RUNTIME_URL" >/dev/null; do kill -0 '"${RUNTIME_PID}"' || exit 1; sleep 1; done'
           # Fixture keys for this throwaway database; the e2e profile carries none.
           SERVER_PORT=8080 MANAGEMENT_PORT=9090 POSTGRES_PORT=5432 \
             HEPHAESTUS_SECURITY_ENCRYPTION_KEY=e2eFixtureSystemKeyNotForUse0001 HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY=e2eFixtureCredentialKeyNotUse001 \
@@ -150,6 +172,7 @@ jobs:
           path: |
             webapp/test-results
             e2e-server.log
+            e2e-runtime.log
             e2e-server-threads.*
           if-no-files-found: warn
           retention-days: 7
@@ -204,6 +227,7 @@ jobs:
         env:
           E2E_SERVER_URL: http://127.0.0.1:8080
           E2E_WEB_APP_URL: http://localhost:4200
+          HEPHAESTUS_E2E_RUNTIME_STATE: ${{ runner.temp }}/e2e-runtime
           # The promise tests start their stand-in for GitLab and the model provider at this address.
           HEPHAESTUS_E2E_SCM_ORIGIN: http://127.0.0.1:8099
           # The stand-in is also their Slack and, at a port of its own, their mail server.
@@ -251,6 +275,10 @@ jobs:
                 wait "$KILL_WATCHDOG" 2>/dev/null || true
               fi
             fi
+            if [[ -n "${RUNTIME_PID:-}" ]]; then
+              kill -TERM -- "-$RUNTIME_PID" 2>/dev/null || true
+              wait "$RUNTIME_PID" 2>/dev/null || true
+            fi
             docker compose -f server/compose.yaml down -v
           }
           trap cleanup EXIT
@@ -260,6 +288,12 @@ jobs:
           # The extracted layout, as in the webapp job.
           java -Djarmode=tools -jar "${SERVER_JARS[0]}" extract --destination "$RUNNER_TEMP/server"
           SERVER_JAR="$RUNNER_TEMP/server/${SERVER_JARS[0]##*/}"
+          HEPHAESTUS_RUNTIME_TOKEN="$(openssl rand -hex 24)"
+          echo "::add-mask::${HEPHAESTUS_RUNTIME_TOKEN}"
+          export HEPHAESTUS_RUNTIME_TOKEN
+          setsid node scripts/e2e-runtime.ts > e2e-runtime.log 2>&1 &
+          RUNTIME_PID=$!
+          timeout 2m bash -c 'until curl --silent "$HEPHAESTUS_RUNTIME_URL" >/dev/null; do kill -0 '"${RUNTIME_PID}"' || exit 1; sleep 1; done'
           # Fixture keys for this throwaway database; the e2e profile carries none.
           SERVER_PORT=8080 MANAGEMENT_PORT=9090 POSTGRES_PORT=5432 \
             HEPHAESTUS_SECURITY_ENCRYPTION_KEY=e2eFixtureSystemKeyNotForUse0001 HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY=e2eFixtureCredentialKeyNotUse001 \
@@ -301,6 +335,7 @@ jobs:
           path: |
             extension/test-results
             e2e-server.log
+            e2e-runtime.log
             e2e-server-threads.*
           if-no-files-found: warn
           retention-days: 7
@@ -314,6 +349,7 @@ jobs:
         env:
           E2E_SERVER_URL: http://127.0.0.1:8080
           E2E_SERVER_LOG: restarts-server.log
+          HEPHAESTUS_E2E_RUNTIME_STATE: ${{ runner.temp }}/restarts-runtime
           # The test starts its stand-in for GitLab and the model provider at this address.
           HEPHAESTUS_E2E_SCM_ORIGIN: http://127.0.0.1:8099
           # The configuration of the server. The test starts the server again with the same environment.
@@ -349,6 +385,12 @@ jobs:
           # The extracted layout, as in the webapp job.
           java -Djarmode=tools -jar "${SERVER_JARS[0]}" extract --destination "$RUNNER_TEMP/restarts-server"
           export E2E_SERVER_JAR="$RUNNER_TEMP/restarts-server/${SERVER_JARS[0]##*/}"
+          HEPHAESTUS_RUNTIME_TOKEN="$(openssl rand -hex 24)"
+          echo "::add-mask::${HEPHAESTUS_RUNTIME_TOKEN}"
+          export HEPHAESTUS_RUNTIME_TOKEN
+          setsid node scripts/e2e-runtime.ts > restarts-runtime.log 2>&1 &
+          RUNTIME_PID=$!
+          timeout 2m bash -c 'until curl --silent "$HEPHAESTUS_RUNTIME_URL" >/dev/null; do kill -0 '"${RUNTIME_PID}"' || exit 1; sleep 1; done'
           java -jar "$E2E_SERVER_JAR" > "$E2E_SERVER_LOG" 2>&1 &
           export E2E_SERVER_PID=$!
           timeout 5m bash -c 'until curl --fail --silent http://localhost:8080/readyz >/dev/null; do kill -0 "$E2E_SERVER_PID" || exit 1; sleep 2; done'
@@ -360,6 +402,8 @@ jobs:
         with:
           required: "false"
           name: restarts-e2e-results
-          path: restarts-server.log
+          path: |
+            restarts-server.log
+            restarts-runtime.log
           if-no-files-found: warn
           retention-days: 7

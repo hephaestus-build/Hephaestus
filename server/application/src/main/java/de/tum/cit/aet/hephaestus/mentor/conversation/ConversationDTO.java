@@ -45,7 +45,13 @@ public record ConversationDTO(
                 description = "How far the developer read the conversation on any device; absent before the first"
                         + " read. Hephaestus has an unread answer when lastAnswerAt is later.")
         @Nullable
-        Instant lastReadAt) {
+        Instant lastReadAt,
 
-    static final ConversationDTO NONE = new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null);
+        @Schema(
+                description =
+                        "Mentor session position of this snapshot. Zero before the first event or outside the session.",
+                requiredMode = RequiredMode.REQUIRED)
+        long position) {
+
+    static final ConversationDTO NONE = new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null, 0);
 }

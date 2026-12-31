@@ -10,18 +10,11 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -34,7 +27,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
@@ -46,23 +38,15 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -73,14 +57,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -90,12 +71,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegrationTest {
-    private static final String COMMIT = "a".repeat(40);
-    private static final String GITLAB = "https://gitlab.example.test";
-
-    @Autowired
-    private ScanReportTestData data;
-
     @Autowired
     private ReviewService service;
 
@@ -121,24 +96,6 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     private PracticeVersionService practiceVersions;
 
     @Autowired
-    private ItemIndexService writer;
-
-    @Autowired
-    private ConnectionRepository connections;
-
-    @Autowired
-    private ConnectionLifecycle lifecycle;
-
-    @Autowired
-    private IdentityProviderRepository providers;
-
-    @Autowired
-    private RepositoryRepository repositories;
-
-    @Autowired
-    private RepositoryToMonitorRepository monitors;
-
-    @Autowired
     private ReviewPlanner planner;
 
     @Autowired
@@ -153,147 +110,69 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     @Autowired
     private WorkspaceQueries workspaceQueries;
 
-    private Practice filePractice;
-    private long workspaceId;
-    private long accountId;
-    private ItemRef repository;
-    private ItemSnapshot pinned;
-
-    @BeforeEach
-    void setUp() {
-        var scenario = data.scenario();
-        var workspace = scenario.owner().workspace();
-        filePractice = scenario.owner().practice();
-        workspaceId = workspace.getId();
-        accountId = Objects.requireNonNull(scenario.owner().account().getId());
-        repository = monitoredRepository(workspace);
-        pinned = ItemFixtures.snapshot(repository, Map.of("defaultBranch", "main"))
-                .version(new ItemVersion(COMMIT, null))
+    @Test
+    void shouldLeaveTheRequestAvailableForRetryWhenAMigrationStartsDuringPinning() throws Exception {
+        var review = itemReview();
+        recordFingerprintReads(review.ref());
+        var request = review.request().toBuilder()
+                .requestKey(UUID.randomUUID())
+                .requestDigest("d".repeat(64))
                 .build();
-        when(budget.canRequest(eq(workspaceId), eq(ReviewKind.SCAN), any())).thenReturn(true);
-        when(models.models(eq(workspaceId), anyList()))
-                .thenReturn(List.of(new BoundModelSlot(
-                        "review",
-                        ModelKind.CHAT,
-                        new FrozenModel("instance:1", "OPENAI_COMPLETIONS", "test-model", null, Map.of()))));
+        var pin = blockFirstPin(review.ref(), review.pinned());
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var first = executor.submit(() -> service.request(request));
+            assertThat(pin.pinning().await(30, TimeUnit.SECONDS)).isTrue();
+            try (var _ = RunningMigration.start(Objects.requireNonNull(jdbc.getDataSource()))) {
+                pin.release().countDown();
+                assertThatThrownBy(() -> first.get(30, TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(MaintenanceInProgressException.class);
+                assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
+                                review.workspace(), review.ref().itemId()))
+                        .isEmpty();
+            } finally {
+                pin.release().countDown();
+            }
+        }
+        var accepted = service.request(request);
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
+                        review.workspace(), review.ref().itemId()))
+                .extracting(Review::getId)
+                .containsExactly(accepted);
     }
 
     @Test
-    void shouldLeaveTheWorkspaceUnlockedWhenTheScanPinFetches() throws Exception {
-        var pinning = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        var transactionAtPin = new AtomicReference<Boolean>();
-        doAnswer(call -> {
-                    transactionAtPin.set(TransactionSynchronizationManager.isActualTransactionActive());
-                    pinning.countDown();
-                    assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
-                    return pinned;
-                })
-                .when(productItems)
-                .pin(eq(repository), isNull());
+    void shouldLeaveTheWorkspaceUnlockedWhileThePinFetches() throws Exception {
+        var review = itemReview();
+        recordFingerprintReads(review.ref());
+        var pin = blockFirstPin(review.ref(), review.pinned());
         var executor = Executors.newSingleThreadExecutor();
         try {
-            var requested = executor.submit(() -> service.request(scan(UUID.randomUUID())));
-            assertThat(pinning.await(30, TimeUnit.SECONDS)).isTrue();
+            var requested = executor.submit(() -> service.request(review.request()));
+            assertThat(pin.pinning().await(30, TimeUnit.SECONDS)).isTrue();
 
             var locked = new TransactionTemplate(transactions)
                     .execute(status -> jdbc.queryForObject(
-                            "SELECT id FROM workspace WHERE id = ? FOR UPDATE NOWAIT", Long.class, workspaceId));
-            release.countDown();
-
-            assertThat(locked).isEqualTo(workspaceId);
-            assertThat(transactionAtPin.get()).isFalse();
-            var review = reviews.findById(requested.get(30, TimeUnit.SECONDS)).orElseThrow();
-            assertThat(review.getItemVersion()).isEqualTo(COMMIT);
-            assertThat(review.getChecks().path("ref").asString()).isEqualTo("main");
-        } finally {
-            release.countDown();
-            executor.shutdownNow();
-        }
-    }
-
-    @Test
-    void shouldReturnTheReviewThatAReplayRecordedWhileThePinFetched() throws Exception {
-        var key = UUID.randomUUID();
-        var pin = blockFirstPin(repository, pinned);
-        var executor = Executors.newSingleThreadExecutor();
-        try {
-            var first = executor.submit(() -> service.request(scan(key)));
-            assertThat(pin.pinning().await(30, TimeUnit.SECONDS)).isTrue();
-            var replay = service.request(scan(key));
+                            "SELECT id FROM workspace WHERE id = ? FOR UPDATE NOWAIT", Long.class, review.workspace()));
             pin.release().countDown();
 
-            assertThat(first.get(30, TimeUnit.SECONDS)).isEqualTo(replay);
-            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
-                    .singleElement()
-                    .satisfies(review -> assertThat(review.getId()).isEqualTo(replay));
+            assertThat(locked).isEqualTo(review.workspace());
+            assertThat(reviews.findById(requested.get(30, TimeUnit.SECONDS))).isPresent();
         } finally {
             pin.release().countDown();
             executor.shutdownNow();
         }
-    }
-
-    @Test
-    void shouldRefuseAScanWhenAnotherScanStartedWhileThePinFetched() throws Exception {
-        var pin = blockFirstPin(repository, pinned);
-        var executor = Executors.newSingleThreadExecutor();
-        try {
-            var first = executor.submit(() -> service.request(scan(UUID.randomUUID())));
-            assertThat(pin.pinning().await(30, TimeUnit.SECONDS)).isTrue();
-            var other = service.request(scan(UUID.randomUUID()));
-            pin.release().countDown();
-
-            assertThatThrownBy(() -> first.get(30, TimeUnit.SECONDS))
-                    .isInstanceOf(ExecutionException.class)
-                    .cause()
-                    .isInstanceOfSatisfying(
-                            ReviewRequestRejected.class,
-                            refusal ->
-                                    assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.SCAN_ACTIVE));
-            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
-                    .singleElement()
-                    .satisfies(review -> assertThat(review.getId()).isEqualTo(other));
-        } finally {
-            pin.release().countDown();
-            executor.shutdownNow();
-        }
-    }
-
-    /** The access ends before the data is erased, so the repository's item is still there. */
-    @Test
-    void shouldRefuseAScanWhenItsConnectionEndedWhileThePinFetched() {
-        doAnswer(call -> {
-                    lifecycle.disconnect(
-                            connections.findByWorkspaceId(workspaceId).getFirst(),
-                            Cause.byAccount(
-                                    "DISCONNECT",
-                                    "ADMIN",
-                                    null,
-                                    UUID.randomUUID().toString(),
-                                    null),
-                            mock(ConnectionStrategy.class));
-                    return pinned;
-                })
-                .when(productItems)
-                .pin(eq(repository), isNull());
-
-        assertThatThrownBy(() -> service.request(scan(UUID.randomUUID())))
-                .isInstanceOfSatisfying(
-                        ReviewRequestRejected.class,
-                        refusal ->
-                                assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.OUT_OF_REVIEW_SCOPE));
-        assertThat(productItems.find(workspaceId, repository.itemId())).isPresent();
-        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
-                .isEmpty();
     }
 
     @Test
     void shouldRefuseAnItemReviewOfARepositoryBeforeItsPin() {
+        var scenario = reviewData.onOtherWork(reviewData.scenario(), ScmItemEvents.REPOSITORY, 42L);
+        long workspaceId = scenario.workspace().getId();
+        long accountId = Objects.requireNonNull(scenario.account().getId());
         doThrow(new AssertionError("A refused request pins nothing"))
                 .when(productItems)
                 .pin(any(), any());
 
-        assertThatThrownBy(() -> requests.request(workspaceId, repository.itemId(), accountId))
+        assertThatThrownBy(() -> requests.request(workspaceId, scenario.item().getId(), accountId, null))
                 .isInstanceOfSatisfying(
                         ReviewRequestRejected.class,
                         refusal ->
@@ -473,8 +352,6 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
 
     @Test
     void shouldRecordWhoReadsEachNewReviewAndWhatItPinned() {
-        doReturn(pinned).when(productItems).pin(eq(repository), isNull());
-        var scan = reviews.findById(service.request(scan(UUID.randomUUID()))).orElseThrow();
         var review = itemReview();
         recordFingerprintReads(review.ref());
         var trial = reviews.findById(service.request(ReviewRequest.builder()
@@ -490,10 +367,9 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .orElseThrow();
         var itemReview = reviews.findById(service.request(review.request())).orElseThrow();
 
-        assertThat(List.of(scan, trial, itemReview))
+        assertThat(List.of(trial, itemReview))
                 .extracting(Review::getVersionKind, Review::getAudience)
                 .containsExactly(
-                        tuple(ReviewVersionKind.REPOSITORY_COMMIT, ReviewAudience.OPERATIONAL),
                         tuple(ReviewVersionKind.ITEM_REVISION, ReviewAudience.OPERATIONAL),
                         tuple(ReviewVersionKind.ITEM_REVISION, ReviewAudience.PERSONAL));
     }
@@ -503,7 +379,9 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         var review = itemReview();
         var transactionAtRead = recordFingerprintReads(review.ref());
 
+        var before = Instant.now();
         var id = service.request(review.request());
+        var after = Instant.now();
 
         assertThat(transactionAtRead).containsExactly(false);
         var decision = Objects.requireNonNull(assignments
@@ -514,6 +392,9 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         assertThat(decision.path(ReviewCaptureDecision.SOURCE_FINGERPRINTS).properties())
                 .isNotEmpty()
                 .allSatisfy(entry -> assertThat(entry.getValue().asString()).isEqualTo("read"));
+        // A result of this review says when the review read the work, from this same fact.
+        assertThat(Instant.parse(decision.path(ReviewCaptureDecision.DECIDED_AT).asString()))
+                .isBetween(before, after);
     }
 
     @Test
@@ -612,7 +493,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .audience(ReviewAudience.PERSONAL)
                 .practiceIds(List.of(program))
                 .build();
-        when(models.modelsForRequester(workspace, requester))
+        when(models.modelsForRequester(eq(workspace), eq(requester), any()))
                 .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             status.setRollbackOnly();
@@ -645,7 +526,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     void shouldAdmitOnlyProgramsWhenTheBudgetIsSpent() {
         var review = itemReview();
         long program = another(review, List.of());
-        when(budget.canRequest(review.workspace(), ReviewKind.ITEM, null)).thenReturn(false);
+        when(budget.canRequest(review.workspace())).thenReturn(false);
         var request = ReviewRequest.builder()
                 .workspaceId(review.workspace())
                 .itemId(review.ref().itemId())
@@ -746,7 +627,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                     .map(PracticeReadSource::source)
                     .collect(Collectors.toSet());
             var id = recorder.record(
-                    request, workspace, item, plan, new ReviewSourceReads.UnlockedRead(Map.of(), reads, Map.of()));
+                    request, workspace, item, plan, ReviewSourceReads.UnlockedRead.withoutFingerprints(reads));
             reviews.flush();
             return jdbc.query(
                     """
@@ -788,8 +669,8 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .version(new ItemVersion("selected-version", null))
                 .build();
         doReturn(snapshot).when(productItems).pin(eq(ref), isNull());
-        when(budget.canRequest(workspace, ReviewKind.ITEM, null)).thenReturn(true);
-        when(budget.canRequest(workspace, ReviewKind.TRIAL, null)).thenReturn(true);
+        when(budget.canRequest(workspace)).thenReturn(true);
+        when(budget.canRequest(workspace)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
                         "review",
@@ -817,7 +698,6 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
                 original.lineNotes(),
                 original.guidance());
     }
@@ -838,91 +718,25 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
 
     @Test
     void shouldReturnAReplayWithoutPinningWhenItsItemIsGone() {
-        doReturn(pinned).when(productItems).pin(eq(repository), isNull());
-        var key = UUID.randomUUID();
-        var first = service.request(scan(key));
-        jdbc.queryForList("SELECT item_end(?, ?, now())", repository.workspaceId(), repository.itemId());
+        var review = itemReview();
+        recordFingerprintReads(review.ref());
+        var request = review.request().toBuilder()
+                .requestKey(UUID.randomUUID())
+                .requestDigest("d".repeat(64))
+                .build();
+        var first = service.request(request);
+        jdbc.queryForList(
+                "SELECT item_end(?, ?, now())",
+                review.ref().workspaceId(),
+                review.ref().itemId());
         doThrow(new AssertionError("A replay pins nothing")).when(productItems).pin(any(), any());
 
-        assertThat(service.request(scan(key))).isEqualTo(first);
-    }
-
-    @Test
-    void shouldScanProgramsWithoutLookingUpAModelWhenTheBudgetIsSpent() {
-        long program = another(
-                workspaceId, filePractice, practiceVersions.definitionOf(filePractice.getCurrentVersion()), List.of());
-        doReturn(pinned).when(productItems).pin(eq(repository), isNull());
-        when(models.models(eq(workspaceId), anyList())).thenThrow(new AssertionError("A program needs no model"));
-        when(budget.canRequest(eq(workspaceId), eq(ReviewKind.SCAN), any())).thenReturn(false);
-        var request =
-                scanBuilder(UUID.randomUUID()).practiceIds(List.of(program)).build();
-
-        var id = service.request(request);
-
-        assertThat(jdbc.queryForObject(
-                        "SELECT jsonb_array_length(method->'models') FROM review_practice WHERE review_id = ? AND practice_id = ?",
-                        Integer.class,
-                        id,
-                        program))
-                .isZero();
-        assertThat(service.request(request)).isEqualTo(id);
-    }
-
-    @Test
-    void shouldRefuseOnlyTheMixedScanWhenTheMonthlyBudgetIsSpent() {
-        long program = another(
-                workspaceId, filePractice, practiceVersions.definitionOf(filePractice.getCurrentVersion()), List.of());
-        doReturn(pinned).when(productItems).pin(eq(repository), isNull());
-        when(budget.canRequest(eq(workspaceId), eq(ReviewKind.SCAN), any())).thenReturn(false);
-        assertThatThrownBy(() -> service.request(scan(UUID.randomUUID())))
-                .isInstanceOfSatisfying(
-                        ReviewRequestRejected.class,
-                        e -> assertThat(e.reason()).isEqualTo(ReviewRequestRejected.Reason.BUDGET_UNAVAILABLE));
-        assertThat(service.request(scanBuilder(UUID.randomUUID())
-                        .practiceIds(List.of(program))
-                        .build()))
-                .isNotNull();
-    }
-
-    @Test
-    void shouldRefuseAScanWithoutAModelEvenWhenAProgramCanRun() {
-        another(workspaceId, filePractice, practiceVersions.definitionOf(filePractice.getCurrentVersion()), List.of());
-        doReturn(pinned).when(productItems).pin(eq(repository), isNull());
-        when(models.models(eq(workspaceId), anyList()))
-                .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
-
-        assertThatThrownBy(() -> service.request(scan(UUID.randomUUID())))
-                .isInstanceOfSatisfying(
-                        ReviewRequestRejected.class,
-                        refusal ->
-                                assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE));
-        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldRefuseAScanOfAnotherBranchOrVersionWithoutRecordingIt() {
-        doReturn(pinned).when(productItems).pin(eq(repository), isNull());
-        var otherBranch = scan(UUID.randomUUID(), "release", null);
-        var otherVersion = scan(UUID.randomUUID(), null, "b".repeat(40));
-
-        assertThatThrownBy(() -> service.request(otherBranch))
-                .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
-                    assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.REF_UNSUPPORTED);
-                    assertThat(refusal.getBody().getProperties()).containsEntry("supportedRef", "main");
-                });
-        assertThatThrownBy(() -> service.request(otherVersion))
-                .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
-                    assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.VERSION_CHANGED);
-                    assertThat(refusal.getBody().getProperties()).containsEntry("currentVersion", COMMIT);
-                });
-        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
-                .isEmpty();
+        assertThat(service.request(request)).isEqualTo(first);
     }
 
     private record BlockedPin(CountDownLatch pinning, CountDownLatch release) {}
 
-    /** The first pin of the repository waits for {@code release}; later pins return at once. */
+    /** The first pin of the item waits for {@code release}; later pins return at once. */
     private BlockedPin blockFirstPin(ItemRef item, ItemSnapshot snapshot) {
         var pin = new BlockedPin(new CountDownLatch(1), new CountDownLatch(1));
         var calls = new AtomicInteger();
@@ -936,53 +750,5 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .when(productItems)
                 .pin(eq(item), isNull());
         return pin;
-    }
-
-    /** A repository of the workspace's GitLab connection that the workspace monitors, so a scan admits it. */
-    private ItemRef monitoredRepository(Workspace workspace) {
-        WorkspaceTestFixtures.connectGitLab(connections, workspace, GITLAB);
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, GITLAB)
-                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, GITLAB)));
-        var row = new Repository();
-        row.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        row.setProviderId(Objects.requireNonNull(provider.getId()));
-        row.setName("source");
-        row.setNameWithOwner(workspace.getWorkspaceSlug() + "/source");
-        row.setHtmlUrl(GITLAB + "/" + workspace.getWorkspaceSlug() + "/source");
-        row.setDefaultBranch("main");
-        row.setVisibility(Repository.Visibility.PUBLIC);
-        row.setCreatedAt(Instant.now());
-        row.setUpdatedAt(Instant.now());
-        row = repositories.saveAndFlush(row);
-        monitors.saveAndFlush(
-                WorkspaceTestFixtures.repositoryMonitor(workspace, row.getNameWithOwner(), row.getNativeId()));
-        return writer.importRoot(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, row.getId(), null, null),
-                WorkspaceTestFixtures.sourceId(workspaceId));
-    }
-
-    private ReviewRequest scan(UUID key) {
-        return scan(key, null, null);
-    }
-
-    private ReviewRequest scan(UUID key, @Nullable String scanRef, @Nullable String expectedVersion) {
-        return scanBuilder(key)
-                .scanRef(scanRef)
-                .expectedVersion(expectedVersion)
-                .build();
-    }
-
-    private ReviewRequest.ReviewRequestBuilder scanBuilder(UUID key) {
-        return ReviewRequest.builder()
-                .workspaceId(workspaceId)
-                .itemId(repository.itemId())
-                .kind(ReviewKind.SCAN)
-                .origin(ReviewOrigin.REQUEST)
-                .requestedById(accountId)
-                .budgetUsd(new BigDecimal("1.0000"))
-                .requestKey(key)
-                .requestDigest("d".repeat(64))
-                .practiceIds(List.of());
     }
 }

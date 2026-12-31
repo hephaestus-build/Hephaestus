@@ -9,7 +9,6 @@ import { test } from "node:test";
 import { parse } from "jsonc-parser";
 
 import {
-	FEEDBACK_WRITING_GUIDE,
 	changedPaths,
 	clusterGlobs,
 	commandsFor,
@@ -319,13 +318,9 @@ await test("combines independent workspaces", () => {
 });
 
 await test("selects the Node runtime and practice script trees", () => {
-	assert.deepEqual(
-		scopesFor([
-			"server/application/src/main/resources/agent/main.ts",
-			"docker/agents/practice-scripts/a.ts",
-		]),
-		["agents"],
-	);
+	assert.deepEqual(scopesFor(["runtime/test/smoke.ts", "docker/agents/practice-scripts/a.ts"]), [
+		"agents",
+	]);
 });
 
 await test("selects the tooling scope for the Figma plugin, whose gates and tests run with the tooling", async () => {
@@ -379,20 +374,24 @@ await test("selects the tooling tests for the bundled catalog and guidance they 
 	}
 });
 
-await test("selects the server and its image for the feedback writing guide that the server packages", async () => {
-	assert.ok(
-		readFileSync(path.join(repository, "server/application/build.gradle.kts"), "utf8").includes(
-			`rootProject.file("../${FEEDBACK_WRITING_GUIDE}")`,
-		),
-		"the server packages the guide",
-	);
-	assert.deepEqual(scopesFor([FEEDBACK_WRITING_GUIDE]), ["docs", "server"]);
-	for (const filter of ["server", "server-image"]) {
-		const globs = await filterGlobs(filter);
-		assert.ok(
-			matchesAny(FEEDBACK_WRITING_GUIDE, globs),
-			`the ${filter} filter must select ${FEEDBACK_WRITING_GUIDE}`,
-		);
+await test("a change to a shipped workflow or its compiler rebuilds the server package", async () => {
+	for (const file of [
+		"runtime/src/converter/workflows/default.ts",
+		"runtime/src/graph/publish.ts",
+		"runtime/package.json",
+	]) {
+		assert.deepEqual(scopesFor([file]), ["agents", "server"]);
+		for (const filter of ["tooling", "server", "server-image", "e2e"]) {
+			assert.ok(
+				matchesAny(file, await filterGlobs(filter)),
+				`the ${filter} filter must select ${file}`,
+			);
+		}
+	}
+	assert.deepEqual(scopesFor(["runtime/test/smoke.ts"]), ["agents"]);
+	for (const file of ["runtime/src/engine.ts", "runtime/test/state.ts", "runtime/loader.capnp"]) {
+		assert.deepEqual(scopesFor([file]), ["agents", "server"]);
+		assert.ok(matchesAny(file, await filterGlobs("server")));
 	}
 });
 

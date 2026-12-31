@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import java.time.Instant;
 import java.util.List;
@@ -11,20 +12,24 @@ import org.springframework.data.repository.Repository;
 
 /**
  * The review rows of one research export. A result is read only if no board review holds it, and a problem only
- * through such a result (ADR 0167 decision 3). Results are not filtered by {@code evidence_version}.
+ * through such a result that saw it (ADR 0167 decision 3). Results are not filtered by {@code evidence_version}.
  */
 interface ResearchRowsRepository extends Repository<Result, UUID> {
     String RESULTS =
-            "SELECT r.id FROM result r WHERE r.workspace_id = :workspaceId AND r.person_account_id = ANY(CAST(:accounts AS bigint[])) AND r.recorded_at >= :from AND r.recorded_at < :to AND "
+            "SELECT r.id FROM result r WHERE r.workspace_id = :workspaceId AND r.about_account_id = ANY(CAST(:accounts AS bigint[])) AND r.recorded_at >= :from AND r.recorded_at < :to AND "
                     + BoardAudience.RESULT;
 
     @Query(value = "SELECT count(*) FROM (" + RESULTS + ") x", nativeQuery = true)
     long countResults(long workspaceId, Long[] accounts, Instant from, Instant to);
 
-    @Query(value = """
-        SELECT r.id, r.review_id AS reviewId, r.practice_id AS practiceId, r.practice_version_id AS practiceVersionId, r.item_id AS itemId, r.person_account_id AS developerId,
-               r.outcome, r.severity, r.evidence_version AS evidenceVersion, r.item_version IS NOT NULL AS itemVersionRecorded, r.facts IS NOT NULL AS coverageRecorded,
-               r.recorded_at AS recordedAt, r.ended_at AS endedAt, r.end_reason AS endReason,
+    @Query(
+            value = """
+        SELECT r.id, r.review_id AS reviewId, r.practice_id AS practiceId, r.practice_version_id AS practiceVersionId, r.item_id AS itemId, r.about_account_id AS aboutAccountId,
+               r.outcome,\s""" + ResultRepository.SEVERITY + """
+                AS severity, r.evidence_version AS evidenceVersion, r.revision IS NOT NULL AS revisionRecorded, r.facts IS NOT NULL AS coverageRecorded,
+               r.recorded_at AS recordedAt,
+               """ + ResultRepository.REPLACED_AT + """
+                AS replacedAt,
                (SELECT m.kind FROM result_mark m
                  WHERE m.workspace_id = :workspaceId AND m.result_id = r.id AND m.removed_at IS NULL
                  ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS activeMark
@@ -32,12 +37,13 @@ interface ResearchRowsRepository extends Repository<Result, UUID> {
          WHERE r.workspace_id = :workspaceId AND r.id IN (
         """ + RESULTS + """
         )
-        """, nativeQuery = true)
+        """,
+            nativeQuery = true)
     List<ResultRow> results(long workspaceId, Long[] accounts, Instant from, Instant to);
 
     @Query(value = """
-        SELECT p.id, p.result_id AS resultId, p.position, p.severity FROM problem p
-         WHERE p.workspace_id = :workspaceId AND p.result_id IN (
+        SELECT s.problem_id AS id, s.result_id AS resultId, s.position, s.severity FROM sighting s
+         WHERE s.workspace_id = :workspaceId AND s.seen AND s.result_id IN (
         """ + RESULTS + """
         )
         """, nativeQuery = true)
@@ -69,7 +75,7 @@ interface ResearchRowsRepository extends Repository<Result, UUID> {
 
         long getItemId();
 
-        long getDeveloperId();
+        long getAboutAccountId();
 
         String getOutcome();
 
@@ -78,17 +84,14 @@ interface ResearchRowsRepository extends Repository<Result, UUID> {
 
         short getEvidenceVersion();
 
-        boolean getItemVersionRecorded();
+        boolean getRevisionRecorded();
 
         boolean getCoverageRecorded();
 
         Instant getRecordedAt();
 
         @Nullable
-        Instant getEndedAt();
-
-        @Nullable
-        String getEndReason();
+        Instant getReplacedAt();
 
         @Nullable
         String getActiveMark();

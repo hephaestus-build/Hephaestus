@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -31,7 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ReviewTermination {
     private final ReviewRepository reviews;
-    private final ReviewPracticeRepository assignments;
     private final ReviewItemRepository memberships;
     private final ReviewReadinessEdge readinessEdge;
     private final ReviewClosure closure;
@@ -45,17 +43,11 @@ public class ReviewTermination {
         if (review.getStatus().isTerminal()) return;
         if (!completion.status().isTerminal())
             throw new IllegalArgumentException("Completion requires a terminal status.");
-        if (readinessEdge.hasUnsettledInvocation(workspaceId, reviewId))
+        if (readinessEdge.hasOpenRun(workspaceId, reviewId))
             throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The active invocation must settle before closure.");
-        boolean incomplete = (review.getKind() == ReviewKind.SCAN
-                        && (!review.inventoryComplete()
-                                || assignments
-                                        .findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId)
-                                        .stream()
-                                        .anyMatch(p -> !Boolean.TRUE.equals(p.getListingComplete()))))
-                || memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
-                        workspaceId, reviewId, List.of(ReviewItemState.WITHHELD, ReviewItemState.LISTED));
+                    ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The open run must end before the review closes.");
+        boolean incomplete = memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
+                workspaceId, reviewId, List.of(ReviewItemState.WITHHELD, ReviewItemState.LISTED));
         boolean cancellationRequested = review.isCancelRequested();
         var status = cancellationRequested
                 ? ReviewStatus.CANCELLED
@@ -93,17 +85,9 @@ public class ReviewTermination {
         if (review.getStatus().isTerminal()) return false;
         if (!review.requestCancel()) return true;
         events.publishEvent(new ReviewCancellationRequested(reviewId, workspaceId, ReviewStopReason.CANCELLED));
-        if (!readinessEdge.hasUnsettledInvocation(workspaceId, reviewId))
+        if (!readinessEdge.hasOpenRun(workspaceId, reviewId))
             closure.close(review, ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED, clock.instant());
         return true;
-    }
-
-    /** Stops a resumed review whose work is erased or whose connection ended. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void stopResumed(long workspaceId, UUID reviewId) {
-        var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
-        if (review.stopResumed())
-            events.publishEvent(new ReviewCancellationRequested(reviewId, workspaceId, ReviewStopReason.CANCELLED));
     }
 
     /**
@@ -117,7 +101,6 @@ public class ReviewTermination {
      * for a fault, is execution that did not finish. Measured practices count neither way.
      */
     private ReviewStopReason unmeasuredReason(Review review) {
-        if (review.getKind() == ReviewKind.SCAN) return ReviewStopReason.EXECUTION_INCOMPLETE;
         var reasons = new HashSet<@Nullable String>();
         for (var member : memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
                 review.getWorkspaceId(), review.getId())) {

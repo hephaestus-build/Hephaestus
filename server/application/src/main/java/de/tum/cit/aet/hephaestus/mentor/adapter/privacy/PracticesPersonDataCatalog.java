@@ -6,13 +6,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationCopySource;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalConversations;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
+import de.tum.cit.aet.hephaestus.reviews.spi.MigratedProofText;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -41,6 +41,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 @ConditionalOnServerRole
@@ -53,7 +54,8 @@ import tools.jackson.databind.ObjectMapper;
 // The copied identities of a review item and of feedback are deleted by CopiedIdentityPersonDataStore, and with their
 // review item or feedback.
 @ErasesColumns({
-    "result.person_account_id",
+    "result.about_account_id",
+    "problem.about_account_id",
     "feedback.person_account_id",
     "text_source.person_account_id",
     "review_item_copied_identity.subject",
@@ -63,34 +65,38 @@ import tools.jackson.databind.ObjectMapper;
     "work_copy_generation.account_id",
     "review_feedback.account_id"
 })
-@PersonDataStores({
-    "feedback_response",
-    "card_command",
-    "feedback_thread_resolution",
-    "feedback_copy",
-    "work_copy_generation",
-    "review_feedback",
-    "feedback_copy_location",
-    "slack_reply_deletion",
-    "feedback_basis",
-    "feedback_decision",
-    "feedback",
-    "feedback_copied_identity",
-    "result_mark",
-    "review_item_copied_identity",
-    "review_item",
-    "problem",
-    "problem_lineage",
-    "result",
-    "migrated_result_text",
-    "result_mark_created_actor",
-    "result_mark_removed_actor",
-    "feedback_decision_actor",
-    "trial",
-    "review",
-    "review_batch",
-    "review_schedule"
-})
+@PersonDataStores(
+        value = {
+            "feedback_response",
+            "card_command",
+            "feedback_thread_resolution",
+            "feedback_copy",
+            "work_copy_generation",
+            "review_feedback",
+            "feedback_copy_location",
+            "slack_reply_deletion",
+            "feedback_basis",
+            "feedback_decision",
+            "feedback",
+            "feedback_copied_identity",
+            "result_mark",
+            "review_item_copied_identity",
+            "review_item",
+            "result",
+            "problem",
+            "migrated_result_text",
+            "result_mark_created_actor",
+            "result_mark_removed_actor",
+            "feedback_decision_actor",
+            "trial",
+            "review",
+            "review_batch",
+            "review_schedule"
+        },
+        dependents = {
+            @PersonDataStores.Dependent(table = "sighting", store = "result"),
+            @PersonDataStores.Dependent(table = "evidence", store = "result")
+        })
 public class PracticesPersonDataCatalog
         implements PersonDataCatalog.MentorStores,
                 PersonConversationCopySource,
@@ -100,11 +106,22 @@ public class PracticesPersonDataCatalog
             "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,"
                     + "resolve_written,stop_reason,changed_at";
 
-    /** Whether a problem {@code p} of the result {@code result} meets the condition. */
-    private static String aProblemOf(String result, String condition) {
-        return "EXISTS(SELECT 1 FROM problem p WHERE p.workspace_id=" + result + ".workspace_id AND p.result_id="
+    /** Whether a sighting {@code s} of the result {@code result} meets the condition, seen or not. */
+    private static String aSightingOf(String result, String condition) {
+        return "EXISTS(SELECT 1 FROM sighting s WHERE s.workspace_id=" + result + ".workspace_id AND s.result_id="
                 + result + ".id AND " + condition + ")";
     }
+
+    /** Whether a quote {@code e} of the result {@code result} meets the condition. */
+    private static String aQuoteOf(String result, String condition) {
+        return "EXISTS(SELECT 1 FROM evidence e WHERE e.workspace_id=" + result + ".workspace_id AND e.result_id="
+                + result + ".id AND " + condition + ")";
+    }
+
+    /** Whether the key of the problem of the sighting {@code s} repeats a name of the person. */
+    private static final String KEY_NAMES_THE_PERSON =
+            "EXISTS(SELECT 1 FROM problem p WHERE p.workspace_id=s.workspace_id AND p.id=s.problem_id AND "
+                    + SearchedText.PROBLEM.namesThePerson("p") + ")";
 
     /** Whether the capture of the review item {@code m} has a copied identity {@code copy} of the person. */
     private static String hasCopiedIdentity(String condition) {
@@ -137,16 +154,21 @@ public class PracticesPersonDataCatalog
     private static final String OF_BOARD_REVIEW = "review_id=ANY(:boardReviews)";
 
     // Migrated review IDs preserve producer job IDs after runtime retention removes the job pointer.
-    // A result whose capture only named the person goes when it repeats their name. Its text is read last, so only
-    // for these results. OFFSET 0 keeps PostgreSQL from reading the text of every problem once instead.
+    // A result whose capture only named the person goes when it repeats their name: in its own text, in a sighting,
+    // in the key of a problem that it says something about, or in a quote. Its text is read last, so only for these
+    // results. OFFSET 0 keeps PostgreSQL from reading the text of every sighting or quote once instead.
     private static final String RESULT_IDS =
-            "SELECT id FROM result WHERE person_account_id=:account OR id=ANY(:derivedResults) OR " + OF_BOARD_REVIEW
+            "SELECT id FROM result WHERE about_account_id=:account OR id=ANY(:derivedResults) OR " + OF_BOARD_REVIEW
                     + " OR (evidence_version="
                     + EvidenceVersion.MIGRATED
                     + " AND review_id=ANY(:derivedJobs)) OR " + resultsOfItems(COPIED_THE_PERSON) + " OR ("
                     + resultsOfItems(NAMED_THE_PERSON) + " AND ("
                     + SearchedText.RESULT.namesThePerson("result") + " OR "
-                    + aProblemOf("result", SearchedText.PROBLEM.namesThePerson("p") + " OFFSET 0") + "))";
+                    + aSightingOf(
+                            "result",
+                            "(" + SearchedText.SIGHTING.namesThePerson("s") + " OR " + KEY_NAMES_THE_PERSON
+                                    + ") OFFSET 0")
+                    + " OR " + aQuoteOf("result", SearchedText.EVIDENCE.namesThePerson("e") + " OFFSET 0") + "))";
 
     /**
      * The feedback whose composition read the person's words: its own record decides. A record that is not complete
@@ -174,12 +196,12 @@ public class PracticesPersonDataCatalog
      * Whether the workspace in {@code column} is one where the person was active. {@link PersonBindings} binds the
      * workspaces of their memberships, also those they left, and of the items of their sources. The rest comes from
      * this module's tables: a result or feedback with them as its developer, a review item or migrated result of a job
-     * derived from their evidence, and a copy record that names them. A result of migrated history has no copy
-     * record, so an erasure clears it in each of these workspaces.
+     * derived from their evidence, and a copy record that names them. The copy record of a result of migrated
+     * history can be missing or incomplete, so an erasure clears it in each of these workspaces.
      */
     private static String activeWorkspace(String column) {
         return "(" + column + "=ANY(:activeWorkspaces) OR " + column + " IN("
-                + "SELECT workspace_id FROM result WHERE person_account_id=:account"
+                + "SELECT workspace_id FROM result WHERE about_account_id=:account"
                 + " UNION SELECT workspace_id FROM feedback WHERE person_account_id=:account"
                 + " UNION SELECT workspace_id FROM review_item WHERE job_id=ANY(:derivedJobs)"
                 + " UNION SELECT workspace_id FROM result WHERE review_id=ANY(:derivedJobs)"
@@ -203,52 +225,46 @@ public class PracticesPersonDataCatalog
             + " b.feedback_id=f.id AND NOT f.copied_identities_recorded AND r.evidence_version="
             + EvidenceVersion.MIGRATED + "))";
 
-    /** Replaces the text of a migrated result and its children; guard_result_facts admits it on a migrated result. */
+    /** Replaces the text of a migrated result and its marks; guard_result_facts admits it on a migrated result. */
     static final String ERASED_TEXT = EvidenceVersion.CLEARED_SUMMARY;
 
     private static final String ERASED = "'" + ERASED_TEXT + "'";
 
     /**
-     * A migrated result keeps no derivable source kinds once its evidence is gone. When the upgrade could not record
-     * them, the result stays withheld: a citation without a source kind withholds it as it did before.
-     * Erasure keeps the item identity, including its kind and file path, as Work keeps the item itself.
+     * The source kinds of a migrated result stay, in {@code source_kinds} and in the row of each quote. Erasure keeps
+     * the item identity, including its kind, as Work keeps the item itself.
      */
-    static final String WITHHELD_EVIDENCE = EvidenceVersion.CLEARED_EVIDENCE;
-
     private static final String MIGRATED_RESULT_TEXT = "summary=CASE WHEN summary IS NULL THEN NULL ELSE " + ERASED
-            + " END,explanation=NULL,example=NULL,facts=NULL,evidence=CASE WHEN source_kinds IS NULL THEN "
-            + WITHHELD_EVIDENCE + " END";
+            + " END,explanation=NULL,example_note=NULL,facts=NULL,warrants=NULL";
 
-    /**
-     * The citations of a problem with only the source kind of each. A citation without a string source kind withholds
-     * its result, so the source check reads the same kinds after the erasure.
-     */
-    private static final String SOURCE_KINDS_ONLY = "COALESCE((SELECT jsonb_agg(jsonb_build_object('sourceKind',"
-            + "c->'sourceKind') ORDER BY n) FROM jsonb_array_elements(citations) WITH ORDINALITY e(c,n)),"
-            + "CAST('[]' AS jsonb))";
+    /** What a result {@code t} says about each problem, and its quotes, without the persons who wrote a quote. */
+    private static final String PROOF_OF_RESULT = """
+            jsonb_build_object('id', t.id,
+                'sightings', COALESCE((SELECT jsonb_agg(to_jsonb(s) - 'result_id' - 'workspace_id' ORDER BY s.position,
+                        s.problem_id)
+                    FROM sighting s WHERE s.workspace_id=t.workspace_id AND s.result_id=t.id), '[]'),
+                'evidence', COALESCE((SELECT jsonb_agg(to_jsonb(e) - 'result_id' - 'workspace_id' - 'writer_keys'
+                        - 'writer_account_ids' ORDER BY e.ordinal)
+                    FROM evidence e WHERE e.workspace_id=t.workspace_id AND e.result_id=t.id), '[]'))::text
+            """;
 
-    /** A citation {@code c} that holds more than its source kind. */
-    private static final String CITATION_HOLDS_TEXT =
-            "(jsonb_typeof(c)<>'object' OR c-'sourceKind'<>CAST('{}' AS jsonb))";
-
-    private static final String MIGRATED_PROBLEM_TEXT = "summary=" + ERASED
-            + ",explanation='',citations=" + SOURCE_KINDS_ONLY + ",basis=NULL,next_step=NULL,"
-            + "identity=CASE WHEN identity LIKE 'key:%' THEN identity END";
+    /** The columns of a quote that can hold a person's words: the quote, and the names of the place it is from. */
+    private static final List<String> QUOTE_TEXT =
+            List.of("quote", "source_path", "path", "part_native_id", "part_scope", "part_label");
 
     private static final String MIGRATED_MARK_TEXT =
             "reason=" + ERASED + ",removal_reason=CASE WHEN removal_reason IS NULL THEN NULL ELSE " + ERASED + " END";
 
-    /** A migrated result {@code t} that still holds text, in itself, a problem or a mark. */
+    /** A migrated result {@code t} that still holds text, in itself, a sighting, a quote or a mark. */
     private static final String HOLDS_TEXT = "(t.summary<>" + ERASED
-            + " OR t.explanation IS NOT NULL OR t.example IS NOT NULL OR t.facts IS NOT NULL"
-            + " OR t.evidence IS DISTINCT FROM (CASE WHEN t.source_kinds IS NULL THEN " + WITHHELD_EVIDENCE + " END)"
+            + " OR t.explanation IS NOT NULL OR t.example_note IS NOT NULL OR t.facts IS NOT NULL"
+            + " OR t.warrants IS NOT NULL"
             + " OR "
-            + aProblemOf(
+            + aSightingOf(
                     "t",
-                    "(p.summary<>" + ERASED + " OR p.explanation<>''"
-                            + " OR EXISTS(SELECT 1 FROM jsonb_array_elements(p.citations) c WHERE "
-                            + CITATION_HOLDS_TEXT + ")"
-                            + " OR p.basis IS NOT NULL OR p.next_step IS NOT NULL OR p.identity NOT LIKE 'key:%')")
+                    "(s.statement IS NOT NULL OR s.explanation IS NOT NULL OR s.basis IS NOT NULL"
+                            + " OR s.next_step IS NOT NULL)")
+            + " OR " + aQuoteOf("t", "num_nonnulls(e." + String.join(",e.", QUOTE_TEXT) + ")>0")
             + " OR EXISTS(SELECT 1 FROM result_mark k WHERE k.workspace_id=t.workspace_id AND k.result_id=t.id AND"
             + " (k.reason<>" + ERASED + " OR k.removal_reason<>" + ERASED + ")))";
 
@@ -264,11 +280,11 @@ public class PracticesPersonDataCatalog
     private final ObjectMapper mapper;
     private final FeedbackCopyCleanupCustody custody;
     private final PersonFeedbackAnswerRedaction answers;
-    private final PersonConversationReplies replies;
     private final FeedbackCopyLocations locations;
     private final PersonBindings bindings;
-    private final ScanReferenceErasure reports;
     private final FeedbackResultErasure lateFeedback;
+    private final MigratedProofText migratedProof;
+    private final RunningActions actions;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
     private final ConversationContextLocks context;
     private final OwnerScope owners;
@@ -354,10 +370,13 @@ public class PracticesPersonDataCatalog
                                 mapper,
                                 "review",
                                 "review",
-                                "t.requested_by_id=:account",
-                                "id,workspace_id,kind,origin,requested_by_id,created_at,ordered_at,completed_at",
+                                // A session writes its question about the work of these people.
+                                "t.requested_by_id=:account OR (t.cause_source='SESSION' AND t.question IS NOT NULL"
+                                        + " AND EXISTS(SELECT 1 FROM review_person rp WHERE rp.workspace_id=t.workspace_id"
+                                        + " AND rp.review_id=t.id AND rp.account_id=:account))",
+                                "id,workspace_id,kind,origin,requested_by_id,question,created_at,ordered_at,completed_at",
                                 "id,workspace_id",
-                                "requested_by_id=NULL,saved_case_id=NULL"),
+                                "requested_by_id=NULL,saved_case_id=NULL,question=NULL,question_sources=NULL"),
                         new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,
@@ -437,7 +456,7 @@ public class PracticesPersonDataCatalog
                                         .toList();
                             }
                         },
-                        new SlackReplyDeletionPersonDataStore(copies, replies, places, slackReplyDeletion),
+                        new SlackReplyDeletionPersonDataStore(copies, places, actions, slackReplyDeletion),
                         copies,
                         places,
                         new FeedbackPersonDataStore(
@@ -504,8 +523,7 @@ public class PracticesPersonDataCatalog
                                 bindings,
                                 "review_item_copied_identity",
                                 "review_id,practice_id,item_id,made_change"),
-                        new ScanReportReferencePersonDataStore(
-                                reports,
+                        new ReviewItemPersonDataStore(
                                 jdbc,
                                 mapper,
                                 bindings,
@@ -521,26 +539,14 @@ public class PracticesPersonDataCatalog
                                         + NAMED_THE_PERSON + " AND NOT EXISTS(SELECT FROM result r WHERE"
                                         + " (r.workspace_id,r.review_id,r.practice_id,r.item_id)="
                                         + "(m.workspace_id,m.review_id,m.practice_id,m.item_id)))",
-                                "workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,job_id,attempted_at,reason,detail",
+                                "workspace_id,review_id,practice_id,item_id,item_kind,item_version,state,job_id,attempted_at,reason,detail",
                                 "workspace_id,review_id,practice_id,item_id",
                                 ""),
-                        // Lineage compares two results; it goes with either one.
-                        new CopyingPersonDataStore(
-                                jdbc,
-                                mapper,
-                                bindings,
-                                "problem_lineage",
-                                "problem_lineage",
-                                "t.result_id IN(" + RESULT_IDS + ") OR t.prior_result_id IN(" + RESULT_IDS + ")",
-                                "id,workspace_id,result_id,prior_result_id,problem_id,prior_problem_id,comparison,recorded_at",
-                                "id,workspace_id",
-                                ""),
-                        // Deleting a result deletes its problems (ON DELETE CASCADE) in the same commit.
+                        // Deleting a result deletes its quotes and its sightings (ON DELETE CASCADE) in the same
+                        // commit.
                         // This step runs after the review items, which name whose words a result copied. A history read
                         // refuses each result that an active erasure froze here until the erasure completes, so a stop
                         // between the two steps opens nothing (Removals.Held.RESULT, #5223).
-                        // A deferred constraint requires a NOT_MET result to keep a problem. Each step commits on its
-                        // own, so a problem step that ran before this one could never commit.
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
@@ -548,9 +554,28 @@ public class PracticesPersonDataCatalog
                                 "result",
                                 "result",
                                 "t.id IN(" + RESULT_IDS + ")",
-                                "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,summary,explanation,severity,evidence,example,facts,evidence_version,recorded_at,ended_at,end_reason",
+                                "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,explanation,warrants,example_note,facts,evidence_version,recorded_at,replaced_at,ended_at,end_reason",
                                 "id,workspace_id",
                                 "") {
+                            // The problems and the quotes of a result belong to its record. They go with its row.
+                            @Override
+                            public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                                Map<String, JsonNode> proofs =
+                                        querySelected(PROOF_OF_RESULT, "result t", selection).stream()
+                                                .collect(Collectors.toMap(
+                                                        proof ->
+                                                                proof.path("id").asString(),
+                                                        proof -> proof));
+                                var rows = super.export(selection, frozenScope);
+                                for (var row : rows) {
+                                    var proof = proofs.get(row.path("id").asString());
+                                    if (proof != null && row instanceof ObjectNode result)
+                                        result.set("sightings", proof.path("sightings"))
+                                                .set("evidence", proof.path("evidence"));
+                                }
+                                return rows;
+                            }
+
                             // In this step's transaction, before the delete: feedback written from these results, also
                             // after the request was admitted, goes with them (#5350). Feedback that copied the person
                             // goes too when its results stay. The step's count includes that feedback, because no
@@ -591,24 +616,33 @@ public class PracticesPersonDataCatalog
                                             group.getKey(),
                                             deleted.getOrDefault(group.getKey(), Set.of()),
                                             group.getValue());
+                                deleted.forEach(lateFeedback::keepReplaced);
                                 return late + super.erase(selection, frozenScope);
                             }
                         },
-                        // Exported on its own; the result step has already deleted these rows.
+                        // A problem belongs to its item and to no result, so the result step leaves it. This step
+                        // selects each problem about the person, and each one whose sightings, seen or not, are all of
+                        // results that the result step deletes. It deletes a problem when no result says something
+                        // about it any more, so a problem that got a sighting since the selection stays.
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
                                 bindings,
                                 "problem",
                                 "problem",
-                                "t.result_id IN(" + RESULT_IDS + ")",
-                                "id,workspace_id,result_id,position,key,severity,summary,explanation,citations,basis,next_step,identity",
+                                "t.about_account_id=:account OR EXISTS(SELECT 1 FROM sighting x WHERE"
+                                        + " x.workspace_id=t.workspace_id AND x.problem_id=t.id GROUP BY x.problem_id"
+                                        + " HAVING bool_and(x.result_id IN(" + RESULT_IDS + ")))",
+                                "id,workspace_id,item_id,practice_id,about_account_id,about_role,key",
                                 "id,workspace_id",
                                 "") {
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                                super.erase(selection, frozenScope);
-                                return selection.rows().size();
+                                return eraseSelectedWhere(
+                                        selection,
+                                        frozenScope,
+                                        "NOT EXISTS(SELECT 1 FROM sighting x WHERE x.workspace_id=t.workspace_id"
+                                                + " AND x.problem_id=t.id)");
                             }
                         },
                         // Deleting a result deletes its marks (ON DELETE CASCADE) in the same commit. A mark step that
@@ -630,12 +664,14 @@ public class PracticesPersonDataCatalog
                                 return selection.rows().size();
                             }
                         },
-                        // A result of migrated history has no copy record, so nothing tells whose words it
-                        // holds. In each workspace where the person was active, its text goes and its facts stay:
-                        // practice and version, item with its kind, path and version, developer, outcome, severity,
-                        // dates and end reason.
-                        // The text of its problems and marks goes in the same transaction. The rows that the result
-                        // step deletes are not selected. A person export lists these results by their keys alone.
+                        // The copy record of a result of migrated history can be missing or incomplete, so it cannot
+                        // tell whose words the result holds. In each workspace where the person was active, its text
+                        // goes and its facts stay:
+                        // practice and version, item with its kind and revision, who it is about, outcome, the
+                        // severity of each problem, and the date.
+                        // The text of its sightings, quotes and marks goes in the same transaction. The rows that the
+                        // result step deletes are not selected. A person export lists these results by their keys
+                        // alone.
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
@@ -653,7 +689,9 @@ public class PracticesPersonDataCatalog
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                                 if (selection.rows().isEmpty()) return 0;
                                 // First the results, in id order: a mark's writer also locks the result first.
-                                byWorkspace(selection).forEach(lateFeedback::lockResults);
+                                var selected = byWorkspace(selection);
+                                selected.forEach(lateFeedback::lockResults);
+                                selected.forEach(migratedProof::clear);
                                 var keys = Map.of(
                                         "keys",
                                         mapper.writeValueAsString(selection.rows().stream()
@@ -662,7 +700,6 @@ public class PracticesPersonDataCatalog
                                 String ofSelected = " FROM jsonb_to_recordset(CAST(:keys AS jsonb))"
                                         + " s(id uuid,workspace_id bigint) WHERE t.workspace_id=s.workspace_id"
                                         + " AND t.result_id=s.id";
-                                jdbc.update("UPDATE problem t SET " + MIGRATED_PROBLEM_TEXT + ofSelected, keys);
                                 jdbc.update("UPDATE result_mark t SET " + MIGRATED_MARK_TEXT + ofSelected, keys);
                                 return super.erase(selection, frozenScope);
                             }

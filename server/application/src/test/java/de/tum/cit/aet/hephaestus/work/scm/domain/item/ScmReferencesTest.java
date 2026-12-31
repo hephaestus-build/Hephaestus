@@ -179,12 +179,12 @@ class ScmReferencesTest extends BaseUnitTest {
         when(queries.atAddress(eq(4L), eq(9L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
         var url = SERVER + "/group/project/-/merge_requests/3";
         assertThat(resolver.resolve(4L, url, null))
-                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, null, 9L, "GITLAB"));
+                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, 9L, "GITLAB"));
         assertThat(resolver.resolve(4L, url, "8")).isEmpty();
         when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
         assertThat(resolver.resolve(4L, url, null)).isEmpty();
         assertThat(resolver.resolve(4L, url, "9"))
-                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, null, 9L, "GITLAB"));
+                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, 9L, "GITLAB"));
     }
 
     @Test
@@ -205,13 +205,13 @@ class ScmReferencesTest extends BaseUnitTest {
         when(access.features(4L, 1L))
                 .thenReturn(Map.of(new RepositoryReadAccess.Source(8, 51), RepositoryReadAccess.Feature.ALL))
                 .thenReturn(Map.of(new RepositoryReadAccess.Source(9, 51), RepositoryReadAccess.Feature.ALL));
-        var item = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, null, 9L, "GITHUB");
+        var item = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, 9L, "GITHUB");
         assertThat(source.preview(4L, 1L, List.of(item))).isEmpty();
         var reference = (Visible)
                 Objects.requireNonNull(source.preview(4L, 1L, List.of(item)).get(41L))
                         .reference();
         assertThat(reference.origin().sourceKey()).isEqualTo("9");
-        var stale = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, null, 8L, "GITHUB");
+        var stale = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, 8L, "GITHUB");
         assertThat(source.preview(4L, 1L, List.of(stale))).isEmpty();
     }
 
@@ -223,7 +223,7 @@ class ScmReferencesTest extends BaseUnitTest {
         var source = new ScmItemReferences(queries, access, references);
         var ids = LongStream.rangeClosed(1, 100).boxed().toList();
         var items = ids.stream()
-                .map(id -> new ItemRef(4L, id, ScmItemEvents.REPOSITORY, id, null, null))
+                .map(id -> new ItemRef(4L, id, ScmItemEvents.REPOSITORY, id, null))
                 .toList();
         var rows = ids.stream()
                 .map(id -> {

@@ -30,6 +30,7 @@ function seed() {
 		getConversationQueryKey({ path: { workspaceSlug: SLUG } }),
 		{
 			id: "c0000000-0000-4000-8000-000000000000",
+			position: 1,
 			latestSeq: 2,
 			scopeEpoch: 0,
 			activeTurns: [],
@@ -51,7 +52,7 @@ function serveRead(failures: number[], keeps?: string) {
 				puts.push(body.at);
 				const status = failures.shift();
 				return status === undefined
-					? HttpResponse.json({ lastReadAt: keeps ?? body.at })
+					? HttpResponse.json({ lastReadAt: keeps ?? body.at, position: 2 })
 					: new HttpResponse(null, { status });
 			},
 		),
@@ -165,7 +166,7 @@ it("stays read when another device confirmed the read while this one's attempts 
 	await settle(1000);
 	// The other device's read reaches this one as the server's `read` event.
 	act(() => {
-		applyRead(queryClient, SLUG, new Date(ANSWERED));
+		applyRead(queryClient, SLUG, new Date(ANSWERED), 2);
 	});
 	await settle(60_000);
 	expect(puts).toHaveLength(4);

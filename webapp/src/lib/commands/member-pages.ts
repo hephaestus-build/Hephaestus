@@ -153,8 +153,8 @@ export function memberEntries({
 }
 
 /**
- * The person's own goal and plans. They have no place in the sidebar: Practices leads to them, and
- * Search. The goal opens also without a workspace.
+ * The person's own goals and plans. They have no place in the sidebar: Practices leads to them, and
+ * Search. The goals open also without a workspace.
  */
 export function goalEntry(workspaceSlug?: string) {
 	const goal = linkOptions({ to: "/our-work", search: { chromeWorkspace: workspaceSlug } });
@@ -164,9 +164,9 @@ export function goalEntry(workspaceSlug?: string) {
 		pages: [
 			{
 				id: "personal-goal",
-				tab: "Goal",
+				tab: "Goals",
 				link: goal,
-				keywords: ["our work", "learning goal", "personal goal"],
+				keywords: ["our work", "learning goal", "personal goal", "preferences", "about me"],
 			},
 			...(workspaceSlug === undefined
 				? []

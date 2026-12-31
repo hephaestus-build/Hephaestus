@@ -267,7 +267,7 @@ management:
             # stays in /actuator/health and the metrics.
             #
             # `practiceReview` and `llmModelLimits` stay out too: the server serves its API whether or not it may
-            # start sandboxes, and whether or not each model has a known output limit.
+            # run reviews, and whether or not each model has a known output limit.
             group:
                 readiness:
                     include: readinessState
@@ -298,8 +298,7 @@ springdoc:
         enabled: ${SPRINGDOC_SWAGGER_UI_ENABLED:false}
     default-produces-media-type: application/json
     writer-with-order-by-keys: true
-    # The sandbox gateway is private to agent containers, and providers post to /webhooks; neither is part of the
-    # public API.
+    # Only the workflow runtime calls /internal, and providers post to /webhooks; neither is part of the public API.
     paths-to-exclude: /internal/**, /webhooks/**
 
 hephaestus:
@@ -489,6 +488,11 @@ hephaestus:
             open-request:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_OPEN_REQUEST_CAPACITY:1200}
                 period: ${HEPHAESTUS_RATE_LIMIT_OPEN_REQUEST_PERIOD:1m}
+            # The pages of work, reviews and feedback — keyed by account. A page of a running review asks three times
+            # every 3 seconds, so the default carries ten such pages.
+            work-read:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_WORK_READ_CAPACITY:600}
+                period: ${HEPHAESTUS_RATE_LIMIT_WORK_READ_PERIOD:1m}
             # Operations that ask a connected provider, such as a token check or a channel list — keyed by account. An open
             # settings page reads some of them every minute.
             provider-call:
@@ -498,7 +502,7 @@ hephaestus:
             model-check:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_MODEL_CHECK_CAPACITY:120}
                 period: ${HEPHAESTUS_RATE_LIMIT_MODEL_CHECK_PERIOD:10m}
-            # Operations that queue background work, such as a scan or a trial — keyed by account
+            # Operations that queue background work, such as a trial — keyed by account
             start-work:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_START_WORK_CAPACITY:60}
                 period: ${HEPHAESTUS_RATE_LIMIT_START_WORK_PERIOD:10m}
@@ -513,7 +517,7 @@ hephaestus:
     # RUNTIME ROLES (single JAR, deploy-config-selected mode)
     # ═══════════════════════════════════════════════════════════════════════════
     # One property key (ADR 0005): server gates ServerSchedulingConfig (@EnableScheduling), the webhook receiver,
-    # the event consumer, WorkspaceStartupListener, the agent sandboxes, their gateway and the review executor.
+    # the event consumer and WorkspaceStartupListener.
     # Only the migration run turns it off (application-migrate.yml). The server does not start without it.
     runtime:
         server:
@@ -567,12 +571,6 @@ hephaestus:
     mcp:
         enabled: ${HEPHAESTUS_MCP_ENABLED:false}
 
-    # The mentor takes up the sealed reviews that chose it, such as a board's (MentorReviewProperties). Off until
-    # an operator turns it on. docs/admin/practice-review-operations.mdx.
-    mentor:
-        review:
-            enabled: ${HEPHAESTUS_MENTOR_REVIEW_ENABLED:false}
-
     # ═══════════════════════════════════════════════════════════════════════════
     # EMAIL — sender identity for the notification module (notification.email.EmailProperties).
     # The SMTP transport is spring.mail.* above; email is on exactly when spring.mail.host is set,
@@ -613,9 +611,6 @@ hephaestus:
         # own default. A review classifies work against fixed criteria, so a low value keeps the same
         # work landing in the same cell run after run.
         sampling-temperature: ${PRACTICE_REVIEW_SAMPLING_TEMPERATURE:}
-        # The model calls that each practice of a scan may use, and those of one composition. A review of one item
-        # has no such share: its agents, the workspace's budget and its deadline limit it.
-        practice-model-calls: ${PRACTICE_REVIEW_PRACTICE_MODEL_CALLS:36}
         # Recorded with the method of a review. No call is refused for it.
         practice-output-tokens: ${PRACTICE_REVIEW_PRACTICE_OUTPUT_TOKENS:48000}
         # Fleet-wide limits on review batches (ReviewBatchProperties). max-window and
@@ -648,48 +643,18 @@ hephaestus:
         pull-request-quiet-window: ${ITEM_EVENT_LEDGER_PULL_REQUEST_QUIET_WINDOW:30m}
         pull-request-quiet-window-cap: ${ITEM_EVENT_LEDGER_PULL_REQUEST_QUIET_WINDOW_CAP:60m}
 
-
-    sandbox:
-        kubernetes:
-            namespace: ${HEPHAESTUS_SANDBOX_KUBERNETES_NAMESPACE:}
-        max-concurrent-containers: ${SANDBOX_MAX_CONCURRENT:5}
-        gateway:
-            port: ${SANDBOX_API_PORT:8081}
-            max-request-bytes: ${SANDBOX_API_MAX_REQUEST_BYTES:4194304}
-            requests-per-minute: ${SANDBOX_API_REQUESTS_PER_MINUTE:680}
-            source-requests-per-minute: ${SANDBOX_API_SOURCE_REQUESTS_PER_MINUTE:12000}
-            max-connections: ${SANDBOX_API_MAX_CONNECTIONS:4096}
-        # Each review sandbox; the sizing behind the defaults is in docs/admin/sizing.mdx § Review sandbox limits.
-        default-resource-limits:
-            cpus: ${SANDBOX_CPUS:1.0}
-
     # Age at which what Hephaestus says about a person is erased: conversation entries, feedback and practice results.
     # The erasure is irreversible. docs/admin/data-retention.mdx.
     feedback-retention: ${HEPHAESTUS_FEEDBACK_RETENTION:P400D}
 
     # ═══════════════════════════════════════════════════════════════════════════
-    # REVIEW JOB QUEUE (PostgreSQL-backed)
+    # STORED REVIEW JOBS
     # ═══════════════════════════════════════════════════════════════════════════
-    # Review jobs wait on agent runs, which review sandboxes claim. Disabled by default.
+    # The jobs of the reviews that earlier releases ran (ReviewRetentionProperties).
     agent:
-        image:
-            reference: ghcr.io/hephaestus-build/agent:${spring.application.version}
-        enabled: ${AGENT_ENABLED:false}
         # Strip heavy job payloads after payload-retention; delete unreferenced terminal jobs after row-retention.
         payload-retention: ${AGENT_PAYLOAD_RETENTION:P14D}
         row-retention: ${AGENT_ROW_RETENTION:P90D}
-        # The one home of the agent runtime's capacity numbers (AgentCapacityProperties).
-        capacity:
-          lease-ttl: 5m
-          lease-renewal: 25s
-          # Lost leases a review survives; requeues for sandbox room, drains and progress spend none.
-          review-retries: 5
-          # A queued run that waited this long orders one band higher, never into the interactive band.
-          band-aging: 10m
-          # A model call that waited this long for its call pool orders one band higher, never into the interactive band.
-          permit-aging: 30s
-          # The conversation turns that the whole installation runs at once; unset runs as many as are asked.
-          turns: ${HEPHAESTUS_CONVERSATION_TURN_CAPACITY:}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # LLM GOVERNANCE
@@ -712,9 +677,6 @@ hephaestus:
         # instance cannot convert to is a deploy-time typo, not something to start up and warn about.
         display-currency: ${HEPHAESTUS_LLM_DISPLAY_CURRENCY:}
         call-pools:
-            # Permit renewal window. Live servers cancel before expiry; admission and administration
-            # reclaim expired grants, keeping the provider rate debit for a minute after expiry.
-            permit-lease: ${HEPHAESTUS_LLM_CALL_POOLS_PERMIT_LEASE:PT1M}
             # The longest pause of a call pool after a provider's refusal, whatever its Retry-After asks for.
             max-cooldown: ${HEPHAESTUS_LLM_CALL_POOLS_MAX_COOLDOWN:PT5M}
         egress:

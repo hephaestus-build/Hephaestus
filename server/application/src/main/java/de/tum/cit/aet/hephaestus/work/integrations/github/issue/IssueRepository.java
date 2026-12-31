@@ -58,6 +58,15 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         """)
     Optional<Issue> findByRepositoryIdAndNumber(@Param("repositoryId") long repositoryId, @Param("number") int number);
 
+    /** The issues with these numbers that GitHub still has, with their author and labels. */
+    @WorkspaceAgnostic("The reader holds the change of its workspace that names these numbers, and checks each answer")
+    @Query("""
+        SELECT i FROM Issue i LEFT JOIN FETCH i.author LEFT JOIN FETCH i.labels
+        WHERE i.repository.id = :repositoryId AND i.number IN :numbers AND i.deletedAt IS NULL
+        """)
+    List<Issue> findAllByRepositoryIdAndNumberIn(
+            @Param("repositoryId") long repositoryId, @Param("numbers") Collection<Integer> numbers);
+
     /**
      * Locks the issue without loading it, so a compare with its stored state and the write after it are atomic. The
      * caller then reads it through {@link #findByRepositoryIdAndNumber}, which fetches what the compare needs.
@@ -150,7 +159,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
 
     /** The issues of {@link #findStoredIssues} with what their tool is asked for a proof of the deletion. */
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.work.integrations.github.issue.StoredIssue(i.id, i.nativeId, i.number, author.nativeId, kind.name, i.lastSyncAt) FROM Issue i LEFT JOIN i.author author LEFT JOIN i.issueType kind WHERE i.retired = false AND i.repository.id = :repositoryId")
+            "SELECT new de.tum.cit.aet.hephaestus.work.integrations.github.issue.StoredIssue(i.id, i.nativeId, i.number, author.nativeId, kind.name, i.lastSyncAt) FROM Issue i LEFT JOIN i.author author LEFT JOIN i.issueType kind WHERE i.repository.id = :repositoryId")
     List<StoredIssue> findIssuesToProve(@Param("repositoryId") long repositoryId);
 
     /** Removes the issue from the pull requests that close it. */

@@ -270,23 +270,6 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     }
 
     /**
-     * Agent-owned {@code ThreadSourceLiveness} SPI: the subset of {@code threadIds} whose source channel
-     * consent is still {@code ACTIVE} in this workspace — the fail-closed allow-set a
-     * {@code chat.thread}-derived row must belong to before it may reach the conversation. Callers guard an
-     * empty {@code threadIds}.
-     */
-    @Query("SELECT t.id FROM SlackThread t JOIN SlackMonitoredChannel c ON c.workspaceId = t.workspaceId AND"
-            + " c.connectionId=t.connectionId AND c.slackTeamId=t.slackTeamId AND c.slackChannelId = t.slackChannelId"
-            + " WHERE t.workspaceId = :workspaceId AND t.id IN :threadIds AND t.connectionId=:connectionId AND"
-            + " t.slackTeamId=:teamId AND c.consentState ="
-            + " de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVE")
-    List<Long> findActiveThreadIds(
-            @Param("workspaceId") long workspaceId,
-            @Param("connectionId") long connectionId,
-            @Param("teamId") String teamId,
-            @Param("threadIds") Collection<Long> threadIds);
-
-    /**
      * Agent-owned {@code ThreadProjection} SPI (participant-firewalled thread listing): threads in the
      * workspace whose channel consent is {@code ACTIVE} and whose participant set contains {@code audienceAccountId},
      * newest-active first, capped at {@code limit}. Native — Postgres {@code = ANY(participant_account_ids)} GIN

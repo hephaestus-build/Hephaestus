@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review.model;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -14,9 +15,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,6 +39,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Entity
 @Table(
         name = "review",
+        indexes = @Index(name = "idx_review_runtime_manifest", columnList = "workspace_id,runtime_manifest_id"),
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uk_review_request",
@@ -104,6 +106,30 @@ public class Review {
     @Column(name = "requested_by_id")
     private @Nullable Long requestedById;
 
+    /** What asked for the review, when it is not the event, the batch or the person above: see {@link #cause()}. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cause_source", length = 16, updatable = false)
+    private ReviewCause.@Nullable Source causeSource;
+
+    /** The id of that cause. It never names a person. */
+    @Column(name = "cause_id", length = 512, updatable = false)
+    private @Nullable String causeId;
+
+    /** The id of the first cause of the chain. Null when the cause of this review is the first. */
+    @Column(name = "cause_root", length = 512, updatable = false)
+    private @Nullable String causeRoot;
+
+    /** What the review is asked to look at again, in the asker's words. The erasure of the asker clears it. */
+    @RawObservationAccess
+    @Column(name = "question", columnDefinition = "TEXT", updatable = false)
+    private @Nullable String question;
+
+    /** The pinned sources that the question is about: a list of {@code ReviewQuestion.Source}. */
+    @RawObservationAccess
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "question_sources", columnDefinition = "jsonb", updatable = false)
+    private @Nullable JsonNode questionSources;
+
     @Default
     @Enumerated(EnumType.STRING)
     @ColumnDefault("'QUEUED'")
@@ -133,9 +159,6 @@ public class Review {
     @Column(name = "work_feedback_at")
     private @Nullable Instant workFeedbackAt;
 
-    @Column(name = "budget_usd", precision = 18, scale = 6)
-    private @Nullable BigDecimal budgetUsd;
-
     @Default
     @ColumnDefault("0")
     @Column(name = "rollout_revision", nullable = false)
@@ -156,8 +179,8 @@ public class Review {
     private @Nullable Instant completedAt;
 
     /**
-     * The review's first seal: when its first result was recorded (ADR 0167 decision 2). Only the result
-     * writer sets it, once, and the database refuses any later change.
+     * The review's first seal: when its first result was recorded (ADR 0167 decision 2). It stays when retention or an
+     * erasure deletes that result. Only the admission of a result sets it, once, and the database refuses a change.
      */
     @Column(name = "sealed_at", insertable = false, updatable = false)
     @Setter(AccessLevel.NONE)
@@ -170,8 +193,11 @@ public class Review {
 
     @RawObservationAccess
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "inventory_receipt", columnDefinition = "jsonb")
-    private @Nullable JsonNode inventoryReceipt;
+    @Column(name = "runtime_pin", columnDefinition = "jsonb")
+    private @Nullable JsonNode runtimePin;
+
+    @Column(name = "runtime_manifest_id")
+    private @Nullable UUID runtimeManifestId;
 
     @Column(name = "request_key")
     private @Nullable UUID requestKey;
@@ -211,15 +237,27 @@ public class Review {
         return origin == ReviewOrigin.TRIAL && (requestedById == null || requestedById != accountId);
     }
 
+    /**
+     * What started the review. An event and a batch have a link of their own. The cause of a person's request is the
+     * request, so this review names it, and nothing here names the person. A review of an earlier release can have lost
+     * its link: then it names itself too.
+     */
+    public ReviewCause cause() {
+        if (causeSource != null && causeId != null) return new ReviewCause(causeSource, causeId, causeRoot);
+        return switch (origin) {
+            case EVENT -> cause(ReviewCause.Source.EVENT, eventId);
+            case SCHEDULE, BACKFILL -> cause(ReviewCause.Source.SCHEDULE, batchId);
+            case REQUEST, TRIAL -> cause(ReviewCause.Source.PERSON, null);
+        };
+    }
+
+    private ReviewCause cause(ReviewCause.Source source, @Nullable UUID link) {
+        return new ReviewCause(source, (link == null ? id : link).toString(), causeRoot);
+    }
+
     /** Only the native comment id identifies a command for delivery. Earlier reviews have no such id. */
     public Optional<ReviewRequest.CommentAnswer> command() {
         return ReviewCommand.parse(kind, origin, checks.path(COMMENT_ANSWER));
-    }
-
-    /** Whether the scan's inventory listed every file of its commit. */
-    public boolean inventoryComplete() {
-        var receipt = inventoryReceipt;
-        return receipt != null && receipt.path("complete").asBoolean();
     }
 
     /** Starts an admitted review, preserving the first start when a later invocation resumes it. */
@@ -242,23 +280,9 @@ public class Review {
         return started.isMissingNode() ? null : Instant.parse(started.asString());
     }
 
-    /** Queues an active review again; a terminal review stays final. */
-    public boolean requeue() {
-        if (!status.canTransitionTo(ReviewStatus.QUEUED)) return false;
-        status = ReviewStatus.QUEUED;
-        return true;
-    }
-
     /** Records the first cancellation request while an invocation may still have to settle. */
     public boolean requestCancel() {
         if (status.isTerminal() || cancelRequested) return false;
-        cancelRequested = true;
-        return true;
-    }
-
-    /** Stops an invocation that remains open after the review ended. The review keeps its status. */
-    public boolean stopResumed() {
-        if (!status.isTerminal() || cancelRequested) return false;
         cancelRequested = true;
         return true;
     }

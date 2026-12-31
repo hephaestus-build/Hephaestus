@@ -17,12 +17,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.reviews.model.EvidenceSources;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -56,12 +57,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * A result of migrated history has no copy record, so nothing tells whose words it holds. A person's erasure
- * clears its text, and the text of its problems and marks, in each workspace where the person was active, and keeps its
- * facts. It removes the feedback of migrated history there, with its copies. The person's own migrated results
+ * clears its text, and the text of its quotes, problems and marks, in each workspace where the person was active, and
+ * keeps its facts. It removes the feedback of migrated history there, with its copies. The person's own migrated results
  * go as before.
  */
 class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
@@ -75,9 +75,9 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     /** The facts that the erasure keeps on a migrated result. */
     private static final String FACTS =
             "SELECT jsonb_build_object('practice',practice_id,'version',practice_version_id,"
-                    + "'itemKind',item_kind,'itemPath',item_path,"
-                    + "'item',item_id,'itemVersion',item_version,'developer',person_account_id,'outcome',outcome,"
-                    + "'severity',severity,'recordedAt',recorded_at,'endedAt',ended_at,'endReason',end_reason,"
+                    + "'itemKind',item_kind,"
+                    + "'item',item_id,'revision',revision,'about',about_account_id,'role',about_role,"
+                    + "'outcome',outcome,'sourceKinds',source_kinds,'recordedAt',recorded_at,"
                     + "'evidenceVersion',evidence_version,'review',review_id)::text FROM result WHERE id=?";
 
     @Autowired
@@ -91,9 +91,6 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PracticesPersonDataCatalog practices;
-
-    @Autowired
-    private ObjectMapper mapper;
 
     @Autowired
     private AccountDeletionAdmission admission;
@@ -140,47 +137,45 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldClearTheTextOfMigratedResultsInTheWorkspacesOfTheErasedPerson() {
         var migrated = migrated(otherDeveloper);
-        asOwnerOfHistory(() -> jdbc.update(
-                "UPDATE result SET item_kind='scm.file',item_path='docs/guide.md' WHERE id=?", migrated.getId()));
         UUID mark = data.mark(migrated, ResultMarkKind.INCORRECT, developerId()).getId();
         jdbc.update(
                 "UPDATE result_mark SET removed_at=created_at+interval '1 minute',"
                         + "removal_reason='The reviewer withdrew the mark.' WHERE id=?",
                 mark);
+        asOwnerOfHistory(() -> jdbc.update(
+                "UPDATE evidence SET call='read-1',writer_keys='{writer}',writer_account_ids='{161803}' WHERE result_id=?",
+                migrated.getId()));
         String facts = facts(migrated);
         List<@Nullable String> problemFacts = problemFacts(migrated);
-        List<@Nullable String> citationKinds = citationKinds(migrated);
-        assertThat(citationKinds).isNotEmpty();
+        List<@Nullable String> quoteFacts = quoteFacts(migrated);
+        assertThat(quoteFacts).isNotEmpty();
 
-        erase(new PersonScope(scenario.account().getId(), List.of(), List.of(), List.of("guide")));
+        erase(new PersonScope(scenario.account().getId(), List.of(), List.of(), List.of("pull_request")));
 
         assertThat(facts(migrated)).as("the migrated result keeps its facts").isEqualTo(facts);
         assertThat(jdbc.queryForMap(
-                        "SELECT summary,explanation,evidence::text,example::text,facts::text FROM result WHERE id=?",
+                        "SELECT summary,explanation,warrants::text,example_note,facts::text FROM result WHERE id=?",
                         migrated.getId()))
                 .containsEntry("summary", PracticesPersonDataCatalog.ERASED_TEXT)
                 .containsEntry("explanation", null)
-                .containsEntry("evidence", null)
-                .containsEntry("example", null)
+                .containsEntry("warrants", null)
+                .containsEntry("example_note", null)
                 .containsEntry("facts", null);
         assertThat(problemFacts(migrated)).as("its problems keep their facts").isEqualTo(problemFacts);
-        assertThat(jdbc.queryForList(
-                        "SELECT jsonb_build_object('summary',summary,'explanation',explanation,'basis',basis,"
-                                + "'nextStep',next_step)::text FROM problem WHERE result_id=?",
-                        String.class,
-                        migrated.getId()))
-                .singleElement()
-                .satisfies(problem -> assertThat(mapper.readTree(problem))
-                        .isEqualTo(mapper.readTree("{\"summary\":\"" + PracticesPersonDataCatalog.ERASED_TEXT
-                                + "\",\"explanation\":\"\",\"basis\":null,\"nextStep\":null}")));
-        assertThat(citationKinds(migrated))
-                .as("each problem citation keeps its source kind, so the source check reads the same kinds")
-                .isEqualTo(citationKinds);
         assertThat(count(
-                        "SELECT count(*) FROM problem p CROSS JOIN jsonb_array_elements(p.citations) c"
-                                + " WHERE p.result_id=? AND c-'sourceKind'<>CAST('{}' AS jsonb)",
+                        "SELECT count(*) FROM sighting WHERE result_id=?"
+                                + " AND num_nonnulls(statement,explanation,basis,next_step)>0",
                         migrated.getId()))
-                .as("a problem citation holds nothing but its source kind")
+                .as("no words about a problem stay")
+                .isZero();
+        assertThat(quoteFacts(migrated))
+                .as("each quote keeps its source kind and its digests")
+                .isEqualTo(quoteFacts);
+        assertThat(count(
+                        "SELECT count(*) FROM evidence WHERE result_id=? AND num_nonnulls(quote,source_path,path,"
+                                + "part_native_id,part_scope,part_label,call,writer_keys,writer_account_ids)>0",
+                        migrated.getId()))
+                .as("no quote keeps its text, its place, its call or its writers")
                 .isZero();
         assertThat(jdbc.queryForMap("SELECT reason,removal_reason,kind FROM result_mark WHERE id=?", mark))
                 .containsEntry("reason", PracticesPersonDataCatalog.ERASED_TEXT)
@@ -207,8 +202,8 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The removal of a mark holds the result, and then changes the mark. A step that changed the mark first would hold
-     * what the removal waits for, and wait for the result. The result has no problem, because a change of a problem
-     * locks its result by itself ({@code touch_problem_parent}).
+     * what the removal waits for, and wait for the result. The result has no problem, so only the order of the step
+     * itself makes it wait.
      */
     @Test
     void shouldClearTheTextOfAResultWhoseMarkIsBeingRemoved() {
@@ -275,7 +270,8 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         erase(person());
 
         assertThat(summary(current)).isEqualTo("Recorded result");
-        assertThat(jdbc.queryForObject("SELECT summary FROM problem WHERE result_id=?", String.class, current.getId()))
+        assertThat(jdbc.queryForObject(
+                        "SELECT statement FROM sighting WHERE result_id=?", String.class, current.getId()))
                 .isEqualTo("A recorded problem");
     }
 
@@ -510,6 +506,28 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldFindMigratedFeedbackUsingOnlyTheIdentityKeptByTheUpgrade() {
+        var provider = identityProviders.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://former-reader.example"));
+        var marked = migratedFeedback(migrated(otherDeveloper));
+        var cited = feedbackOnMigratedResult(migrated(data.onOtherWork(otherDeveloper)));
+        var unrelated = migratedFeedback(migrated(data.scenario()));
+        jdbc.update("""
+            INSERT INTO feedback_copied_identity(workspace_id,feedback_id,provider_origin,provider_type,subject,only_named)
+            SELECT workspace_id,id,?,'GITLAB','former-reader',true FROM feedback WHERE id IN (?,?)
+            """, provider.getServerUrl(), marked, cited);
+
+        erase(new PersonScope(
+                null,
+                List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "former-reader", null)),
+                List.of()));
+
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", marked)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", cited)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", unrelated)).isOne();
+    }
+
+    @Test
     void shouldKeepFeedbackWithItsOwnCopyRecordWhenAnImportLostItsEvidence() {
         var result = migrated(otherDeveloper);
         UUID feedback = feedbackOnMigratedResult(result);
@@ -561,7 +579,8 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         data.mark(migrated, ResultMarkKind.INCORRECT, developerId());
         erase(person());
         String result = row("result", "id", migrated.getId());
-        String problems = row("problem", "result_id", migrated.getId());
+        String problems = row("sighting", "result_id", migrated.getId());
+        String quotes = row("evidence", "result_id", migrated.getId());
         String marks = row("result_mark", "result_id", migrated.getId());
 
         var again = select(person());
@@ -571,34 +590,28 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         eraseInOrder(again, person());
 
         assertThat(row("result", "id", migrated.getId())).isEqualTo(result);
-        assertThat(row("problem", "result_id", migrated.getId())).isEqualTo(problems);
+        assertThat(row("sighting", "result_id", migrated.getId())).isEqualTo(problems);
+        assertThat(row("evidence", "result_id", migrated.getId())).isEqualTo(quotes);
         assertThat(row("result_mark", "result_id", migrated.getId())).isEqualTo(marks);
     }
 
-    /** A migrated result whose source kinds the upgrade could not record stays withheld without its evidence. */
+    /** The evidence of a migrated result whose source kinds the upgrade could not record stays withheld. */
     @Test
     void shouldKeepAMigratedResultWithheldWhenItsSourceKindsAreNotRecorded() {
         var migrated = migrated(otherDeveloper);
         asOwnerOfHistory(() -> jdbc.update("UPDATE result SET source_kinds=NULL WHERE id=?", migrated.getId()));
-        var named = results.findByIdAndWorkspaceId(migrated.getId(), migrated.getWorkspaceId())
-                .orElseThrow();
-        assertThat(presentation.evidence(named, true))
-                .as("its citations name their sources before the erasure")
-                .isNotNull();
 
         erase(person());
 
-        String evidence = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT evidence::text FROM result WHERE id=?", String.class, migrated.getId()));
-        assertThat(evidence).doesNotContain(MIGRATED_SUMMARY);
-        assertThat(EvidenceSources.sourceKinds(mapper.readTree(evidence), null)).isNull();
         var erased = results.findByIdAndWorkspaceId(migrated.getId(), migrated.getWorkspaceId())
                 .orElseThrow();
-        assertThat(presentation.evidence(erased, true))
-                .as("a readable result whose citation names no source kind serves no evidence, so the sheet says it"
-                        + " was withheld")
+        assertThat(erased.sourceKinds())
+                .as("the erasure claims no complete list of sources")
                 .isNull();
-        assertThat(presentation.example(erased, true)).isNull();
+        assertThat(presentation.evidence(erased, true, QuoteAccess.CLOSED))
+                .as("the result serves no evidence, so the sheet says it was withheld")
+                .isNull();
+        assertThat(presentation.example(erased, true, QuoteAccess.CLOSED)).isNull();
     }
 
     @Test
@@ -607,25 +620,20 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         var met = migrated(onOtherWork(), ResultOutcome.MET);
         var current = data.result(onOtherWork(), ResultOutcome.NOT_MET, Instant.now());
         String redaction = "UPDATE result SET summary='" + PracticesPersonDataCatalog.ERASED_TEXT
-                + "',explanation=NULL,evidence=NULL,example=NULL,facts=NULL";
+                + "',explanation=NULL,warrants=NULL,example_note=NULL,facts=NULL";
 
         assertThatThrownBy(
                         () -> jdbc.update("UPDATE result SET summary='Another summary' WHERE id=?", migrated.getId()))
                 .as("another text")
                 .hasMessageContaining("result facts are immutable");
         assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE result SET summary=NULL,explanation=NULL,evidence=NULL,example=NULL,facts=NULL"
+                        "UPDATE result SET summary=NULL,explanation=NULL,warrants=NULL,example_note=NULL,facts=NULL"
                                 + " WHERE id=?",
                         met.getId()))
                 .as("a summary removed instead of replaced")
                 .hasMessageContaining("result facts are immutable");
-        assertThatThrownBy(
-                        () -> jdbc.update(redaction + ",item_version='another version' WHERE id=?", migrated.getId()))
+        assertThatThrownBy(() -> jdbc.update(redaction + ",revision='another version' WHERE id=?", migrated.getId()))
                 .as("the redaction with a change of a fact")
-                .hasMessageContaining("result facts are immutable");
-        assertThatThrownBy(() -> jdbc.update(
-                        redaction + ",ended_at=recorded_at,end_reason='REPLACED' WHERE id=?", migrated.getId()))
-                .as("the redaction with an end")
                 .hasMessageContaining("result facts are immutable");
         assertThatThrownBy(() -> jdbc.update(redaction + " WHERE id=?", current.getId()))
                 .as("the redaction of a result of the current model")
@@ -673,7 +681,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
                 result.getWorkspaceId(),
                 id,
                 result.getId(),
-                result.getDeveloperId());
+                result.getAboutAccountId());
         return id;
     }
 
@@ -688,7 +696,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
                 result.getItemId(),
                 result.getItemId(),
                 result.getWorkspaceId(),
-                result.getDeveloperId(),
+                result.getAboutAccountId(),
                 MIGRATED_FEEDBACK,
                 Timestamp.from(Instant.now()),
                 Timestamp.from(Instant.now()));
@@ -752,7 +760,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         return copy;
     }
 
-    /** The other developer on new work: a developer has one current result for a practice and item. */
+    /** The other developer on new work, where no result replaces another one. */
     private Scenario onOtherWork() {
         return new Scenario(
                 otherDeveloper.workspace(),
@@ -782,16 +790,17 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
     private List<@Nullable String> problemFacts(Result result) {
         return jdbc.queryForList(
-                "SELECT jsonb_build_object('id',id,'position',position,'key',key,'severity',severity)::text"
-                        + " FROM problem WHERE result_id=? ORDER BY position",
+                "SELECT jsonb_build_object('problem',problem_id,'seen',seen,'position',position,'severity',severity)::text"
+                        + " FROM sighting WHERE result_id=? ORDER BY position",
                 String.class,
                 result.getId());
     }
 
-    private List<@Nullable String> citationKinds(Result result) {
+    private List<@Nullable String> quoteFacts(Result result) {
         return jdbc.queryForList(
-                "SELECT c->>'sourceKind' FROM problem p CROSS JOIN jsonb_array_elements(p.citations) WITH ORDINALITY"
-                        + " e(c,n) WHERE p.result_id=? ORDER BY p.position,n",
+                "SELECT jsonb_build_object('problem',problem_id,'use',use,'source',source,'revision',revision,"
+                        + "'digest',digest,'sourceDigest',source_digest)::text"
+                        + " FROM evidence WHERE result_id=? ORDER BY ordinal",
                 String.class,
                 result.getId());
     }

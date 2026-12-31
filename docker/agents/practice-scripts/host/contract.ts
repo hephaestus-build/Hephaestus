@@ -22,7 +22,6 @@ export interface ReviewInput {
 	name: string;
 	/** The frozen record of the reviewed item. */
 	item: Json;
-	scope: "ITEM" | "SCAN";
 	/** A test of a version: the types of its files are checked before any agent runs. */
 	trial: boolean;
 	/** The practices that are still open. One with a required source that was not captured is not here. */

@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAttemptGuard;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueSnapshot;
@@ -64,9 +63,6 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     ReviewBudget budget;
 
     @MockitoBean
-    ReviewAttemptGuard ownership;
-
-    @MockitoBean
     HistoryCustodyQuery custody;
 
     ReviewIntegrationData.Scenario scenario;
@@ -82,7 +78,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     void shouldRetainEventDelayAndActualDomainMergeTime() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
         var result = data.result(scenario, ResultOutcome.MET, at);
-        linkMergeEvent(result, result.getItemId(), "WEBHOOK", at.minusSeconds(30));
+        linkMergeEvent(result, result.getItemId(), "WEBHOOK", at.minusSeconds(30), false);
         when(mergeTimes.mergedAt(anyLong(), anyList()))
                 .thenReturn(Map.of(scenario.item().getId(), at.minusSeconds(30)));
         var timeline = facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
@@ -100,10 +96,21 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepProviderTimeUnknownWhenSyncObservedTheCurrentRevision() {
+        var at = Instant.parse("2026-10-14T07:00:00Z");
+        var result = data.result(scenario, ResultOutcome.MET, at);
+        linkMergeEvent(result, result.getItemId(), "SYNC", at.minusSeconds(30), true);
+        assertThat(facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
+                        .getFirst()
+                        .eventAt())
+                .isNull();
+    }
+
+    @Test
     void shouldKeepTheMergeButOmitTheTimeOfABackfill() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
         var result = data.result(scenario, ResultOutcome.MET, at);
-        linkMergeEvent(result, result.getItemId(), "BACKFILL", at.minusSeconds(30));
+        linkMergeEvent(result, result.getItemId(), "BACKFILL", at.minusSeconds(30), false);
         var backfilled = facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
                 .getFirst();
         assertThat(backfilled.eventAt()).isNull();
@@ -115,24 +122,26 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
         var at = Instant.parse("2026-10-14T07:00:00Z");
         var result = data.result(scenario, ResultOutcome.MET, at);
         var other = data.onOtherWork(scenario);
-        linkMergeEvent(result, Objects.requireNonNull(other.item().getId()), "SYNC", at.minusSeconds(30));
+        linkMergeEvent(result, Objects.requireNonNull(other.item().getId()), "SYNC", at.minusSeconds(30), false);
         var timeline = facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
                 .getFirst();
         assertThat(timeline.eventAt()).isNull();
         assertThat(timeline.startedByMerge()).isFalse();
     }
 
-    private void linkMergeEvent(Result result, long itemId, String foundBy, Instant at) {
+    private void linkMergeEvent(Result result, long itemId, String foundBy, Instant at, boolean timeUnknown) {
         var event = UUID.randomUUID();
-        jdbc.sql("INSERT INTO"
-                        + " item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)"
-                        + " VALUES(:id,:ws,:item,'scm.pull_request.merged',:version,:at,:foundBy)")
+        jdbc.sql(
+                        "INSERT INTO"
+                                + " item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,stop_reason)"
+                                + " VALUES(:id,:ws,:item,'scm.pull_request.merged',:version,:at,:foundBy, CASE WHEN :unknown THEN 'TIME_UNKNOWN' END)")
                 .param("id", event)
                 .param("ws", scenario.workspace().getId())
                 .param("item", itemId)
                 .param("foundBy", foundBy)
+                .param("unknown", timeUnknown)
                 .param("at", Timestamp.from(at))
-                .param("version", Objects.requireNonNull(result.getItemVersion()))
+                .param("version", Objects.requireNonNull(result.getRevision()))
                 .update();
         OccasionHistory.decide(event, "STARTED", null, null);
         jdbc.sql("UPDATE review SET origin='EVENT',requested_by_id=NULL,event_id=:event,ordered_at=:ordered"
@@ -173,8 +182,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSelectTheRequestedReviewWindowWithoutDependingOnRuntimeRows() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
-        var earlier = data.result(scenario, ResultOutcome.MET, at.minusSeconds(60));
-        data.end(earlier, at.minusSeconds(1));
+        data.result(scenario, ResultOutcome.MET, at.minusSeconds(60));
         var selected = data.result(scenario, ResultOutcome.NOT_MET, at);
         var foreign = data.scenario();
         data.result(foreign, ResultOutcome.MET, at);
@@ -212,7 +220,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
         var ids = List.of(result.getReviewId());
         when(models.models(anyLong(), any())).thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
         when(runtime.queue(anyLong(), any(), anyInt(), any()))
-                .thenReturn(new ReviewQueueSnapshot(at, 0, 1, at.minusSeconds(3600), 0, List.of(), 0, 0));
+                .thenReturn(new ReviewQueueSnapshot(at, 0, 1, at.minusSeconds(3600), List.of(), 0, 0));
         // A separate connection commits a post after the timing query reads the review.
         var afterReviewRead = mock(ReviewTimingRepository.class);
         when(afterReviewRead.timelines(ws, ids)).thenAnswer(call -> {
@@ -240,19 +248,19 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveOutFeedbackThatAnAdminApproved() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
-        var automatic = endedReview(at);
+        var automatic = review(at);
         posted(automatic, "{}", at.plusSeconds(60));
-        var approved = endedReview(at);
+        var approved = review(at);
         posted(approved, """
                 {"APPROVED":{"checks":[{"stage":"APPROVED","allowed":true,"reason":null,
                  "checkedAt":"2026-10-14T07:00:30Z","facts":{"admittedRolloutRevision":1,"evaluatedRolloutRevision":1,
                  "inScope":true,"evidenceAllowed":true,"modelAllowed":true,"deliveryEnabled":true,"incorrectBasis":false,
                  "currentVersion":true,"approvalCurrent":true,"writeStarted":false}}],
                  "evaluatedAt":"2026-10-14T07:00:30Z"}}""", at.plusSeconds(60));
-        var markedByTheUpgrade = endedReview(at);
+        var markedByTheUpgrade = review(at);
         posted(markedByTheUpgrade, """
                 {"APPROVED":{"checks":[],"evaluatedAt":"2026-10-14T07:00:30.000000Z"}}""", at.plusSeconds(60));
-        var both = endedReview(at);
+        var both = review(at);
         posted(both, """
                 {"APPROVED":{"checks":[],"evaluatedAt":"2026-10-14T07:00:30.000000Z"}}""", at.plusSeconds(60));
         posted(both, "{}", at.plusSeconds(120));
@@ -267,11 +275,8 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
                         tuple(both, at.plusSeconds(120)));
     }
 
-    /** A review whose result has ended, because one lineage has only one current result. */
-    private UUID endedReview(Instant at) {
-        var result = data.result(scenario, ResultOutcome.MET, at);
-        data.end(result, at.plusSeconds(1));
-        return result.getReviewId();
+    private UUID review(Instant at) {
+        return data.result(scenario, ResultOutcome.MET, at).getReviewId();
     }
 
     private void posted(UUID reviewId, String checks, Instant at) {

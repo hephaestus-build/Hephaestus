@@ -38,7 +38,7 @@ public record HeadCheckRuns(
     /** A suite waits for approval to run its workflows, as for a pull request from a fork. */
     public static final String AWAITING_APPROVAL = "AWAITING_APPROVAL";
 
-    static final int MAX_RUNS = 200;
+    public static final int MAX_RUNS = 5000;
     static final int MAX_TEXT = 200;
 
     public HeadCheckRuns {

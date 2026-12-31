@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 public final class DefaultAudience {
     private DefaultAudience() {}
 
-    /** A scan or a trial is for admins, and any other review is about a person's work. */
+    /** A trial is for admins, and any other review is about a person's work. */
     public static ReviewAudience of(ReviewKind kind) {
-        return kind != ReviewKind.ITEM ? ReviewAudience.OPERATIONAL : ReviewAudience.PERSONAL;
+        return kind == ReviewKind.TRIAL ? ReviewAudience.OPERATIONAL : ReviewAudience.PERSONAL;
     }
 }

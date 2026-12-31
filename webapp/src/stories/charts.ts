@@ -16,16 +16,3 @@ export async function drawnCharts(root: Element): Promise<Element[]> {
 	}
 	return places;
 }
-
-/** The names of the blocks of a trend under `root`, in the order of the page. */
-export function trendBlocks(root: Element) {
-	return [...root.querySelectorAll("figure")].map((block) => block.querySelector("p")?.textContent);
-}
-
-/** The titles of the tiles of the activity under `root`, in the order of the page. */
-export function activityTiles(root: Element) {
-	return Array.from(
-		root.querySelectorAll("ul[data-stale] [data-slot=card-title]"),
-		(title) => title.textContent,
-	);
-}

@@ -14,7 +14,6 @@ import {
 import {
 	definitionFieldText,
 	readLines,
-	scanComparisonLines,
 } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { aboutLabel } from "@/areas/practices/vocabulary/about-role-labels";
 import { humanizeToken } from "@/lib/humanize";
@@ -56,7 +55,7 @@ export function practiceVersionFields(
 		);
 		return `${dimension?.label ?? humanizeToken(name)}: ${valueLabels.join(", ")}`;
 	});
-	const { scan, guidance } = shipped;
+	const { guidance } = shipped;
 	return [
 		{ label: "Name", value: shipped.name },
 		{
@@ -80,10 +79,6 @@ export function practiceVersionFields(
 					label: "Workflow",
 					value: describeCatalogWorkflow(workflowPackage, shipped.reviewedBy.by),
 				},
-		{
-			label: "Repository reviews",
-			value: scanComparisonLines(scan, itemKind, sourceLabel).join("\n"),
-		},
 		{
 			label: "Line notes",
 			value: shipped.lineNotes

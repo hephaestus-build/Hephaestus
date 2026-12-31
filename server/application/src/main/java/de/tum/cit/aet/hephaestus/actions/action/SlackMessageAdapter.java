@@ -10,6 +10,26 @@ import tools.jackson.databind.JsonNode;
 
 /** One delivery path for answers, notices and channel announcements. Each stored kind keeps its own payload. */
 public record SlackMessageAdapter(ActionKind kind, Owner owner) implements ActionAdapter, RestoreFollowUp {
+    /**
+     * One Slack message of Hephaestus: the reply to a Slack turn. Each carries its key in its metadata, so an attempt
+     * whose post may have reached Slack reads the history first. A person can delete the reply, so a history without it
+     * does not say what the first post did. The same action takes the reply back when the author of the question
+     * deletes it, or when a person's erasure does ({@link Wanted#GONE}): Slack answers a second delete that the reply
+     * is not there.
+     */
+    public static final ActionKind POST = ActionKind.readBack("SLACK_POST", "slack", RestoreScopeRule.SOURCE_TIME)
+            .effectCanBeDeleted()
+            .wantedAgain()
+            .removalRepeats();
+
+    /** A durable Slack DM notice. An empty history cannot authorize another post after an unknown write. */
+    public static final ActionKind NOTICE = ActionKind.readBack("SLACK_NOTICE", "notify", RestoreScopeRule.SOURCE_TIME)
+            .wantedAgain();
+
+    /** The consent announcement of one Slack channel setup, confirmed before ingestion starts. */
+    public static final ActionKind CONSENT =
+            ActionKind.readBack("SLACK_CONSENT", "channel", RestoreScopeRule.SOURCE_TIME);
+
     public static final Duration REREAD = Duration.ofMinutes(1);
     // Leave time for the write fence even if Slack limits the second page.
     private static final int LOOK_PAGES = 2;
@@ -55,8 +75,8 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner) implements Actio
 
     @Override
     public InactiveWorkspace whileInactive(String key, JsonNode payload) {
-        if (kind == ActionKind.SLACK_CONSENT) return InactiveWorkspace.WAITS;
-        if (kind == ActionKind.SLACK_POST && owner.takesBack(payload)) return InactiveWorkspace.ADAPTER_DECIDES;
+        if (kind.equals(CONSENT)) return InactiveWorkspace.WAITS;
+        if (kind.equals(POST) && owner.takesBack(payload)) return InactiveWorkspace.ADAPTER_DECIDES;
         return InactiveWorkspace.WITHHELD;
     }
 
@@ -67,7 +87,7 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner) implements Actio
             case ReadReply reply -> readReply(reply);
             case Post post -> post(attempt, post);
         };
-        if (kind != ActionKind.SLACK_CONSENT) return result;
+        if (!kind.equals(CONSENT)) return result;
         if (result instanceof ActionResult.Done done) return owner.confirmAnnouncement(attempt, done);
         if (result instanceof ActionResult.Cancelled stopped && stopped.reason() == ActionStopReason.WORKSPACE_INACTIVE)
             return new ActionResult.NotWritten(ActionExecutor.UNTIL_RESUME);
@@ -84,10 +104,10 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner) implements Actio
 
     private ActionResult post(ActionAttempt attempt, Post post) {
         if (attempt.writeStarted() || post.checkEarlierKeys()) {
-            var found = post.history().read(kind == ActionKind.SLACK_CONSENT ? 20 : 1);
+            var found = post.history().read(kind.equals(CONSENT) ? 20 : 1);
             if (found != null) return found;
             if (attempt.writeStarted()) return new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
-        } else if (attempt.lookFirst() && kind != ActionKind.SLACK_POST) {
+        } else if (attempt.lookFirst() && !kind.equals(POST)) {
             // A reserved Slack answer already had its complete read in the previous attempt.
             // A new revision may post when this best-effort look for the previous revision fails.
             var found = post.history().read(LOOK_PAGES);

@@ -2,7 +2,8 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useState } from "react";
-import { beforeAll, assert, expect, it, vi } from "vitest";
+import { beforeAll, assert, expect, it, onTestFinished, vi } from "vitest";
+import { openSubject } from "@/areas/mentor/lib/question-subject";
 import { openConversationPanel } from "@/test/open-conversation-panel";
 import type { MainConversationProps } from "./-ConversationView";
 
@@ -20,14 +21,18 @@ beforeAll(async () => {
 
 const failure = vi.hoisted(() => ({ always: true }));
 vi.mock("./-ConversationView", () => ({
-	MainConversation: ({ pageContext, threadActions }: MainConversationProps) => {
+	MainConversation: ({ subject, threadActions }: MainConversationProps) => {
 		if (failure.always) {
 			throw new Error("Conversation failed");
 		}
 		const thread = threadActions("test-thread");
 		return (
 			<>
-				{pageContext?.chip}
+				{subject && (
+					<button type="button" onClick={subject.onRemove}>
+						Do not ask about {subject.label}
+					</button>
+				)}
 				<button type="button" onClick={"onRead" in thread ? thread.onRead : undefined}>
 					Read replies
 				</button>
@@ -79,13 +84,13 @@ function mountConversation(alwaysFail: boolean) {
 	return renderRouteAtWithRouter("/w/acme/people");
 }
 
-it("retains the open thread and a removed page attachment across Retry", async () => {
+it("retains the open thread and a removed subject across Retry", async () => {
 	const user = userEvent.setup();
 	mountConversation(false);
+	const close = openSubject("acme", { about: { itemId: "18" }, label: "#18" });
+	onTestFinished(close);
 	await openConversationPanel(user);
-	await user.click(
-		await screen.findByRole("button", { name: "Do not send this page with your message" }),
-	);
+	await user.click(await screen.findByRole("button", { name: "Do not ask about #18" }));
 	await user.click(screen.getByRole("button", { name: "Read replies" }));
 	await user.click(await screen.findByRole("button", { name: "Fail test-thread" }));
 	const error = await screen.findByRole("listitem", { name: "We could not open Ask Hephaestus." });
@@ -93,7 +98,7 @@ it("retains the open thread and a removed page attachment across Retry", async (
 	await screen.findByRole("button", { name: "Fail test-thread" });
 	await user.click(screen.getByRole("button", { name: "Back to the conversation" }));
 	await screen.findByRole("button", { name: "Read replies" });
-	expect(screen.queryByText("From People")).toBeNull();
+	expect(screen.queryByRole("button", { name: "Do not ask about #18" })).toBeNull();
 	await waitFor(() =>
 		expect(document.activeElement).toBe(screen.getByRole("heading", { name: /^Ask Hephaestus/u })),
 	);

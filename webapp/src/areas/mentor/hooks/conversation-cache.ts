@@ -46,23 +46,23 @@ import {
  * no cursor and gets the newest page, and each older page is the next one, read with its `nextCursor`.
  * A refetch starts at the newest page and walks back through as many pages as were loaded.
  */
-export function conversationEntriesOptions(workspaceSlug: string) {
-	const options = { path: { workspaceSlug } };
+export function conversationEntriesOptions(workspaceSlug: string, conversation?: string) {
+	const options = {
+		path: { workspaceSlug },
+		...roomQuery(conversation),
+	};
 	const read = listConversationEntriesInfiniteOptions(options);
 	return {
 		...read,
-		queryFn: orderedRead(
-			workspaceSlug,
-			async ({ client, queryKey, pageParam, signal }: Parameters<ReadOf<typeof read>>[0]) =>
-				scopedRead(client, workspaceSlug, hashKey(queryKey), async () =>
-					listConversationEntries({
-						...queryKey[0],
-						...createInfiniteParams(queryKey, pageOf(pageParam)),
-						signal,
-						throwOnError: true,
-					}),
-				),
-		),
+		queryFn: async ({ client, queryKey, pageParam, signal }: Parameters<ReadOf<typeof read>>[0]) =>
+			scopedRead(client, workspaceSlug, hashKey(queryKey), async () =>
+				listConversationEntries({
+					...queryKey[0],
+					...createInfiniteParams(queryKey, pageOf(pageParam)),
+					signal,
+					throwOnError: true,
+				}),
+			),
 		initialPageParam: options,
 		getNextPageParam: (older: CursorPageDtoConversationEntry) => older.nextCursor,
 	};
@@ -90,24 +90,26 @@ export function conversationThreadOptions(workspaceSlug: string, parentEntryId: 
 		string | typeof options
 	>({
 		queryKey: read.queryKey,
-		queryFn: orderedRead(
-			workspaceSlug,
-			async ({ client, queryKey, pageParam, signal }: Parameters<ReadOf<typeof read>>[0]) => {
-				const { replies, ...thread } = await scopedRead(
-					client,
-					workspaceSlug,
-					hashKey(queryKey),
-					async () =>
-						getConversationThread({
-							...queryKey[0],
-							...createInfiniteParams(queryKey, pageOf(pageParam)),
-							signal,
-							throwOnError: true,
-						}),
-				);
-				return { ...thread, ...replies };
-			},
-		),
+		queryFn: async ({
+			client,
+			queryKey,
+			pageParam,
+			signal,
+		}: Parameters<ReadOf<typeof read>>[0]) => {
+			const { replies, ...thread } = await scopedRead(
+				client,
+				workspaceSlug,
+				hashKey(queryKey),
+				async () =>
+					getConversationThread({
+						...queryKey[0],
+						...createInfiniteParams(queryKey, pageOf(pageParam)),
+						signal,
+						throwOnError: true,
+					}),
+			);
+			return { ...thread, ...replies };
+		},
 		initialPageParam: options,
 		getNextPageParam: (older: ConversationThreadPage) => older.nextCursor,
 	});
@@ -121,17 +123,17 @@ export type ConversationThreadPage = Omit<ConversationThread, "replies"> &
 	CursorPageDtoConversationEntry;
 
 /** The conversation's state: its active turns, threads and read marker. */
-export function conversationOptions(workspaceSlug: string) {
-	const read = getConversationOptions({ path: { workspaceSlug } });
+export function conversationOptions(workspaceSlug: string, conversation?: string) {
+	const read = getConversationOptions({
+		path: { workspaceSlug },
+		...roomQuery(conversation),
+	});
 	return {
 		...read,
-		queryFn: orderedRead(
-			workspaceSlug,
-			async ({ client, queryKey, signal }: Parameters<ReadOf<typeof read>>[0]) =>
-				scopedRead(client, workspaceSlug, hashKey(queryKey), async () =>
-					getConversation({ ...queryKey[0], signal, throwOnError: true }),
-				),
-		),
+		queryFn: async ({ client, queryKey, signal }: Parameters<ReadOf<typeof read>>[0]) =>
+			scopedRead(client, workspaceSlug, hashKey(queryKey), async () =>
+				getConversation({ ...queryKey[0], signal, throwOnError: true }),
+			),
 	};
 }
 
@@ -147,6 +149,37 @@ export function scopeEpochOf(response: Response): number {
 	return epoch;
 }
 
+// A query owns its watermark. Evicting it also releases the position, including on sign-out.
+const positions = new WeakMap<object, number>();
+// Removed answers leave the timeline entirely. Keep their IDs only while this page is cached.
+const removedAnswers = new WeakMap<object, Set<string>>();
+function advance(client: QueryClient, key: QueryKey, position: number) {
+	const query = client.getQueryCache().get(hashKey(key));
+	if (!query || position <= (positions.get(query) ?? -1)) {
+		return;
+	}
+	positions.set(query, position);
+	// A later cursor page can finish after a live change to an earlier page. Cancel the
+	// assembled result before patching, while TanStack can still restore the prior pages.
+	if (
+		query.state.fetchStatus === "fetching" &&
+		isRecord(query.state.data) &&
+		Array.isArray(query.state.data.pages) &&
+		(query.state.data.pages.length > 1 || query.state.fetchMeta !== null)
+	) {
+		void client.cancelQueries({ queryKey: key, exact: true });
+	}
+}
+function readPosition(data: unknown, response: Response) {
+	const header = response.headers.get("X-Conversation-Position");
+	const fallback = header !== null && /^\d+$/u.test(header) ? Number(header) : Number.NaN;
+	const position = isRecord(data) && typeof data.position === "number" ? data.position : fallback;
+	if (!Number.isSafeInteger(position) || position < 0) {
+		throw new TypeError("Missing or invalid conversation position");
+	}
+	return position;
+}
+
 /** Reads of a scope older than one this client already saw, before the read fails. */
 const SCOPED_READ_ATTEMPTS = 3;
 
@@ -154,7 +187,7 @@ const SCOPED_READ_ATTEMPTS = 3;
  * A read answered in a scope older than one the client already saw would bring back what that scope
  * withdrew, so it is read again. A read answered in a newer scope moves the client to it.
  */
-async function scopedRead<Data>(
+async function scopedRead<Data extends object>(
 	queryClient: QueryClient,
 	workspaceSlug: string,
 	queryHash: string,
@@ -163,20 +196,35 @@ async function scopedRead<Data>(
 ): Promise<Data> {
 	const { data, response } = await read();
 	const epoch = scopeEpochOf(response);
-	if (epoch < currentEpoch(queryClient, workspaceSlug)) {
+	const query = queryClient.getQueryCache().get(queryHash);
+	const position = readPosition(data, response);
+	if (
+		epoch < currentEpoch(queryClient, workspaceSlug) ||
+		(query !== undefined && position < (positions.get(query) ?? 0))
+	) {
 		if (attempt >= SCOPED_READ_ATTEMPTS) {
 			throw new Error("The conversation changed while it was read.");
 		}
 		return scopedRead(queryClient, workspaceSlug, queryHash, read, attempt + 1);
 	}
+	if (query) {
+		positions.set(query, position);
+	}
 	if (observeScopeEpoch(queryClient, workspaceSlug, epoch)) {
 		void rereadScope(queryClient, workspaceSlug, queryHash);
 	}
-	return data;
+	return response.headers.has("X-Conversation-Position")
+		? { ...data, readPosition: position }
+		: data;
 }
 
-export const submitKey = (workspaceSlug: string) =>
-	["submitConversationTurn", workspaceSlug] as const;
+export function roomQuery(conversation?: string) {
+	return conversation === undefined ? {} : { query: { conversation } };
+}
+export const submitKey = (workspaceSlug: string, room?: string) =>
+	room === undefined
+		? (["submitConversationTurn", workspaceSlug] as const)
+		: (["submitConversationTurn", workspaceSlug, room] as const);
 
 export const voteKey = (workspaceSlug: string) => ["conversationVote", workspaceSlug] as const;
 
@@ -227,14 +275,14 @@ export function entriesOf(pages: { content: ConversationEntry[] }[]): Conversati
 	return [...pages].reverse().flatMap((page) => page.content);
 }
 
-const entriesKey = (workspaceSlug: string) =>
-	listConversationEntriesInfiniteQueryKey({ path: { workspaceSlug } });
+const entriesKey = (workspaceSlug: string, room?: string) =>
+	listConversationEntriesInfiniteQueryKey({ path: { workspaceSlug }, ...roomQuery(room) });
 
 const threadKey = (workspaceSlug: string, parentEntryId: string) =>
 	getConversationThreadInfiniteQueryKey({ path: { workspaceSlug, entryId: parentEntryId } });
 
-const conversationKey = (workspaceSlug: string) =>
-	getConversationQueryKey({ path: { workspaceSlug } });
+const conversationKey = (workspaceSlug: string, room?: string) =>
+	getConversationQueryKey({ path: { workspaceSlug }, ...roomQuery(room) });
 
 const CONVERSATION_PAGES: ReadonlySet<string> = new Set(
 	[entriesKey(""), threadKey("", "")].map(([key]) => key._id),
@@ -299,130 +347,8 @@ export async function rereadConversation(queryClient: QueryClient, workspaceSlug
  * reads run again, so the page shows why instead of the withdrawn words.
  */
 export async function forgetConversation(queryClient: QueryClient, workspaceSlug: string) {
+	forgetSends(queryClient, workspaceSlug, () => true);
 	await resetWorkspaceReads(queryClient, workspaceSlug, CONVERSATION_READS);
-}
-
-/** Per workspace, the last write still in flight: a reread, or a write queued behind one. */
-const pendingWrites = new WeakMap<QueryClient, Map<string, Promise<void>>>();
-
-function queueOf(queryClient: QueryClient): Map<string, Promise<void>> {
-	let byWorkspace = pendingWrites.get(queryClient);
-	if (byWorkspace === undefined) {
-		byWorkspace = new Map();
-		pendingWrites.set(queryClient, byWorkspace);
-	}
-	return byWorkspace;
-}
-
-function hold(
-	byWorkspace: Map<string, Promise<void>>,
-	workspaceSlug: string,
-	write: Promise<void>,
-) {
-	const current: Promise<void> = write.finally(() => {
-		if (byWorkspace.get(workspaceSlug) === current) {
-			byWorkspace.delete(workspaceSlug);
-		}
-	});
-	byWorkspace.set(workspaceSlug, current);
-}
-
-/** Per query, the read in flight that holds its workspace's writes, released once its response is in the cache. */
-const readsInFlight = new WeakMap<QueryClient, Map<string, () => void>>();
-
-function readsOf(queryClient: QueryClient): Map<string, () => void> {
-	const known = readsInFlight.get(queryClient);
-	if (known !== undefined) {
-		return known;
-	}
-	const byQuery = new Map<string, () => void>();
-	readsInFlight.set(queryClient, byQuery);
-	// TanStack Query writes a response to the cache after the query function returns, so the read
-	// lands when its query stops fetching: success, error, cancel, or removal.
-	queryClient.getQueryCache().subscribe(({ type, query }) => {
-		const release = byQuery.get(query.queryHash);
-		if (release !== undefined && (type === "removed" || query.state.fetchStatus !== "fetching")) {
-			byQuery.delete(query.queryHash);
-			release();
-		}
-	});
-	return byQuery;
-}
-
-/**
- * Every read of the conversation — the first load, a refetch on focus, mount or interval, a reread,
- * an older page — holds its workspace's writes until its response is in the cache, as a reread
- * does. A live event that arrives meanwhile then patches what the response wrote instead of being
- * overwritten by a response older than it.
- */
-function orderedRead<Context extends { client: QueryClient; queryKey: QueryKey }, Data>(
-	workspaceSlug: string,
-	read: ((context: Context) => Data | Promise<Data>) | undefined | symbol,
-): (context: Context) => Promise<Data> {
-	return async (context) => {
-		if (typeof read !== "function") {
-			throw new TypeError("The generated read has no query function");
-		}
-		const byQuery = readsOf(context.client);
-		const hash = hashKey(context.queryKey);
-		// An infinite query reads each loaded page in one fetch; the first page's call holds it.
-		if (!byQuery.has(hash)) {
-			// oxlint-disable-next-line promise/avoid-new -- the read lands on a cache event, which no promise TanStack Query exposes follows.
-			const landed = new Promise<void>((resolve) => {
-				byQuery.set(hash, resolve);
-			});
-			const byWorkspace = queueOf(context.client);
-			const previous = byWorkspace.get(workspaceSlug);
-			hold(
-				byWorkspace,
-				workspaceSlug,
-				previous === undefined ? landed : previous.catch(() => undefined).then(async () => landed),
-			);
-		}
-		return read(context);
-	};
-}
-
-/**
- * Writes to one workspace's conversation run in the order they arrive: a snapshot, a live event,
- * the answer to the developer's own write. A reread's response can be older than a write that
- * arrives while it is in flight, so a write waits for every reread before it and then patches what
- * that reread wrote. With nothing in flight, it runs at once. A failed step does not hold the ones
- * after it.
- */
-export function inOrder(queryClient: QueryClient, workspaceSlug: string, write: () => void) {
-	const byWorkspace = queueOf(queryClient);
-	const previous = byWorkspace.get(workspaceSlug);
-	if (previous === undefined) {
-		write();
-		return;
-	}
-	hold(byWorkspace, workspaceSlug, previous.catch(() => undefined).then(write));
-}
-
-/** As {@link inOrder}, and settles once the write has run. */
-export async function writtenInOrder(
-	queryClient: QueryClient,
-	workspaceSlug: string,
-	write: () => void,
-) {
-	inOrder(queryClient, workspaceSlug, write);
-	await queueOf(queryClient).get(workspaceSlug);
-}
-
-/** As {@link inOrder}, for a write that starts a reread: the writes after it wait until it lands. */
-export function rereadInOrder(
-	queryClient: QueryClient,
-	workspaceSlug: string,
-	reread: () => Promise<void>,
-) {
-	const byWorkspace = queueOf(queryClient);
-	const previous = byWorkspace.get(workspaceSlug);
-	hold(
-		byWorkspace,
-		workspaceSlug,
-		previous === undefined ? reread() : previous.catch(() => undefined).then(reread),
-	);
 }
 
 type Pages<P extends { content: ConversationEntry[] }> = InfiniteData<P>;
@@ -436,18 +362,10 @@ function newestSeq(pages: { content: ConversationEntry[] }[]): number | undefine
  * developer deleted and never reopens its ended turn.
  */
 function laterCopy(stored: ConversationEntry, incoming: ConversationEntry): ConversationEntry {
-	if (stored.deleted && !incoming.deleted) {
+	if (stored.position > incoming.position || (stored.deleted && !incoming.deleted)) {
 		return stored;
 	}
-	if (!isEnded(stored.turnStatus) || isEnded(incoming.turnStatus)) {
-		return incoming;
-	}
-	const { turnError: _late, ...copy } = incoming;
-	return {
-		...copy,
-		turnStatus: stored.turnStatus,
-		...(stored.turnError === undefined ? {} : { turnError: stored.turnError }),
-	};
+	return incoming;
 }
 
 /**
@@ -462,6 +380,10 @@ function upsertEntry<P extends { content: ConversationEntry[]; nextCursor?: stri
 	const remove = isRemovedEntry(entry);
 	const index = data.pages.findIndex((page) => page.content.some(({ id }) => id === entry.id));
 	if (index !== -1) {
+		const current = data.pages[index]?.content.find((item) => item.id === entry.id);
+		if (current && current.position > entry.position) {
+			return data;
+		}
 		return {
 			...data,
 			pages: data.pages.map((page, pageIndex) =>
@@ -525,8 +447,17 @@ function summaryAfter(
 	summary: ConversationThreadSummary | undefined,
 	reply: ConversationEntry & { parentEntryId: string },
 ): ConversationThreadSummary | undefined {
+	if (summary && summary.position >= reply.position) {
+		return summary;
+	}
 	if (isRemovedEntry(reply)) {
-		return summary && { ...summary, replyCount: Math.max(0, summary.replyCount - 1) };
+		return (
+			summary && {
+				...summary,
+				position: reply.position,
+				replyCount: Math.max(0, summary.replyCount - 1),
+			}
+		);
 	}
 	if (summary === undefined) {
 		return {
@@ -535,16 +466,18 @@ function summaryAfter(
 			replyCount: 1,
 			lastReplyAt: reply.createdAt,
 			latestSeq: reply.seq,
+			position: reply.position,
 		};
 	}
 	if (reply.seq <= summary.latestSeq) {
-		return summary;
+		return { ...summary, position: reply.position };
 	}
 	return {
 		...summary,
 		replyCount: summary.replyCount + 1,
 		lastReplyAt: reply.createdAt,
 		latestSeq: reply.seq,
+		position: reply.position,
 	};
 }
 
@@ -557,13 +490,14 @@ function patchThreadSummary(
 	workspaceSlug: string,
 	parentEntryId: string,
 	update: (summary: ConversationThreadSummary | undefined) => ConversationThreadSummary | undefined,
+	room?: string,
 ) {
 	const patch = (parent: ConversationEntry): ConversationEntry => ({
 		...parent,
 		thread: update(parent.thread),
 	});
 	queryClient.setQueryData<Pages<CursorPageDtoConversationEntry>>(
-		entriesKey(workspaceSlug),
+		entriesKey(workspaceSlug, room),
 		(data) => data && patchEntry(data, parentEntryId, patch),
 	);
 	queryClient.setQueryData<Pages<ConversationThreadPage>>(
@@ -577,9 +511,16 @@ function patchThreadSummary(
 }
 
 /** The server's read marker, from a snapshot, a `read` event or a read request's answer: it only moves forward. */
-export function applyRead(queryClient: QueryClient, workspaceSlug: string, at: Date) {
+export function applyRead(
+	queryClient: QueryClient,
+	workspaceSlug: string,
+	at: Date,
+	position: number,
+	room?: string,
+) {
+	advance(queryClient, conversationKey(workspaceSlug, room), position);
 	queryClient.setQueryData<Conversation>(
-		conversationKey(workspaceSlug),
+		conversationKey(workspaceSlug, room),
 		(conversation) =>
 			conversation && {
 				...conversation,
@@ -592,12 +533,17 @@ export function applyRead(queryClient: QueryClient, workspaceSlug: string, at: D
 }
 
 /** A shown Hephaestus answer, in the conversation or any thread, moves the conversation's newest answer. */
-function applyAnswer(queryClient: QueryClient, workspaceSlug: string, entry: ConversationEntry) {
+function applyAnswer(
+	queryClient: QueryClient,
+	workspaceSlug: string,
+	entry: ConversationEntry,
+	room?: string,
+) {
 	if (!isModelAnswer(entry) || entry.deleted) {
 		return;
 	}
 	queryClient.setQueryData<Conversation>(
-		conversationKey(workspaceSlug),
+		conversationKey(workspaceSlug, room),
 		(conversation) =>
 			conversation && {
 				...conversation,
@@ -613,12 +559,33 @@ export function applyEntry(
 	queryClient: QueryClient,
 	workspaceSlug: string,
 	entry: ConversationEntry,
+	room?: string,
 ) {
-	applyAnswer(queryClient, workspaceSlug, entry);
+	const key = scopeKey(workspaceSlug, entry.parentEntryId, room);
+	const timelineQuery = queryClient.getQueryCache().get(hashKey(key));
+	if (timelineQuery) {
+		// A reconnect can omit a withdrawn answer without sending its deletion. Use the
+		// newest page's read position, since loading an older page does not refresh it.
+		const newest = queryClient.getQueryData<InfiniteData<{ readPosition?: number }>>(key)?.pages[0];
+		if (newest?.readPosition !== undefined && entry.position <= newest.readPosition) {
+			return;
+		}
+		const removed = removedAnswers.get(timelineQuery);
+		if (removed?.has(entry.id) === true) {
+			return;
+		}
+		if (isRemovedEntry(entry)) {
+			removedAnswers.set(timelineQuery, (removed ?? new Set<string>()).add(entry.id));
+		}
+	}
+	advance(queryClient, conversationKey(workspaceSlug, room), entry.position);
+	advance(queryClient, entriesKey(workspaceSlug, room), entry.position);
+	advance(queryClient, threadKey(workspaceSlug, entry.parentEntryId ?? entry.id), entry.position);
+	applyAnswer(queryClient, workspaceSlug, entry, room);
 	const { parentEntryId } = entry;
 	if (parentEntryId === undefined) {
 		queryClient.setQueryData<Pages<CursorPageDtoConversationEntry>>(
-			entriesKey(workspaceSlug),
+			entriesKey(workspaceSlug, room),
 			(data) => data && upsertEntry(data, entry),
 		);
 		// The message may head an open thread, which shows it too.
@@ -637,8 +604,12 @@ export function applyEntry(
 		threadKey(workspaceSlug, parentEntryId),
 		(data) => data && upsertEntry(data, entry),
 	);
-	patchThreadSummary(queryClient, workspaceSlug, parentEntryId, (summary) =>
-		summaryAfter(summary, reply),
+	patchThreadSummary(
+		queryClient,
+		workspaceSlug,
+		parentEntryId,
+		(summary) => summaryAfter(summary, reply),
+		room,
 	);
 }
 
@@ -648,10 +619,11 @@ export function patchShownEntry(
 	workspaceSlug: string,
 	entry: Pick<ConversationEntry, "id" | "parentEntryId">,
 	patch: (entry: ConversationEntry) => ConversationEntry,
+	room?: string,
 ) {
 	if (entry.parentEntryId === undefined) {
 		queryClient.setQueryData<Pages<CursorPageDtoConversationEntry>>(
-			entriesKey(workspaceSlug),
+			entriesKey(workspaceSlug, room),
 			(data) => data && patchEntry(data, entry.id, patch),
 		);
 		// The message may head an open thread, which shows it too.
@@ -679,27 +651,29 @@ export function applyVote(
 	queryClient: QueryClient,
 	workspaceSlug: string,
 	voted: ConversationEntry,
+	room?: string,
 ) {
-	patchShownEntry(queryClient, workspaceSlug, voted, (shown) => ({ ...shown, vote: voted.vote }));
+	advance(queryClient, scopeKey(workspaceSlug, voted.parentEntryId, room), voted.position);
+	if (voted.parentEntryId === undefined) {
+		advance(queryClient, threadKey(workspaceSlug, voted.id), voted.position);
+	}
+	patchShownEntry(
+		queryClient,
+		workspaceSlug,
+		voted,
+		(shown) =>
+			shown.position > voted.position
+				? shown
+				: { ...shown, position: voted.position, vote: voted.vote },
+		room,
+	);
 }
 
 /** The pages of one scope: the main conversation, or one thread. */
-const scopeKey = (workspaceSlug: string, parentEntryId: string | undefined) =>
-	parentEntryId === undefined ? entriesKey(workspaceSlug) : threadKey(workspaceSlug, parentEntryId);
-
-const isEnded = (status: ConversationTurn["status"] | undefined) =>
-	status === "DONE" || status === "FAILED" || status === "STOPPED";
-
-/**
- * Where a turn's state falls in its life: by attempt, and within one attempt RUNNING before QUEUED
- * (a lost lease queues it again) and an end last. A turn that ended stays ended.
- */
-function turnOrder(turn: Pick<ConversationTurn, "attempt" | "status">): number {
-	if (isEnded(turn.status)) {
-		return Infinity;
-	}
-	return turn.attempt * 2 + (turn.status === "QUEUED" ? 1 : 0);
-}
+const scopeKey = (workspaceSlug: string, parentEntryId: string | undefined, room?: string) =>
+	parentEntryId === undefined
+		? entriesKey(workspaceSlug, room)
+		: threadKey(workspaceSlug, parentEntryId);
 
 function withActiveTurn(turns: ConversationTurn[], turn: ConversationTurn): ConversationTurn[] {
 	const others = turns.filter(({ id }) => id !== turn.id);
@@ -711,12 +685,13 @@ function withActiveTurn(turns: ConversationTurn[], turn: ConversationTurn): Conv
 
 /** The question a turn answers carries how the turn ended, so a stopped or failed turn reads the same after a reload. */
 function withTurnOutcome(entry: ConversationEntry, turn: ConversationTurn): ConversationEntry {
-	if (entry.kind !== "USER" || entry.turnId !== turn.id) {
+	if (entry.kind !== "USER" || entry.turnId !== turn.id || entry.position > turn.position) {
 		return entry;
 	}
 	const { turnError: _previousError, ...question } = entry;
 	return {
 		...question,
+		position: turn.position,
 		turnStatus: turn.status,
 		...(turn.status === "FAILED" && turn.error !== undefined ? { turnError: turn.error } : {}),
 	};
@@ -741,20 +716,21 @@ function cachedTurn(
 	queryClient: QueryClient,
 	workspaceSlug: string,
 	turn: ConversationTurn,
-): { active?: ConversationTurn; order?: number } {
+	room?: string,
+): { active?: ConversationTurn; position?: number } {
 	const active = queryClient
-		.getQueryData<Conversation>(conversationKey(workspaceSlug))
+		.getQueryData<Conversation>(conversationKey(workspaceSlug, room))
 		?.activeTurns.find(({ id }) => id === turn.id);
 	if (active !== undefined) {
-		return { active, order: turnOrder(active) };
+		return { active, position: active.position };
 	}
 	const question = queryClient
 		.getQueryData<Pages<CursorPageDtoConversationEntry | ConversationThreadPage>>(
-			scopeKey(workspaceSlug, turn.parentEntryId),
+			scopeKey(workspaceSlug, turn.parentEntryId, room),
 		)
 		?.pages.flatMap(({ content }) => content)
 		.find((entry) => entry.kind === "USER" && entry.turnId === turn.id);
-	return isEnded(question?.turnStatus) ? { order: Infinity } : {};
+	return { position: question?.position };
 }
 
 function readEpoch(value: unknown): number {
@@ -802,8 +778,8 @@ export function observeScopeEpoch(
 		type: "inactive",
 		predicate: (query) => isPage(query) && query.state.fetchStatus !== "fetching",
 	});
-	queryClient.setQueryData<Conversation>(
-		conversationKey(workspaceSlug),
+	queryClient.setQueriesData<Conversation>(
+		{ queryKey: conversationKey(workspaceSlug) },
 		(current) =>
 			current && {
 				...current,
@@ -821,22 +797,35 @@ export function observeScopeEpoch(
  * A state older than the one the cache shows, from a snapshot, a read or the live stream, such as a
  * send's answer that arrives after the turn started or ended.
  */
-function isStale(queryClient: QueryClient, workspaceSlug: string, turn: ConversationTurn): boolean {
+function isStale(
+	queryClient: QueryClient,
+	workspaceSlug: string,
+	turn: ConversationTurn,
+	room?: string,
+): boolean {
 	if (readEpoch(turn) < currentEpoch(queryClient, workspaceSlug)) {
 		return true;
 	}
-	const { order } = cachedTurn(queryClient, workspaceSlug, turn);
-	return order !== undefined && turnOrder(turn) < order;
+	const { position } = cachedTurn(queryClient, workspaceSlug, turn, room);
+	const snapshot = queryClient.getQueryData<Conversation>(conversationKey(workspaceSlug, room));
+	return turn.position < Math.max(position ?? 0, snapshot?.position ?? 0);
 }
 
-export function applyTurn(queryClient: QueryClient, workspaceSlug: string, turn: ConversationTurn) {
-	if (isStale(queryClient, workspaceSlug, turn)) {
+export function applyTurn(
+	queryClient: QueryClient,
+	workspaceSlug: string,
+	turn: ConversationTurn,
+	room?: string,
+) {
+	if (isStale(queryClient, workspaceSlug, turn, room)) {
 		return;
 	}
 	observeScopeEpoch(queryClient, workspaceSlug, readEpoch(turn));
+	advance(queryClient, conversationKey(workspaceSlug, room), turn.position);
+	advance(queryClient, scopeKey(workspaceSlug, turn.parentEntryId, room), turn.position);
 	if (turn.parentEntryId === undefined) {
 		queryClient.setQueryData<Pages<CursorPageDtoConversationEntry>>(
-			entriesKey(workspaceSlug),
+			entriesKey(workspaceSlug, room),
 			(data) => data && patchQuestion(data, turn),
 		);
 	} else {
@@ -846,7 +835,7 @@ export function applyTurn(queryClient: QueryClient, workspaceSlug: string, turn:
 		);
 	}
 	queryClient.setQueryData<Conversation>(
-		conversationKey(workspaceSlug),
+		conversationKey(workspaceSlug, room),
 		(conversation) =>
 			conversation && {
 				...conversation,
@@ -863,17 +852,25 @@ export function applySubmission(
 	queryClient: QueryClient,
 	workspaceSlug: string,
 	{ question, turn }: { question: ConversationEntry; turn: ConversationTurn },
+	room?: string,
 ) {
 	if (readEpoch(turn) < currentEpoch(queryClient, workspaceSlug)) {
 		return;
 	}
-	if (isStale(queryClient, workspaceSlug, turn)) {
-		const { active } = cachedTurn(queryClient, workspaceSlug, turn);
-		applyEntry(queryClient, workspaceSlug, active ? withTurnOutcome(question, active) : question);
+	if (isStale(queryClient, workspaceSlug, turn, room)) {
+		const { active } = cachedTurn(queryClient, workspaceSlug, turn, room);
+		applyEntry(
+			queryClient,
+			workspaceSlug,
+			active ? withTurnOutcome(question, active) : question,
+			room,
+		);
 		return;
 	}
-	applyEntry(queryClient, workspaceSlug, question);
-	applyTurn(queryClient, workspaceSlug, turn);
+	// The stored question can have a later position than the turn it belongs to.
+	// Compare the turn with the prior cache before inserting that question.
+	applyTurn(queryClient, workspaceSlug, turn, room);
+	applyEntry(queryClient, workspaceSlug, withTurnOutcome(question, turn), room);
 }
 
 /**
@@ -885,14 +882,34 @@ export async function applySnapshot(
 	queryClient: QueryClient,
 	workspaceSlug: string,
 	snapshot: Conversation,
+	room?: string,
 ): Promise<void> {
-	if (readEpoch(snapshot) < currentEpoch(queryClient, workspaceSlug)) {
+	const key = conversationKey(workspaceSlug, room);
+	const query = queryClient.getQueryCache().get(hashKey(key));
+	if (
+		readEpoch(snapshot) < currentEpoch(queryClient, workspaceSlug) ||
+		snapshot.position <
+			Math.max(
+				queryClient.getQueryData<Conversation>(key)?.position ?? 0,
+				query ? (positions.get(query) ?? 0) : 0,
+			)
+	) {
 		return;
 	}
-	queryClient.setQueryData<Conversation>(conversationKey(workspaceSlug), snapshot);
+	observeScopeEpoch(queryClient, workspaceSlug, snapshot.scopeEpoch);
+	advance(queryClient, key, snapshot.position);
+	advance(queryClient, entriesKey(workspaceSlug, room), snapshot.position);
+	queryClient.setQueryData<Conversation>(key, snapshot);
 	// Patch before invalidating: a later `setQueryData` would mark the invalidated pages fresh again.
 	for (const summary of snapshot.threads) {
-		patchThreadSummary(queryClient, workspaceSlug, summary.parentEntryId, () => summary);
+		advance(queryClient, threadKey(workspaceSlug, summary.parentEntryId), snapshot.position);
+		patchThreadSummary(
+			queryClient,
+			workspaceSlug,
+			summary.parentEntryId,
+			(current) => (current && current.position > summary.position ? current : summary),
+			room,
+		);
 	}
 	await invalidateWorkspaceReads(queryClient, workspaceSlug, CONVERSATION_PAGES);
 }

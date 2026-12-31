@@ -57,7 +57,7 @@ await test("rejects missing and duplicate inventory entries", () => {
 	);
 });
 
-await test("rendered chart consumers reject unlocked images and include the sandbox input", () => {
+await test("rendered chart consumers reject unlocked images and include runtime containers", () => {
 	assert.throws(
 		() =>
 			deployedImageConsumers([
@@ -76,11 +76,17 @@ await test("rendered chart consumers reject unlocked images and include the sand
 			{
 				name: "server",
 				image: topologyImage("server"),
-				environment: new Map([["HEPHAESTUS_AGENT_IMAGE_REFERENCE", topologyImage("agent")]]),
+				environment: new Map(),
+				mounts: [],
+			},
+			{
+				name: "engine",
+				image: topologyImage("runtime"),
+				environment: new Map(),
 				mounts: [],
 			},
 		]),
-		["agent", "server"],
+		["runtime", "server"],
 	);
 });
 await test("every chart image needs a schema key, a consumer and release evidence", () => {

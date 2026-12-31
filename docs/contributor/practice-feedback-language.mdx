@@ -58,7 +58,7 @@ Use a review as one example of mentoring.
 **How it works**
 
 1. **Start with a question or with your work.** You can start a conversation with Hephaestus about what you want to learn or what it noticed in your work.
-2. **Talk it through.** In the app, Hephaestus can draw on your goal, earlier conversations, recent work, and feedback.
+2. **Talk it through.** In the app, Hephaestus can draw on your goals, earlier conversations, recent work, and feedback.
 3. **Learn from examples.** A practice is a way of working your team agrees on, such as explaining why you made a decision. A practice review can show you what went well and suggest what to change.
 4. **Look back.** You can question the feedback, try a suggestion, and compare what later reviews found about the same practice.
 
@@ -89,7 +89,7 @@ These are the guarantees:
 
 Check the release's access controls before you make a privacy claim.
 Do not write that an instance admin cannot download your data.
-An instance admin can export the security log, the report of a repository review and, for people who allowed research use, a research dataset.
+An instance admin can export the security log. A research export includes only people who allowed research use.
 The [user guide](/user/privacy) describes the access controls in the current release.
 
 Display text keeps the full stop of the headline.
@@ -114,8 +114,8 @@ Change that line when the state changes. Remove it when the pilot ends.
 The [Foundations](/user/foundations) describe the purpose of Hephaestus.
 Use these examples to explain what personal mentoring means in the product.
 
-- People can [set a goal](/user/our-work#your-goal) and choose one workspace where private answers in the app can use it.
-  Reviews and Slack answers do not use that goal.
+- People can [set learning goals](/user/our-work#your-goal), which go with them to each workspace.
+  Reviews and Slack answers do not use these goals.
 - In the app, people can [practice a conversation or consider a decision](/user/ask-hephaestus#try-something-out).
   They can return to the conversation in that workspace and say how it went.
 - A workspace admin can publish a [Mentoring Plan](/user/your-mentoring-plans).
@@ -214,9 +214,8 @@ This table records only their retired names.
 
 | Term | Owning definition | Avoid for this concept |
 | --- | --- | --- |
-| **Item** | [Review glossary](./practice-review-glossary.mdx#review-terms) | artifact, unit, part, target, subject. A [subject](./practice-review-glossary.mdx#runtime-terms) is what a sandbox serves, never an item. |
+| **Item** | [Review glossary](./practice-review-glossary.mdx#review-terms) | artifact, unit, part, target, subject. A [subject](./practice-review-glossary.mdx#runtime-terms) is what a run serves, never an item. |
 | **Event** | [Review glossary](./practice-review-glossary.mdx#review-terms) | signal, occasion, trigger, moment |
-| **Scan** | [Review glossary](./practice-review-glossary.mdx#review-terms) | population review. In the product, write **repository review**. |
 | **Origin** | [Review glossary](./practice-review-glossary.mdx#review-terms) | door, trigger mode |
 | **Send** | [Review glossary](./practice-review-glossary.mdx#runtime-terms) | dispatch |
 | **Feedback mode** | [Review glossary](./practice-review-glossary.mdx#review-terms) | autonomy |
@@ -239,7 +238,7 @@ This table records only their retired names.
 | **Practice** | A defined way of working that Hephaestus uses to review work. | rule, detector |
 | **Practice group** | A named set of related practices. | category, goal, learning objective |
 | **Practice version** | One fixed definition of a practice. A definition change creates a new version. | revision |
-| **Draft practice** | A practice that exists to be tried. No event, schedule, scan or request reviews work with it, and only workspace admins see it. **Activate** puts it in use. | inactive practice, sandbox practice |
+| **Draft practice** | A practice that exists to be tried. No event, schedule or request reviews work with it, and only workspace admins see it. **Activate** puts it in use. | inactive practice, sandbox practice |
 | **Saved work** | Work that a workspace admin saves privately to test workflow versions on the same material. Only that admin can open it or edit its note and expected answer. | saved case, copy |
 | **Expected answer** | The outcome that the admin expects for one practice on saved work. The admin can leave it empty. | expected outcome |
 | **Run** | One repetition of a test for one workflow version. | repetition |
@@ -284,7 +283,7 @@ Storage, API contracts, generated types, routes, search params, and component an
 The product calls it an observation in UI text, user-facing responses and docs.
 Do not rename those identifiers without a change that starts at the API contract.
 
-Review responses use `person`, and review filters use `personId`. Results, feedback, and feedback basis store the account ID in `person_account_id`.
+Review responses use `person`, and review filters use `personId`. Results store the account ID in `about_account_id`, and feedback and its sources store it in `person_account_id`.
 
 ### Observation outcomes
 
@@ -312,7 +311,6 @@ A model can make a mistake. Each quote from an agent leads to the call that prod
 The server can withhold a candidate observation at admission.
 A withheld candidate creates no observation row.
 It never becomes Met because its problems were refused.
-A withheld attempt is shown separately from Not reviewed in the report of a repository review.
 
 Missing capture, a failed read, a timeout, a spent budget and a script error are operational failures.
 They create no observation.
@@ -335,22 +333,21 @@ An optional improvement is not a problem.
 Trivial is a real gap.
 It is not advice with no problem behind it.
 
-A problem can compare with the same practice's previous result on the same item ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)).
-Hephaestus records this comparison for each problem of an item review.
-When every problem that a note on the work cites is No longer present, Hephaestus resolves the note's thread.
-When a problem comes back, it can raise the problem in a new note.
-Feedback text does not show the comparison yet.
+A problem belongs to its item, and it keeps its history over all revisions.
+Each review of the practice says if it saw the problem again.
+When every problem that a note on the work cites is Repaired or Withdrawn, Hephaestus resolves the note's thread.
+When a problem comes back, it is Open again, and Hephaestus can raise it in a new note.
+Feedback text does not show the state yet.
 
 | Problem state | Meaning |
 | --- | --- |
-| New | The previous comparable result did not have this problem. |
-| Unchanged | The previous comparable result had this problem at the same place. |
-| Updated | The previous comparable result had this problem, and its place or text changed. |
-| No longer present | A complete review of a changed version does not find this problem again, and the text that the problem quoted is gone from the work. |
+| Open | The newest review that looked for the problem saw it. |
+| Repaired | A review of a later revision does not see the problem any more. |
+| Withdrawn | Another review of the same revision does not see the problem. Thus the work did not repair it: the earlier review was wrong. |
 
-A missing problem in an incomplete or failed review is not No longer present.
-A problem whose quoted text is still in the work is not No longer present either.
-The same holds when its file is no longer in the review's capture.
+A review that is incomplete, failed or could not determine an outcome changes no state.
+A Not met result can leave out an earlier problem. That repairs the problem only when each text that it quoted is gone from the work.
+The [schema guide](./practice-feedback-schema.mdx#results-and-problems) has the rules for more than one workflow.
 
 ### Examples and open questions
 
@@ -447,7 +444,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Current observation** | An observation from the last 90 days, recorded under the practice's current version, that nobody marked incorrect. Only current observations count on Workspace practices. | recent result, valid result |
 | **No current observations** | What the Workspace practices page shows for a practice or group with no current observation. Older or unverifiable observations can exist. | no data, no results yet, missing |
 | **Typical range** | The middle half of the developers' values in a selected window. | percentile, quartile range, average, norm |
-| **Personal goal** | What a person wants to get better at. They choose one workspace where private answers in the app can use it. | Our work, mentor page, dashboard |
+| **Learning goal** | What a person wants to get better at, on the page **Goals and preferences**. It belongs to the account, and the private answers in the app use it in each workspace. | personal goal, Our work, mentor page, dashboard |
 | **Your activity** | The developer's page of work that needs them and work they did. | profile, stats |
 | **Workspace activity** | Counts and lists of work for workspace developers or one team. | leaderboard, ranking, standings |
 | **Hidden people** | The Workspace settings list of people without a membership whom an admin hid from workspace activity, where an admin shows them again. Members are shown again under Members, and teams and groups under People. | hidden contributors, blocked people |
@@ -507,7 +504,7 @@ A destination matches a delivery strategy only by the place where feedback appea
 | **Message** (conversation) | One contribution to a conversation. It can be a question or an answer. It never counts feedback. | chat message, entry (in UI), turn (in UI) |
 | **What Hephaestus used** | The list under an answer of what it cited, what it read and what it could not check. The server renders it from rows and counts sources without naming a repository or a path. **Shaped by** follows with the typed read of ADR 0157. | sources, citations, context, reasoning |
 
-The [review glossary](./practice-review-glossary.mdx#runtime-terms) defines the turn, the conversation sandbox, the context folder, the context document and the context loader.
+The [review glossary](./practice-review-glossary.mdx#runtime-terms) defines the turn.
 [ADR 0131](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0131-a-person-has-one-conversation-in-each-workspace-and-its-answers-stream.md) owns the decisions behind these terms.
 
 ### Mentoring (planned)

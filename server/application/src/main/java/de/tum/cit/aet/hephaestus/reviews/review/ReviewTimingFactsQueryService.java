@@ -180,6 +180,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
 
     /** Only a webhook or a sync supplies the time of a change at the tool. */
     private static @Nullable Instant changedAtTheTool(WorkEvents.Recorded event) {
+        if (event.timeUnknown()) return null;
         return switch (FoundBy.valueOf(event.foundBy())) {
             case WEBHOOK, SYNC -> event.occurredAt();
             default -> null;

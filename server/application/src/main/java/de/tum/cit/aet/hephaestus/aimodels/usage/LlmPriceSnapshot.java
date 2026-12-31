@@ -115,7 +115,7 @@ public record LlmPriceSnapshot(
     }
 
     /**
-     * What a scan reserves for {@code inputTokens} input and {@code outputTokens} output tokens: input at its dearest
+     * The cost estimate for {@code inputTokens} input and {@code outputTokens} output tokens: input at its dearest
      * rate, cache rates included, and a missing rate as zero. Exact: unlike {@link #upperBound}, it neither rounds to
      * the ledger nor caps.
      *

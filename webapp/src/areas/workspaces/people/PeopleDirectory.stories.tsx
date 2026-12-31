@@ -134,7 +134,7 @@ export const LinkedAccounts = meta.story({
 
 export const AdminDirectory = meta.story({
 	args: {
-		memberAccess: () => null,
+		adminControls: () => null,
 		data: {
 			...atlas,
 			people: atlas.people.map((person) => ({
@@ -388,7 +388,7 @@ export const PlaceStack = meta.story({
 	},
 });
 export const PlaceMember = meta.story({
-	parameters: { router: { initialUrl: "/w/atlas/people?detail=place:github.team.11-2" } },
+	parameters: { router: { initialUrl: "/w/atlas/people?detail=github.team:11-2" } },
 	args: { view: { place: "gitlab.group.21-1" } },
 	play: async () => {
 		const panel = await screen.findByRole("dialog", { name: "Platform" });
@@ -404,7 +404,7 @@ export const PlaceMember = meta.story({
 });
 export const MissingPlace = meta.story({
 	parameters: {
-		router: { initialUrl: "/w/atlas/people?detail=place:gone" },
+		router: { initialUrl: "/w/atlas/people?detail=github.team:gone" },
 	},
 	play: async () => {
 		const panel = await screen.findByRole("dialog", { name: "Membership" });
@@ -415,7 +415,7 @@ export const MissingPlace = meta.story({
 export const SharedAddress = meta.story({
 	parameters: {
 		router: {
-			initialUrl: "/w/atlas/people?detail=place:github.team.11-2&detail=person:member-1",
+			initialUrl: "/w/atlas/people?detail=github.team:11-2&detail=person:member-1",
 		},
 	},
 	play: async () => {

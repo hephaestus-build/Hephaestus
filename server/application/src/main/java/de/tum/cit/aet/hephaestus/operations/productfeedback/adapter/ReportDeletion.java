@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.aimodels.contract.ReportDraftCleanup;
+import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.IssueErasure;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackConsentRepository;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
@@ -30,6 +32,7 @@ public class ReportDeletion implements AccountAbsorptionContributor {
 
     private final IssueErasure issues;
     private final ReportDraftCleanup drafts;
+    private final Optional<ProductFeedbackDrafts.Queue> draftRuns;
     private final JdbcClient jdbc;
     private final ProductFeedbackConsentRepository consents;
 
@@ -76,8 +79,22 @@ public class ReportDeletion implements AccountAbsorptionContributor {
                 .list());
     }
 
+    /** A run that ended already lost its text. Only the generation that still waits can hold any. */
+    private List<ProductFeedbackDrafts.Subject> waiting(List<UUID> reports) {
+        return jdbc.sql("""
+                        SELECT feedback_id, attempt FROM product_feedback_filing
+                        WHERE feedback_id = ANY(?) AND state IN ('DRAFT_QUEUED', 'DRAFTING', 'DRAFT_WAITING')
+                        ORDER BY feedback_id
+                        """)
+                .param(new SqlArrayValue("uuid", reports.toArray()))
+                .query((rs, row) -> new ProductFeedbackDrafts.Subject(
+                        Objects.requireNonNull(rs.getObject("feedback_id", UUID.class)), rs.getInt("attempt")))
+                .list();
+    }
+
     private int deleteLocked(List<UUID> reports) {
         if (reports.isEmpty()) return 0;
+        draftRuns.ifPresent(queue -> waiting(reports).forEach(queue::erase));
         drafts.forgetDrafts(reports);
         return jdbc.sql("DELETE FROM product_feedback WHERE id = ANY(?)")
                 .param(new SqlArrayValue("uuid", reports.toArray()))

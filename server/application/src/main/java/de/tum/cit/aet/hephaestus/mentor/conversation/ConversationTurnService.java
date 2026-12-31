@@ -396,59 +396,6 @@ public class ConversationTurnService {
     }
 
     /**
-     * Ends a queued turn whose time to start has passed. The caller locked the turn and ends its run.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void expireQueued(ConversationTurn locked, String error) {
-        if (locked.getStatus() != ConversationTurn.Status.QUEUED)
-            throw new IllegalStateException("Only a queued turn waits to start");
-        locked.end(ConversationTurn.Status.FAILED, error, clock.instant());
-        locked.recordFailure(ConversationTurn.START_WAIT_EXPIRED_CAUSE, null, null);
-        changed(locked, true);
-    }
-
-    /**
-     * Takes back the attempt held in a conversation. A running turn returns to the queue, as a lost holder does
-     * ({@link #takeBack(ConversationTurn, boolean)}), without spending its retry. The attempt's host loses its run's claim, so
-     * the ledger refuses its later writes. The question
-     * stays, and the turn starts again from the conversation it is in then. A stopped turn stays stopped and its run ends.
-     * Locks the conversation's queued and held
-     * turns until the transaction ends, so no claim starts one in the meantime. Publishes
-     * {@link ConversationLedgerEvents.AttemptTakenBack}, so the attempt is billed and its claims are settled.
-     */
-    @Transactional
-    public Optional<LostAttempt> requeueRunning(long workspaceId, UUID conversationId) {
-        Optional<LostAttempt> lost =
-                turns.lockActiveByWorkspaceIdAndConversationId(workspaceId, conversationId).stream()
-                        .filter(turn -> turn.getStatus() == ConversationTurn.Status.RUNNING
-                                || turn.getStatus() == ConversationTurn.Status.STOPPED)
-                        .findFirst()
-                        .map(turn -> {
-                            int epoch = turn.getAttempt();
-                            boolean stopped = turn.getStatus() == ConversationTurn.Status.STOPPED;
-                            LostAttempt taken = takeBack(
-                                    turn,
-                                    !stopped,
-                                    clock.instant(),
-                                    LEASE_EXPIRED,
-                                    ConversationTurn.LEASE_EXPIRED_CAUSE);
-                            if (stopped) runs.ended(workspaceId, turn.getRunId(), epoch, turn.getStatus());
-                            else runs.requeue(workspaceId, turn.getId(), turn.getRunId(), epoch);
-                            return taken;
-                        });
-        // Callers move the turn with SQL next, so the row must not stay RUNNING until the next flush.
-        turns.flush();
-        lost.ifPresent(taken -> events.publishEvent(new ConversationLedgerEvents.AttemptTakenBack(
-                workspaceId,
-                taken.turn().getId(),
-                taken.attempt(),
-                taken.admission(),
-                taken.startedAt(),
-                taken.lostAt())));
-        return lost;
-    }
-
-    /**
      * Takes a leased attempt back under its turn's lock: requeues the turn for one more attempt, or fails it.
      *
      * @param retry whether the turn returns to the queue; a turn that does not, fails, and a stopped turn stays stopped
@@ -590,18 +537,6 @@ public class ConversationTurnService {
                 .findAccountIdByIdAndWorkspaceId(turn.getConversationId(), turn.getWorkspaceId())
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Conversation", turn.getConversationId().toString()));
-    }
-
-    /**
-     * The LLM proxy admitted a model call of the turn's attempt: a reader sees a running turn's phase move from
-     * {@link ConversationTurn.Phase#STARTING} to {@link ConversationTurn.Phase#WORKING}. A turn that no longer runs
-     * changes nothing.
-     */
-    @Transactional
-    public void modelCallAdmitted(long workspaceId, UUID turnId) {
-        turns.findByIdAndWorkspaceId(turnId, workspaceId)
-                .filter(turn -> turn.getStatus() == ConversationTurn.Status.RUNNING)
-                .ifPresent(turn -> changed(turn, false));
     }
 
     private void changed(ConversationTurn turn, boolean slotsChanged) {

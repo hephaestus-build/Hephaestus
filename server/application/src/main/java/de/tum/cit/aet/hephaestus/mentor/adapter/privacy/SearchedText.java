@@ -1,45 +1,56 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
-import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Stream;
 
 /**
  * The rows whose stored text is searched for a person's names. The search reads every string value of the row, at any
  * depth of a JSON column. It reads no column name, no JSON key, no number, and no value that is as a whole a UUID.
  *
  * <p>{@link #unsearched} names the places that hold a code, a time, a hash, a signature, or an id that no person or
- * model writes. By decision it also names three places that can hold words: {@code item_path} of a result, and
+ * model writes. By decision it also names two places that can hold words:
  * {@code path} and {@code chat_last_error} of a copy. A place is a column, or a path in a JSON column in which
  * {@code []} stands for each element of an array, and everything inside it is left out too. A column or a field that is
  * not named here is searched.
  */
 enum SearchedText {
-    /** {@code item_path} names the file that the result is about, and an erasure keeps it. */
     RESULT(
-            List.of("evidence.citations[]", "evidence.openQuestions[].citation", "example.citation"),
+            "workflow_key",
             "item_kind",
-            "item_path",
-            "item_version",
+            "revision",
+            "about_role",
             "outcome",
-            "severity",
             "source_kinds",
             "recorded_at",
+            "replaced_at",
             "ended_at",
             "end_reason",
-            "evidence.search.consulted",
-            "evidence.inapplicability.consulted",
+            "warrants.search.consulted",
+            "warrants.inapplicability.consulted",
             "facts.read[].source",
             "facts.model"),
-    /** {@code identity} repeats the key, which is searched, or holds a hash. */
-    PROBLEM(List.of("citations[]"), "severity", "identity", "basis.type"),
+    /** The key is searched: a workflow can choose it. */
+    PROBLEM("about_role"),
+    SIGHTING("severity", "basis.type"),
+    /**
+     * A quote is searched with its paths, and with the id, the scope and the label of the part that it names. The
+     * author of a diagram can choose the id of an element.
+     */
+    EVIDENCE(
+            "use",
+            "revision",
+            "source",
+            "side",
+            "part_type",
+            "digest",
+            "source_digest",
+            "writer_keys",
+            "writer_account_ids"),
     /**
      * {@code checks} holds codes, times and flags of each check. A row that a migration copied can hold more there, and
      * it has no record of a person whom it only names, so the search never reads it. {@code provenance} is a signed
      * record with a hash of the body.
      */
     FEEDBACK(
-            List.of(),
             "item_kind",
             "item_tool",
             "audience",
@@ -56,7 +67,6 @@ enum SearchedText {
             "composition.readback[].anchor.side"),
     /** {@code path} is the place of a note, and {@code chat_last_error} is what a send reported. */
     FEEDBACK_COPY(
-            List.of(),
             "kind",
             "path",
             "side",
@@ -68,6 +78,8 @@ enum SearchedText {
             "chat_write_started_at",
             "chat_write_key",
             "chat_posted_at",
+            "chat_locator",
+            "chat_earlier",
             "removal_asked_at",
             "created_at"),
     /**
@@ -75,7 +87,6 @@ enum SearchedText {
      * {@code thinkingSignature} is searched: a provider can send its reasoning there alone.
      */
     CONVERSATION_ENTRY(
-            List.of(),
             "request_id",
             "kind",
             "surface",
@@ -106,16 +117,11 @@ enum SearchedText {
             "payload.message.content[].textSignature",
             "payload.message.content[].thoughtSignature");
 
-    @SuppressWarnings("ImmutableEnumChecker") // Stream.toList returns an unmodifiable list.
+    @SuppressWarnings("ImmutableEnumChecker") // List.of returns an unmodifiable list.
     private final List<String> unsearched;
 
-    /** {@code citations} are the places of citations, and {@code others} the other places without words. */
-    SearchedText(List<String> citations, String... others) {
-        this.unsearched = Stream.concat(
-                        Arrays.stream(others),
-                        citations.stream()
-                                .flatMap(citation -> Citation.CODES.stream().map(code -> citation + "." + code)))
-                .toList();
+    SearchedText(String... unsearched) {
+        this.unsearched = List.of(unsearched);
     }
 
     /** The places that the search leaves out by name. */
@@ -143,14 +149,5 @@ enum SearchedText {
                  AND value#>>'{}' !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
                  AND regexp_replace(value#>>'{}','[ \\n\\r\\t\\f\\v]+',' ','g')~*ANY(:names))
                 """.formatted(alias, String.join(",", unsearched));
-    }
-
-    /**
-     * What a citation holds beside its words, its path, and the id and label of the element that it names. The author of
-     * a diagram can choose the id of an element.
-     */
-    private static final class Citation {
-        private static final List<String> CODES =
-                List.of("sourceKind", "side", "commit", "verification", "anchor.kind");
     }
 }

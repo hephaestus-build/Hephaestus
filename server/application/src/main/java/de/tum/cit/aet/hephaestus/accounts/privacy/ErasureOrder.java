@@ -38,6 +38,7 @@ final class ErasureOrder {
     static final List<Step> STEPS = List.of(
             // Count files before the deletion of a capture cascades to them.
             new Step(REVIEWS, "calibration_file"),
+            new Step(REVIEWS, "calibration_session"),
             // Remove captures while the reviews still identify the copies of the person.
             new Step(REVIEWS, "calibration_capture"),
             new Step(REVIEWS, "person_evidence_copy"),
@@ -45,6 +46,9 @@ final class ErasureOrder {
             new Step(REVIEWS, "review_attempt_input"),
             // After cancellation of the jobs, while the evidence receipts still identify their steps.
             new Step(REVIEWS, "review_step"),
+            // Delete personal targets before Work retires a capture and its shared traces.
+            new Step(REVIEWS, "review_target"),
+            new Step(WORK, "artifact"),
             new Step(ACCOUNTS, "event_publication"),
             new Step(MENTOR, "conversation_entry_feedback_copy"),
             // Before the reviews and the results: a review that still runs finds its version gone and writes no result.
@@ -64,6 +68,7 @@ final class ErasureOrder {
             new Step(MENTOR, "feedback_decision_actor"),
             new Step(MENTOR, "result_mark_created_actor"),
             new Step(MENTOR, "result_mark_removed_actor"),
+            new Step(REVIEWS, "evidence_author"),
             new Step(MENTOR, "review"),
             new Step(MENTOR, "review_batch"),
             new Step(MENTOR, "review_schedule"),
@@ -76,10 +81,9 @@ final class ErasureOrder {
             new Step(MENTOR, "review_item"),
             // Keep the people of a review until the trial report and review items that identify them are erased.
             new Step(REVIEWS, "review_person"),
-            new Step(MENTOR, "problem_lineage"),
-            // After review_item, whose rows tell whose words a result copied. A step cannot take the problems first:
-            // a result that is not met must have one.
+            // After review_item, whose rows tell whose words a result copied.
             new Step(MENTOR, "result"),
+            // After result, whose step deletes the sightings: a problem goes when it has no sighting any more.
             new Step(MENTOR, "problem"),
             // After result: a result must not stand without its mark.
             new Step(MENTOR, "result_mark"),
@@ -148,6 +152,15 @@ final class ErasureOrder {
             new Step(MENTOR, "mentor_contact_settings"),
             new Step(MENTOR, "mentoring_plan_person"),
             new Step(MENTOR, "mentoring_plan_person_milestone"),
+            new Step(MENTOR, "feedback_plan"),
+            new Step(MENTOR, "send_intent"),
+            new Step(MENTOR, "item_news"),
+            new Step(MENTOR, "feedback_plan_advice"),
+            new Step(MENTOR, "person_quiet"),
+            new Step(MENTOR, "send_pass"),
+            new Step(MENTOR, "session_item_read"),
+            new Step(MENTOR, "feedback_plan_ended_session"),
+            new Step(MENTOR, "session_person"),
             // This place decides no lock order, because each step is a transaction of its own.
             new Step(DELIVERY, "agent_action"),
             new Step(AI, "agent_run"),
@@ -168,6 +181,7 @@ final class ErasureOrder {
             new Step(WORK, "sync_job"),
             // A publication changes its version before it writes its own row. Keep that lock order.
             new Step(PRACTICES, "practice_version_publication"),
+            new Step(PRACTICES, "workflow_decision"),
             new Step(WORKSPACES, "membership"),
             new Step(WORK, "user"),
             new Step(ACCOUNTS, "privacy_journal"),

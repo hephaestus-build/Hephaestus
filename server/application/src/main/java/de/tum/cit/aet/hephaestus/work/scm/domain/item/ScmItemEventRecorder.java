@@ -271,14 +271,14 @@ public class ScmItemEventRecorder {
                 throw denied;
             }
             ItemRef holder = writer.importRoot(
-                    new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repositoryId, null, null), connectionId);
+                    new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repositoryId, null), connectionId);
             writer.restore(workspace, holder.itemId());
             Long parent = holder.itemId();
             if (parentSourceId != null)
                 parent = writer.upsert(new ItemRegistration(
-                                workspace, ScmItemEvents.PULL_REQUEST, parentSourceId, holder.itemId(), null))
+                                workspace, ScmItemEvents.PULL_REQUEST, parentSourceId, holder.itemId()))
                         .itemId();
-            ItemRef item = writer.upsert(new ItemRegistration(workspace, kind, sourceId, parent, null));
+            ItemRef item = writer.upsert(new ItemRegistration(workspace, kind, sourceId, parent));
             writer.restore(workspace, item.itemId());
             // Serializes every event write on the item: an unresolved occasion has no unique key to settle a race.
             writer.lock(workspace, item.itemId());

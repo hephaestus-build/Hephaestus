@@ -35,8 +35,7 @@ class LlmBudgetFxIsolationArchTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService",
             "de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHeadroom",
             "de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService",
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyBudgetGate",
-            "de.tum.cit.aet.hephaestus.reviews.job.ReviewJobClaimService",
+            "de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments",
             "de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder");
 
     @Test

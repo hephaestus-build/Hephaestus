@@ -106,7 +106,7 @@ export const Default = meta.story({
 			within(canvas.getByRole("list", { name: "Reviews by outcome" }))
 				.getAllByRole("listitem")
 				.map((item) => item.textContent),
-		).toEqual(["31 complete", "1 partial", "3 failed", "1 cancelled"]);
+		).toEqual(["31 complete", "1 partial", "3 failed", "1 canceled"]);
 		await expect(
 			within(canvas.getByRole("list", { name: "Feedback by delivery" }))
 				.getAllByRole("listitem")
