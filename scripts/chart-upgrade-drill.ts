@@ -403,7 +403,7 @@ async function takesQueuedReview(release: string, deployment: unknown) {
 			const refusal = log
 				.split("\n")
 				.find((line) => line.includes("runtime.start.refused") && line.includes(runId));
-			if (refusal === undefined || !/runtime\.step\W+evidence\b/u.test(refusal)) {
+			if (refusal === undefined || !/"step":"evidence"/u.test(refusal)) {
 				throw new Error(
 					`${release} ended the queued review before it read the evidence: ${JSON.stringify(state)}`,
 				);
