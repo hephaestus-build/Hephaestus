@@ -12,6 +12,12 @@ export function sidebarParts(detail: GitLabDetail) {
 			reviewers.push({ ...user, reference: user.reference, verdict: state });
 		}
 	}
+	const assignees = [];
+	for (const user of isAvailableReference(work.reference) ? (detail.assignees ?? []) : []) {
+		if (isAvailableReference(user.reference)) {
+			assignees.push({ ...user, reference: user.reference });
+		}
+	}
 	const labels = [];
 	for (const { id, reference, color } of isAvailableReference(work.reference)
 		? detail.labels
@@ -24,8 +30,10 @@ export function sidebarParts(detail: GitLabDetail) {
 		}
 	}
 	return {
+		assignees,
 		reviewers,
 		labels,
+		milestone: isAvailableReference(work.reference) ? detail.milestone : undefined,
 		jobs: request ? checkRuns : undefined,
 		latestCommit: request && hasText(headSha) && headSha !== checkRuns?.sha ? headSha : undefined,
 		report: request && testReport?.sha === headSha ? testReport : undefined,

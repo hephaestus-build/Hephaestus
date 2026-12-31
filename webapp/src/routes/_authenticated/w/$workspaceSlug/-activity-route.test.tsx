@@ -612,6 +612,70 @@ describe("Your activity", () => {
 		]);
 	});
 
+	it("changes only the table with a type and a status, which stand at the table", async () => {
+		serveGitHubRequests();
+		serveOwnAccount();
+		const [requests] = GITHUB_TOOL.types;
+		const issues = { ...requests, key: "github.issue", name: { one: "issue", many: "issues" } };
+		server.use(
+			http.get("*/workspaces/acme/tools", () =>
+				HttpResponse.json([{ ...GITHUB_TOOL, types: [requests, issues] }]),
+			),
+			serveAttention({}, record),
+			http.get("*/workspaces/acme/work/counts", ({ request }) => {
+				record(request);
+				return HttpResponse.json(ONE_TYPE);
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/work?view=yours&tool=github&from=2026-09-01&to=2026-09-30");
+		await screen.findByRole("table", { name: "Work" }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(readsOf("/work/items")).toHaveLength(4));
+		const overviews = readsOf("/work/overview").length;
+		const bar = screen.getByRole("combobox", { name: "Repository" }).parentElement;
+
+		const type = screen.getByRole("combobox", { name: "Type" });
+		await user.click(type);
+		await user.click(await screen.findByRole("option", { name: "Pull requests" }));
+		const status = await screen.findByRole("combobox", { name: "Status" });
+		await user.click(status);
+		await user.click(await screen.findByRole("option", { name: "Draft" }));
+		await user.keyboard("{Escape}");
+		await waitFor(() =>
+			expect(lastQuestionOf(readsOf("/work/counts"))).toBe(
+				"by=type&person=me&status=draft&tool=github&type=github.pull_request",
+			),
+		);
+		// The bar changes everything under it, so a filter of the table is not in it.
+		expect([type, status].filter((filter) => bar?.contains(filter) === true)).toStrictEqual([]);
+		expect(readsOf("/work/items")).toHaveLength(4);
+		expect(readsOf("/work/overview")).toHaveLength(overviews);
+	});
+
+	it.each([
+		["repository", "github"],
+		["team", "github"],
+		["project", "gitlab"],
+		["group", "gitlab"],
+	])("asks what waits for you with the %s in the bar of the page", async (filter, tool) => {
+		serveOwnAccount();
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
+			serveAttention({}, record),
+		);
+		renderRouteAtWithRouter(`/w/acme/work?view=yours&tool=${tool}&${filter}=19`);
+		await waitFor(() => expect(readsOf("/work/items")).toHaveLength(4), ROUTE_RENDER_WAIT);
+		expect(
+			readsOf("/work/items").map(({ searchParams }) => [
+				searchParams.get("role"),
+				searchParams.get("tool"),
+				searchParams.get(filter),
+			]),
+		).toStrictEqual(
+			["reviewer", "team-reviewer", "author", "author"].map((role) => [role, tool, "19"]),
+		);
+	});
+
 	it("names your team on the work that asks it for a review, and lists work that also asks you once", async () => {
 		const { rows } = threeConnectionsOfWhichOneLeaves();
 		const [asked, team] = rows.map((row) => ({ ...row, status: "review" }));
@@ -700,9 +764,6 @@ describe("Your activity", () => {
 		);
 		const table = await screen.findByRole("table", { name: "Work" }, ROUTE_RENDER_WAIT);
 		const role = await screen.findByRole("combobox", { name: "Role" });
-		// The bar of the page narrows more than the table, so this filter is not in it.
-		const bar = screen.getByRole("combobox", { name: "Type" }).parentElement;
-		expect(bar?.contains(role)).toBe(false);
 		expect(precedes(role, table)).toBe(true);
 
 		await user.click(role);
@@ -1110,6 +1171,21 @@ const countsByStatus = (request: Request): Wire<WorkCounts> => {
 	return { ...NO_COUNT, groups: byStatus ? [group] : [] };
 };
 
+/** The counts of one type by person: Grace alone, with a number that the server sends. */
+const countsByPerson = (request: Request): Wire<WorkCounts> => {
+	const byPerson = new URL(request.url).searchParams.get("by") === "person";
+	const account = exampleWireReference({ provider: "GITHUB", kind: "user", id: "8" });
+	const group = {
+		by: { person: "member.8" },
+		person: { key: "member.8", name: "Grace Hopper", account },
+		query: "of=activity&person=member.8&type=github.pull_request",
+		count: 941,
+		weeks: [941],
+		latest: [],
+	};
+	return { ...NO_COUNT, groups: byPerson ? [group] : [] };
+};
+
 /** The last question of these reads as text, its keys in the order of the alphabet. */
 function lastQuestionOf(reads: readonly URL[]) {
 	const query = new URLSearchParams(reads.at(-1)?.searchParams);
@@ -1255,6 +1331,31 @@ describe("Workspace activity", () => {
 		await waitFor(() => expect(router.state.location.search.role).toBe("reviewed"));
 		await user.click(screen.getByRole("button", { name: "Clear person" }));
 		await waitFor(() => expect(router.state.location.href).toBe("/w/acme/work?view=workspace"));
+	});
+
+	it("groups the work of everyone by person, each with a link to their page and no number", async () => {
+		serveGitHubRequests();
+		server.use(
+			http.get("*/workspaces/acme/work/counts", ({ request }) => {
+				record(request);
+				return answerCounts(request, countsByPerson(request));
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter(
+			"/w/acme/work?view=workspace&type=github.pull_request&from=2026-09-01&to=2026-09-30",
+		);
+		await user.click(await screen.findByRole("link", { name: "Person" }, ROUTE_RENDER_WAIT));
+		const name = await screen.findByRole("link", { name: "Grace Hopper" });
+		expect(name.getAttribute("href")).toBe("/w/acme/people/member.8");
+		expect(lastQuestionOf(readsOf("/work/counts"))).toBe(
+			"by=person&from=2026-09-01&of=activity&to=2026-10-01&type=github.pull_request",
+		);
+		const table = within(screen.getByRole("table", { name: "Work" }));
+		expect(table.getAllByRole("columnheader").map(({ textContent }) => textContent)).toStrictEqual([
+			"Person",
+		]);
+		expect(table.queryByText(/941/u)).toBeNull();
 	});
 
 	it("keeps a person whose name it cannot read in the bar, and lets the reader remove them", async () => {

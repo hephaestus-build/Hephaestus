@@ -1,10 +1,18 @@
 import { cn } from "cn";
 import { Fragment, useId, useState, type ReactNode } from "react";
-import type { EvidenceLine, GitLabDetail, WorkChanges, WorkReviewThread } from "@/api/types.gen";
+import type {
+	EvidenceLine,
+	GitLabDetail,
+	UserInfo,
+	WorkChanges,
+	WorkReviewThread,
+} from "@/api/types.gen";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ItemParts } from "@/integrations/define-integration";
 import { adapter, suppliedState } from "@/integrations/gitlab/artwork";
+import { Milestone } from "@/integrations/gitlab/foundations/glyphs";
+import { glSize } from "@/integrations/gitlab/foundations/scale";
 import { GitLabReviewers } from "@/integrations/gitlab/items/pull-request/Review";
 import { AccountRef } from "@/integrations/items/AccountRef";
 import { ArrivalTarget } from "@/integrations/items/ArrivalTarget";
@@ -17,21 +25,27 @@ import {
 	type LineFinding,
 	type LineNotes,
 } from "@/integrations/items/scm-conversation";
-import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { formatCalendarDate } from "@/lib/dates";
+import { isAvailableReference, isVisibleReference, type Visible } from "@/lib/item-reference";
+import { formatNumber } from "@/lib/numbers";
 import { capitalise, firstNonBlank, hasText } from "@/lib/text";
 import { userActor } from "./actor";
 import { GitLabAlert } from "./Alert";
 import { Badge } from "./Badge";
+import { CommitRef } from "./CommitRef";
 import { Counter } from "./Counter";
 import { GitLabAvatar } from "./Identity";
 import { Label as GitLabLabel } from "./Label";
 import { Mark } from "./Mark";
+import { Person } from "./Person";
 import { GitLabReference } from "./Reference";
+import { State } from "./State";
 import { mergeRequest } from "./states";
 import { Age } from "./Timestamp";
 import { sidebarParts } from "./work-sidebar";
 import { Markdown, Thread, ThreadNotes } from "./WorkActivity";
 import { ChangedFile, ChangesPanel } from "./WorkChanges";
+import { CommitsPanel } from "./WorkCommits";
 import { hasPipeline, PipelinePanel, PipelineWidget } from "./WorkPipeline";
 import page from "./WorkPage.module.css";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
@@ -41,7 +55,7 @@ export interface WorkPageProps extends ItemParts {
 	detail: GitLabDetail;
 }
 
-type View = "overview" | "pipelines" | "changes";
+type View = "overview" | "commits" | "pipelines" | "changes";
 
 function nativeState({ work }: GitLabDetail, reference: ItemParts["reference"]) {
 	if (!isAvailableReference(work.reference)) {
@@ -51,21 +65,6 @@ function nativeState({ work }: GitLabDetail, reference: ItemParts["reference"]) 
 		return work.isDraft && work.state === "OPEN" ? mergeRequest.DRAFT : mergeRequest[work.state];
 	}
 	return adapter.state(reference.kind, work.state) ?? suppliedState(reference);
-}
-
-function Person({ user }: { user: NonNullable<GitLabDetail["work"]["author"]> }) {
-	if (!isAvailableReference(user.reference)) {
-		return null;
-	}
-	const { actor, url } = userActor({ ...user, reference: user.reference });
-	return (
-		<span className={css.pair}>
-			<GitLabAvatar actor={actor} />
-			<ProviderLink href={url}>
-				<bdi className={css.strong}>{actor.name}</bdi>
-			</ProviderLink>
-		</span>
-	);
 }
 
 function Branch({ name }: { name: string }) {
@@ -191,37 +190,56 @@ function Header({ detail, parts }: { detail: GitLabDetail; parts: ItemParts }) {
 	);
 }
 
-/** Reviewers, labels and linked work, in the order of GitLab's side column. */
+/** The name of an account in the side column, with its profile or, without an address, its details. */
+function AccountName({ user }: { user: UserInfo & { reference: Visible } }) {
+	const { actor, url } = userActor(user);
+	return url === undefined ? (
+		<AccountRef provider={user.reference.origin.provider} name={actor.name} login={actor.handle} />
+	) : (
+		<ProviderLink href={url}>{actor.name}</ProviderLink>
+	);
+}
+
+/** Assignees, reviewers, labels, milestone and linked work, in the order of GitLab's side column. */
 function Side({ detail, parts }: { detail: GitLabDetail; parts: ItemParts }) {
-	const { reviewers, labels } = sidebarParts(detail);
+	const { assignees, reviewers, labels, milestone } = sidebarParts(detail);
 	const { level, links, reference } = parts;
-	if (reviewers.length === 0 && labels.length === 0 && !links) {
+	if (
+		assignees.length === 0 &&
+		reviewers.length === 0 &&
+		labels.length === 0 &&
+		!milestone &&
+		!links
+	) {
 		return null;
 	}
 	const Title = `h${level}` as const;
 	return (
 		<aside aria-label={`${capitalise(reference.noun.one)} details`} className={page.side}>
+			{assignees.length > 0 && (
+				<div className={css.reviewers}>
+					<Title className={css.strong}>
+						{assignees.length === 1 ? "Assignee" : `${formatNumber(assignees.length)} Assignees`}
+					</Title>
+					{assignees.map((user) => (
+						<div key={user.id} className={css.reviewer}>
+							<GitLabAvatar actor={userActor(user).actor} />
+							<bdi className={css.grow}>
+								<AccountName user={user} />
+							</bdi>
+						</div>
+					))}
+				</div>
+			)}
 			{reviewers.length > 0 && (
 				<GitLabReviewers
 					register="native"
 					level={level}
-					reviewers={reviewers.map(({ verdict, ...user }) => {
-						const { actor, url } = userActor(user);
-						return {
-							actor,
-							verdict,
-							label:
-								url === undefined ? (
-									<AccountRef
-										provider={user.reference.origin.provider}
-										name={actor.name}
-										login={actor.handle}
-									/>
-								) : (
-									<ProviderLink href={url}>{actor.name}</ProviderLink>
-								),
-						};
-					})}
+					reviewers={reviewers.map(({ verdict, ...user }) => ({
+						actor: userActor(user).actor,
+						verdict,
+						label: <AccountName user={user} />,
+					}))}
 				/>
 			)}
 			{labels.length > 0 && (
@@ -234,8 +252,74 @@ function Side({ detail, parts }: { detail: GitLabDetail; parts: ItemParts }) {
 					</div>
 				</div>
 			)}
+			{milestone && (
+				<div className={css.stack}>
+					<Title className={css.strong}>Milestone</Title>
+					<div className={css.row}>
+						<Milestone />
+						<ProviderLink href={milestone.url}>
+							<bdi>{milestone.title}</bdi>
+						</ProviderLink>
+						{milestone.state === "CLOSED" && <span className={css.subtle}>Closed</span>}
+						{milestone.state !== "CLOSED" && milestone.dueOn && (
+							<span className={css.subtle}>Due {formatCalendarDate(milestone.dueOn)}</span>
+						)}
+					</div>
+				</div>
+			)}
 			{links && <div>{links}</div>}
 		</aside>
+	);
+}
+
+/** Who merged or closed the work and when, as far as the tool reported it. */
+function Outcome({ detail, reference }: { detail: GitLabDetail } & Pick<ItemParts, "reference">) {
+	const { work, merge, targetBranch } = detail;
+	if (work.state === "OPEN") {
+		return null;
+	}
+	const merged = work.state === "MERGED";
+	const state = nativeState(detail, reference);
+	const by = merged ? merge?.mergeUser : detail.closedBy;
+	const at = merged ? merge?.mergedAt : detail.closedAt;
+	const person = by && isAvailableReference(by.reference) ? by : undefined;
+	const sha = merged ? merge?.mergeCommitSha : undefined;
+	if (!person && !at && !hasText(sha)) {
+		return null;
+	}
+	return (
+		<div className={cn(css.panel, page.widget)}>
+			<div className={cn(css.inset, page.widgetRow)}>
+				{state && <State value={state} decorative size={glSize.large} />}
+				<div className={cn(css.grow, css.stack)}>
+					<div className={css.row}>
+						<b>
+							{merged ? "Merged" : "Closed"}
+							{person && " by"}
+						</b>
+						{person && <Person user={person} />}
+						{at && (
+							<span className={css.subtle}>
+								<Age at={at} />
+							</span>
+						)}
+					</div>
+					{hasText(sha) && (
+						<div className={cn(css.row, css.subtle)}>
+							Changes merged
+							{hasText(targetBranch) && (
+								<>
+									{" "}
+									into <Branch name={targetBranch} />
+								</>
+							)}{" "}
+							with{" "}
+							<CommitRef sha={sha} url={merge?.mergeCommitUrl} label="Copy merge commit hash" />
+						</div>
+					)}
+				</div>
+			</div>
+		</div>
 	);
 }
 
@@ -318,7 +402,8 @@ export function WorkPage({ detail, ...parts }: WorkPageProps) {
 	const pipelines = request && hasPipeline(detail);
 	const comments = threads.reduce((sum, thread) => sum + thread.comments.length, 0);
 	const partial = available && detail.discussions.partial;
-	const tabs = pipelines || changes !== undefined;
+	const commits = request && detail.commits?.commits[0] ? detail.commits : undefined;
+	const tabs = pipelines || changes !== undefined || commits !== undefined;
 	const showJobs = pipelines ? () => setView("pipelines") : undefined;
 
 	const overview = (
@@ -337,6 +422,7 @@ export function WorkPage({ detail, ...parts }: WorkPageProps) {
 					<Approval detail={detail} />
 				</>
 			)}
+			{available && <Outcome detail={detail} reference={reference} />}
 
 			{(comments > 0 || partial) && (
 				<section className={cn(css.stack, page.block)} aria-label="Activity">
@@ -395,6 +481,12 @@ export function WorkPage({ detail, ...parts }: WorkPageProps) {
 							Overview
 							{comments > 0 && !partial && <Counter count={comments} />}
 						</TabsTrigger>
+						{commits && (
+							<TabsTrigger value="commits" className={page.tab}>
+								Commits
+								{commits.total !== undefined && <Counter count={commits.total} />}
+							</TabsTrigger>
+						)}
 						{pipelines && (
 							<TabsTrigger value="pipelines" className={page.tab}>
 								Pipelines
@@ -413,6 +505,11 @@ export function WorkPage({ detail, ...parts }: WorkPageProps) {
 							<TabsContent value="overview" keepMounted className={page.panel}>
 								{overview}
 							</TabsContent>
+							{commits && (
+								<TabsContent value="commits" keepMounted className={page.panel}>
+									<CommitsPanel commits={commits} level={level} />
+								</TabsContent>
+							)}
 							{pipelines && (
 								<TabsContent value="pipelines" keepMounted className={page.panel}>
 									<PipelinePanel detail={detail} level={level} />

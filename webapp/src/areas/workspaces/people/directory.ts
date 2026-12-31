@@ -7,7 +7,8 @@ import {
 	type StructurePart,
 } from "@/integrations/people/structure";
 import { structuresOf } from "@/integrations/people/structure-tree";
-import { byProvider, displayHost } from "@/integrations/registry";
+import { byProvider } from "@/integrations/registry";
+import { displayHost } from "@/integrations/tools";
 import { asDate, formatDate } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";

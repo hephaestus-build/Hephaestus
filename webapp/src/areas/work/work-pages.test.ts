@@ -91,6 +91,15 @@ describe("the group of the table", () => {
 		expect(groupOf({ by: "status" })).toBe("type");
 	});
 
+	it("can be the person on the work of everyone, and never first", () => {
+		const everyone = { view: "workspace" } as const;
+		expect(groupsOf(everyone)).toStrictEqual(["type", "person"]);
+		expect(groupsOf({ ...everyone, ...one }).at(-1)).toBe("person");
+		// The server refuses a count by person of the work of one person.
+		expect(groupsOf({ ...everyone, person: ["member.7"] })).toStrictEqual(["type"]);
+		expect(groupOf({ view: "yours", by: "person" })).toBe("type");
+	});
+
 	it("is the one that the address names when its filters offer it", () => {
 		expect(groupOf({ ...one, by: "type" })).toBe("type");
 		expect(groupOf({ by: "week" })).toBe("type");

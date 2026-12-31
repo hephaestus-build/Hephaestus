@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.preferences;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.ConnectionChannelService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
@@ -29,19 +28,9 @@ class SlackOptOuts {
     @Transactional(readOnly = true)
     public List<SlackOptOutDTO> list(long workspaceId, long connectionId) {
         channels.requireSlackConnection(workspaceId, connectionId);
-        return list(
-                workspaceId,
-                teams.findActive(workspaceId)
-                        .filter(team -> team.connection().connectionId() == connectionId)
-                        .orElse(null));
-    }
-
-    @Transactional(readOnly = true)
-    public List<SlackOptOutDTO> list(long workspaceId) {
-        return list(workspaceId, teams.findActive(workspaceId).orElse(null));
-    }
-
-    private List<SlackOptOutDTO> list(long workspaceId, @Nullable MessageTeam active) {
+        var active = teams.findActive(workspaceId)
+                .filter(team -> team.connection().connectionId() == connectionId)
+                .orElse(null);
         if (active == null || active.teamId().isBlank()) return List.of();
         String team = active.teamId();
         return consents

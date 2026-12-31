@@ -1,6 +1,5 @@
 import { cn } from "cn";
 import type { GitLabDetail, WorkTestReport } from "@/api/types.gen";
-import { CopyButton } from "@/components/ui/copy-button";
 import type { NativeState } from "@/integrations/define-integration";
 import { adapter } from "@/integrations/gitlab/artwork";
 import { QuestionO, Tests } from "@/integrations/gitlab/foundations/glyphs";
@@ -13,8 +12,8 @@ import { hasText } from "@/lib/text";
 import { GitLabAlert } from "./Alert";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
+import { CommitRef } from "./CommitRef";
 import { Progress } from "./Progress";
-import { GitLabReference } from "./Reference";
 import { State } from "./State";
 import { state } from "./states";
 import { Age } from "./Timestamp";
@@ -41,17 +40,6 @@ function jobStatus(code: string): NativeState {
 
 function plural(count: number, one: string, many: string) {
 	return `${formatNumber(count)} ${count === 1 ? one : many}`;
-}
-
-function CommitRef({ sha, url, label }: { sha: string; url?: string; label: string }) {
-	return (
-		<span className={css.pair}>
-			<ProviderLink href={url}>
-				<GitLabReference value={{ kind: "commit", sha: sha.slice(0, 8) }} register="compact" />
-			</ProviderLink>
-			<CopyButton value={sha} aria-label={label} />
-		</span>
-	);
 }
 
 export function PipelineJobs({
