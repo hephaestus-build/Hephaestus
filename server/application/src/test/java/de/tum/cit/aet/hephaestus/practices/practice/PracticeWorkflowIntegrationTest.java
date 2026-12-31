@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -34,7 +35,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -55,6 +59,9 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     PracticeWorkflows workflows;
+
+    @Autowired
+    PracticeVersionStatuses statuses;
 
     @Autowired
     StoredWorkflows stored;
@@ -109,6 +116,31 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(edited.getWorkflow()).isEqualTo(new WorkflowPin(workflow, "names-issue"));
         assertThat(versions.prepareCatalog(first, DEFINITION, null, true, null).getWorkflow())
                 .isNull();
+    }
+
+    /** The page must not show a package as ready when the upgrade gave it no successor, because no review runs with it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"READ_ONLY", "CONFLICT"})
+    void shouldSayThatNoReviewRunsWithAPackageThatTheUpgradeLeftBehind(String reason) {
+        long workspace = workspace("left-behind-" + reason.substring(0, 4).toLowerCase(Locale.ROOT));
+        var practice = practice(workspace, "own-check");
+        long workflow = packages.save(workspace, "own-check", files("Read it."), "4f2a9c1e");
+        var version = versions.appendWithWorkflow(practice, DEFINITION, new WorkflowPin(workflow, "own-check"), null);
+        assertThat(blocked(workspace, version)).isNull();
+
+        jdbc.update("DELETE FROM workflow_head WHERE workspace_id = ? AND workflow_key = 'own-check'", workspace);
+        jdbc.update("""
+                INSERT INTO workflow_head(workspace_id, workflow_key, setting_revision, active_blocked_reason, conversion_refusals)
+                VALUES (?, 'own-check', 0, ?, '{}')
+                """, workspace, reason);
+
+        assertThat(blocked(workspace, version))
+                .contains("runs no review with this version", "Save new instructions or a workflow");
+    }
+
+    private @Nullable String blocked(long workspace, PracticeVersion version) {
+        return Objects.requireNonNull(statuses.of(workspace, List.of(version)).get(id(version)))
+                .blockedReason();
     }
 
     @Test
