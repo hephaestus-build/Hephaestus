@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.together;
 
 import java.util.List;
+import java.util.Set;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -9,6 +10,9 @@ import tools.jackson.databind.JsonNode;
  * {@code work:<item>}.
  */
 public interface TogetherCalls {
+    /** The operations that {@link #call} has. A session offers its model no tool for another one. */
+    Set<String> operations();
+
     /**
      * One operation of {@code runtime/src/together/contract.ts}, with its request and its answer as that contract
      * gives them. The same key with the same request gives the first answer again.

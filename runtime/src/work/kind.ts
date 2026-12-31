@@ -103,6 +103,11 @@ export function tools(desk: Desk) {
 						"Not sent (notInText). The text is not about each entry in covers. Do one of four things: place the comment at the lines of the finding, name its file and line or a name of it in the text, copy into words the exact words of the text that tell the entry, or take the entry out of covers.",
 					);
 				}
+				if (said.news.length === 0) {
+					return report(
+						`Not sent (${said.reason}). Nothing is new on the item, so the same call is refused again. Call look to see the state of each entry in covers.`,
+					);
+				}
 				return report(
 					[
 						`Not sent (${said.reason}). This is new on the item:`,
@@ -140,6 +145,11 @@ export function tools(desk: Desk) {
 					}),
 				);
 				answered(desk, turn, key, left);
+				if (!left.ok && left.reason === "noReason") {
+					return report(
+						'Refused (noReason). This finding is serious: give "because" as fixed, saidThere or wrong. If none is true, say it on the item.',
+					);
+				}
 				return report(left.ok ? "Left. It is not said on the item." : `Refused (${left.reason}).`);
 			},
 		}),

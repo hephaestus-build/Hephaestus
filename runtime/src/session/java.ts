@@ -7,6 +7,7 @@ import type { Address, Readers } from "#src/together/forms.ts";
 import { javaRequest, sha, type Env, type SessionBinding } from "#src/transport.ts";
 
 import type { Owed } from "./journal.ts";
+import { RefusedError } from "./refused.ts";
 
 const available = z.strictObject({ state: z.literal("available"), value: pin });
 const opened = z.strictObject({ open: z.array(z.boolean()) });
@@ -75,7 +76,7 @@ export class Java {
 			body,
 		);
 		if (!response.ok) {
-			throw new Error("Unavailable");
+			throw new RefusedError(response.reason);
 		}
 		return schema.parse(response.value);
 	}
@@ -89,7 +90,7 @@ export class Java {
 			request,
 		});
 		if (!response.ok) {
-			throw new Error("Unavailable");
+			throw new RefusedError(response.reason);
 		}
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Java owns this answer and checked it
 		return response.value as Together[K]["response"];

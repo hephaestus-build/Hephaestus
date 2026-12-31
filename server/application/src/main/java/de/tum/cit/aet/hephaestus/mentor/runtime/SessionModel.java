@@ -13,8 +13,8 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 /** The model that a session is bound to now. A session opens its conversations again when the answer changes. */
 @Component
@@ -31,7 +31,7 @@ class SessionModel {
     }
 
     /** The ID and the digest are those of the grant that pays for a call. The sizes are the model's own, in tokens. */
-    JsonNode describe(ModelRoute route) {
+    ObjectNode describe(ModelRoute route) {
         var pin = models.pinIfAvailable(route).orElseThrow(SessionModel::unbound);
         var context = pin.contextWindow();
         var output = pin.maxOutputTokens();

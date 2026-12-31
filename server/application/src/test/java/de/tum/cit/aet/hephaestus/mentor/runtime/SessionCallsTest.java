@@ -85,6 +85,15 @@ class SessionCallsTest {
     }
 
     @Test
+    void shouldNameTheOperationsThatASessionCanAskFor() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        when(models.describe(any())).thenReturn(json.createObjectNode().put("id", "instance:3"));
+        when(together.operations()).thenReturn(Set.of("look"));
+        assertThat(work.invoke(WORK, "model", json.createObjectNode()))
+                .isEqualTo(json.readTree("{\"id\":\"instance:3\",\"operations\":[\"look\"]}"));
+    }
+
+    @Test
     void shouldShowThePracticesOfItsOwnWorkspaceOnly() {
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
         when(workspaces.find(11))

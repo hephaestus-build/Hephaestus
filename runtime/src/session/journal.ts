@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Cause } from "#src/contract/review.ts";
 import type {
 	Act,
@@ -206,8 +207,32 @@ export class Journal {
 	get unread() {
 		return (
 			(this.kv.get<number>("woken") ?? 0) > (this.kv.get<number>("read") ?? 0) &&
+			this.kv.get<boolean>("parked") !== true &&
 			this.room(this.standing.id)?.state !== "closed"
 		);
+	}
+	// Another try would do the same again. What is unread waits for the next wake, which reads it all.
+	park() {
+		this.kv.put("parked", true);
+		this.kv.delete("retry");
+	}
+	// The turn took every step that it has. What it decided stands, and the next turn goes on from
+	// there. If it decided nothing, only something new can change that.
+	exhaust(tried: Turn) {
+		const turn = this.turn(tried.position);
+		if (!turn) {
+			return;
+		}
+		const news = this.unread;
+		this.finish(turn, { state: "failed", reason: "The turn used too many steps." });
+		const moved = turn.calls.some(
+			({ op, result }) =>
+				["say", "leave", "take"].includes(op) &&
+				z.object({ ok: z.literal(true) }).safeParse(result).success,
+		);
+		if (turn.woke > 0 && !moved && !news) {
+			this.park();
+		}
 	}
 	// Starts the turn that reads the inbox, when a wake is unread and no turn will read it.
 	wake(now = Date.now()) {
@@ -981,6 +1006,7 @@ export class Journal {
 					this.open(this.standing.id);
 				}
 				this.kv.put("woken", this.record(cause, body, at));
+				this.kv.delete("parked");
 				break;
 			}
 			case "erase": {

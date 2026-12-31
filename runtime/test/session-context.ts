@@ -1,7 +1,9 @@
-// The two limits of a turn. A conversation that no longer fits: the older part becomes a summary, and the
-// person gets an answer. A model that never ends its turn: the turn ends.
+// The limits of a turn. A conversation that no longer fits: the older part becomes a summary, and the
+// person gets an answer. A model that never ends its turn: the turn ends. A tool that cannot work: it is
+// not offered, or its refusal is an answer.
 
 import assert from "node:assert/strict";
+import { z } from "zod";
 
 import { accepted, World } from "./session-world.ts";
 
@@ -70,6 +72,66 @@ console.log("ok a model with a large context");
 	world.script = () => ({ name: "reply", arguments: { text: "Yes." } });
 	await accepted(world.say("7", "And now?"));
 	await world.settled("the answer to the next question", world.mentor("7"));
-	assert.equal((await world.answers("7")).at(-1), "Yes.");
+	const answers = await world.answers("7");
+	assert.equal(answers.at(-1), "Yes.");
 }
 console.log("ok a model that never ends its turn");
+
+const facts = {
+	workspace: "17",
+	members: ["7"],
+	admins: [],
+	places: { repo: { readers: ["7"] } },
+	items: { pr1: { place: "repo", readers: ["7"], people: ["7"], revision: "A" } },
+	history: {},
+};
+const work = "work:pr1" as const;
+{
+	await using world = new World(facts);
+	const news = async (text: string) => {
+		world.db.reply("pr1", text, "t9");
+		world.db.wakes.push({ session: work, why: text });
+		await world.settled(text, work);
+	};
+	world.missing.add("say");
+	world.script = () => ({ name: "practices", arguments: {} });
+	await world.open();
+	await news("the first reply");
+	assert.equal(world.prompts.length, 0, "a session that cannot write on its item asks no model");
+	world.missing.clear();
+	await news("the second reply");
+	assert.equal(world.prompts.length, 40, "a turn that decided nothing waits for something new");
+	assert.match(world.prompts[0]?.raw ?? "", /- 1: reply .*- 2: reply /u, "nothing is lost");
+	world.script = () => ({ name: "end", arguments: { reason: "Read" } });
+	await news("the third reply");
+	assert.equal(world.prompts.length, 41);
+	assert.match(world.prompts.at(-1)?.raw ?? "", /- 1: reply .*- 2: reply .*- 3: reply /u);
+}
+console.log("ok a work session that cannot write yet, and one that never ends its turn");
+{
+	await using world = new World(facts);
+	for (const operation of ["brief", "send"]) {
+		world.missing.add(operation);
+	}
+	world.refuses.add("quiet");
+	const answers: string[] = [];
+	world.script = ({ results }) => {
+		answers.push(...results.slice(answers.length));
+		return results.length === 0
+			? { name: "quiet", arguments: {} }
+			: { name: "reply", arguments: { text: "I could not do that." } };
+	};
+	await world.open();
+	await accepted(world.say("7", "Write to me again."));
+	await world.settled("the answer after a refusal", world.mentor("7"));
+	assert.match(answers[0] ?? "", /^Refused \(invalid\)\. Nothing was done\./u);
+	assert.equal(world.calls.filter(({ op }) => op === "quiet").length, 1, "it is not sent again");
+	const { tools } = z
+		.object({ tools: z.array(z.object({ function: z.object({ name: z.string() }) })) })
+		.parse(JSON.parse(world.prompts[0]?.raw ?? ""));
+	const offered = new Set(tools.map((tool) => tool.function.name));
+	assert.ok(offered.has("quiet") && offered.has("take"));
+	assert.ok(!offered.has("brief") && !offered.has("send"));
+	assert.doesNotMatch(world.prompts[0]?.raw ?? "", /use brief or send/u);
+}
+console.log("ok a tool that Java does not have is not offered, and a refusal is an answer");
