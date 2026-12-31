@@ -189,6 +189,7 @@ public class ItemPlans {
      */
     @Transactional
     public void quiet(long workspaceId, String id, @Nullable String by, long person, @Nullable Instant until) {
+        locks.bind(workspaceId);
         PersonQuiet row = quietRows.find(workspaceId, person).orElse(null);
         if (until == null) {
             quietRows.end(workspaceId, person);
@@ -209,6 +210,7 @@ public class ItemPlans {
     /** The time of a quiet time has come. One that the person made longer meanwhile stays. */
     @Transactional
     public boolean endQuietTime(Over over, Instant now) {
+        locks.bind(over.workspaceId());
         if (quietRows.deleteOver(over.workspaceId(), over.person(), now) == 0) {
             return false;
         }
@@ -231,9 +233,16 @@ public class ItemPlans {
     /** A quiet time whose day has come. */
     public record Over(long workspaceId, long person, Instant until) {}
 
-    /** The quiet times that are over, in every workspace. The clock ends each with {@link #endQuietTime}. */
-    List<Over> quietTimesOver(Instant now) {
-        return quietRows.over(now).stream()
+    /** The workspaces where a quiet time is over. */
+    List<Long> workspacesWithQuietOver(Instant now) {
+        return quietRows.workspacesWithQuietOver(now);
+    }
+
+    /** The quiet times that are over. The clock ends each with {@link #endQuietTime}. */
+    @Transactional(readOnly = true)
+    public List<Over> quietTimesOver(long workspaceId, Instant now) {
+        locks.bind(workspaceId);
+        return quietRows.over(workspaceId, now).stream()
                 .map(one -> new Over(one.workspaceId(), one.person(), one.getUntil()))
                 .toList();
     }
@@ -241,6 +250,7 @@ public class ItemPlans {
     /** Until when a person wants quiet. Null when they do not. */
     @Transactional(readOnly = true)
     public @Nullable Instant quietUntil(long workspaceId, long person) {
+        locks.bind(workspaceId);
         return quietRows
                 .find(workspaceId, person)
                 .map(PersonQuiet::getUntil)
@@ -463,6 +473,7 @@ public class ItemPlans {
     /** The entries that a session holds. A Mentor that restarts asks this and frees what it did not say. */
     @Transactional(readOnly = true)
     public List<Held> held(long workspaceId, long itemId, String by) {
+        locks.bind(workspaceId);
         return entryRows.of(workspaceId, itemId).stream()
                 .filter(entry -> entry.getState() == Entry.State.SAYING
                         && PlanLock.writerOf(workspaceId, itemId, entry).equals(by))
@@ -473,11 +484,13 @@ public class ItemPlans {
     /** The news that a session has not read. A session's own news is not news to it. */
     @Transactional(readOnly = true)
     public List<News> since(long workspaceId, long itemId, String by, long seen) {
+        locks.bind(workspaceId);
         return locks.unread(workspaceId, itemId, by, seen);
     }
 
     @Transactional(readOnly = true)
     public Picture picture(long workspaceId, long itemId) {
+        locks.bind(workspaceId);
         ItemNumber head = numbers.find(workspaceId, itemId).orElse(null);
         return new Picture(
                 head == null ? 0 : head.getN(),

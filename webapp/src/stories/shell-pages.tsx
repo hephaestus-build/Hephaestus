@@ -9,7 +9,8 @@ import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { AdminFeedbackList } from "@/areas/operations/admin/product-feedback/AdminFeedbackList";
 import { openFeedback } from "@/areas/operations/admin/product-feedback/fixtures";
 import { LandingPage } from "@/areas/site/landing/LandingPage";
-import { ActivityPage } from "@/areas/work/overview/ActivityPage";
+import { WorkCharts } from "@/areas/work/overview/WorkCharts";
+import { WorkPage } from "@/areas/work/WorkPage";
 import { GetStartedCard } from "@/areas/workspaces/onboarding/GetStartedCard";
 import { GetStartedMenuItem } from "@/areas/workspaces/onboarding/GetStartedMenuItem";
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
@@ -36,7 +37,7 @@ import { reportsWaiting } from "@/lib/commands/reports-waiting";
 import { entryLabel, PAGE_LABELS } from "@/lib/navigation-labels";
 import type { RunningBuild } from "@/lib/running-build";
 
-import { ada, OVERVIEW, readyOverview } from "./activity-story-data";
+import { ada } from "./activity-story-data";
 import { overviewOf } from "./overview-story-data";
 import { SettingsExample } from "./settings-example";
 import { attentionExample, tableExample } from "./work-groups";
@@ -373,14 +374,19 @@ function ExampleWork({ entry }: { entry: NavigationEntry }) {
 	);
 	return (
 		<PageSectionContext value={{ title, tabs }}>
-			<ActivityPage
-				charts={overviewOf({})}
-				account={{ status: "ready" }}
+			<WorkPage
+				title={PAGE_LABELS.activity}
+				headingId="your-work-heading"
+				tool={{ tools: [], onChange: fn() }}
 				period={{ kind: "preset", preset: "90d" }}
 				onPeriodChange={fn()}
-				overview={readyOverview(OVERVIEW)}
-				attention={attentionExample}
-				table={tableExample}
+				insights={
+					<>
+						{attentionExample}
+						<WorkCharts overview={overviewOf({})} />
+					</>
+				}
+				list={tableExample}
 			/>
 		</PageSectionContext>
 	);

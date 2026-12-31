@@ -3,6 +3,8 @@
 
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { z } from "zod";
+
 import type { Database, Facts } from "#src/together/fake.ts";
 import { isEmpty } from "#src/together/render.ts";
 import { overTools } from "#src/together/scenario-runner.ts";
@@ -10,6 +12,11 @@ import { play, scenarios, type RunTurn, type Turn } from "#src/together/scenario
 
 import { accepted, World, type Call, type View } from "./session-world.ts";
 
+const offered = z.object({
+	tools: z.array(z.object({ function: z.object({ name: z.string() }) })),
+});
+const toolsOf = (raw: string) =>
+	offered.parse(JSON.parse(raw)).tools.map((tool) => tool.function.name);
 const end: Call = { name: "end", arguments: { reason: "The scenario ends this turn" } };
 
 // The acts of one turn as a model gives them: one for each answer that the turn has.
@@ -117,6 +124,9 @@ function onSessions(facts: Facts, use: (world: World) => World) {
 			await host.settled(`the turn of ${step.turn}`, step.turn);
 			host.hold = () => true;
 			assert.deepEqual(script.wrong, []);
+			// The server answers no direct read of a work session, so the model never sees the tool.
+			const work = host.prompts.filter(({ owner }) => owner.startsWith("session:work:"));
+			assert.ok(work.every(({ raw }) => !toolsOf(raw).includes("read")));
 			// A turn with nothing new does not ask the model.
 			assert.ok(step.acts.length === 0 || script.inputs.length > 0, "the acts ran");
 			return script.inputs.at(-1) ?? "";
