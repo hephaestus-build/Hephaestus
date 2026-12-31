@@ -140,7 +140,6 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"runs",
 		"sourceRun",
 		"caseId",
-		"set_workflow_adoption id",
 	],
 	"This suite does not open a calibration session.": ["sessionId"],
 	"Only a contribution that a test judged has an expected answer of its own.": ["account", "role"],
@@ -278,24 +277,6 @@ const testCaseIn = async ({ client, values }: Place) => {
 	return asString(saved.id, "test case");
 };
 
-const textOf = (answers: ReadonlyMap<string, string>) => [...answers.values()].join("\n");
-
-/** Each tool whose answer changed, with the text around the first change. */
-function changes(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>) {
-	return [...after].flatMap(([tool, text]) => {
-		const old = before.get(tool) ?? "";
-		if (text === old) {
-			return [];
-		}
-		let first = 0;
-		while (first < text.length && text[first] === old[first]) {
-			first += 1;
-		}
-		const start = Math.max(0, first - 300);
-		return [{ tool, before: old.slice(start, start + 900), after: text.slice(start, start + 900) }];
-	});
-}
-
 void test("an AI client stays in its workspace", async (t) => {
 	const [other, own] = await Promise.all([everyRecordWithClient(), everyRecordWithClient()]);
 	/** Two people of the own workspace who also work in the other one, as an admin and as a member. */
@@ -376,7 +357,7 @@ void test("an AI client stays in its workspace", async (t) => {
 			valueOf: (chosen, { name }, one) => chosen[kinds.get(`${name} ${one.name}`) ?? ""],
 		};
 	};
-	/** What each read shows that needs no argument, by the name of its tool. */
+	/** What the reads show that need no argument. */
 	const overview = async (client: AiClient) => {
 		const reads = tools.filter(
 			({ method, name, body }) =>
@@ -388,9 +369,9 @@ void test("an AI client stays in its workspace", async (t) => {
 			[],
 		);
 		// The queue says when it was read.
-		return new Map(
-			answers.map(({ text }, index) => [
-				reads[index]?.name ?? "",
+		return Object.fromEntries(
+			answers.map(({ text }, at) => [
+				reads[at]?.name ?? "",
 				text.replaceAll(/"asOf":"[^"]*"/gu, ""),
 			]),
 		);
@@ -415,13 +396,17 @@ void test("an AI client stays in its workspace", async (t) => {
 		{ pause: 1000 },
 	);
 	const before = await overview(theirs);
-	assert.deepEqual(found(marks, textOf(before)), Object.keys(marks), "a search would not find all");
+	assert.deepEqual(
+		found(marks, Object.values(before).join("\n")),
+		Object.keys(marks),
+		"a search would not find all",
+	);
 
 	for (const role of ["admin", "member"] as const) {
 		const person = inBoth[role];
 		await t.test(`it finds nothing of a workspace where its person is ${role}`, async () => {
 			const client = await AiClient.of(person, own.workspace);
-			assert.deepEqual(found(marks, textOf(await overview(client))), []);
+			assert.deepEqual(found(marks, Object.values(await overview(client)).join("\n")), []);
 			const helper = await AiClient.of(helpers[role], own.workspace);
 			for (const [asker, as, forOne] of [
 				[client, person, true],
@@ -448,11 +433,11 @@ void test("an AI client stays in its workspace", async (t) => {
 				assert.deepEqual(hidden, []);
 				assert.equal(await asker.statusAt(other.workspace), 401);
 			}
-			assert.deepEqual(
-				changes(before, await overview(theirs)),
-				[],
-				"the other workspace changed during the calls",
-			);
+			const after = await overview(theirs);
+			// One tool at a time, because a report cuts long texts and would hide which one changed.
+			for (const [name, text] of Object.entries(before)) {
+				assert.equal(after[name], text, `a call changed what ${name} shows of the other workspace`);
+			}
 		});
 	}
 
