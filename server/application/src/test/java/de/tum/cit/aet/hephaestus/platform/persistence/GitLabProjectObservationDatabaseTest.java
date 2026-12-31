@@ -90,8 +90,8 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
     }
 
     private List<Long> proofGenerations() {
-        return jdbc.queryForList(
+        return jdbc.query(
                 "SELECT proof_generation FROM gitlab.connected_project WHERE id BETWEEN 979621 AND 979632 ORDER BY id",
-                Long.class);
+                (row, number) -> row.getLong(1));
     }
 }
