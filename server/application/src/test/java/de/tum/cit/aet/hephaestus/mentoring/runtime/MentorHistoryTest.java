@@ -23,6 +23,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -152,6 +154,28 @@ class MentorHistoryTest {
         var order = inOrder(runtime);
         order.verify(runtime, times(2)).post(eq("event"), anyLong(), any(), any(), any(), any());
         order.verify(runtime).post(eq("control"), anyLong(), any(), any(), any(), any());
+    }
+
+    /** A session that is erased has no copy to end, and one that did not answer can still have it. */
+    @ParameterizedTest
+    @CsvSource({"gone, true", "denied, true", "unavailable, false"})
+    void shouldExportPastAnErasedSessionOnly(String refusal, boolean exported) {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        var row = mentor(11, 7);
+        when(row.getCopiesGoneFrom()).thenReturn(Instant.parse("2026-01-01T00:00:00Z"));
+        when(row.getCopiesGoneTo()).thenReturn(Instant.parse("2026-01-02T00:00:00Z"));
+        when(sessions.findByAccountIdOrderByAddress(7)).thenReturn(List.of(row));
+        when(runtime.post(eq("event"), anyLong(), any(), any(), any(), any()))
+                .thenReturn(json.readTree("{\"ok\":false,\"reason\":\"" + refusal + "\"}"));
+        when(runtime.post(eq("control"), anyLong(), any(), any(), any(), any()))
+                .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"state\":\"finished\",\"rows\":[]}}"));
+
+        if (exported)
+            assertThat(history.sections(7, json).getFirst().value().isNull()).isTrue();
+        else assertThatThrownBy(() -> history.sections(7, json)).isInstanceOf(ResponseStatusException.class);
+
+        verify(runtime, times(exported ? 1 : 0)).post(eq("control"), anyLong(), any(), any(), any(), any());
     }
 
     @Test
