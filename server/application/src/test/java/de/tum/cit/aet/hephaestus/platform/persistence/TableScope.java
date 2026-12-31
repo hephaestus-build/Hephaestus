@@ -237,6 +237,34 @@ enum TableScope {
                         "workspace_namespace_erasure_connection",
                         "workspace_onboarding_settings",
                         "workspace_sync_state");
+            case PERSON ->
+                Set.of(
+                        "account_export",
+                        "account_feature",
+                        "account_public_activity_hidden_by_default",
+                        "captured_version",
+                        "calibration_capture",
+                        "calibration_session",
+                        "calibration_file",
+                        "client_session",
+                        "client_sign_in_handoff",
+                        "identity",
+                        "issued_jwt",
+                        "mentor_contact_settings",
+                        "mentoring_plan_person_milestone",
+                        "notification_subscription",
+                        "passkey_credential",
+                        "passkey_recovery_code",
+                        "learning_goal",
+                        "feedback_preference",
+                        "own_note",
+                        "product_feedback_consent",
+                        "slack.personal_context_grant");
+            // A challenge for passkey sign-in starts before anyone is known. Each other challenge names its account.
+            case INSTANCE_OR_PERSON -> Set.of("passkey_challenge");
+            case INSTANCE_OR_WORKSPACE ->
+                Set.of("agent_action", "config_audit_event", "llm_budget", "product_feedback", "provider_event");
+            case INSTANCE_WORKSPACE_OR_PERSON -> Set.of("llm_usage_event");
         };
     }
 
