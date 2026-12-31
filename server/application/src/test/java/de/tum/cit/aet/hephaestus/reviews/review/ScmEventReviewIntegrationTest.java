@@ -4305,8 +4305,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                     .getRepository())
                             .getId())
                     .orElseThrow();
-            var context = ProcessingContext.forWebhook(
-                    prepared.item().workspaceId(), repository, action, IdentityProviderType.GITHUB);
+            var context = gitHubContext(prepared.item().workspaceId(), repository.getId(), action);
             if (observedAt != null) context = context.withObservedAt(observedAt);
             if (action.equals("ready_for_review")) pullRequestProcessor.processReadyForReview(payload, context);
             else if (action.equals("closed")) pullRequestProcessor.processClosed(payload, context);
@@ -6102,7 +6101,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var dto = new GitHubCommentDTO(
                     noteId, "comment-" + noteId, null, "/hephaestus review", actor, createdAt, updatedAt);
             assertThat(gitHubCommandComments.process(
-                            dto, pull.getNumber(), ProcessingContext.forSync(workspaceId, repository, type), read))
+                            dto, pull.getNumber(), gitHubContext(workspaceId, repository.getId(), null), read))
                     .isNotNull();
         } else {
             var dto = new SyncNoteData(
@@ -6754,6 +6753,20 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, review.getId()))
                 .singleElement()
                 .satisfies(member -> assertThat(member.getState()).isEqualTo(ReviewItemState.LISTED));
+    }
+
+    /** The context of GitHub's processors, which take the stored repository of GitHub. No action means a sync. */
+    private de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext gitHubContext(
+            long workspaceId, long repositoryId, @Nullable String action) {
+        var repository = context.getBean(
+                        de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository.class)
+                .findById(repositoryId)
+                .orElseThrow();
+        return action == null
+                ? de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext.forSync(
+                        workspaceId, repository, IdentityProviderType.GITHUB)
+                : de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext.forWebhook(
+                        workspaceId, repository, action, IdentityProviderType.GITHUB);
     }
 
     @Nested
@@ -8129,8 +8142,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         private void webhook(Prepared known, String action, Found found, @Nullable String before) {
             transactions.executeWithoutResult(ignored -> {
-                var context = ProcessingContext.forWebhook(
-                        known.item().workspaceId(), repositoryOf(known), action, IdentityProviderType.GITHUB);
+                var context = gitHubContext(
+                        known.item().workspaceId(), repositoryOf(known).getId(), action);
                 var payload = gitHubPage(authorOf(known), found);
                 switch (action) {
                     case "synchronize" -> pullRequestProcessor.processSynchronize(payload, before, context);
@@ -8302,17 +8315,23 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         /** Reads one page with this pull request, as the first sync and the backfill both do. */
         private void sync(IdentityProviderType type, Prepared known, Found found) {
             transactions.executeWithoutResult(ignored -> {
-                var context = ProcessingContext.forSync(known.item().workspaceId(), repositoryOf(known), type);
+                var workspaceId = known.item().workspaceId();
+                var repository = repositoryOf(known);
                 if (type == IdentityProviderType.GITHUB)
-                    pullRequestProcessor.process(gitHubPage(authorOf(known), found), context);
-                else mergeRequestProcessor.processFromSync(gitLabPage(authorOf(known), found), context);
+                    pullRequestProcessor.process(
+                            gitHubPage(authorOf(known), found), gitHubContext(workspaceId, repository.getId(), null));
+                else
+                    mergeRequestProcessor.processFromSync(
+                            gitLabPage(authorOf(known), found),
+                            ProcessingContext.forSync(workspaceId, repository, type));
             });
         }
 
         private void syncIssue(IdentityProviderType type, Prepared known, Found found, String title) {
             transactions.executeWithoutResult(ignored -> {
                 var author = authorOf(known);
-                var context = ProcessingContext.forSync(known.item().workspaceId(), repositoryOf(known), type);
+                var workspaceId = known.item().workspaceId();
+                var repository = repositoryOf(known);
                 if (type == IdentityProviderType.GITHUB) {
                     gitHubIssues.process(
                             new JsonMapper()
@@ -8335,7 +8354,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                                             author.getNativeId(),
                                                             author.getLogin()),
                                             GitHubIssueDTO.class),
-                            context);
+                            gitHubContext(workspaceId, repository.getId(), null));
                 } else {
                     gitLabIssues.processFromSync(
                             new GitLabIssueProcessor.SyncIssueData(
@@ -8361,7 +8380,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                     null,
                                     null,
                                     null),
-                            context);
+                            ProcessingContext.forSync(workspaceId, repository, type));
                 }
             });
         }
