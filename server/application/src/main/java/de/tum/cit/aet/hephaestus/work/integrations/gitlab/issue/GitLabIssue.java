@@ -175,4 +175,8 @@ public class GitLabIssue extends BaseGitServiceEntity implements GitLabWork {
             super(State.class);
         }
     }
+
+    public boolean hasUnstoredNotes() {
+        return discussionsUnstoredNotes != null && discussionsUnstoredNotes != UnstoredNotes.NONE;
+    }
 }

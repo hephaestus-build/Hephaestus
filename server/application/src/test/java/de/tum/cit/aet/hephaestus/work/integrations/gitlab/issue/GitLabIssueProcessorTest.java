@@ -2,11 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -15,37 +11,27 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookProject;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.dto.GitLabIssueEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestone;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.WorkActors;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -75,372 +61,166 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
     private static final Long PROVIDER_ID = 2L;
 
     @Mock
-    private WorkActors actors;
+    private ItemIndexService items;
+
+    @Mock
+    private GitLabLabelProcessor labels;
+
+    @Mock
+    private GitLabMilestoneProcessor milestones;
 
     @Mock
     private GitLabUserService gitLabUserService;
 
     @Mock
-    private IssueRepository issueRepository;
-
-    @Mock
-    private UserRepository userRepository;
-
-    @Mock
-    private LabelRepository labelRepository;
-
-    @Mock
-    private MilestoneRepository milestoneRepository;
-
-    @Mock
-    private IssueTypeRepository issueTypeRepository;
+    private GitLabIssueRepository issueRepository;
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private GitLabIssueProcessor processor;
-    private Repository testRepo;
-    private IdentityProvider gitLabProvider;
+    private Project testRepo;
 
     @BeforeEach
     void setUp() {
-        var identityProviders = mock(IdentityProviderLookup.class);
-        lenient()
-                .when(identityProviders.findById(PROVIDER_ID))
-                .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
-                        PROVIDER_ID, IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
         processor = new GitLabIssueProcessor(
                 gitLabUserService,
                 issueRepository,
-                new IssueWriter(issueRepository),
-                new GitLabMilestoneProcessor(
-                        gitLabUserService,
-                        userRepository,
-                        labelRepository,
-                        identityProviders,
-                        milestoneRepository,
-                        issueRepository),
-                issueTypeRepository,
-                userRepository,
-                labelRepository,
+                items,
+                milestones,
+                mock(EntityManager.class),
+                mock(UserRepository.class),
                 eventPublisher,
                 new GitLabItemIdentity(new SimpleMeterRegistry()),
-                mock(DeletedItems.class),
-                actors);
-
-        gitLabProvider = new IdentityProvider();
-        gitLabProvider.setId(PROVIDER_ID);
-        gitLabProvider.setType(IdentityProviderType.GITLAB);
-        gitLabProvider.setServerUrl("https://gitlab.lrz.de");
-
-        testRepo = new Repository();
+                mock(GitLabDeletedItems.class),
+                labels);
+        testRepo = new Project();
         testRepo.setId(REPO_ID);
-        testRepo.setNameWithOwner("hephaestustest/demo-repository");
-        testRepo.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
+        testRepo.setProviderId(PROVIDER_ID);
+        testRepo.setPathWithNamespace("acme/widgets");
+        lenient().when(issueRepository.saveAndFlush(any(GitLabIssue.class))).thenAnswer(call -> {
+            GitLabIssue issue = call.getArgument(0);
+            issue.setId(ENTITY_ISSUE_ID);
+            return issue;
+        });
+    }
 
-        // Default: upsertCore succeeds
-        lenient()
-                .when(issueRepository.upsertCore(
-                        anyLong(),
-                        anyLong(),
-                        anyInt(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        anyLong(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        anyBoolean(),
-                        any()))
+    private void newRow() {
+        var row = new GitLabIssue();
+        row.setNativeId(RAW_ISSUE_ID);
+        row.setProviderId(PROVIDER_ID);
+        row.setProject(testRepo);
+        row.setIid(ISSUE_IID);
+        when(issueRepository.insertIfAbsent(PROVIDER_ID, RAW_ISSUE_ID, REPO_ID, ISSUE_IID))
                 .thenReturn(1);
-
-        // upsertUser is void — no stubbing needed
+        when(issueRepository.lock(REPO_ID, ISSUE_IID))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(row));
     }
 
-    @Nested
-    class ConfidentialFiltering {
-
-        @Test
-        void processSkipsConfidential() {
-            GitLabIssueEventDTO event = createEvent("open", "opened", true);
-            ProcessingContext ctx = createContext();
-
-            Issue result = processor.process(event, ctx);
-
-            assertThat(result).isNull();
-            verify(issueRepository, never())
-                    .upsertCore(
-                            anyLong(),
-                            anyLong(),
-                            anyInt(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyLong(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
-        }
-
-        @Test
-        void purgeConfidentialTombstonesStoredSnapshot() {
-            GitLabIssueEventDTO event = createEvent("update", "opened", true);
-            when(issueRepository.tombstoneConfidentialIssue(
-                            eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any(), any()))
-                    .thenReturn(1);
-
-            boolean purged = processor.purgeConfidential(event, createContext());
-
-            assertThat(purged).isTrue();
-            verify(issueRepository)
-                    .tombstoneConfidentialIssue(
-                            eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any(), any());
-        }
-
-        @Test
-        void purgeConfidentialIsNoopWhenNothingStored() {
-            GitLabIssueEventDTO event = createEvent("update", "opened", true);
-            when(issueRepository.tombstoneConfidentialIssue(
-                            eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any(), any()))
-                    .thenReturn(0);
-
-            boolean purged = processor.purgeConfidential(event, createContext());
-
-            assertThat(purged).isFalse();
-        }
-
-        @Test
-        void shouldTombstoneNothingWhenTheConfidentialHookNamesNoIssueId() {
-            GitLabIssueEventDTO confidential = createEvent("update", "opened", true);
-            var attrs = Objects.requireNonNull(confidential.objectAttributes());
-            GitLabIssueEventDTO withoutId = new GitLabIssueEventDTO(
-                    confidential.objectKind(),
-                    confidential.eventType(),
-                    confidential.user(),
-                    confidential.project(),
-                    new GitLabIssueEventDTO.ObjectAttributes(
-                            null,
-                            attrs.iid(),
-                            attrs.title(),
-                            attrs.description(),
-                            attrs.state(),
-                            attrs.action(),
-                            attrs.confidential(),
-                            attrs.authorId(),
-                            attrs.assigneeId(),
-                            attrs.milestoneId(),
-                            attrs.createdAt(),
-                            attrs.updatedAt(),
-                            attrs.closedAt(),
-                            attrs.duplicatedToId(),
-                            attrs.type(),
-                            attrs.url()),
-                    confidential.labels(),
-                    confidential.assignees(),
-                    confidential.changes());
-
-            assertThat(processor.purgeConfidential(withoutId, createContext())).isFalse();
-
-            verifyNoInteractions(issueRepository);
-        }
-
-        @Test
-        void processFromSyncHidesConfidentialEvenWithoutAVersion() {
-            var syncData = new GitLabIssueProcessor.SyncIssueData(
-                    "gid://gitlab/Issue/422296",
-                    "5",
-                    "Title",
-                    "desc",
-                    "opened",
-                    true,
-                    "https://example.com",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    0,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null);
-            var result = processor.processFromSync(
-                    syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
-            verify(issueRepository)
-                    .tombstoneConfidentialIssue(eq(REPO_ID), eq(5), eq(PROVIDER_ID), eq(422296L), isNull(), any());
-            verify(issueRepository, never())
-                    .upsertCore(
-                            anyLong(),
-                            anyLong(),
-                            anyInt(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyLong(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
-        }
+    @Test
+    void shouldSkipWhenWebhookIsConfidential() {
+        assertThat(processor.process(createEvent("open", "opened", true), createContext()))
+                .isNull();
+        verifyNoInteractions(issueRepository, eventPublisher);
     }
 
-    @Nested
-    class StateMapping {
+    @Test
+    void shouldHidePublicCopyWhenHookIsConfidential() {
+        var issue = createIssueEntity();
+        when(issueRepository.lock(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(issue));
+        assertThat(processor.purgeConfidential(createEvent("update", "opened", true), createContext()))
+                .isTrue();
+        assertThat(issue.isConfidential()).isTrue();
+        assertThat(issue.getDeletedAt()).isNotNull();
+        verify(items).refresh(issue.itemKind(), List.of(issue.getId()));
+    }
 
-        @Test
-        void openedMapsToOpen() {
-            Issue issue = createIssueEntity();
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.empty())
-                    .thenReturn(Optional.of(issue));
+    @Test
+    void shouldSkipWhenConfidentialIssueHasNoStoredCopy() {
+        assertThat(processor.purgeConfidential(createEvent("update", "opened", true), createContext()))
+                .isFalse();
+    }
 
-            GitLabIssueEventDTO event = createEvent("open", "opened", false);
-            processor.process(event, createContext());
+    @Test
+    void shouldTombstoneNothingWhenTheConfidentialHookNamesNoIssueId() {
+        GitLabIssueEventDTO confidential = createEvent("update", "opened", true);
+        var attrs = Objects.requireNonNull(confidential.objectAttributes());
+        GitLabIssueEventDTO withoutId = new GitLabIssueEventDTO(
+                confidential.objectKind(),
+                confidential.eventType(),
+                confidential.user(),
+                confidential.project(),
+                new GitLabIssueEventDTO.ObjectAttributes(
+                        null,
+                        attrs.iid(),
+                        attrs.title(),
+                        attrs.description(),
+                        attrs.state(),
+                        attrs.action(),
+                        attrs.confidential(),
+                        attrs.authorId(),
+                        attrs.assigneeId(),
+                        attrs.milestoneId(),
+                        attrs.createdAt(),
+                        attrs.updatedAt(),
+                        attrs.closedAt(),
+                        attrs.duplicatedToId(),
+                        attrs.type(),
+                        attrs.url()),
+                confidential.labels(),
+                confidential.assignees(),
+                confidential.changes());
 
-            verify(issueRepository)
-                    .upsertCore(
-                            eq(RAW_ISSUE_ID),
-                            eq(PROVIDER_ID),
-                            eq(ISSUE_IID),
-                            any(),
-                            any(),
-                            eq("OPEN"),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(REPO_ID),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
-        }
+        assertThat(processor.purgeConfidential(withoutId, createContext())).isFalse();
 
-        @Test
-        void closedMapsToClosed() {
-            Issue issue = createIssueEntity();
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.empty())
-                    .thenReturn(Optional.of(issue));
+        verifyNoInteractions(issueRepository);
+    }
 
-            GitLabIssueEventDTO event = createEvent("close", "closed", false);
-            processor.process(event, createContext());
+    @Test
+    void shouldHideConfidentialIssueWhenSyncHasNoVersion() {
 
-            verify(issueRepository)
-                    .upsertCore(
-                            eq(RAW_ISSUE_ID),
-                            eq(PROVIDER_ID),
-                            eq(ISSUE_IID),
-                            any(),
-                            any(),
-                            eq("CLOSED"),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(REPO_ID),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
-        }
+        var issue = createIssueEntity();
+        when(issueRepository.lock(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(issue));
+        var syncData = new GitLabIssueProcessor.SyncIssueData(
+                "gid://gitlab/Issue/422296",
+                "5",
+                "Title",
+                "desc",
+                "opened",
+                true,
+                "https://example.com",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null);
+        var result = processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
 
-        @Test
-        void nullStateDefaultsToOpen() {
-            Issue issue = createIssueEntity();
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.empty())
-                    .thenReturn(Optional.of(issue));
+        assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
 
-            GitLabIssueEventDTO event = createEvent("open", null, false);
-            processor.process(event, createContext());
+        assertThat(issue.getDeletedAt()).isNotNull();
+    }
 
-            verify(issueRepository)
-                    .upsertCore(
-                            eq(RAW_ISSUE_ID),
-                            eq(PROVIDER_ID),
-                            eq(ISSUE_IID),
-                            any(),
-                            any(),
-                            eq("OPEN"),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(REPO_ID),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
-        }
+    @ParameterizedTest
+    @CsvSource(
+            value = {"opened,OPENED", "closed,CLOSED", "null,OPENED"},
+            nullValues = "null")
+    void shouldStoreStateWhenHookCreatesIssue(@Nullable String state, GitLabIssue.State expected) {
+        newRow();
+        var result = Objects.requireNonNull(processor.process(createEvent("open", state, false), createContext()));
+        assertThat(result.getState()).isEqualTo(expected);
+        verify(eventPublisher).publishEvent(any(ScmDomainEvent.IssueCreated.class));
     }
 
     @ParameterizedTest
@@ -448,179 +228,121 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
     void shouldKeepStoredIssueWhenHookHasAnEqualOrOlderVersion(long secondsNewer) {
         GitLabIssueEventDTO replay = createEvent("update", "opened", false);
         Instant version = Instant.parse("2026-01-31T18:03:35Z");
-        Issue stored = createIssueEntity();
+        GitLabIssue stored = createIssueEntity();
         stored.setTitle("Newer title");
-        stored.setBody("Newer body");
+        stored.setDescription("Newer body");
         stored.setUpdatedAt(version.plusSeconds(secondsNewer));
-        when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(stored));
+        when(issueRepository.lock(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(stored));
 
         assertThat(processor.process(replay, createContext())).isSameAs(stored);
 
         assertThat(stored.getTitle()).isEqualTo("Newer title");
-        assertThat(stored.getBody()).isEqualTo("Newer body");
+        assertThat(stored.getDescription()).isEqualTo("Newer body");
         verifyNoInteractions(gitLabUserService);
     }
 
-    @Nested
-    class WebhookProcessing {
+    @Test
+    void shouldSkipWhenHookHasNoId() {
+        var attrs = new GitLabIssueEventDTO.ObjectAttributes(
+                null, null, "Title", "desc", "opened", "open", false, 90001L, null, null, null, null, null, null, null,
+                null);
+        GitLabIssueEventDTO event =
+                new GitLabIssueEventDTO("issue", "issue", createUser(), createProject(), attrs, null, null, null);
 
-        @Test
-        void processCreatesNewIssue() {
-            Issue issue = createIssueEntity();
-            // The locked read finds nothing; the read after the upsert finds the issue.
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.empty())
-                    .thenReturn(Optional.of(issue));
+        GitLabIssue result = processor.process(event, createContext());
 
-            User author = createUserEntity();
-            when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), eq(PROVIDER_ID)))
-                    .thenReturn(author);
+        assertThat(result).isNull();
+    }
 
-            GitLabIssueEventDTO event = createEvent("open", "opened", false);
-            Issue result = processor.process(event, createContext());
+    @Test
+    void shouldPublishCloseWhenHookClosesIssue() {
+        GitLabIssue issue = createIssueEntity();
 
-            assertThat(result).isNotNull();
-            assertThat(result.getProviderId()).isEqualTo(gitLabProvider.getId());
+        when(issueRepository.lock(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(issue));
+        User author = createUserEntity();
+        when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), eq(PROVIDER_ID)))
+                .thenReturn(author);
 
-            ArgumentCaptor<ScmDomainEvent.IssueCreated> eventCaptor =
-                    ArgumentCaptor.forClass(ScmDomainEvent.IssueCreated.class);
-            verify(eventPublisher).publishEvent(eventCaptor.capture());
-        }
+        GitLabIssueEventDTO event = createEvent("close", "closed", false);
+        GitLabIssue result = processor.processClosed(event, createContext());
 
-        @Test
-        void processMissingIdSkips() {
-            var attrs = new GitLabIssueEventDTO.ObjectAttributes(
-                    null, null, "Title", "desc", "opened", "open", false, 90001L, null, null, null, null, null, null,
-                    null, null);
-            GitLabIssueEventDTO event =
-                    new GitLabIssueEventDTO("issue", "issue", createUser(), createProject(), attrs, null, null, null);
+        assertThat(result).isNotNull();
 
-            Issue result = processor.process(event, createContext());
+        ArgumentCaptor<Object> eventCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue()).isInstanceOf(ScmDomainEvent.IssueClosed.class);
+    }
 
-            assertThat(result).isNull();
-        }
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "null",
+            value = {"null, COMPLETED", "422297, DUPLICATE"})
+    void shouldStoreTheStateReasonTheSyncStoresWhenWebhookClosesAnIssue(
+            @Nullable Long duplicatedToId, String stateReason) {
+        when(issueRepository.lock(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(createIssueEntity()));
+        var closed = createEvent("close", "closed", false);
+        var attrs = Objects.requireNonNull(closed.objectAttributes());
+        var duplicateAware = new GitLabIssueEventDTO(
+                closed.objectKind(),
+                closed.eventType(),
+                closed.user(),
+                closed.project(),
+                new GitLabIssueEventDTO.ObjectAttributes(
+                        attrs.id(),
+                        attrs.iid(),
+                        attrs.title(),
+                        attrs.description(),
+                        attrs.state(),
+                        attrs.action(),
+                        attrs.confidential(),
+                        attrs.authorId(),
+                        attrs.assigneeId(),
+                        attrs.milestoneId(),
+                        attrs.createdAt(),
+                        attrs.updatedAt(),
+                        attrs.closedAt(),
+                        duplicatedToId,
+                        "Issue",
+                        attrs.url()),
+                closed.labels(),
+                closed.assignees(),
+                closed.changes());
 
-        @Test
-        void processClosedPublishesEvent() {
-            Issue issue = createIssueEntity();
-            // The fetch after the upsert reads the close.
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.of(issue))
-                    .thenAnswer(ignored -> {
-                        issue.setState(Issue.State.CLOSED);
-                        return Optional.of(issue);
-                    });
+        assertThat(Objects.requireNonNull(processor.processClosed(duplicateAware, createContext()))
+                        .isClosedAsDuplicate())
+                .isEqualTo(stateReason.equals("DUPLICATE"));
+    }
 
-            User author = createUserEntity();
-            when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), eq(PROVIDER_ID)))
-                    .thenReturn(author);
+    @Test
+    void shouldPublishReopenWhenHookReopensIssue() {
+        GitLabIssue issue = createIssueEntity();
+        when(issueRepository.lock(REPO_ID, ISSUE_IID))
+                .thenReturn(Optional.of(issue))
+                .thenReturn(Optional.of(issue));
 
-            GitLabIssueEventDTO event = createEvent("close", "closed", false);
-            Issue result = processor.processClosed(event, createContext());
+        User author = createUserEntity();
+        when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), eq(PROVIDER_ID)))
+                .thenReturn(author);
 
-            assertThat(result).isNotNull();
+        GitLabIssueEventDTO event = createEvent("reopen", "opened", false);
+        GitLabIssue result = processor.processReopened(event, createContext());
 
-            ArgumentCaptor<Object> eventCaptor = ArgumentCaptor.forClass(Object.class);
-            verify(eventPublisher).publishEvent(eventCaptor.capture());
-            assertThat(eventCaptor.getValue()).isInstanceOf(ScmDomainEvent.IssueClosed.class);
-        }
+        assertThat(result).isNotNull();
 
-        @ParameterizedTest
-        @CsvSource(
-                nullValues = "null",
-                value = {"null, COMPLETED", "422297, DUPLICATE"})
-        void shouldStoreTheStateReasonTheSyncStoresWhenWebhookClosesAnIssue(
-                @Nullable Long duplicatedToId, String stateReason) {
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.of(createIssueEntity()));
-            var closed = createEvent("close", "closed", false);
-            var attrs = Objects.requireNonNull(closed.objectAttributes());
-            var duplicateAware = new GitLabIssueEventDTO(
-                    closed.objectKind(),
-                    closed.eventType(),
-                    closed.user(),
-                    closed.project(),
-                    new GitLabIssueEventDTO.ObjectAttributes(
-                            attrs.id(),
-                            attrs.iid(),
-                            attrs.title(),
-                            attrs.description(),
-                            attrs.state(),
-                            attrs.action(),
-                            attrs.confidential(),
-                            attrs.authorId(),
-                            attrs.assigneeId(),
-                            attrs.milestoneId(),
-                            attrs.createdAt(),
-                            attrs.updatedAt(),
-                            attrs.closedAt(),
-                            duplicatedToId,
-                            "Issue",
-                            attrs.url()),
-                    closed.labels(),
-                    closed.assignees(),
-                    closed.changes());
-
-            processor.processClosed(duplicateAware, createContext());
-
-            verify(issueRepository)
-                    .upsertCore(
-                            eq(RAW_ISSUE_ID),
-                            eq(PROVIDER_ID),
-                            eq(ISSUE_IID),
-                            any(),
-                            any(),
-                            eq("CLOSED"),
-                            eq(stateReason),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(REPO_ID),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
-        }
-
-        @Test
-        void processReopenedPublishesEvent() {
-            Issue issue = createIssueEntity();
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.of(issue))
-                    .thenReturn(Optional.of(issue));
-
-            User author = createUserEntity();
-            when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), eq(PROVIDER_ID)))
-                    .thenReturn(author);
-
-            GitLabIssueEventDTO event = createEvent("reopen", "opened", false);
-            Issue result = processor.processReopened(event, createContext());
-
-            assertThat(result).isNotNull();
-
-            ArgumentCaptor<Object> eventCaptor = ArgumentCaptor.forClass(Object.class);
-            verify(eventPublisher, times(2)).publishEvent(eventCaptor.capture());
-            assertThat(eventCaptor.getAllValues())
-                    .extracting(Object::getClass)
-                    .containsExactlyInAnyOrder(ScmDomainEvent.IssueUpdated.class, ScmDomainEvent.IssueReopened.class);
-        }
+        ArgumentCaptor<Object> eventCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, times(2)).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getAllValues())
+                .extracting(Object::getClass)
+                .containsExactlyInAnyOrder(ScmDomainEvent.IssueUpdated.class, ScmDomainEvent.IssueReopened.class);
     }
 
     @Nested
     class ProcessUpdated {
 
         @Test
-        void publishesIssueUpdatedNamingWhatTheChangesDiffSaysMoved() {
-            Issue issue = createIssueEntity();
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
+        void shouldReportChangedFieldsWhenTitleChanges() {
+            GitLabIssue issue = createIssueEntity();
+            when(issueRepository.lock(REPO_ID, ISSUE_IID))
                     .thenReturn(Optional.of(issue))
                     .thenReturn(Optional.of(issue));
             when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), eq(PROVIDER_ID)))
@@ -635,9 +357,9 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         }
 
         @Test
-        void publishesNothingWhenTheUpdateMovedNoFieldTheDomainNames() {
-            Issue issue = createIssueEntity();
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
+        void shouldPublishNothingWhenNoReviewFieldChanges() {
+            GitLabIssue issue = createIssueEntity();
+            when(issueRepository.lock(REPO_ID, ISSUE_IID))
                     .thenReturn(Optional.of(issue))
                     .thenReturn(Optional.of(issue));
             when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), eq(PROVIDER_ID)))
@@ -653,9 +375,9 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         }
 
         @Test
-        void publishesOneIssueUpdatedForALabelAndAssigneeEditTogether() {
-            Issue issue = createIssueEntity();
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
+        void shouldPublishOneUpdateWhenLabelsAndAssigneesChange() {
+            GitLabIssue issue = createIssueEntity();
+            when(issueRepository.lock(REPO_ID, ISSUE_IID))
                     .thenReturn(Optional.of(issue))
                     .thenReturn(Optional.of(issue));
             when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), eq(PROVIDER_ID)))
@@ -689,8 +411,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
 
         private static final Instant STORED_VERSION = Instant.parse("2026-01-31T18:03:35Z");
 
-        private Issue anotherIssue() {
-            Issue other = createIssueEntity();
+        private GitLabIssue anotherIssue() {
+            GitLabIssue other = createIssueEntity();
             other.setNativeId(RAW_ISSUE_ID + 1);
             other.setTitle("The deleted issue");
             other.setUpdatedAt(STORED_VERSION);
@@ -700,11 +422,10 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         @ParameterizedTest
         @CsvSource({"open, opened", "update, opened", "close, closed", "reopen, opened"})
         void shouldRefuseAHookWhenItsNumberHoldsAnotherIssue(String action, String state) {
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.of(anotherIssue()));
+            when(issueRepository.lock(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(anotherIssue()));
             GitLabIssueEventDTO event = createEvent(action, state, false);
 
-            Issue result = switch (action) {
+            GitLabIssue result = switch (action) {
                 case "update" -> processor.processUpdated(event, createContext());
                 case "close" -> processor.processClosed(event, createContext());
                 case "reopen" -> processor.processReopened(event, createContext());
@@ -713,19 +434,17 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
 
             assertThat(result).isNull();
             verifyNoCoreWrite();
-            verify(issueRepository, never()).save(any(Issue.class));
-            verifyNoInteractions(eventPublisher, gitLabUserService, labelRepository);
+            verify(issueRepository, never()).save(any(GitLabIssue.class));
+            verifyNoInteractions(eventPublisher, gitLabUserService, labels);
         }
 
         @ParameterizedTest
         @CsvSource({"-60", "0", "60"})
         void shouldRefuseASyncReadOfAnyVersionWhenItsNumberHoldsAnotherIssue(long secondsNewer) {
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.of(anotherIssue()));
+            when(issueRepository.lock(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(anotherIssue()));
 
             var result = processor.processFromSync(
-                    syncData(STORED_VERSION.plusSeconds(secondsNewer)),
-                    ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
+                    syncData(STORED_VERSION.plusSeconds(secondsNewer)), ProcessingContext.forSync(1L, testRepo));
 
             assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
             verifyNoCoreWrite();
@@ -733,95 +452,47 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldRefuseAHookWhenAnotherIssueTookTheEmptyNumberFirst() {
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.empty())
-                    .thenReturn(Optional.of(anotherIssue()));
-            whenTheGuardedWriteIsRefused();
-
-            Issue result = processor.process(createEvent("open", "opened", false), createContext());
-
-            assertThat(result).isNull();
-            verifyNoInteractions(eventPublisher);
-        }
-
-        @Test
-        void shouldRefuseASyncReadWhenAnotherIssueTookTheEmptyNumberFirst() {
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.empty())
-                    .thenReturn(Optional.of(anotherIssue()));
-            whenTheGuardedWriteIsRefused();
-
-            var result = processor.processFromSync(
-                    syncData(STORED_VERSION), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
-            verifyNoInteractions(eventPublisher);
-        }
-
-        @Test
-        void shouldWriteOnlyTheRowOfItsOwnIssue() {
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.empty())
-                    .thenReturn(Optional.of(createIssueEntity()));
-
-            processor.processFromSync(
-                    syncData(STORED_VERSION), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-            processor.process(createEvent("open", "opened", false), createContext());
-
-            verify(issueRepository, times(2))
-                    .upsertCore(
-                            anyLong(), anyLong(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(),
-                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), eq(true), any());
-        }
-
-        @Test
         void shouldTombstoneNothingWhenTheConfidentialHookNamesAnotherIssue() {
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.of(anotherIssue()));
+            when(issueRepository.lock(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(anotherIssue()));
 
             boolean purged = processor.purgeConfidential(createEvent("update", "opened", true), createContext());
 
             assertThat(purged).isFalse();
-            verify(issueRepository)
-                    .tombstoneConfidentialIssue(
-                            eq(REPO_ID), eq(ISSUE_IID), eq(PROVIDER_ID), eq(RAW_ISSUE_ID), any(), any());
-            verify(issueRepository, never()).tombstoneIssuesByRepositoryIdAndNumbers(any(), any(), any());
+            verifyNoCoreWrite();
         }
 
-        private void whenTheGuardedWriteIsRefused() {
-            when(issueRepository.upsertCore(
-                            anyLong(), anyLong(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(),
-                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), eq(true), any()))
-                    .thenReturn(0);
+        @ParameterizedTest
+        @CsvSource({"true", "false"})
+        void shouldRefuseWhenAnotherIssueTookTheEmptyNumberFirst(boolean sync) {
+            when(issueRepository.lock(REPO_ID, ISSUE_IID))
+                    .thenReturn(Optional.empty())
+                    .thenReturn(Optional.of(anotherIssue()));
+            if (sync)
+                assertThat(processor.processFromSync(syncData(STORED_VERSION), ProcessingContext.forSync(1L, testRepo)))
+                        .isInstanceOf(GitLabItemWrite.HeldByAnother.class);
+            else
+                assertThat(processor.process(createEvent("open", "opened", false), createContext()))
+                        .isNull();
+            verifyNoCoreWrite();
+            verifyNoInteractions(eventPublisher, gitLabUserService);
         }
 
         private void verifyNoCoreWrite() {
-            verify(issueRepository, never())
-                    .upsertCore(
-                            anyLong(),
-                            anyLong(),
-                            anyInt(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyLong(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
+            verify(issueRepository, never()).saveAndFlush(any(GitLabIssue.class));
+        }
+
+        @Test
+        void shouldFillWithoutEventsWhenVersionEqualsPlaceholder() {
+            var issue = createIssueEntity();
+            issue.setTitle(null);
+            issue.setAuthor(null);
+            issue.setUpdatedAt(STORED_VERSION);
+            when(issueRepository.lock(REPO_ID, ISSUE_IID)).thenReturn(Optional.of(issue));
+            processor.processFromSync(syncData(STORED_VERSION), ProcessingContext.forSync(1L, testRepo));
+            assertThat(issue.getTitle()).isEqualTo("The new issue");
+            assertThat(issue.getDescription()).isEqualTo("Details");
+            assertThat(issue.getWebUrl()).isEqualTo("https://example.com");
+            verifyNoInteractions(eventPublisher);
         }
 
         private GitLabIssueProcessor.SyncIssueData syncData(Instant updatedAt) {
@@ -829,7 +500,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                     "gid://gitlab/Issue/" + RAW_ISSUE_ID,
                     String.valueOf(ISSUE_IID),
                     "The new issue",
-                    null,
+                    "Details",
                     "opened",
                     false,
                     "https://example.com",
@@ -851,756 +522,219 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         }
     }
 
-    @Nested
-    class SyncProcessing {
+    @ParameterizedTest
+    @CsvSource({"invalid-id, 5", "gid://gitlab/Issue/422296, not-a-number"})
+    void shouldSkipTheIssueWhenItsGlobalIdOrIidIsMalformed(String globalId, String iid) {
+        var syncData = new GitLabIssueProcessor.SyncIssueData(
+                globalId,
+                iid,
+                "Title",
+                null,
+                "opened",
+                false,
+                "https://example.com",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null);
+        var result = processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
 
-        @Test
-        void processFromSyncCreatesIssue() {
-            Issue issue = createIssueEntity();
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.empty())
-                    .thenReturn(Optional.of(issue));
+        assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
+    }
 
-            User author = createUserEntity();
-            when(gitLabUserService.findOrCreateUser(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
-                    .thenReturn(author);
+    @ParameterizedTest
+    @EnumSource(
+            value = GitLabIssue.State.class,
+            names = {"OPENED", "CLOSED"})
+    void shouldNotPublishAnUpdateForAnUnchangedExistingIssue(GitLabIssue.State state) {
+        GitLabIssue issue = createIssueEntity();
+        issue.setTitle("Title");
+        issue.setState(state);
+        // GitLabIssue already exists
+        when(issueRepository.lock(REPO_ID, ISSUE_IID))
+                .thenReturn(Optional.of(issue))
+                .thenReturn(Optional.of(issue));
 
-            var syncData = new GitLabIssueProcessor.SyncIssueData(
-                    "gid://gitlab/Issue/422296",
-                    "5",
-                    "Feature: Add user authentication",
-                    "Implement OAuth2 authentication flow",
-                    "opened",
-                    false,
-                    "https://gitlab.lrz.de/hephaestustest/demo-repository/-/issues/5",
-                    "2026-01-31T18:03:35Z",
-                    "2026-01-31T18:03:35Z",
-                    null,
-                    "gid://gitlab/User/90001",
-                    "ab12cde",
-                    "Muster, Max (Erika)",
-                    "https://gitlab.lrz.de/uploads/avatar.png",
-                    "https://gitlab.lrz.de/ab12cde",
-                    null,
-                    0,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null);
-            Issue result = processor
-                    .processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB))
-                    .item();
+        var syncData = new GitLabIssueProcessor.SyncIssueData(
+                "gid://gitlab/Issue/422296",
+                "5",
+                "Title",
+                null,
+                state.name(),
+                false,
+                "https://example.com",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null);
+        processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
 
-            assertThat(result).isNotNull();
-            assertThat(result.getProviderId()).isEqualTo(gitLabProvider.getId());
+        verify(eventPublisher, never()).publishEvent(any(ScmDomainEvent.IssueUpdated.class));
+    }
 
-            verify(issueRepository)
-                    .upsertCore(
-                            eq(RAW_ISSUE_ID),
-                            eq(PROVIDER_ID),
-                            eq(ISSUE_IID),
-                            any(),
-                            any(),
-                            eq("OPEN"),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(REPO_ID),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
-        }
+    @ParameterizedTest
+    @EnumSource(
+            value = GitLabIssue.State.class,
+            names = {"OPENED", "CLOSED"})
+    void shouldPublishSyncDiscoveredBodyChangesForExistingIssues(GitLabIssue.State state) {
+        GitLabIssue previous = createIssueEntity();
+        previous.setState(state);
+        previous.setDescription("Unconfirmed outcome");
+        GitLabIssue current = createIssueEntity();
+        current.setState(state);
+        current.setDescription("Outcome confirmed");
+        when(issueRepository.lock(REPO_ID, ISSUE_IID))
+                .thenReturn(Optional.of(previous))
+                .thenReturn(Optional.of(current));
+        var syncData = new GitLabIssueProcessor.SyncIssueData(
+                "gid://gitlab/Issue/422296",
+                "5",
+                current.getTitle(),
+                current.getDescription(),
+                state.name(),
+                false,
+                "https://example.com",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null);
 
-        @ParameterizedTest
-        @CsvSource({"invalid-id, 5", "gid://gitlab/Issue/422296, not-a-number"})
-        void shouldSkipTheIssueWhenItsGlobalIdOrIidIsMalformed(String globalId, String iid) {
-            var syncData = new GitLabIssueProcessor.SyncIssueData(
-                    globalId,
-                    iid,
-                    "Title",
-                    null,
-                    "opened",
-                    false,
-                    "https://example.com",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    0,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null);
-            var result = processor.processFromSync(
-                    syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
+        processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
 
-            assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
-        }
+        var event = ArgumentCaptor.forClass(ScmDomainEvent.IssueUpdated.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().changedFields()).containsExactly("body");
+        assertThat(event.getValue().context().isSync()).isTrue();
 
-        @Test
-        void processFromSyncPublishesCreatedEvent() {
-            Issue issue = createIssueEntity();
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.empty())
-                    .thenReturn(Optional.of(issue));
+        assertThat(previous.getState()).isEqualTo(state);
+    }
 
-            var syncData = new GitLabIssueProcessor.SyncIssueData(
-                    "gid://gitlab/Issue/422296",
-                    "5",
-                    "Title",
-                    null,
-                    "opened",
-                    false,
-                    "https://example.com",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    0,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null);
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
+    @ParameterizedTest
+    @CsvSource(
+            value = {"null,COMPLETED", "gid://gitlab/Issue/1,DUPLICATE"},
+            nullValues = "null")
+    void shouldReportReasonWhenSyncClosesIssue(@Nullable String duplicate, String expected) {
+        newRow();
+        var data = new GitLabIssueProcessor.SyncIssueData(
+                "gid://gitlab/Issue/422296",
+                "5",
+                "Title",
+                null,
+                "closed",
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                0,
+                null,
+                null,
+                null,
+                "TEST_CASE",
+                duplicate);
+        var issue = Objects.requireNonNull(processor
+                .processFromSync(data, ProcessingContext.forSync(1L, testRepo))
+                .item());
+        assertThat(issue.getType()).isEqualTo("Test Case");
+        assertThat(issue.isClosedAsDuplicate()).isEqualTo(expected.equals("DUPLICATE"));
+        verify(eventPublisher).publishEvent(any(ScmDomainEvent.IssueCreated.class));
+        verify(eventPublisher).publishEvent(any(ScmDomainEvent.IssueClosed.class));
+    }
 
-            ArgumentCaptor<ScmDomainEvent.IssueCreated> eventCaptor =
-                    ArgumentCaptor.forClass(ScmDomainEvent.IssueCreated.class);
-            verify(eventPublisher).publishEvent(eventCaptor.capture());
-        }
-
-        @Test
-        void processFromSyncLinksMilestone() {
-            Issue issue = createIssueEntity();
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.empty())
-                    .thenReturn(Optional.of(issue));
-
-            Milestone milestone = new Milestone();
-            milestone.setId(42L);
-            milestone.setNumber(3);
-            when(milestoneRepository.findByNumberAndRepositoryId(3, REPO_ID)).thenReturn(Optional.of(milestone));
-
-            var syncData = new GitLabIssueProcessor.SyncIssueData(
-                    "gid://gitlab/Issue/422296",
-                    "5",
-                    "Title",
-                    null,
-                    "opened",
-                    false,
-                    "https://example.com",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    0,
-                    null,
-                    null,
-                    milestoneOfItem(3),
-                    null,
-                    null);
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            verify(issueRepository)
-                    .upsertCore(
-                            eq(RAW_ISSUE_ID),
-                            eq(PROVIDER_ID),
-                            eq(ISSUE_IID),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(REPO_ID),
-                            eq(42L),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
-        }
-
-        @Test
-        void shouldStoreAndLinkTheMilestoneOfTheAnswerWhenItIsNotKnownYet() {
-            Issue issue = createIssueEntity();
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.empty())
-                    .thenReturn(Optional.of(issue));
-
-            Milestone milestone = new Milestone();
-            milestone.setId(43L);
-            when(milestoneRepository.findByNumberAndRepositoryId(99, REPO_ID))
-                    .thenReturn(Optional.empty())
-                    .thenReturn(Optional.of(milestone));
-
-            var syncData = new GitLabIssueProcessor.SyncIssueData(
-                    "gid://gitlab/Issue/422296",
-                    "5",
-                    "Title",
-                    null,
-                    "opened",
-                    false,
-                    "https://example.com",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    0,
-                    null,
-                    null,
-                    milestoneOfItem(99),
-                    null,
-                    null);
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            verify(issueRepository)
-                    .upsertCore(
-                            eq(RAW_ISSUE_ID),
-                            eq(PROVIDER_ID),
-                            eq(ISSUE_IID),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(REPO_ID),
-                            eq(43L),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
-            verify(milestoneRepository)
-                    .insertIfAbsent(
-                            eq(7099L),
-                            eq(PROVIDER_ID),
-                            eq(99),
-                            eq("Sprint"),
-                            any(),
-                            eq("OPEN"),
-                            any(),
-                            any(),
-                            eq(REPO_ID),
-                            any(),
-                            any(),
-                            any());
-        }
-
-        @Test
-        void processFromSyncWithoutMilestone() {
-            Issue issue = createIssueEntity();
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.empty())
-                    .thenReturn(Optional.of(issue));
-
-            var syncData = new GitLabIssueProcessor.SyncIssueData(
-                    "gid://gitlab/Issue/422296",
-                    "5",
-                    "Title",
-                    null,
-                    "opened",
-                    false,
-                    "https://example.com",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    0,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null);
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            verify(milestoneRepository, never()).findByNumberAndRepositoryId(anyInt(), anyLong());
-        }
-
-        @ParameterizedTest
-        @EnumSource(
-                value = Issue.State.class,
-                names = {"OPEN", "CLOSED"})
-        void shouldNotPublishAnUpdateForAnUnchangedExistingIssue(Issue.State state) {
-            Issue issue = createIssueEntity();
-            issue.setState(state);
-            // Issue already exists
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.of(issue))
-                    .thenReturn(Optional.of(issue));
-
-            var syncData = new GitLabIssueProcessor.SyncIssueData(
-                    "gid://gitlab/Issue/422296",
-                    "5",
-                    "Title",
-                    null,
-                    state.name(),
-                    false,
-                    "https://example.com",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    0,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null);
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            verify(eventPublisher, never()).publishEvent(any(ScmDomainEvent.IssueUpdated.class));
-        }
-
-        @ParameterizedTest
-        @EnumSource(
-                value = Issue.State.class,
-                names = {"OPEN", "CLOSED"})
-        void shouldPublishSyncDiscoveredBodyChangesForExistingIssues(Issue.State state) {
-            Issue previous = createIssueEntity();
-            previous.setState(state);
-            previous.setBody("Unconfirmed outcome");
-            Issue current = createIssueEntity();
-            current.setState(state);
-            current.setBody("Outcome confirmed");
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.of(previous))
-                    .thenReturn(Optional.of(current));
-            var syncData = new GitLabIssueProcessor.SyncIssueData(
-                    "gid://gitlab/Issue/422296",
-                    "5",
-                    current.getTitle(),
-                    current.getBody(),
-                    state.name(),
-                    false,
-                    "https://example.com",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    0,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null);
-
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            var event = ArgumentCaptor.forClass(ScmDomainEvent.IssueUpdated.class);
-            verify(eventPublisher).publishEvent(event.capture());
-            assertThat(event.getValue().changedFields()).containsExactly("body");
-            assertThat(event.getValue().context().isSync()).isTrue();
-            assertThat(event.getValue().issue().state()).isEqualTo(state);
-        }
-
-        @Test
-        void shouldMapCompletedStateReasonWhenClosedWithNoOtherSignal() {
-            var syncData = new GitLabIssueProcessor.SyncIssueData(
-                    "gid://gitlab/Issue/422296",
-                    "5",
-                    "Title",
-                    null,
-                    "closed",
-                    false,
-                    "https://example.com",
-                    null,
-                    null,
-                    "2026-02-01T10:00:00Z",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    0,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null);
-
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            verify(issueRepository)
-                    .upsertCore(
-                            eq(RAW_ISSUE_ID),
-                            eq(PROVIDER_ID),
-                            eq(ISSUE_IID),
-                            any(),
-                            any(),
-                            eq("CLOSED"),
-                            eq("COMPLETED"),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(REPO_ID),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
-        }
-
-        @Test
-        void shouldMapDuplicateStateReasonWhenClosedAsDuplicateOfPresent() {
-            var syncData = new GitLabIssueProcessor.SyncIssueData(
-                    "gid://gitlab/Issue/422296",
-                    "5",
-                    "Title",
-                    null,
-                    "closed",
-                    false,
-                    "https://example.com",
-                    null,
-                    null,
-                    "2026-02-01T10:00:00Z",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    0,
-                    null,
-                    null,
-                    null,
-                    null,
-                    "gid://gitlab/Issue/999");
-
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            verify(issueRepository)
-                    .upsertCore(
-                            eq(RAW_ISSUE_ID),
-                            eq(PROVIDER_ID),
-                            eq(ISSUE_IID),
-                            any(),
-                            any(),
-                            eq("CLOSED"),
-                            eq("DUPLICATE"),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(REPO_ID),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
-        }
-
-        @Test
-        void shouldResolveIssueTypeIdWhenTypeNameMatches() {
-            Organization organization = new Organization();
-            organization.setId(42L);
-            testRepo.setOrganization(organization);
-
-            IssueType taskType = new IssueType();
-            taskType.setId(1L);
-            taskType.setNativeId("gid://gitlab/IssueType/1");
-
-            when(issueTypeRepository.findByOrganizationIdAndNameIgnoreCase(42L, "Task"))
-                    .thenReturn(Optional.of(taskType));
-
-            var syncData = new GitLabIssueProcessor.SyncIssueData(
-                    "gid://gitlab/Issue/422296",
-                    "5",
-                    "Title",
-                    null,
-                    "opened",
-                    false,
-                    "https://example.com",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    0,
-                    null,
-                    null,
-                    null,
-                    "TASK",
-                    null);
-
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            verify(issueRepository)
-                    .upsertCore(
-                            eq(RAW_ISSUE_ID),
-                            eq(PROVIDER_ID),
-                            eq(ISSUE_IID),
-                            any(),
-                            any(),
-                            eq("OPEN"),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(REPO_ID),
-                            any(),
-                            eq(1L),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
-        }
-
-        @Test
-        void shouldHumaniseMultiWordTypeNameBeforeLookup() {
-            // Multiword issue types exercise underscore-to-space conversion before case-insensitive lookup.
-            var organization = new Organization();
-            organization.setId(42L);
-            testRepo.setOrganization(organization);
-
-            IssueType testCaseType = new IssueType();
-            testCaseType.setId(7L);
-            testCaseType.setNativeId("gid://gitlab/IssueType/7");
-            when(issueTypeRepository.findByOrganizationIdAndNameIgnoreCase(42L, "Test Case"))
-                    .thenReturn(Optional.of(testCaseType));
-
-            processor.processFromSync(
-                    syncDataWithType("TEST_CASE"),
-                    ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            verify(issueTypeRepository).findByOrganizationIdAndNameIgnoreCase(42L, "Test Case");
-            verify(issueRepository)
-                    .upsertCore(
-                            eq(RAW_ISSUE_ID),
-                            eq(PROVIDER_ID),
-                            eq(ISSUE_IID),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(REPO_ID),
-                            any(),
-                            eq(7L),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
-        }
-
-        @Test
-        void shouldFallBackToProviderScopedLookupForSubgroupOrg() {
-            // A subgroup org has no issue types of its own: the org-scoped lookup misses, and the
-            // nearest parent group's type answers.
-            var organization = new Organization();
-            organization.setId(99L);
-            testRepo.setOrganization(organization);
-
-            when(issueTypeRepository.findByOrganizationIdAndNameIgnoreCase(99L, "Task"))
-                    .thenReturn(Optional.empty());
-            IssueType parentGroups = new IssueType();
-            parentGroups.setId(101L);
-            parentGroups.setNativeId("gid://gitlab/IssueType/global-1");
-            when(issueTypeRepository.findInNearestParentGroupByName(99L, "Task"))
-                    .thenReturn(Optional.of(parentGroups));
-
-            processor.processFromSync(
-                    syncDataWithType("TASK"), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            verify(issueTypeRepository).findInNearestParentGroupByName(99L, "Task");
-            verify(issueRepository)
-                    .upsertCore(
-                            eq(RAW_ISSUE_ID),
-                            eq(PROVIDER_ID),
-                            eq(ISSUE_IID),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(REPO_ID),
-                            any(),
-                            eq(101L),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
-        }
-
-        @Test
-        void shouldResolveNullIssueTypeWhenOrganizationMissing() {
-            testRepo.setOrganization(null);
-
-            processor.processFromSync(
-                    syncDataWithType("TASK"), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            verify(issueRepository)
-                    .upsertCore(
-                            eq(RAW_ISSUE_ID),
-                            eq(PROVIDER_ID),
-                            eq(ISSUE_IID),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(REPO_ID),
-                            any(),
-                            eq((Long) null),
-                            any(),
-                            any(),
-                            any(),
-                            anyBoolean(),
-                            any());
-        }
-
-        private GitLabIssueProcessor.SyncIssueData syncDataWithType(String typeName) {
-            return new GitLabIssueProcessor.SyncIssueData(
-                    "gid://gitlab/Issue/422296",
-                    "5",
-                    "Title",
-                    null,
-                    "opened",
-                    false,
-                    "https://example.com",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    0,
-                    null,
-                    null,
-                    null,
-                    typeName,
-                    null);
-        }
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void shouldLinkOnlyTheReportedMilestoneWhenSyncReadsAnIssue(boolean named) {
+        newRow();
+        var dto = named ? milestoneOfItem(1) : null;
+        var milestone = named ? new GitLabMilestone() : null;
+        if (milestone != null) milestone.setTitle("Sprint");
+        when(milestones.findOrCreate(dto, testRepo)).thenReturn(milestone);
+        var data = new GitLabIssueProcessor.SyncIssueData(
+                "gid://gitlab/Issue/422296",
+                "5",
+                "Title",
+                null,
+                "opened",
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                0,
+                null,
+                null,
+                dto,
+                null,
+                null);
+        var result = Objects.requireNonNull(processor
+                .processFromSync(data, ProcessingContext.forSync(1L, testRepo))
+                .item());
+        assertThat(result.getMilestone()).isSameAs(milestone);
     }
 
     private ProcessingContext createContext() {
-        return ProcessingContext.forWebhook(1L, testRepo, "open", IdentityProviderType.GITLAB);
+        return ProcessingContext.forWebhook(1L, testRepo, "open");
     }
 
     private static GitLabMilestoneDTO milestoneOfItem(int iid) {
         return new GitLabMilestoneDTO(7000L + iid, iid, "Sprint", null, "active", null, null, null, false, null, null);
     }
 
-    private Issue createIssueEntity() {
-        Issue issue = new Issue();
+    private GitLabIssue createIssueEntity() {
+        GitLabIssue issue = new GitLabIssue();
         issue.setId(ENTITY_ISSUE_ID);
+        issue.setProviderId(PROVIDER_ID);
+        issue.setCreatedAt(Instant.parse("2026-01-31T18:03:35Z"));
         issue.setNativeId(RAW_ISSUE_ID);
-        issue.setNumber(ISSUE_IID);
+        issue.setIid(ISSUE_IID);
         issue.setTitle("Feature: Add user authentication");
-        issue.setState(Issue.State.OPEN);
-        issue.setRepository(testRepo);
+        issue.setState(GitLabIssue.State.OPENED);
+        issue.setProject(testRepo);
         issue.setLabels(new HashSet<>());
         issue.setAssignees(new HashSet<>());
         return issue;

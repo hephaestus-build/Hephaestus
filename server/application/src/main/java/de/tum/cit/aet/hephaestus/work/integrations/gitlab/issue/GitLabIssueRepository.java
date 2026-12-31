@@ -65,4 +65,23 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
             WHERE i.id = :id AND (i.discussionsUnstoredNotes IS NULL OR i.discussionsUnstoredNotes <> REFUSED)
             """)
     int recordUnstoredNote(@Param("id") long id, @Param("unstored") UnstoredNotes unstored);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(
+            "SELECT i FROM GitLabIssue i WHERE i.project.id = :projectId AND i.iid = :iid AND i.nativeId = :nativeId AND i.deletedAt IS NOT NULL")
+    Optional<GitLabIssue> lockHidden(
+            @Param("projectId") long projectId, @Param("iid") int iid, @Param("nativeId") long nativeId);
+
+    /** Two reads can both find an empty number. Only the insert that took it reports a creation. */
+    @Modifying
+    @Query(value = """
+            INSERT INTO gitlab.issue (provider_id, native_id, project_id, iid)
+            VALUES (:providerId, :nativeId, :projectId, :iid)
+            ON CONFLICT DO NOTHING
+            """, nativeQuery = true)
+    int insertIfAbsent(
+            @Param("providerId") long providerId,
+            @Param("nativeId") long nativeId,
+            @Param("projectId") long projectId,
+            @Param("iid") int iid);
 }
