@@ -985,12 +985,12 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         long space = Objects.requireNonNull(workspace.getId());
         var root = index.importRoot(
                 new ItemRegistration(
-                        space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.getId()), null, null),
+                        space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.getId()), null),
                 WorkspaceTestFixtures.sourceId(space));
         long work = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM issue WHERE repository_id=? AND number=?", Long.class, repository.getId(), number));
         return Long.toString(
-                index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work, root.itemId(), null))
+                index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work, root.itemId()))
                         .itemId());
     }
 

@@ -128,7 +128,7 @@ public interface ToolWorkRows {
         REQUESTED
     }
 
-    /** @param requestedAt when a review was asked; null for somebody who reviews without being asked */
+    /** @param requestedAt when a review was asked; null without a request, or if the tool did not say when */
     record Reviewer(
             Account account,
             Standing standing,
