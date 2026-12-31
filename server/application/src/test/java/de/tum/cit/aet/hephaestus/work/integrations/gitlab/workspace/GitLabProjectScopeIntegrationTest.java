@@ -111,6 +111,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.graphql.client.ClientGraphQlRequest;
@@ -155,6 +156,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
     private SyncTargetProvider syncTargets;
 
     @Autowired
+    @Qualifier("connectedProjectScopes")
     private RepositoryScopeProvider repositoryScopes;
 
     @Autowired

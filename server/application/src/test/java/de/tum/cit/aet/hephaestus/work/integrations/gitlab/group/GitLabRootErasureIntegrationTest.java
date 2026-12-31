@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -159,7 +160,9 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
 
         disconnect(departing);
 
-        assertThat(projects.findAll()).extracting(Project::getId).containsExactly(shared.getId());
+        assertThat(AcrossWorkspaces.read(projects::findAll))
+                .extracting(Project::getId)
+                .containsExactly(shared.getId());
         assertThat(connected.findAllByWorkspaceId(departing.getId())).isEmpty();
         assertThat(connected.findAllByWorkspaceId(staying.getId())).hasSize(1);
     }

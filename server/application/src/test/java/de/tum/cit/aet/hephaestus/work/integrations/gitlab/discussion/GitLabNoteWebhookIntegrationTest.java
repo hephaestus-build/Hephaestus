@@ -560,7 +560,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
                         admission,
                         mapper,
                         transactions,
-                        "https://gitlab.example.test",
+                        "https://gitlab.example.org",
                         proofs)
                 .handle(
                         workspaces.findById(workspaceId).orElseThrow(),

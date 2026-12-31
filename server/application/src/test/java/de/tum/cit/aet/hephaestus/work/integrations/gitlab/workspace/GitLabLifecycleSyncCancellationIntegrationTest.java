@@ -927,10 +927,12 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Test
     void shouldKeepSuccessfulCompletionWhenCancellationArrivesAfterLastRepositoryCheckpoint() {
-        when(teams.sync(workspace.getId())).thenAnswer(invocation -> {
-            requestCancellation();
-            return new GroupSync.Result(0, true, null, true);
-        });
+        doAnswer(invocation -> {
+                    requestCancellation();
+                    return null;
+                })
+                .when(teams)
+                .applyProjectMembers(eq(workspace.getId()), any());
 
         runInitial();
 

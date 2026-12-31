@@ -356,7 +356,17 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         insert("gitlab.approval", Map.of("merge_request_id", request, "user_id", contributor));
         insert("gitlab.deleted_item", Map.of("project_id", id, "kind", "NOTE", "native_id", nextId++));
         long discussion = nextId++;
-        insert("gitlab.discussion", Map.of("id", discussion, "merge_request_id", request, "native_id", "effects"));
+        insert(
+                "gitlab.discussion",
+                Map.of(
+                        "id",
+                        discussion,
+                        "provider_id",
+                        Objects.requireNonNull(provider.getId()),
+                        "merge_request_id",
+                        request,
+                        "native_id",
+                        "effects"));
         row(
                 "gitlab.note",
                 provider,

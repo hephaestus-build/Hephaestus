@@ -44,7 +44,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /** A connected project with people, and the rows that a test of GitLab's own tables starts from. */
 @Tag("integration")
 public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest {
-    private static final String SERVER = "https://gitlab.example.test";
+    private static final String SERVER = "https://gitlab.example.org";
 
     @Autowired
     protected ItemIndexService index;

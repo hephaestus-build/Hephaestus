@@ -194,7 +194,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
     void shouldCountAnIssueOfAnotherProjectThatAMergeRequestClosedWithoutAMergeNames() {
         var pinned = merged(null);
         jdbc.update(
-                "UPDATE gitlab.merge_request SET state = 'CLOSED', draft = TRUE, closed_at = merged_at, merged_at = NULL WHERE id = ?",
+                "UPDATE gitlab.merge_request SET state = 'closed', draft = TRUE, closed_at = merged_at, merged_at = NULL WHERE id = ?",
                 source(pinned));
         gitLabLists(List.of(new IssueRef(99, project.getNativeId() + 1, 7)));
 
@@ -215,7 +215,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
     void shouldReadALockedMergeRequestAsOpen() {
         var pinned = merged(null);
         gitLabCloses();
-        jdbc.update("UPDATE gitlab.merge_request SET state = 'LOCKED', merged_at = NULL WHERE id = ?", source(pinned));
+        jdbc.update("UPDATE gitlab.merge_request SET state = 'locked', merged_at = NULL WHERE id = ?", source(pinned));
 
         var record = json(section(read(pinned), "record"));
 

@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepositoryRepository;
+import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -1335,7 +1336,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     private long repositoryItem(ConnectedRepository monitor) {
-        Repository mirror = repositoryRepository.findAll().stream()
+        Repository mirror = AcrossWorkspaces.read(repositoryRepository::findAll).stream()
                 .filter(repository -> repository.getNativeId().equals(monitor.getNativeId()))
                 .findFirst()
                 .orElseThrow();

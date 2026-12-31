@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneEventDTO;
@@ -181,12 +182,12 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleMissingRepositoryGracefully() throws Exception {
-            repositoryRepository.deleteAll();
+            AcrossWorkspaces.run(repositoryRepository::deleteAll);
 
             GitLabMilestoneEventDTO event = loadPayload("milestone.create");
 
             assertThatCode(() -> handleOnRoute(event)).doesNotThrowAnyException();
-            assertThat(milestoneRepository.count()).isZero();
+            assertThat(AcrossWorkspaces.read(milestoneRepository::count)).isZero();
         }
 
         @Test
@@ -195,11 +196,11 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
             GitLabMilestoneEventDTO event = loadPayload("milestone.create");
 
             handleOnRoute(event);
-            long countAfterFirst = milestoneRepository.count();
+            long countAfterFirst = AcrossWorkspaces.read(milestoneRepository::count);
 
             handleOnRoute(event);
 
-            assertThat(milestoneRepository.count()).isEqualTo(countAfterFirst);
+            assertThat(AcrossWorkspaces.read(milestoneRepository::count)).isEqualTo(countAfterFirst);
         }
 
         @Test
@@ -225,7 +226,7 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
                             .getState())
                     .isEqualTo(GitLabMilestone.State.ACTIVE);
 
-            assertThat(milestoneRepository.count()).isEqualTo(1);
+            assertThat(AcrossWorkspaces.read(milestoneRepository::count)).isEqualTo(1);
         }
     }
 

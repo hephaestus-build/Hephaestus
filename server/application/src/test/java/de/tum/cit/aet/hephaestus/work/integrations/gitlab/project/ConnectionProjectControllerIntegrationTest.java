@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
@@ -88,7 +89,7 @@ class ConnectionProjectControllerIntegrationTest extends AbstractWorkspaceIntegr
         end(workspace, paused).expectStatus().isNoContent().expectBody(Void.class);
         expectNoProject();
         assertThat(connected.findAllByWorkspaceId(other.getId())).hasSize(1);
-        assertThat(projects.findAll()).hasSize(1);
+        assertThat(AcrossWorkspaces.read(projects::findAll)).hasSize(1);
     }
 
     @Test

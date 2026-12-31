@@ -13,8 +13,12 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
-/** The stored work of every source-control tool. The rows of all tools have ids of one sequence. */
+/**
+ * The stored work of every source-control tool. The rows of all tools have ids of one sequence. A read that answers with
+ * people and labels runs in a transaction, because their lists load only then.
+ */
 @Component
 @RequiredArgsConstructor
 public class StoredWorkReader {
@@ -27,18 +31,22 @@ public class StoredWorkReader {
         return one(tools, tool -> tool.revision(id));
     }
 
+    @Transactional(readOnly = true)
     public Optional<StoredIssue> issue(long id) {
         return one(tools, tool -> tool.issue(id));
     }
 
+    @Transactional(readOnly = true)
     public Optional<StoredChange> change(long id) {
         return one(tools, tool -> tool.change(id));
     }
 
+    @Transactional(readOnly = true)
     public List<StoredIssue> closedBy(long changeId) {
         return all(tools, tool -> tool.closedBy(changeId));
     }
 
+    @Transactional(readOnly = true)
     public List<StoredIssue> issues(long repositoryId, Collection<Integer> numbers) {
         return numbers.isEmpty() ? List.of() : all(tools, tool -> tool.issues(repositoryId, numbers));
     }

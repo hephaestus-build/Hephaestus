@@ -79,6 +79,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
@@ -438,6 +439,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
         startClaimers();
         doReturn(confirmed()).when(tokenCheck).check(any());
+        when(memberSync.sync(anyLong())).thenReturn(new GroupSync.Result(0, true, null, true));
 
         // Initialization already ran discovery. A later manual sync must run it again.
         doAnswer(invocation -> scopeSyncWithoutRepositoryServices()
@@ -714,7 +716,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitHeldForReplay(event);
         assertThat(eventStore.replay(connected.getId(), event, 1L)).isPresent();
         awaitHeldForReplay(event);
-        assertThat(issueRepository.findAll()).noneMatch(row -> NATIVE_ISSUE_ID.equals(row.getNativeId()));
+        assertThat(AcrossWorkspaces.read(issueRepository::findAll))
+                .noneMatch(row -> NATIVE_ISSUE_ID.equals(row.getNativeId()));
     }
 
     private void awaitHeldForReplay(long event) {
@@ -766,7 +769,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitAcknowledged();
         assertThat(reconnected).isTrue();
         awaitMonitoringIdle();
-        assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
+        assertThat(AcrossWorkspaces.read(issueRepository::findAll))
+                .noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
         deliverOnRoute(connected, fixture("gitlab/issue.open.json"), "issue");
         deliverOnRoute(connected, fixture("gitlab/note.issue.create.json"), "note");
         assertIssueAndNotePersistedOnce();
@@ -973,7 +977,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(HttpStatus.ACCEPTED);
 
         awaitAcknowledged();
-        assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
+        assertThat(AcrossWorkspaces.read(issueRepository::findAll))
+                .noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(),
                         WorkspaceTestFixtures.sourceId(connected.getId()),
@@ -1110,7 +1115,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(unchanged.getNativeId()).isEqualTo(555L);
         assertThat(projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), forgedPath))
                 .isEmpty();
-        assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
+        assertThat(AcrossWorkspaces.read(issueRepository::findAll))
+                .noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
     }
 
     @Test
@@ -1282,7 +1288,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private long issueWithWords(Workspace connected, long projectId) throws Exception {
         deliver(connected, onProject(fixture("gitlab/issue.open.json"), REPOSITORY, projectId), "work");
         awaitAcknowledged();
-        long issue = issueRepository.findAll().stream()
+        long issue = AcrossWorkspaces.read(issueRepository::findAll).stream()
                 .filter(stored -> NATIVE_ISSUE_ID.equals(stored.getNativeId()))
                 .findFirst()
                 .orElseThrow()
@@ -1366,7 +1372,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, onProject(fixture("gitlab/issue.open.json"), renamed, project.getNativeId()), "work");
 
         awaitAcknowledged();
-        assertThat(issueRepository.findAll()).anyMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
+        assertThat(AcrossWorkspaces.read(issueRepository::findAll))
+                .anyMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
     }
 
     private void groupIsNowAt(Workspace connected, String path) {
@@ -1512,7 +1519,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), unselectedId))
                 .isEmpty();
-        assertThat(issueRepository.findAll()).noneMatch(issue -> Objects.equals(excludedIssueId, issue.getNativeId()));
+        assertThat(AcrossWorkspaces.read(issueRepository::findAll))
+                .noneMatch(issue -> Objects.equals(excludedIssueId, issue.getNativeId()));
 
         deliver(connected, fixture("gitlab/issue.open.json"), "selected-issue");
         long selectedRepositoryId = discoveredRepository().getId();
@@ -1566,7 +1574,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), siblingId))
                 .isEmpty();
-        assertThat(issueRepository.findAll()).noneMatch(issue -> Objects.equals(createdIssueId, issue.getNativeId()));
+        assertThat(AcrossWorkspaces.read(issueRepository::findAll))
+                .noneMatch(issue -> Objects.equals(createdIssueId, issue.getNativeId()));
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), REPOSITORY_NATIVE_ID))
                 .hasValueSatisfying(monitor -> assertThat(monitor.getId()).isEqualTo(kept));
@@ -1949,7 +1958,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                     assertThat(monitor.getId()).isEqualTo(original);
                     assertThat(monitor.getPathWithNamespace()).isEqualTo(renamed);
                 });
-        assertThat(issueRepository.findAll()).anyMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
+        assertThat(AcrossWorkspaces.read(issueRepository::findAll))
+                .anyMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
         Workspace reviewed = workspaceRepository.findById(workspaceId).orElseThrow();
         assertThat(practiceReviewCoverageService
                         .scope(WorkspacePortFixtures.reviewWorkspace(reviewed))
@@ -2082,9 +2092,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.example.com")
                 .orElseGet(() -> identityProviderRepository.save(
                         new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com")));
-        Project samePathElsewhere = foreignRepository(GROUP + "/on-another-instance", 901L);
-        samePathElsewhere.setProviderId(Objects.requireNonNull(otherInstance.getId()));
-        samePathElsewhere = projects.save(samePathElsewhere);
+        Project samePathElsewhere =
+                foreignRepository(GROUP + "/on-another-instance", 901L, Objects.requireNonNull(otherInstance.getId()));
         Project outsideGroup = foreignRepository("othergroup/outside", 902L);
         Workspace loaded = workspaceRepository.findById(workspaceId).orElseThrow();
 
@@ -2259,7 +2268,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), REPOSITORY))
                 .isEmpty();
-        assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
+        assertThat(AcrossWorkspaces.read(issueRepository::findAll))
+                .noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
     }
 
     @Test
@@ -2284,7 +2294,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, fixture("gitlab/issue.open.json"), "token-replaced");
 
         await().atMost(Duration.ofSeconds(30))
-                .untilAsserted(() -> assertThat(issueRepository.findAll())
+                .untilAsserted(() -> assertThat(AcrossWorkspaces.read(issueRepository::findAll))
                         .anyMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId())));
         assertThat(reads.get()).isGreaterThanOrEqualTo(2);
     }
@@ -2306,7 +2316,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, onProject(fixture("gitlab/issue.open.json"), NESTED_PROJECT, NESTED_PROJECT_ID), "retry");
 
         await().atMost(Duration.ofSeconds(30))
-                .untilAsserted(() -> assertThat(issueRepository.findAll())
+                .untilAsserted(() -> assertThat(AcrossWorkspaces.read(issueRepository::findAll))
                         .anyMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId())));
         assertThat(lookups.get()).isGreaterThanOrEqualTo(2);
     }
@@ -2340,7 +2350,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(storedDeliveries(elsewhere, fixture("gitlab/issue.open.json"), "elsewhere"))
                 .isEqualTo(1);
         awaitAcknowledged();
-        assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
+        assertThat(AcrossWorkspaces.read(issueRepository::findAll))
+                .noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
     }
 
     @Test
@@ -2373,7 +2384,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(HttpStatus.ACCEPTED);
 
         awaitAcknowledged();
-        assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
+        assertThat(AcrossWorkspaces.read(issueRepository::findAll))
+                .noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
     }
 
     @Test
@@ -2414,7 +2426,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitMonitoringIdle();
         deliver(connected, fixture("gitlab/issue.open.json"), "closed-issue");
         await().atMost(Duration.ofSeconds(20))
-                .until(() -> issueRepository.findAll().stream()
+                .until(() -> AcrossWorkspaces.read(issueRepository::findAll).stream()
                         .anyMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId())));
         when(readinessReader.read(eq(connected.getId()), eq(REPOSITORY), eq(MERGE_REQUEST_IID)))
                 .thenAnswer(invocation -> {
@@ -2676,13 +2688,15 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(eventJdbc.queryForObject(
                         "SELECT sender IS NULL FROM provider_event WHERE id = ?", Boolean.class, event))
                 .isTrue();
-        assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
+        assertThat(AcrossWorkspaces.read(issueRepository::findAll))
+                .noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
     }
 
     private void assertEndedUnhandled(long event) {
         assertThat(eventJdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, event))
                 .isEqualTo("DONE");
-        assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
+        assertThat(AcrossWorkspaces.read(issueRepository::findAll))
+                .noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
     }
 
     private String eventId(String deliveryKey) {
@@ -2818,6 +2832,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     /** A repository another workspace owns, outside this test's connected group. */
     private Project foreignRepository(String nameWithOwner, long nativeId) {
+        return foreignRepository(nameWithOwner, nativeId, gitLabProviderId());
+    }
+
+    private Project foreignRepository(String nameWithOwner, long nativeId, long providerId) {
         Project repository = new Project();
         repository.setNativeId(nativeId);
         repository.setName(nameWithOwner.substring(nameWithOwner.lastIndexOf('/') + 1));
@@ -2827,10 +2845,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setProviderId(Objects.requireNonNull(identityProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
-                .orElseThrow()
-                .getId()));
+        repository.setProviderId(providerId);
         return projects.save(repository);
     }
 
@@ -3019,11 +3034,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     private void assertIssueAndNotePersistedOnce() throws Exception {
         await().atMost(Duration.ofSeconds(20)).until(() -> commentsWithNativeId() == 1);
-        assertThat(issueRepository.findAll())
+        assertThat(AcrossWorkspaces.read(issueRepository::findAll))
                 .filteredOn(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()))
                 .singleElement()
                 .satisfies(issue -> assertThat(issue.getIid()).isEqualTo(5));
-        transactionTemplate.executeWithoutResult(status -> assertThat(noteRepository.findAll())
+        transactionTemplate.executeWithoutResult(status -> assertThat(AcrossWorkspaces.read(noteRepository::findAll))
                 .filteredOn(comment -> NATIVE_NOTE_ID.equals(comment.getNativeId()))
                 .singleElement()
                 .extracting(Note::getIssue)
@@ -3037,7 +3052,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     private long commentsWithNativeId() {
-        return noteRepository.findAll().stream()
+        return AcrossWorkspaces.read(noteRepository::findAll).stream()
                 .filter(comment -> NATIVE_NOTE_ID.equals(comment.getNativeId()))
                 .count();
     }

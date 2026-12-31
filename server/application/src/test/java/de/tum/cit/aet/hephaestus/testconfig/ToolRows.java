@@ -87,11 +87,13 @@ public final class ToolRows {
     /** A group; one without a parent is the group that the workspace connected through {@code connection}. */
     public long gitLabRootGroup(long workspace, long connection, long provider, String path) {
         long id = gitLabGroup(provider, null, path);
-        jdbc.update(
-                "INSERT INTO gitlab.workspace_group (group_id, workspace_id, connection_id) VALUES (?, ?, ?)",
-                id,
-                workspace,
-                connection);
+        // Only the owner of the row may write it, and the caller names none.
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO gitlab.workspace_group (group_id, workspace_id, connection_id) VALUES (?, ?, ?)",
+                        id,
+                        workspace,
+                        connection);
         return id;
     }
 
@@ -156,9 +158,11 @@ public final class ToolRows {
         long connected =
                 insert("""
                 INSERT INTO %1$s (workspace_id, connection_id, provider_id, native_id, %2$s, visibility_class,
-                    proof_state, proof_reason, readers_synced_at, proof_connection_id, proof_access_generation)
+                    proof_state, proof_reason, readers_synced_at, proof_connection_id, proof_access_generation,
+                    generated_paths)
                 SELECT s.workspace_id, s.connection_id, r.provider_id, r.native_id, r.%2$s, 'RESTRICTED', 'PROVEN',
-                    'READERS_LISTED', statement_timestamp(), s.connection_id, s.repository_access_generation
+                    'READERS_LISTED', statement_timestamp(), s.connection_id, s.repository_access_generation,
+                    CAST('[]' AS jsonb)
                 FROM %3$s r JOIN workspace_source_provider s ON s.provider_id = r.provider_id
                 WHERE r.id = ? AND s.workspace_id = ? AND s.connection_id = ? RETURNING id
                 """.formatted(tool.connected, tool.path, tool.repository), repository, workspace, connection);
