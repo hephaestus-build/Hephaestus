@@ -109,9 +109,6 @@ export const handlers = [
 			groups: [],
 		} satisfies Wire<WorkDurations>),
 	),
-	http.get("*/workspaces/:workspaceSlug/sync/progress", () =>
-		HttpResponse.json({ syncing: false }),
-	),
 	http.get("*/user/passkeys", () =>
 		HttpResponse.json({
 			assuranceEnforced: true,

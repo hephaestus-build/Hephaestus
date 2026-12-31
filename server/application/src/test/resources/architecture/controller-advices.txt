@@ -35,7 +35,6 @@ SlackOptOutController <- SlackChannelControllerAdvice -2147483648
 SlackPersonalContextController <- SlackChannelControllerAdvice -2147483648
 SlackUserPreferencesUserController <- SlackChannelControllerAdvice -2147483648
 SyncController <- SyncControllerAdvice -2147483648
-SyncProgressController <- SyncControllerAdvice -2147483648
 WorkspaceLlmBudgetController <- ModelControllerAdvice -2147483648
 WorkspaceLlmConnectionController <- ModelControllerAdvice -2147483648
 WorkspaceLlmModelController <- ModelControllerAdvice -2147483648
