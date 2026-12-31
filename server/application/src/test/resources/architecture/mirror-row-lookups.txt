@@ -137,7 +137,6 @@ work.scm.domain.pullrequest.PullRequestWriter#write -> PullRequestRepository#fin
 work.scm.domain.pullrequest.PullRequestWriter#write -> PullRequestRepository#upsertCore | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.pullrequestreview.ErasedGitLabReviews#among -> PullRequestReviewRepository#findAuthorlessIds | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.pullrequestreviewthread.ReviewThreadStateListener#changed -> ReviewThreadStateRepository#find | NO_REQUEST a provider event names the thread; each row carries its own workspace
-work.scm.workspace.ScmMemberSearchRepository#findMembers -> TeamMembershipRepository#findMembersWithInherited | HELD WorkspaceMirror resolved the team
 work.integrations.github.organization.WorkspaceOrganizationMembershipAdapter#desiredRoles -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.integrations.github.organization.WorkspaceOrganizationMembershipAdapter#grantedUsers -> OrganizationMembershipRepository#findByOrganizationId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.integrations.github.organization.WorkspaceOrganizationMembershipAdapter#reconcileWorkspaceMembers -> OrganizationMembershipRepository#findByOrganizationId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
