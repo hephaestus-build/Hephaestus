@@ -680,7 +680,7 @@ describe("Your activity", () => {
 		await user.click(screen.getByRole("combobox", { name: "Tool" }));
 		await user.click(await screen.findByRole("option", { name: "GitHub" }));
 		await waitFor(() => expect(readsOf("/activity/me/by-source")).toHaveLength(1));
-		expect(router.state.location.search.tool).toStrictEqual([gitHub]);
+		expect(router.state.location.search.tool).toBe(gitHub);
 		expect(screen.queryByRole("heading", { name: "No connected account" })).toBeNull();
 	});
 
@@ -1178,7 +1178,7 @@ describe("Workspace activity", () => {
 		await user.click(await screen.findByRole("option", { name: "Outline" }));
 
 		await screen.findByRole("combobox", { name: "Collection" }, ROUTE_RENDER_WAIT);
-		expect(router.state.location.search.tool).toStrictEqual(["outline"]);
+		expect(router.state.location.search.tool).toBe("outline");
 		expect(screen.queryByRole("table", { name: "Work" })).toBeNull();
 		await waitFor(() =>
 			expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Tool" })),

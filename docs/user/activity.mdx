@@ -19,7 +19,7 @@ Select **Work** in the sidebar.
 If you open **Work** without a choice, you see **Yours** when you have work of your own. Otherwise you see **Workspace**.
 
 If you have several tools, keep **All tools** selected to see their work together.
-To focus on one tool, select it from the list. The site address helps distinguish two sites that use the same tool.
+To focus on one tool, select it from the list.
 You can see a FigJam board you submitted even without a linked account.
 
 You can see only work that Hephaestus can confirm you may read.
@@ -113,30 +113,24 @@ After the review records an observation about your work, it appears in [Reviews 
 2. For a custom period, select the first and last day in your local time.
 3. Select **Apply** to use the custom period.
 
-At the top, each connected tool shows its own counts for the period.
-Select **Show all charts** to see the charts, with **Trends** among them.
-In **Trends**, select **Day** or **Week**. Select **Show as table** to read the same counts for each day or week.
-The charts group events by UTC day or week. Weeks start on Monday.
+At the top, each tool with work in the period shows its own counts.
+Select **Show all charts** to see the charts that your tools and the period have data for:
+
+| Chart | What it shows | Where |
+| --- | --- | --- |
+| **Open work** | Open pull requests and merge requests by status, with the age of the oldest | **Workspace** |
+| **Activity** | The counts of each tool for the period | **Yours** and **Workspace** |
+| **Time to merge** | The median time that merged pull requests and merge requests took to their first review and to the merge | **Workspace** |
+| **Year** | A calendar of the last year for each type of work, whatever period you chose | **Yours** and **Workspace** |
+| **Code reviews** | How many merged pull requests and merge requests a person reviewed | **Workspace** |
 
 GitHub and GitLab keep separate counts.
 For example, you can see GitHub **Pull requests** and GitLab **Merge requests** on the same page.
 Slack, Outline and FigJam count messages and replies, publications and revisions, and board submissions.
 
-Under **Trends** on **Yours**, these tiles sum up GitHub and GitLab:
-
-| Tile | What the main number counts | Also shown |
-| --- | --- | --- |
-| **Reviews** | Other people’s work you reviewed, once per item | Approvals, requests for changes and reviews with comments only |
-| **Comments** | Your comments | Comments in conversations and on code |
-| **Issues** | Issues you opened | Your closed issues |
-
-The **Reviews** chart counts reviews issued.
-For example, if you review the same GitLab merge request twice, the chart counts two reviews.
-The **Reviews** tile counts one merge request.
-
-The tiles compare counts with the previous period of the same length when available.
-**All time** has no previous period.
-When a breakdown is available, look under **Repositories** for GitHub or **Projects** for GitLab.
+**Activity** also shows the count of the previous period of the same length when it is available.
+**All time** has no previous period, no **Time to merge** and no **Code reviews**.
+The charts count by UTC day or week. Weeks start on Monday.
 
 ### Who receives a count
 
@@ -166,18 +160,7 @@ You can copy up to 50 items. If more match, the button says **Copy first 50 item
 1. Select **Work** in the sidebar.
 2. Select **Workspace**.
 3. Choose a period.
-4. If **Everyone** appears, open it and choose a GitHub team or a GitLab group to see its work across tools.
-5. To narrow the counts to a repository or project, choose a GitHub or GitLab site. Then use **Repository** or **Project** if available.
-
-While a repository or project filter is on, the page leaves out the table of work.
-Changing tools clears the repository or project filter.
-To see the team’s work across tools again, clear any repository or project filters and select **All tools**.
-Select **Everyone** to clear the team or group filter.
-
-The filter includes members of subteams or subgroups.
-On the team’s own site, only work in the team’s repositories or projects counts.
-On other tools, Hephaestus uses members’ linked accounts to find their work.
-People who worked in the selected repositories or projects can count even without a workspace role.
+4. To see the work of one tool, select it from the list of tools.
 
 ## For workspace admins
 
@@ -193,7 +176,6 @@ Hiding changes the **Workspace** tab and the counts on the [**Workspace** tab of
 Members you hide can still see their own activity.
 Hiding is about lists and numbers. If you open a pull request or an issue, you still see the names that its tool shows there.
 
-A hidden team and its subteams stay out of the team filter and its counts.
 Members see a secret GitHub team only when they are in it, or when GitHub says that they own the organization.
 
 ## Troubleshooting
