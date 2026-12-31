@@ -134,6 +134,8 @@ export const inspect = z.strictObject({
 				.optional(),
 		}),
 		z.strictObject({ op: z.literal("room"), conversation: id }),
+		// Whether a turn still waits for the answer to this call. After an `uncopy` none does.
+		z.strictObject({ op: z.literal("waits"), call: id }),
 		z.strictObject({
 			op: z.enum(["journal", "notes", "conversations"]),
 			after: z.int().nonnegative(),

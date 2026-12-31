@@ -127,7 +127,10 @@ export interface Runtime {
 	inspect: Pair<
 		| {
 				owner: Durable;
-				query: History | { op: "journal" | "conversations" | "notes"; after: number };
+				query:
+					| History
+					| { op: "journal" | "conversations" | "notes"; after: number }
+					| { op: "waits"; call: string };
 		  }
 		| { owner: Session; after: number },
 		{ position: number; page: SessionPage | Detail<Ref> }

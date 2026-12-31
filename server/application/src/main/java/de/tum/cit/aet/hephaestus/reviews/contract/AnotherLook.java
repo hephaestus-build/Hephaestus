@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.contract;
 
 import java.time.Instant;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -9,8 +10,13 @@ import org.jspecify.annotations.Nullable;
  * proves that the session is the one of the item.
  */
 public interface AnotherLook {
-    /** Runs with no transaction: the pins and source reads fetch from the provider. */
-    Answer request(Look look);
+    /**
+     * Runs with no transaction: the pins and source reads fetch from the provider.
+     *
+     * @param stands whether no erasure ended the question since the session asked it. It runs in the transaction that
+     *     stores the review, and holds its answer until the end of that transaction
+     */
+    Answer request(Look look, BooleanSupplier stands);
 
     /**
      * Erases each question that a session of the workspace asked in this time. Nobody can say whose words a question

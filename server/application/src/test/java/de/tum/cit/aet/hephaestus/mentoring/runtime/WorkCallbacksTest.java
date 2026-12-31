@@ -28,6 +28,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +48,7 @@ class WorkCallbacksTest {
     private final JsonMapper json = new JsonMapper();
     private final Members members = mock(Members.class);
     private final AnotherLook reviews = mock(AnotherLook.class);
+    private final OpenQuestions questions = mock(OpenQuestions.class);
     private final SessionModel models = mock(SessionModel.class);
     private final BoardFeedbackDesk boards = mock(BoardFeedbackDesk.class);
     private final WorkspaceLocks workspaces = mock(WorkspaceLocks.class);
@@ -58,9 +60,12 @@ class WorkCallbacksTest {
             models,
             mock(SessionCalls.class),
             reviews,
+            questions,
             boards,
             work,
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
+
+    private final BooleanSupplier stands = mock(BooleanSupplier.class);
 
     private JsonNode review(String item, String more) {
         return callbacks.invoke(SESSION, "review", json.readTree("""
@@ -74,14 +79,15 @@ class WorkCallbacksTest {
 
     @BeforeEach
     void serve() {
+        when(questions.begin(11, "work:42", "call")).thenReturn(stands);
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(EnumSet.allOf(DataHandlingTier.class)));
     }
 
     @Test
     void shouldNameTheReviewByTheFirstCauseOfTheTurn() {
         var review = UUID.randomUUID();
-        when(reviews.request(look("r1", "message-1"))).thenReturn(new Answer.Asked(review));
-        when(reviews.request(look(null, "event-1"))).thenReturn(new Answer.Refused("Not now."));
+        when(reviews.request(look("r1", "message-1"), stands)).thenReturn(new Answer.Asked(review));
+        when(reviews.request(look(null, "event-1"), stands)).thenReturn(new Answer.Refused("Not now."));
 
         assertThat(review(
                         "42",

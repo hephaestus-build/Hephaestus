@@ -475,6 +475,7 @@ await test("a source that is gone takes the words of a call without an answer wi
 	assert.ok(turn);
 	journal.call(turn, "say", "left", { text: "Copied" });
 	journal.sending(turn, "left", { text: "Copied" });
+	assert.equal(journal.inspect({ op: "waits", call: "left" }), true);
 	journal.call(turn, "say", "stays", { text: "Copied too" });
 	const at = new Date().toISOString();
 	journal.apply(
@@ -490,6 +491,7 @@ await test("a source that is gone takes the words of a call without an answer wi
 	assert.throws(() => journal.sending(turn, "stays", { text: "Copied too" }), /Superseded/u);
 	assert.throws(() => journal.call(turn, "say", "new", { text: "Copied" }), /Superseded/u);
 	assert.equal(journal.current(turn), false);
+	assert.equal(journal.inspect({ op: "waits", call: "left" }), false);
 	const now = journal.turn(turn.position);
 	assert.ok(now && journal.current(now));
 	assert.deepEqual(

@@ -288,6 +288,11 @@ If `uncopy` also names items, an answer or a note that names only other items st
 The session then builds its transcripts again, and an open turn goes on.
 A session that shows nothing of it changes nothing.
 
+A question for `another_look` can be on its way to Java while an erasure runs.
+The server then asks the session whether it still waits for this call (`waits`). After the `uncopy` it does not.
+The transaction that stores the review also checks that the row of the session is the same as before the server asked (`OpenQuestions`).
+Each erasure writes this row, so the server refuses the question, or the erasure finds the stored question and clears it.
+
 An erasure calls `ToolDisconnects.forgetLooks` in its transaction and writes the end of the time to the privacy journal. A restore repeats the same time.
 
 Two erasures name items. Each session of the workspace hears of them, because any session can repeat what another one told it.

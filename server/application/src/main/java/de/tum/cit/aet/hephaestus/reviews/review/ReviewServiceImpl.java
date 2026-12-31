@@ -96,6 +96,7 @@ public class ReviewServiceImpl implements ReviewService {
                                     requireClaim(request);
                                     requirePinnedVersion(request, pinned);
                                     requireSource(request, locked.item());
+                                    if (request.guard() != null) request.guard().run();
                                     var reviewId = recorder.record(
                                             request,
                                             workspace,
