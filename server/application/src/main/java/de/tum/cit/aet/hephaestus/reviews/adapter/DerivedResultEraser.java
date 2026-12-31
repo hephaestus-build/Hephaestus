@@ -38,7 +38,7 @@ class DerivedResultEraser {
     private final Optional<CalibrationCleanup> calibration;
     private final PrivateFeedbackCalls privateCalls;
     private final ReviewTermination termination;
-    private final EndedVersionRepository reviews;
+    private final ReviewCopies copies;
     private final FeedbackErasure erasure;
     private final ResultRepository results;
     private final ConversationContextLocks context;
@@ -60,7 +60,7 @@ class DerivedResultEraser {
         if (person != null) erased += rows.endQuotesBy(ws, work.kinds(), work.everySource(), itemIds, person);
         // The results of the erased items are gone. A result of other work can still quote one of these items.
         else if (itemIds.length > 0) erased += rows.endQuotesOf(ws, itemIds);
-        return erased + clearTrialReports(ws, stopped);
+        return erased + clearCopies(ws, stopped);
     }
 
     /** The age of the source says nothing about when its review started. Keep the answers on their own retention. */
@@ -69,16 +69,18 @@ class DerivedResultEraser {
         var stopped = stop(ws, work, itemIds);
         erase(ws, resultIds(ws, work, itemIds), ResultErasureCause.RETENTION);
         if (work.person() == null && itemIds.length > 0) rows.endQuotesOf(ws, itemIds);
-        clearTrialReports(ws, stopped);
+        clearCopies(ws, stopped);
     }
 
     /**
-     * Deletes the saved cases of {@code work}. What a run stored of it goes with its artifacts, when the source says
-     * that its words are erased.
+     * Deletes the saved cases of {@code work}, and what the unfinished jobs of the earlier engine copied of it. What a
+     * run stored of it goes with its artifacts, when the source says that its words are erased.
      */
     void forgetCapturedWork(long ws, ErasedWork work) {
         var ids = itemIds(ws, work);
         if (!work.personal()) rows.lockSavedTrials(ws, work.kinds(), work.everySource(), ids);
+        rows.deleteCapturedWork(ws, ids);
+        rows.clearStepsOfOpenJobs(ws, ids);
         eraseCases(ws, work, ids);
     }
 
@@ -93,11 +95,9 @@ class DerivedResultEraser {
                 work.everySource() ? null : ids);
     }
 
-    /** The report of a trial can quote the work before the trial stores its first result. */
-    private int clearTrialReports(long ws, List<LockedReview> locked) {
-        if (locked.isEmpty()) return 0;
-        return reviews.clearTrialReports(
-                ws, locked.stream().map(LockedReview::getId).toArray(UUID[]::new));
+    /** A review can hold words of the work before it stores its first result. */
+    private int clearCopies(long ws, List<LockedReview> locked) {
+        return copies.clear(ws, locked.stream().map(LockedReview::getId).toList());
     }
 
     /**

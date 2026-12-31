@@ -78,9 +78,9 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
 
     /**
-     * Clears the output that can quote work that is gone, with the outcome beside it. The
-     * capture receipt stays for admission replay. It leaves the persistence context alone, because an erasure still
-     * writes entities of its own.
+     * Clears the output that can quote work that is gone, with the outcome beside it. No engine runs these jobs any
+     * more, so an open job loses its output too: nothing would settle it later. It leaves the persistence context
+     * alone, because an erasure still writes entities of its own.
      */
     @Modifying(flushAutomatically = true)
     @Query(
@@ -89,22 +89,33 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
                     + " WHERE workspace_id = :workspaceId"
                     + " AND review_id = ANY(CAST(:reviewIds AS uuid[]))"
                     + " AND (output IS NOT NULL OR outcome IS NOT NULL"
-                    + " OR capture->'unreadIssues' IS NOT NULL)"
-                    + " AND processing_status IN ('DONE','FAILED')",
+                    + " OR capture->'unreadIssues' IS NOT NULL)",
             nativeQuery = true)
-    int clearSettledOutputs(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
+    int clearOutputs(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
 
     /**
-     * Deletes the contents of the steps of these reviews, and leaves the steps. A job that can still go on keeps them.
+     * Deletes the contents of the steps of these reviews, and leaves the steps.
      *
      * @return the steps cleared
      */
     @Query(value = """
         SELECT public.clear_review_steps(:workspaceId, ARRAY(SELECT j.id FROM review_job j
-          WHERE j.workspace_id=:workspaceId AND j.review_id=ANY(CAST(:reviewIds AS uuid[]))
-            AND (j.admission_digest IS NOT NULL OR j.status NOT IN ('QUEUED','RUNNING'))), CAST(NULL AS uuid))
+          WHERE j.workspace_id=:workspaceId AND j.review_id=ANY(CAST(:reviewIds AS uuid[]))), CAST(NULL AS uuid))
         """, nativeQuery = true)
     long clearSteps(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
+
+    /** Deletes the copies of the work whose receipt was erased, or whose time is over. */
+    @WorkspaceAgnostic("Cross-workspace retention batch; caller is @WorkspaceAgnostic retention service")
+    @Modifying
+    @Query(value = """
+        DELETE FROM review_attempt_input WHERE id IN (
+          SELECT i.id FROM review_attempt_input i WHERE NOT EXISTS (
+            SELECT 1 FROM person_evidence_copy c
+            WHERE c.id=i.copy_id AND c.workspace_id=i.workspace_id AND c.state='READY'
+              AND CAST(c.payload->'copy'->>'expiresAt' AS timestamptz)>:now)
+          LIMIT :batchSize)
+        """, nativeQuery = true)
+    int deleteExpiredInputs(@Param("now") Instant now, @Param("batchSize") int batchSize);
 
     /**
      * Deletes the contents of the steps of jobs that ended before {@code cutoff}, of ended jobs whose copy of the work

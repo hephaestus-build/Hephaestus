@@ -69,6 +69,7 @@ public class ReviewJobRetentionService {
     public void runRetention() {
         stripPayloads();
         expireSteps();
+        expireInputs();
         deleteOldRows();
         retireReceiptsOfDeletedJobs();
     }
@@ -104,6 +105,17 @@ public class ReviewJobRetentionService {
         });
         if (result.affected() > 0) {
             log.info("Retention: deleted the contents of {} review step(s)", result.affected());
+        }
+    }
+
+    private void expireInputs() {
+        BoundedBatchPass.Result result = pass.run(log, "review-inputs", () -> {
+            Integer deleted = transactionTemplate.execute(
+                    status -> jobRepository.deleteExpiredInputs(clock.instant(), pass.batchSize()));
+            return deleted != null ? deleted : 0;
+        });
+        if (result.affected() > 0) {
+            log.info("Retention: deleted {} copied file(s) of review jobs", result.affected());
         }
     }
 
