@@ -5,9 +5,9 @@ import {
 	type MembershipFact,
 	type PeopleAdapter,
 	type PeopleColumn,
-	type PeoplePlaceView,
+	type StructureView,
 	type StructurePart,
-} from "@/integrations/places/people";
+} from "@/integrations/people/structure";
 import { Mark } from "./components/Mark";
 import { RepositoryIcon } from "./scope";
 
@@ -18,7 +18,7 @@ const role: PeopleColumn = {
 const holds = { title: "Repositories", icon: RepositoryIcon };
 
 export const people: PeopleAdapter = {
-	places: new Map<string, PeoplePlaceView>([
+	structures: new Map<string, StructureView>([
 		[
 			"ORGANIZATION",
 			{ name: "Organization", icon: Mark, children: "Teams", holds, columns: [role] },
@@ -59,7 +59,7 @@ export const teamKey = (id: string) => structureKey("github", "team", id);
 
 export function organizationPlaces(list: GitHubStructure["organizations"]): StructurePart {
 	return {
-		places: list.map(({ id, name, url, server, avatarUrl, membersVisible }) => ({
+		structures: list.map(({ id, name, url, server, avatarUrl, membersVisible }) => ({
 			key: organizationKey(id),
 			kind: "ORGANIZATION",
 			name,
@@ -74,7 +74,7 @@ export function organizationPlaces(list: GitHubStructure["organizations"]): Stru
 /** A child team is under its parent team. Every other team is under its organization. */
 export function teamPlaces(list: GitHubStructure["teams"]): StructurePart {
 	return {
-		places: list.map(
+		structures: list.map(
 			({ id, name, url, server, organizationId, parentTeamId, membersVisible, hidden }) => {
 				const organization =
 					organizationId === undefined ? undefined : organizationKey(organizationId);

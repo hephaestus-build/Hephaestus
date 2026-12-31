@@ -2,21 +2,21 @@ import { BuildingIcon, FolderIcon, UsersRoundIcon } from "lucide-react";
 import { useState, type ComponentProps } from "react";
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { Where, type WherePlace } from "./Where";
+import { StructureFilter, type FilterStructure } from "./StructureFilter";
 
 const org = {
 	key: "first",
 	name: "Atlas Lab",
 	icon: BuildingIcon,
 	children: [{ key: "one/nested", name: "Platform", icon: UsersRoundIcon }],
-} satisfies WherePlace;
+} satisfies FilterStructure;
 
-function Example(props: ComponentProps<typeof Where>) {
+function Example(props: ComponentProps<typeof StructureFilter>) {
 	const [value, setValue] = useState(props.value);
 	return (
 		<div className="@container/where w-full">
 			<div className="grid gap-4 @3xl/where:grid-cols-[13rem_minmax(0,1fr)]">
-				<Where
+				<StructureFilter
 					{...props}
 					value={value}
 					onChange={(next) => {
@@ -29,15 +29,15 @@ function Example(props: ComponentProps<typeof Where>) {
 	);
 }
 const meta = preview.meta({
-	component: Where,
+	component: StructureFilter,
 	parameters: { layout: "padded" },
 	args: {
-		places: [org, { key: "second", name: "Field Studies", icon: FolderIcon }],
+		structures: [org, { key: "second", name: "Field Studies", icon: FolderIcon }],
 		onChange: fn(),
 	},
 	render: (props) => <Example {...props} />,
 });
-export const SeveralPlaces = meta.story({
+export const SeveralStructures = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Expand Atlas Lab" }));
 		await userEvent.click(canvas.getByRole("button", { name: "Platform" }));
@@ -46,7 +46,7 @@ export const SeveralPlaces = meta.story({
 		await expect(args.onChange).toHaveBeenLastCalledWith(undefined);
 	},
 });
-export const OnePlace = meta.story({ args: { places: [org], value: "one/nested" } });
+export const OneStructure = meta.story({ args: { structures: [org], value: "one/nested" } });
 export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent, args }) => {

@@ -9,33 +9,33 @@ import { LevelNotAvailable } from "@/integrations/levels/LevelStates";
 import { StructureLevelHeader } from "@/integrations/levels/StructureLevelHeader";
 import { StructureRow } from "@/integrations/levels/StructureRow";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
-import type { PeoplePlace } from "@/integrations/places/people";
+import type { Structure } from "@/integrations/people/structure";
 import { MembersNotVisible } from "./membership-details";
 
 export function StructureContents({
-	structure: place,
+	structure,
 	roster,
 }: {
-	structure: PeoplePlace;
+	structure: Structure;
 	roster?: ReactNode;
 }) {
-	const definition = place.tool.people?.places.get(place.kind);
+	const definition = structure.tool.people?.structures.get(structure.kind);
 	const Held = definition?.holds?.icon;
 	if (
-		place.membersVisible &&
+		structure.membersVisible &&
 		roster == null &&
-		place.children.length === 0 &&
-		place.holds.length === 0
+		structure.children.length === 0 &&
+		structure.holds.length === 0
 	) {
 		return null;
 	}
 	return (
 		<div className="space-y-6">
-			{place.children.length > 0 && (
+			{structure.children.length > 0 && (
 				<section className="space-y-2">
-					<h3 className="font-semibold">{definition?.children ?? place.tool.name}</h3>
+					<h3 className="font-semibold">{definition?.children ?? structure.tool.name}</h3>
 					<ul className="grid gap-x-4 gap-y-1 @md/drawer-body:grid-cols-2">
-						{place.children.map((child) => (
+						{structure.children.map((child) => (
 							<li key={child.key} className="min-w-0">
 								<StructureRow
 									structure={child}
@@ -46,11 +46,11 @@ export function StructureContents({
 					</ul>
 				</section>
 			)}
-			{place.holds.length > 0 && (
+			{structure.holds.length > 0 && (
 				<section className="space-y-2">
-					<h3 className="font-semibold">{definition?.holds?.title ?? place.tool.name}</h3>
+					<h3 className="font-semibold">{definition?.holds?.title ?? structure.tool.name}</h3>
 					<ul className="grid gap-x-4 gap-y-1 @md/drawer-body:grid-cols-2">
-						{place.holds.map((held) => (
+						{structure.holds.map((held) => (
 							<li key={held.key} className="flex min-w-0 items-center gap-2">
 								{Held && <Held aria-hidden size={16} className="shrink-0 text-muted-foreground" />}
 								{held.href === undefined ? (
@@ -65,7 +65,7 @@ export function StructureContents({
 					</ul>
 				</section>
 			)}
-			{place.membersVisible ? (
+			{structure.membersVisible ? (
 				roster != null && (
 					<section className="@container/people space-y-2">
 						<h3 className="font-semibold">People</h3>
@@ -82,22 +82,22 @@ export function StructureContents({
 /** Shows the teams or subgroups inside a membership, what it holds, and the people who belong to it. */
 export function StructureDrawer({
 	setup,
-	structure: place,
+	structure,
 	path,
 	nested,
 	onSelect,
-	places,
+	structures,
 	roster,
 }: {
 	setup?: ReactNode;
-	structure?: PeoplePlace;
+	structure?: Structure;
 	path: LevelPath;
 	nested: boolean;
 	onSelect: (key: string) => void;
-	places: PeoplePlace[];
+	structures: Structure[];
 	roster?: ReactNode;
 }) {
-	if (!place) {
+	if (!structure) {
 		return (
 			<div className="contents" data-agent-hidden>
 				<LevelHeader path={path} nested={nested} current="Membership" />
@@ -108,35 +108,35 @@ export function StructureDrawer({
 		);
 	}
 	const parents = [];
-	let parent = places.find((p) => p.children.includes(place));
+	let parent = structures.find((p) => p.children.includes(structure));
 	while (parent) {
 		const { key, name } = parent;
 		parents.unshift({ key, name, link: <WorkLevelLink level={structureLevel(key)} /> });
-		parent = places.find((p) => p.children.some((child) => child.key === key));
+		parent = structures.find((p) => p.children.some((child) => child.key === key));
 	}
-	const kind = place.tool.people?.places.get(place.kind)?.name ?? place.tool.name;
+	const kind = structure.tool.people?.structures.get(structure.kind)?.name ?? structure.tool.name;
 	return (
 		<div className="contents" data-agent-hidden>
 			<StructureLevelHeader
 				path={path}
 				nested={nested}
 				kind={kind}
-				structure={{ ...place, mark: place.tool.mark }}
+				structure={{ ...structure, mark: structure.tool.mark }}
 				parents={parents}
 				actions={
 					<LevelActions
-						only={{ kind: kind.toLowerCase(), onSelect: () => onSelect(place.key) }}
+						only={{ kind: kind.toLowerCase(), onSelect: () => onSelect(structure.key) }}
 						tool={
-							place.href === undefined
+							structure.href === undefined
 								? undefined
-								: { href: place.href, name: place.tool.name, mark: place.tool.mark }
+								: { href: structure.href, name: structure.tool.name, mark: structure.tool.mark }
 						}
 					/>
 				}
 			/>
 			<DrawerBody className="@container/drawer-body space-y-4 pt-2">
 				{setup}
-				<StructureContents structure={place} roster={roster} />
+				<StructureContents structure={structure} roster={roster} />
 			</DrawerBody>
 		</div>
 	);

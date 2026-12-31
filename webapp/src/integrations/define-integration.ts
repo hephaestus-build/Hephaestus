@@ -12,7 +12,7 @@ import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
 import type { WorkListItem, WorkPerson } from "./items/work-list-item";
 import type { NativeProps } from "./native";
-import type { PeopleAdapter } from "./places/people";
+import type { PeopleAdapter } from "./people/structure";
 
 export type Prefix = "GH" | "GL" | "SL" | "FG";
 export type PieceId = `${Prefix}-${number}`;

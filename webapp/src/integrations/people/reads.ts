@@ -1,4 +1,4 @@
-import type { PeopleReads } from "./people";
+import type { PeopleReads } from "./structure";
 
 /**
  * What People reads from each tool, by provider. It is not on the tool's adapter, so that the pages

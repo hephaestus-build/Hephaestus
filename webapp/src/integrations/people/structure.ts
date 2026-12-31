@@ -6,10 +6,10 @@ import type {
 } from "@tanstack/react-query";
 import type { Person } from "@/api/types.gen";
 import type { Glyph, LibraryAdapter } from "@/integrations/define-integration";
+import type { PicturedStructure } from "@/integrations/levels/StructurePicture";
 import { address } from "@/lib/external-address";
-import type { WherePlace } from "./Where";
 
-export interface PlaceMembership {
+export interface StructureMembership {
 	person: string;
 	roleName?: string;
 	origin?: string;
@@ -24,7 +24,8 @@ export interface HeldWork {
 	href?: string;
 }
 
-export interface PeoplePlace extends WherePlace {
+export interface Structure extends PicturedStructure {
+	key: string;
 	tool: LibraryAdapter;
 	kind: string;
 	/** The server of the tool, if it is not the tool's public one. */
@@ -32,8 +33,8 @@ export interface PeoplePlace extends WherePlace {
 	membersVisible: boolean;
 	/** Only workspace admins get it: whether the team or group is left out of workspace activity. */
 	hidden?: boolean;
-	children: PeoplePlace[];
-	members: PlaceMembership[];
+	children: Structure[];
+	members: StructureMembership[];
 	holds: HeldWork[];
 	href?: string;
 }
@@ -77,10 +78,10 @@ export function parseStructureKey(key?: string) {
 export interface PeopleColumn {
 	title: string;
 	detail?: (value: string) => string;
-	text: (member: PlaceMembership, place: PeoplePlace) => string | undefined;
+	text: (member: StructureMembership, structure: Structure) => string | undefined;
 }
 
-export interface PeoplePlaceView {
+export interface StructureView {
 	name: string;
 	icon: Glyph;
 	children?: string;
@@ -92,25 +93,25 @@ export interface PeoplePlaceView {
 }
 
 export interface PeopleAdapter {
-	places: ReadonlyMap<string, PeoplePlaceView>;
+	structures: ReadonlyMap<string, StructureView>;
 }
 
-export function allPlaces(places: PeoplePlace[]): PeoplePlace[] {
-	return places.flatMap((place) => [place, ...allPlaces(place.children)]);
+export function allStructures(structures: Structure[]): Structure[] {
+	return structures.flatMap((structure) => [structure, ...allStructures(structure.children)]);
 }
 
 /** Children under their parent and the rest as roots, each list by name. */
 export function nest(
-	nodes: ReadonlyMap<string, PeoplePlace>,
+	nodes: ReadonlyMap<string, Structure>,
 	parentOf: (key: string) => string | undefined,
 ) {
-	const roots: PeoplePlace[] = [];
+	const roots: Structure[] = [];
 	for (const [key, node] of nodes) {
 		const parentKey = parentOf(key);
 		const parent = parentKey === undefined ? undefined : nodes.get(parentKey);
 		(parent?.children ?? roots).push(node);
 	}
-	const byName = (a: PeoplePlace, b: PeoplePlace) => a.name.localeCompare(b.name);
+	const byName = (a: Structure, b: Structure) => a.name.localeCompare(b.name);
 	for (const node of nodes.values()) {
 		node.children.sort(byName);
 		node.holds.sort((a, b) => a.name.localeCompare(b.name));
@@ -122,7 +123,7 @@ export function nest(
 }
 
 /** An organization, team or group as its tool lists it. The page nests them. */
-export interface ListedPlace {
+export interface ListedStructure {
 	key: string;
 	kind: string;
 	name: string;
@@ -145,22 +146,22 @@ export interface ListedWork {
 
 /** The answer of one list of a tool, in the words of the page. */
 export interface StructurePart {
-	places?: readonly ListedPlace[];
+	structures?: readonly ListedStructure[];
 	work?: readonly ListedWork[];
 }
 
 /** The tree of one tool from the answers of its lists. */
-export function placesOf(tool: LibraryAdapter, parts: readonly StructurePart[]): PeoplePlace[] {
-	const nodes = new Map<string, PeoplePlace>();
+export function structuresOf(tool: LibraryAdapter, parts: readonly StructurePart[]): Structure[] {
+	const nodes = new Map<string, Structure>();
 	const parents = new Map<string, string>();
-	for (const listed of parts.flatMap((part) => part.places ?? [])) {
+	for (const listed of parts.flatMap((part) => part.structures ?? [])) {
 		const { key, kind, name, parent, server, url, avatarUrl, membersVisible, hidden } = listed;
 		nodes.set(key, {
 			key,
 			kind,
 			tool,
 			name,
-			icon: tool.people?.places.get(kind)?.icon ?? tool.mark,
+			icon: tool.people?.structures.get(kind)?.icon ?? tool.mark,
 			avatarUrl,
 			// The server answers an unknown host as empty text.
 			host: server === "" || server?.toLowerCase() === tool.publicHost ? undefined : server,
