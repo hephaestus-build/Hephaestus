@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -12,8 +11,9 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.ErasedGitLabReviews;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * A GitLab review without an author belongs to an erased reviewer: nothing can say whose review it was or whether it
  * still stands, so no reader counts it as anyone's review (#6209). The capture filters its reviews through
- * {@link ErasedGitLabReviews}; item listings and snapshots read {@link ScmWorkLookup}. A GitHub review without an author keeps its
+ * {@link ErasedGitLabReviews}; item listings and snapshots read {@link StoredWorkReader}. A GitHub review without an author keeps its
  * place: GitHub issued its ID, and #6209 is about GitLab's derived ones.
  */
 class ErasedGitLabReviewReadersIntegrationTest extends BaseIntegrationTest {
@@ -51,7 +51,7 @@ class ErasedGitLabReviewReadersIntegrationTest extends BaseIntegrationTest {
     private PullRequestReviewRepository reviews;
 
     @Autowired
-    private ScmWorkLookup workLookup;
+    private StoredWorkReader stored;
 
     @Autowired
     private ErasedGitLabReviews erasedReviews;
@@ -105,13 +105,12 @@ class ErasedGitLabReviewReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAnErasedGitLabReviewAsGoneToSnapshotsAndDropItFromListings() {
+    void shouldLeaveAnErasedGitLabReviewOutOfTheReviewsThatSnapshotsAndListingsRead() {
         transactions.executeWithoutResult(status -> {
-            assertThatThrownBy(() -> workLookup.review(996951L)).isInstanceOf(ItemCaptureException.class);
-            assertThat(workLookup.review(996952L).getId()).isEqualTo(996952L);
-            assertThat(workLookup.review(996953L).getId()).isEqualTo(996953L);
-            assertThat(workLookup.unattributable(List.of(996951L, 996952L, 996953L)))
-                    .containsExactly(996951L);
+            assertThat(stored.review(996951L)).isEmpty();
+            assertThat(stored.reviews(List.of(996951L, 996952L, 996953L)))
+                    .extracting(StoredReview::id)
+                    .containsExactlyInAnyOrder(996952L, 996953L);
         });
     }
 

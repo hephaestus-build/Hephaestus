@@ -19,6 +19,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -30,6 +31,9 @@ class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private final GitLabProjectAdmission admission = mock(GitLabProjectAdmission.class);
     private GitLabProjectAdmission.ProjectRead read;
@@ -62,16 +66,17 @@ class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTe
             assertThat(processor.process(listed, project, read)).isTrue();
             assertThat(processor.process(listed, project, read)).isTrue();
             labels.flush();
-            assertThat(labels.findAll()).singleElement().satisfies(row -> {
-                assertThat(row.getId()).isEqualTo(first.getId());
-                assertThat(row.getNativeId()).isEqualTo(123L);
-                assertThat(row.getName()).isEqualTo("defect");
-                assertThat(row.getDescription()).isEqualTo("A defect");
-                assertThat(row.getColor()).isEqualTo("#00ff00");
-                assertThat(row.getCreatedAt()).isEqualTo("2026-01-15T10:00:00Z");
-                assertThat(row.getUpdatedAt()).isEqualTo("2026-01-15T11:00:00Z");
-                assertThat(row.getLastSyncAt()).isNotNull();
-            });
+            assertThat(storedIds()).containsExactly(123L);
+            assertThat(labels.findByProviderIdAndNativeId(project.getProviderId(), 123L))
+                    .hasValueSatisfying(row -> {
+                        assertThat(row.getId()).isEqualTo(first.getId());
+                        assertThat(row.getName()).isEqualTo("defect");
+                        assertThat(row.getDescription()).isEqualTo("A defect");
+                        assertThat(row.getColor()).isEqualTo("#00ff00");
+                        assertThat(row.getCreatedAt()).isEqualTo("2026-01-15T10:00:00Z");
+                        assertThat(row.getUpdatedAt()).isEqualTo("2026-01-15T11:00:00Z");
+                        assertThat(row.getLastSyncAt()).isNotNull();
+                    });
         });
     }
 
@@ -80,10 +85,10 @@ class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTe
         transactions.executeWithoutResult(status -> {
             processor.process(new GitLabLabelDTO(1L, false, "shared", null, null, null, null), project, read);
             processor.process(new GitLabLabelDTO(2L, true, "shared", null, null, null, null), project, read);
-            assertThat(labels.findAll()).singleElement().satisfies(label -> {
-                assertThat(label.getProject()).isNull();
-                assertThat(label.getNativeId()).isEqualTo(2L);
-            });
+            labels.flush();
+            assertThat(storedIds()).containsExactly(2L);
+            assertThat(labels.findByProviderIdAndNativeId(project.getProviderId(), 2L))
+                    .hasValueSatisfying(label -> assertThat(label.getProject()).isNull());
         });
     }
 
@@ -113,7 +118,13 @@ class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTe
         transactions.executeWithoutResult(status -> {
             assertThat(processor.replace(new HashSet<>(), List.of(new SyncLabelData(7L, " ", null)), project))
                     .isFalse();
-            assertThat(labels.count()).isZero();
+            assertThat(storedIds()).isEmpty();
         });
+    }
+
+    /** GitLab's ids of the labels of this server. */
+    private List<Long> storedIds() {
+        return jdbc.queryForList(
+                "SELECT native_id FROM gitlab.label WHERE provider_id = ?", Long.class, project.getProviderId());
     }
 }
