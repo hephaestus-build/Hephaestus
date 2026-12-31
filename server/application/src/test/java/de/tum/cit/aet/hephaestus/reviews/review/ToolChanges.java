@@ -41,6 +41,7 @@ import java.util.function.Supplier;
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The changes of both tools in the tables of their own tool, for a test that says the same of each. */
@@ -121,34 +122,38 @@ final class ToolChanges {
     Optional<Change> findById(long id) {
         return inTransaction(() -> beans.getBean(MergeRequestRepository.class)
                 .findById(id)
-                .<Change>map(OfGitLab::new)
+                .map(ToolChanges::loaded)
                 .or(() ->
-                        beans.getBean(PullRequestRepository.class).findById(id).map(OfGitHub::new))
-                .map(ToolChanges::withRepository));
+                        beans.getBean(PullRequestRepository.class).findById(id).map(ToolChanges::loaded)));
+    }
+
+    private <T> T inTransaction(Supplier<T> read) {
+        return Objects.requireNonNull(
+                new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)).execute(status -> read.get()));
+    }
+
+    /** With the repository and the people that {@link Change#data} names, which a test asks for later. */
+    private static Change loaded(MergeRequest row) {
+        Hibernate.initialize(row.getProject());
+        Hibernate.initialize(row.getAuthor());
+        Hibernate.initialize(row.getMergeUser());
+        return new OfGitLab(row);
+    }
+
+    private static Change loaded(PullRequest row) {
+        Hibernate.initialize(row.getRepository());
+        Hibernate.initialize(row.getAuthor());
+        Hibernate.initialize(row.getMergedBy());
+        return new OfGitHub(row);
     }
 
     Change saveAndFlush(Change change) {
-        return inTransaction(() -> withRepository(
-                switch (change) {
-                    case OfGitLab gitLab ->
-                        new OfGitLab(beans.getBean(MergeRequestRepository.class).saveAndFlush(gitLab.row()));
-                    case OfGitHub gitHub ->
-                        new OfGitHub(beans.getBean(PullRequestRepository.class).saveAndFlush(gitHub.row()));
-                }));
-    }
-
-    /** Loads the repository, because {@link Change#data} names it after the transaction. */
-    private static Change withRepository(Change change) {
-        Hibernate.initialize(
-                switch (change) {
-                    case OfGitLab gitLab -> gitLab.row().getProject();
-                    case OfGitHub gitHub -> gitHub.row().getRepository();
-                });
-        return change;
-    }
-
-    private <T> T inTransaction(Supplier<T> work) {
-        return Objects.requireNonNull(beans.getBean(TransactionTemplate.class).execute(_ -> work.get()));
+        return inTransaction(() -> switch (change) {
+            case OfGitLab gitLab ->
+                loaded(beans.getBean(MergeRequestRepository.class).saveAndFlush(gitLab.row()));
+            case OfGitHub gitHub ->
+                loaded(beans.getBean(PullRequestRepository.class).saveAndFlush(gitHub.row()));
+        });
     }
 
     /** The row itself, for the checks, which only GitHub has. */

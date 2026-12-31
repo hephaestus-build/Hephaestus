@@ -10,6 +10,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
         "Merge requests are shared by the workspaces of one GitLab server; a caller proves its connection first")
 public interface ReviewerRepository extends JpaRepository<Reviewer, Reviewer.Id> {
     @WorkspaceAgnostic("A proved sync or event, or the reader of an indexed item, names one merge request")
-    @EntityGraph(attributePaths = "user")
+    @EntityGraph(attributePaths = {"user", "mergeRequest.author"})
     List<Reviewer> findByMergeRequest_Id(long mergeRequestId);
 }

@@ -26,13 +26,14 @@ public final class ToolRows {
                 provider,
                 nativeId(),
                 login);
-        // Only the owner of the row may write it, and the caller names none.
-        PostgreSQLTestContainer.ownerJdbc()
-                .update(
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                workspace,
+                bound -> bound.update(
                         "INSERT INTO github.workspace_organization (workspace_id, connection_id, organization_id) VALUES (?, ?, ?)",
                         workspace,
                         connection,
-                        id);
+                        id));
         return id;
     }
 
@@ -61,10 +62,10 @@ public final class ToolRows {
     }
 
     public void gitHubHides(long workspace, long team, boolean hidden) {
-        jdbc.update("""
+        WorkspaceTestFixtures.inWorkspace(jdbc, workspace, bound -> bound.update("""
                 INSERT INTO github.workspace_team (workspace_id, team_id, hidden) VALUES (?, ?, ?)
                 ON CONFLICT (workspace_id, team_id) DO UPDATE SET hidden = excluded.hidden
-                """, workspace, team, hidden);
+                """, workspace, team, hidden));
     }
 
     /** A private repository. */
@@ -89,13 +90,14 @@ public final class ToolRows {
     /** A group; one without a parent is the group that the workspace connected through {@code connection}. */
     public long gitLabRootGroup(long workspace, long connection, long provider, String path) {
         long id = gitLabGroup(provider, null, path);
-        // Only the owner of the row may write it, and the caller names none.
-        PostgreSQLTestContainer.ownerJdbc()
-                .update(
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                workspace,
+                bound -> bound.update(
                         "INSERT INTO gitlab.workspace_group (group_id, workspace_id, connection_id) VALUES (?, ?, ?)",
                         id,
                         workspace,
-                        connection);
+                        connection));
         return id;
     }
 
@@ -118,10 +120,10 @@ public final class ToolRows {
     }
 
     public void gitLabHides(long workspace, long group, boolean hidden) {
-        jdbc.update("""
+        WorkspaceTestFixtures.inWorkspace(jdbc, workspace, bound -> bound.update("""
                 INSERT INTO gitlab.workspace_group_settings (workspace_id, group_id, hidden) VALUES (?, ?, ?)
                 ON CONFLICT (workspace_id, group_id) DO UPDATE SET hidden = excluded.hidden
-                """, workspace, group, hidden);
+                """, workspace, group, hidden));
     }
 
     /** A private project whose features only its members can open. */

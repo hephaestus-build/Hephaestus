@@ -30,6 +30,7 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.node.ObjectNode;
 
 /** GitHub's issues, pull requests, reviews and repositories, as the evidence of a review reads them. */
@@ -48,16 +49,19 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<StoredIssue> issue(long id) {
         return issues.findStored(id).map(this::stored);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<StoredChange> change(long id) {
         return pullRequests.findStored(id).map(GitHubStoredWork::stored);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<StoredIssue> closedBy(long changeId) {
         return pullRequests.findClosingIssuesById(changeId).stream()
                 .map(this::stored)
@@ -65,6 +69,7 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<StoredIssue> issues(long repositoryId, Collection<Integer> numbers) {
         return issues.findAllByRepositoryIdAndNumberIn(repositoryId, numbers).stream()
                 .map(this::stored)
