@@ -3314,7 +3314,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             Set<String> generated,
             long journalThrough) {
 
+        /** As the owner of the schema: the row policies hide the rows of some tables from the application. */
         static Backup of(JdbcTemplate jdbc, long workspaceId) {
+            var database = PostgreSQLTestContainer.ownerJdbc();
             var generated = jdbc.queryForList("""
                     SELECT CASE table_schema WHEN 'public' THEN '' ELSE table_schema || '.' END || table_name || '.' || column_name
                       FROM information_schema.columns WHERE is_generated = 'ALWAYS'
@@ -3322,9 +3324,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                     .map(Objects::requireNonNull)
                     .collect(Collectors.toUnmodifiableSet());
             var rows = new LinkedHashMap<String, List<Map<String, @Nullable Object>>>();
-            rows.put("workspace", jdbc.queryForList("SELECT * FROM workspace WHERE id = ?", workspaceId));
+            rows.put("workspace", database.queryForList("SELECT * FROM workspace WHERE id = ?", workspaceId));
             for (String table : DatabaseTestUtils.workspaceTables(jdbc)) {
-                rows.put(table, jdbc.queryForList("SELECT * FROM " + table + " WHERE workspace_id = ?", workspaceId));
+                rows.put(
+                        table,
+                        database.queryForList("SELECT * FROM " + table + " WHERE workspace_id = ?", workspaceId));
             }
             long journalThrough = Objects.requireNonNull(
                     jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
