@@ -556,12 +556,6 @@ erDiagram
         VARCHAR(32) permission "NOT NULL"
     }
 
-    RepositoryPath {
-        BIGINT repository_id PK,FK
-        VARCHAR(150) path PK
-        BOOLEAN ambiguous "NOT NULL"
-    }
-
     RepositoryToMonitor {
         BIGINT id PK,UK
         TIMESTAMPTZ labels_synced_at
@@ -801,7 +795,6 @@ erDiagram
     IdentityProvider ||--o{ PullRequestReviewThread : reviewed
     Organization ||--o{ Repository : has
     IdentityProvider ||--o{ Repository : references
-    Repository ||--o{ RepositoryPath : has
     Connection ||--o{ RepositoryToMonitor : monitors
     IdentityProvider ||--o{ RepositoryToMonitor : monitors
     Workspace ||--o{ RepositoryToMonitor : monitors

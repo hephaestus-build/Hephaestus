@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.repository;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.rethrowIfStopped;
-import static de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore.OWNED_BY_PERSON;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -299,8 +298,6 @@ public class GitHubRepositorySyncService {
                 Objects.requireNonNull(repoData.getUrl()).toString());
         patch.put("description", repoData.getDescription());
         patch.put("organization_id", organizationId);
-        if (repoData.getOwner() instanceof GHOrganization) patch.put(OWNED_BY_PERSON, false);
-        if (repoData.getOwner() instanceof GHUser) patch.put(OWNED_BY_PERSON, true);
         patch.put("is_archived", repoData.getIsArchived());
         patch.put("is_disabled", repoData.getIsDisabled());
         if (repoData.getCreatedAt() != null)
