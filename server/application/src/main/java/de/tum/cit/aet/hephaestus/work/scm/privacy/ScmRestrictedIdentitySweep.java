@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ScmPersonWriteListener;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
+import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -21,6 +22,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,7 +35,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -76,29 +78,12 @@ import tools.jackson.databind.JsonNode;
 @WorkspaceAgnostic("Erasure restrictions are instance-wide: the sweep repairs every workspace's mirror rows")
 public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPersonWriteListener {
     private static final Logger log = LoggerFactory.getLogger(ScmRestrictedIdentitySweep.class);
-    static final String PROFILE = "user";
+    private static final String PROFILE = "user";
     private static final Pattern NATIVE_ID = Pattern.compile("[0-9]{1,19}");
-    static final List<String> MEMBERSHIPS =
-            List.of("organization_membership", "team_membership", "team_inherited_member", "repository_collaborator");
     /** The item event actor store. The sweep uses the same predicate as the erasure request. */
-    static final String ACTOR = "item_event";
-    /** The stores that link a person to an item: assignee, reviewer, merger, closer, requester, thread resolver, person of an item and actor (#6188). */
-    static final List<String> LINKS = List.of(
-            "issue_assignee",
-            "pull_request_requested_reviewers",
-            "issue_merger",
-            "issue_closer",
-            "requested_reviewer_requester",
-            "requested_team_requester",
-            "pull_request_review_thread",
-            "item_person",
-            ACTOR);
-    /**
-     * The stores of an item's authored text: issue and pull request, milestone, comment, review and review comment. A
-     * write whose trigger ran before the erasure committed can still store the person as author (#6208).
-     */
-    static final List<String> AUTHORS =
-            List.of("issue", "milestone", "issue_comment", "pull_request_review", "pull_request_review_comment");
+    private static final String ACTOR = "item_event";
+    /** The store of the people of an item. */
+    private static final String ITEM_PEOPLE = "item_person";
 
     private static final RetryPolicy CONFLICTS = RetryPolicy.builder()
             .includes(ConcurrencyFailureException.class)
@@ -110,7 +95,8 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
             .build();
 
     private final JdbcTemplate jdbc;
-    private final Map<String, PersonDataContributor> stores;
+    private final List<ToolPersonRows> tools;
+    private final Map<String, PersonDataContributor> stores = new LinkedHashMap<>();
     private final ErasureRequestRows requests;
     private final TransactionTemplate transactions;
     private final RetryTemplate retries = new RetryTemplate(CONFLICTS);
@@ -126,24 +112,30 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
             JdbcTemplate jdbc,
             ScmPersonDataCatalog scmCatalog,
             ItemEventPersonDataCatalog itemEventCatalog,
+            List<ToolPersonRows> tools,
             ErasureRequestRows requests,
             PlatformTransactionManager transactions,
             MeterRegistry meters,
             Clock clock) {
         this.jdbc = jdbc;
+        this.tools = tools;
         this.requests = requests;
         this.transactions = new TransactionTemplate(transactions);
         this.clock = clock;
-        // Only the two catalogs that own the repaired stores: some other catalogs depend on the SCM writers that notify
-        // this sweep, so taking every catalog would make a bean cycle.
-        this.stores = Stream.<PersonDataCatalog>of(scmCatalog, itemEventCatalog)
-                .flatMap(catalog -> catalog.contributors().stream())
-                .filter(store -> store.store().equals(PROFILE)
-                        || MEMBERSHIPS.contains(store.store())
-                        || LINKS.contains(store.store())
-                        || AUTHORS.contains(store.store()))
-                .collect(Collectors.toUnmodifiableMap(PersonDataContributor::store, Function.identity()));
-        if (stores.size() != 1 + MEMBERSHIPS.size() + LINKS.size() + AUTHORS.size())
+        // Not every catalog: some of them depend on the SCM writers that notify this sweep, which would be a bean
+        // cycle.
+        // The people of an item and its events come after the rows of the tools that they were read from.
+        Stream.concat(
+                        tools.stream().flatMap(tool -> tool.stores().stream()),
+                        Stream.<PersonDataCatalog>of(scmCatalog, itemEventCatalog)
+                                .flatMap(catalog -> catalog.contributors().stream())
+                                .filter(store ->
+                                        Set.of(PROFILE, ACTOR, ITEM_PEOPLE).contains(store.store())))
+                .forEach(store -> {
+                    if (stores.put(store.store(), store) != null)
+                        throw new IllegalStateException("Two owners name the store " + store.store());
+                });
+        if (!stores.keySet().containsAll(Set.of(PROFILE, ACTOR, ITEM_PEOPLE)))
             throw new IllegalStateException("A catalog lacks a store that the restricted-identity sweep repairs");
         if (!stores.values().stream().allMatch(StillMatchingErasure.class::isInstance))
             throw new IllegalStateException(
@@ -238,7 +230,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         }
     }
 
-    private record Candidate(long userId, long providerId, long nativeId, boolean profile, boolean mirrorData) {
+    private record Candidate(long userId, long providerId, long nativeId, boolean profile, boolean data) {
         PersonScope scope() {
             return new PersonScope(null, List.of(identity()), List.of(userId));
         }
@@ -249,7 +241,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     }
 
     /**
-     * Each mirror row of an erased identity that shows data: a login other than its tombstone, a profile field, a
+     * Each user of an erased identity that shows data: a login other than its tombstone, a profile field, a
      * membership, an item link, an item's author or creator, or an item event that names it as actor. The restrictions
      * come from core; {@code person_identity_erased} decides each row, as the triggers do. A subject names a mirror row
      * only when it is a native ID: decimal digits that fit a {@code bigint}.
@@ -274,23 +266,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                     OR COALESCE(u.avatar_url, '') <> '' OR COALESCE(u.html_url, '') <> '') AS profile,
                   ((u.login IS DISTINCT FROM 'erased:' || u.id OR u.name IS NOT NULL OR u.email IS NOT NULL
                         OR COALESCE(u.avatar_url, '') <> '' OR COALESCE(u.html_url, '') <> '')
-                    OR EXISTS (SELECT 1 FROM organization_membership m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM team_inherited_member m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM team_membership m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM repository_collaborator m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM issue_assignee m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM item_person m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM pull_request_requested_reviewers m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM issue m WHERE m.merged_by_id = u.id)
-                    OR EXISTS (SELECT 1 FROM issue m WHERE m.closed_by_id = u.id)
-                    OR EXISTS (SELECT 1 FROM pull_request_requested_reviewers m WHERE m.requested_by_id = u.id)
-                    OR EXISTS (SELECT 1 FROM pull_request_requested_team m WHERE m.requested_by_id = u.id)
-                    OR EXISTS (SELECT 1 FROM pull_request_review_thread m WHERE m.resolved_by_id = u.id)
-                    OR EXISTS (SELECT 1 FROM issue m WHERE m.author_id = u.id)
-                    OR EXISTS (SELECT 1 FROM milestone m WHERE m.creator_id = u.id)
-                    OR EXISTS (SELECT 1 FROM issue_comment m WHERE m.author_id = u.id)
-                    OR EXISTS (SELECT 1 FROM pull_request_review m WHERE m.author_id = u.id)
-                    OR EXISTS (SELECT 1 FROM pull_request_review_comment m WHERE m.author_id = u.id)) AS mirror_data
+                    OR EXISTS (SELECT 1 FROM item_person m WHERE m.user_id = u.id)) AS data
                 FROM unnest(CAST(? AS bigint[]), CAST(? AS bigint[])) AS e(provider_id, native_id)
                 JOIN "user" u ON u.provider_id = e.provider_id AND u.native_id = e.native_id
                 WHERE public.person_identity_erased(u.provider_id, u.native_id::text, '')
@@ -300,14 +276,20 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                         new Candidate(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getBoolean(4), rs.getBoolean(5)),
                 new SqlArrayValue("bigint", providers.toArray()),
                 new SqlArrayValue("bigint", nativeIds.toArray()));
-        Set<Long> actors = actors(
-                erased.stream()
-                        .filter(candidate -> !candidate.mirrorData())
-                        .map(Candidate::userId)
-                        .toList(),
-                deferred);
+        var unknown = withoutData(erased, Set.of());
+        Set<Long> restored = new HashSet<>();
+        if (!unknown.isEmpty()) tools.forEach(tool -> restored.addAll(tool.named(unknown)));
+        restored.addAll(actors(withoutData(erased, restored), deferred));
         return erased.stream()
-                .filter(candidate -> candidate.mirrorData() || actors.contains(candidate.userId()))
+                .filter(candidate -> candidate.data() || restored.contains(candidate.userId()))
+                .toList();
+    }
+
+    /** The candidates that nothing was found for yet. */
+    private static List<Long> withoutData(List<Candidate> candidates, Set<Long> restored) {
+        return candidates.stream()
+                .filter(candidate -> !candidate.data() && !restored.contains(candidate.userId()))
+                .map(Candidate::userId)
                 .toList();
     }
 
@@ -346,9 +328,8 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         // The profile is a redaction, which a request's step counts by key whatever the row holds: repairing a frozen
         // profile leaves the request's receipt true, so the sweep repairs it too.
         boolean changed = candidate.profile() && erase(PROFILE, candidate.userId(), scope, null, deferred);
-        for (String store : MEMBERSHIPS) changed |= erase(store, candidate.userId(), scope, identity, deferred);
-        for (String store : LINKS) changed |= erase(store, candidate.userId(), scope, identity, deferred);
-        for (String store : AUTHORS) changed |= erase(store, candidate.userId(), scope, identity, deferred);
+        for (String store : stores.keySet())
+            if (!store.equals(PROFILE)) changed |= erase(store, candidate.userId(), scope, identity, deferred);
         return changed;
     }
 

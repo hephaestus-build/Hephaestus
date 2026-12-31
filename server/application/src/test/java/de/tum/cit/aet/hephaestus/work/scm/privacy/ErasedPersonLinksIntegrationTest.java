@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -126,6 +127,9 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmRestrictedIdentitySweep sweep;
+
+    @Autowired
+    private List<ToolPersonRows> tools;
 
     @Autowired
     private ErasureRequestRows requestRows;
@@ -805,6 +809,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 catalog,
                 new ItemEventPersonDataCatalog(itemEventReads, mapper),
+                tools,
                 requestRows,
                 transactionManager,
                 new SimpleMeterRegistry(),
