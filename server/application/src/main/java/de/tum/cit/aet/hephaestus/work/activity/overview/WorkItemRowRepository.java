@@ -70,8 +70,28 @@ class WorkItemRowRepository {
     /** The repository or project of the work, with its tool: both tools can give it the same number. */
     private static final String PLACE = "(root.source_tool||':'||root.source_id)";
 
+    /** The repository belongs to one of these teams or groups. Both tools store it in one form. */
+    private static final String OF_TEAMS = "EXISTS (SELECT 1 FROM team_repository_permission held"
+            + " WHERE held.repository_id=root.source_id AND held.team_id=ANY(CAST(:%s AS bigint[])))";
+
     static final int LATEST = 3;
     private static final String PEOPLE = " FROM item_person p WHERE p.item_id=i.id AND p.workspace_id=i.workspace_id";
+    /** The team {@code t} that a request {@code q} asks, if one of the people is in it. A team that is hidden here counts. */
+    private static final String OWN_TEAM = " JOIN team t ON t.id=q.team_id"
+            + " JOIN workspace_organization org ON org.organization_id=t.organization_id AND org.workspace_id=:workspaceId"
+            + " JOIN team_membership held ON held.team_id=t.id AND held.user_id=ANY(CAST(:persons AS bigint[]))"
+            + " AND (held.expires_at IS NULL OR held.expires_at>now())";
+    /** Open work that asks a team of these people, and that is not theirs, does not ask them by name and has no verdict of them. */
+    private static final String TEAM_REQUESTS =
+            " AND i.kind=" + PULL + " AND i.status NOT IN ('draft','merged','closed')"
+                    + " AND EXISTS (SELECT 1 FROM pull_request_requested_team q" + OWN_TEAM
+                    + " WHERE q.pull_request_id=i.source_id)"
+                    + " AND NOT EXISTS (SELECT 1" + PEOPLE + " AND p.role IN ('AUTHOR','REQUESTED','REVIEWER')"
+                    + " AND p.user_id=ANY(CAST(:persons AS bigint[])))"
+                    + " AND NOT EXISTS (SELECT 1 FROM pull_request_review v WHERE v.pull_request_id=i.source_id"
+                    + " AND v.author_id=ANY(CAST(:persons AS bigint[])) AND NOT v.is_dismissed"
+                    + " AND v.state IN ('APPROVED','CHANGES_REQUESTED'))";
+
     /** The submitted reviews by somebody else than the author. If the author is not known, nobody can say that. */
     private static final String REVIEWS = " FROM item_person v JOIN item_person author ON author.item_id=v.item_id"
             + " AND author.workspace_id=v.workspace_id AND author.role='AUTHOR' AND author.user_id<>v.user_id"
@@ -87,6 +107,7 @@ class WorkItemRowRepository {
     private final RepositoryReadAccess access;
     private final ScmItemReferences references;
     private final WorkItemPeople people;
+    private final WorkTeams teams;
     private final WorkTypes types;
 
     @PersistenceContext
@@ -98,6 +119,7 @@ class WorkItemRowRepository {
      * @param types the asked types as {@link WorkTypes.Type#code()}; null if no type was asked
      * @param persons the keys of the asked people; null if no person was asked
      * @param users the stored accounts behind {@code persons}, resolved with the rows; null before that
+     * @param teams the teams and groups that the question names, resolved in the same way; null if it names none
      * @param found the stored accounts of the people whose name has the searched words, resolved in the same way
      * @param from the start of the period, included; null if the question has no period
      * @param to the end of the period, excluded
@@ -110,20 +132,35 @@ class WorkItemRowRepository {
             @Nullable Set<String> persons,
             @Nullable Set<Long> users,
             @Nullable Set<Long> found,
+            WorkTeams.@Nullable Chosen teams,
             @Nullable Instant from,
             @Nullable Instant to,
             boolean personal,
             boolean changes) {
         private static final Filter ALL =
-                new Filter(new WorkItemQuery(new TreeMap<>()), null, null, null, null, null, null, false, false);
+                new Filter(new WorkItemQuery(new TreeMap<>()), null, null, null, null, null, null, null, false, false);
 
         Filter with(WorkItemQuery other) {
-            return new Filter(other, types, persons, users, found, from, to, personal, changes);
+            return new Filter(other, types, persons, users, found, teams, from, to, personal, changes);
+        }
+
+        Filter withTeams(WorkTeams.Chosen other) {
+            return new Filter(query, types, persons, users, found, other, from, to, personal, changes);
         }
 
         /** The same people as in a question whose accounts are resolved. */
         Filter withPeopleOf(Filter resolved) {
-            return new Filter(query, types, persons, resolved.users(), resolved.found(), from, to, personal, changes);
+            return new Filter(
+                    query,
+                    types,
+                    persons,
+                    resolved.users(),
+                    resolved.found(),
+                    resolved.teams(),
+                    from,
+                    to,
+                    personal,
+                    changes);
         }
     }
 
@@ -186,6 +223,30 @@ class WorkItemRowRepository {
                 .collect(Collectors.toMap(row -> Long.valueOf(row.id()), Function.identity()));
     }
 
+    private List<WorkItemRowDTO> withTeams(Statement asked, List<WorkItemRowDTO> content) {
+        var names = session()
+                .createNativeQuery(
+                        "SELECT DISTINCT i.id,t.name FROM item i JOIN pull_request_requested_team q"
+                                + " ON q.pull_request_id=i.source_id" + OWN_TEAM
+                                + " WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:items AS bigint[]))"
+                                + " ORDER BY t.name",
+                        Object[].class)
+                .setParameter("workspaceId", asked.values.get("workspaceId"))
+                .setParameter("persons", asked.numbers.get("persons"), Long[].class)
+                .setParameter(
+                        "items",
+                        content.stream().map(row -> Long.valueOf(row.id())).toArray(Long[]::new),
+                        Long[].class)
+                .getResultList()
+                .stream()
+                .collect(Collectors.groupingBy(
+                        row -> String.valueOf(row[0]),
+                        Collectors.mapping(row -> (String) row[1], Collectors.toList())));
+        return content.stream()
+                .map(row -> row.withRequestedTeams(names.getOrDefault(row.id(), List.of())))
+                .toList();
+    }
+
     private static ItemRef ref(long workspaceId, Object[] row) {
         return new ItemRef(
                 workspaceId,
@@ -226,6 +287,7 @@ class WorkItemRowRepository {
         boolean more = rows.size() > size;
         if (more) rows = rows.subList(0, size);
         var content = items(reader, rows);
+        if (filter.query().ofTeamRequests()) content = withTeams(statement, content);
         TimeIdCursor next = null;
         if (more) {
             var last = rows.getLast();
@@ -393,13 +455,51 @@ class WorkItemRowRepository {
         return result;
     }
 
-    /** Whether the reader may read a repository that can hold work of this type. */
-    public boolean offered(long workspaceId, long accountId, String type) {
-        var all = Filter.ALL;
-        return new Statement(
-                        admit(workspaceId, accountId),
-                        new Filter(all.query(), Set.of(type), null, null, null, null, null, false, false))
-                .offered(session());
+    /** Whether the reader may read a repository in the places of the question that can hold work of this type. */
+    public boolean offered(long workspaceId, long accountId, String type, WorkItemQuery query) {
+        var reader = admit(workspaceId, accountId);
+        return new Statement(reader, resolved(reader, inPlaces(query, Set.of(type)))).offered(session());
+    }
+
+    /** Only the places of a question. The other keys of activity are of its events, and not of stored work. */
+    private static Filter inPlaces(WorkItemQuery query, @Nullable Set<String> types) {
+        return new Filter(query.onlyPlaces(), types, null, null, null, null, null, null, false, false);
+    }
+
+    /**
+     * The work in the places of a question about activity.
+     *
+     * @param items the work in its repositories, projects and groups
+     * @param ofTeams the work in the repositories of its teams: what a member of them did there counts
+     * @param members the keys of these members
+     */
+    public record Placed(Set<Long> items, Set<Long> ofTeams, Set<String> members) {
+        boolean holds(long itemId, @Nullable String person) {
+            return items.contains(itemId) || (person != null && members.contains(person) && ofTeams.contains(itemId));
+        }
+    }
+
+    /** Which of these items are in the places of the question, by the same text as a list of stored work. */
+    public Placed placed(long workspaceId, long accountId, WorkItemQuery query, Collection<Long> itemIds) {
+        var reader = admit(workspaceId, accountId);
+        var filter = resolved(reader, inPlaces(query, null));
+        var chosen = filter.teams();
+        if (chosen == null) return new Placed(among(reader, filter, itemIds), Set.of(), Set.of());
+        return new Placed(
+                among(reader, filter.withTeams(chosen.onlyGroups()), itemIds),
+                among(reader, filter.withTeams(chosen.onlyRepositoriesOfTeams()), itemIds),
+                chosen.keys());
+    }
+
+    private Set<Long> among(Admitted reader, Filter filter, Collection<Long> itemIds) {
+        var statement = new Statement(reader, filter);
+        statement.numbers.put("items", itemIds.toArray(Long[]::new));
+        return Set.copyOf(statement
+                .query(
+                        session(),
+                        "SELECT i.id " + statement.text("") + " AND i.id=ANY(CAST(:items AS bigint[]))",
+                        Long.class)
+                .getResultList());
     }
 
     /**
@@ -487,7 +587,8 @@ class WorkItemRowRepository {
                     Objects.requireNonNull(instant(row[ROW_OPENED])),
                     instant(row[ROW_CHANGED]),
                     null,
-                    asked));
+                    asked,
+                    null));
         }
         return result;
     }
@@ -512,6 +613,7 @@ class WorkItemRowRepository {
                 search == null
                         ? null
                         : people.named(reader, users(new Statement(reader, Filter.ALL), ""), words(search)),
+                filter.query().has("team") || filter.query().has("group") ? teams.chosen(reader, filter.query()) : null,
                 filter.from(),
                 filter.to(),
                 filter.personal(),
@@ -583,6 +685,22 @@ class WorkItemRowRepository {
                 text.append(" AND ").append(PLACE).append("=ANY(CAST(:places AS text[]))");
                 words.put("places", places);
             }
+            var chosen = filter.teams();
+            if (chosen != null) {
+                text.append(" AND (")
+                        .append(OF_TEAMS.formatted("groups"))
+                        .append(" OR (")
+                        .append(OF_TEAMS.formatted("teams"));
+                if (chosen.members() != null) {
+                    text.append(" AND EXISTS (SELECT 1")
+                            .append(PEOPLE)
+                            .append(" AND p.user_id=ANY(CAST(:members AS bigint[])))");
+                    numbers.put("members", chosen.members().toArray(Long[]::new));
+                }
+                text.append("))");
+                numbers.put("teams", chosen.teams().toArray(Long[]::new));
+                numbers.put("groups", chosen.groups().toArray(Long[]::new));
+            }
             if (query.has("status")) {
                 var statuses = query.all("status");
                 text.append(" AND ").append(STATUS).append("=ANY(CAST(:statuses AS text[]))");
@@ -590,11 +708,13 @@ class WorkItemRowRepository {
             }
             if (filter.persons() != null) {
                 var resolved = Objects.requireNonNull(filter.users());
-                text.append(" AND EXISTS (SELECT 1")
-                        .append(PEOPLE)
-                        .append(" AND p.user_id=ANY(CAST(:persons AS bigint[]))")
-                        .append(involved(query.get("role"), period))
-                        .append(")");
+                if (query.ofTeamRequests()) text.append(TEAM_REQUESTS);
+                else
+                    text.append(" AND EXISTS (SELECT 1")
+                            .append(PEOPLE)
+                            .append(" AND p.user_id=ANY(CAST(:persons AS bigint[]))")
+                            .append(involved(query.get("role"), period))
+                            .append(")");
                 numbers.put("persons", resolved.toArray(Long[]::new));
             }
             var search = query.get("q");
@@ -681,6 +801,8 @@ class WorkItemRowRepository {
                     + " WHERE (CAST(:types AS text[]) IS NULL"
                     + " OR (root.source_tool||':'||readable.kind)=ANY(CAST(:types AS text[])))"
                     + " AND (CAST(:places AS text[]) IS NULL OR " + PLACE + "=ANY(CAST(:places AS text[])))"
+                    + " AND (CAST(:teams AS bigint[]) IS NULL OR " + OF_TEAMS.formatted("teams")
+                    + " OR " + OF_TEAMS.formatted("groups") + ")"
                     + " AND (NOT :changes OR readable.kind=" + PULL + ")"
                     // Without the files it is not known that the checks failed, so that is not zero.
                     + " AND (NOT :checks OR readable.files=1)";
@@ -691,7 +813,8 @@ class WorkItemRowRepository {
                     .setParameter("types", words.get("types"), String[].class)
                     .setParameter("places", words.get("places"), String[].class)
                     .setParameter("kinds", words.get("kinds"), String[].class);
-            for (var name : List.of("repositories", "files")) asked.setParameter(name, numbers.get(name), Long[].class);
+            for (var name : List.of("repositories", "files", "teams", "groups"))
+                asked.setParameter(name, numbers.get(name), Long[].class);
             return asked.getSingleResult() > 0;
         }
 

@@ -117,6 +117,11 @@ class WorkTypes {
                 .toArray(String[]::new);
     }
 
+    /** The types whose facts Hephaestus stores: the work in a repository or project. */
+    Set<Type> stored() {
+        return byKey.values().stream().filter(Type::stored).collect(Collectors.toSet());
+    }
+
     String key(String code) {
         var key = keys.get(code);
         if (key == null) throw new IllegalStateException("No tool declares the work " + code);
