@@ -57,10 +57,12 @@ class GitLabChanges {
     /**
      * When the work was opened, closed and merged.
      *
+     * @param draft null for an issue, and for a merge request that nobody has read yet
      * @param mergedByAuthor null if the work did not merge, or if one of the two people is not known
      */
     record Life(
             StoredWork.State state,
+            @Nullable Boolean draft,
             @Nullable Instant openedAt,
             @Nullable Instant closedAt,
             @Nullable Instant mergedAt,
@@ -74,16 +76,18 @@ class GitLabChanges {
             boolean merged = work.state() == StoredWork.State.MERGED;
             return life(
                     work,
+                    change.head() == null ? null : change.draft(),
                     merged ? change.mergedAt() : null,
                     merged ? ChangeDiscussion.same(change.mergedBy(), work.author()) : null);
         }
-        return stored.issue(source).flatMap(issue -> life(issue.work(), null, null));
+        return stored.issue(source).flatMap(issue -> life(issue.work(), null, null, null));
     }
 
-    private static Optional<Life> life(StoredWork work, @Nullable Instant mergedAt, @Nullable Boolean mergedByAuthor) {
+    private static Optional<Life> life(
+            StoredWork work, @Nullable Boolean draft, @Nullable Instant mergedAt, @Nullable Boolean mergedByAuthor) {
         // Work that only other work named has no state yet.
         return Optional.ofNullable(work.state())
-                .map(state -> new Life(state, work.createdAt(), work.closedAt(), mergedAt, mergedByAuthor));
+                .map(state -> new Life(state, draft, work.createdAt(), work.closedAt(), mergedAt, mergedByAuthor));
     }
 
     /**

@@ -136,10 +136,10 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var change = new StoredChange(
                 work(state, null),
                 null,
+                pull.getHeadSha(),
                 null,
                 null,
-                null,
-                false,
+                pull.isDraft(),
                 mergedAt != null,
                 mergedAt,
                 mergedBy,
@@ -355,6 +355,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var merged =
                 mapper.readTree(sections.apply("record").entries().getFirst().text());
         assertThat(merged.path("state").asString()).isEqualTo("MERGED");
+        assertThat(merged.path("is_draft").booleanValue(true)).isFalse();
         assertThat(merged.path("mergedAt").asString()).isEqualTo(NOW.toString());
         assertThat(merged.path("mergedByAuthor").booleanValue()).isTrue();
         assertThat(sections.apply("discussion").omissions()).containsExactly(gap);
@@ -408,18 +409,22 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 new GitLabChanges(mergeRequests, stored, discussions, linked, items, permissions, catalog, mapper);
         var pull = new MergeRequest();
         hold(pull, StoredWork.State.CLOSED, NOW, user(56));
-        assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(StoredWork.State.CLOSED, null, null, null, null));
+        assertThat(changes.life(3))
+                .hasValue(new GitLabChanges.Life(StoredWork.State.CLOSED, null, null, null, null, null));
         hold(pull, StoredWork.State.MERGED, NOW, user(56));
-        assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(StoredWork.State.MERGED, null, null, NOW, false));
+        assertThat(changes.life(3))
+                .hasValue(new GitLabChanges.Life(StoredWork.State.MERGED, null, null, null, NOW, false));
         hold(pull, StoredWork.State.MERGED, NOW, null);
-        assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(StoredWork.State.MERGED, null, null, NOW, null));
+        assertThat(changes.life(3))
+                .hasValue(new GitLabChanges.Life(StoredWork.State.MERGED, null, null, null, NOW, null));
         hold(pull, null, null, null);
         assertThat(changes.life(3)).isEmpty();
         when(stored.change(3L)).thenReturn(Optional.empty());
         when(stored.issue(3L))
                 .thenReturn(Optional.of(
                         new StoredIssue(work(StoredWork.State.CLOSED, NOW), null, null, false, null, null)));
-        assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(StoredWork.State.CLOSED, null, NOW, null, null));
+        assertThat(changes.life(3))
+                .hasValue(new GitLabChanges.Life(StoredWork.State.CLOSED, null, null, NOW, null, null));
     }
 
     private static User user(long nativeId) {

@@ -194,7 +194,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
     void shouldCountAnIssueOfAnotherProjectThatAMergeRequestClosedWithoutAMergeNames() {
         var pinned = merged(null);
         jdbc.update(
-                "UPDATE gitlab.merge_request SET state = 'CLOSED', closed_at = merged_at, merged_at = NULL WHERE id = ?",
+                "UPDATE gitlab.merge_request SET state = 'CLOSED', draft = TRUE, closed_at = merged_at, merged_at = NULL WHERE id = ?",
                 source(pinned));
         gitLabLists(List.of(new IssueRef(99, project.getNativeId() + 1, 7)));
 
@@ -203,6 +203,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
         var record = json(section(read, "record"));
         assertThat(record.path("state").asString()).isEqualTo("CLOSED");
         assertThat(record.path("closedAt").asString()).isEqualTo(MERGED.toString());
+        assertThat(record.path("is_draft").booleanValue(false)).isTrue();
         assertThat(record.has("mergedAt")).isFalse();
         assertThat(record.has("mergedByAuthor")).isFalse();
         assertThat(section(read, "issues").omissions())
