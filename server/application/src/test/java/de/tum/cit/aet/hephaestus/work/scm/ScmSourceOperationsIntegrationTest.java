@@ -312,8 +312,10 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         issue.setCreatedAt(Instant.parse("2026-06-08T11:00:00Z"));
         issue.setUpdatedAt(issue.getCreatedAt());
         issue.setCommentsCount(0);
-        issue.setDiscussionUnstoredNotes(Issue.UnstoredNotes.NONE);
-        return issues.saveAndFlush(issue);
+        issues.saveAndFlush(issue);
+        // Only the read of the discussion writes this column, so the entity cannot store it.
+        jdbc.update("UPDATE issue SET discussion_unstored_notes='NONE' WHERE id=?", issue.getId());
+        return issue;
     }
 
     private User person(IdentityProvider provider, long id, String login) {
