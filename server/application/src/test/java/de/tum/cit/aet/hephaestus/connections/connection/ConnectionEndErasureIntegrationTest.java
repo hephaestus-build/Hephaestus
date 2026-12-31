@@ -391,9 +391,9 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
 
     /** The connections that read the import now. */
     private List<Long> readersOf(long item) {
-        return jdbc.queryForList(
+        return jdbc.query(
                 "SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=? AND ended_at IS NULL",
-                Long.class,
+                (row, number) -> row.getLong(1),
                 workspace.getId(),
                 item);
     }

@@ -148,9 +148,9 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
         assertThat(rows("result", "id", result.getId())).isOne();
 
-        jdbc.sql("UPDATE review_assignment SET ended_at = now() WHERE run_id = :id")
-                .param("id", run)
-                .update();
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .update("UPDATE review_assignment SET ended_at = now() WHERE run_id = ?", run))
+                .isOne();
         sweeper.sweepNow();
 
         assertThat(rows("result", "id", result.getId())).isZero();
