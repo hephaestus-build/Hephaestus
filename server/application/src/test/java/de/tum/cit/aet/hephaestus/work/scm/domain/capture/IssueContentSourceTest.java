@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
-import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.holds;
-import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.over;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.holds;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.over;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -22,15 +22,15 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.IssueType;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.Milestone;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -83,7 +83,7 @@ class IssueContentSourceTest extends BaseUnitTest {
         stored = over(issueRepository, issueCommentRepository);
         provider = new IssueContentSource(
                 objectMapper, stored, new IssueEvidenceVersion(stored, mock(DeliveredIssueCommentLookup.class)));
-        lenient().when(issueCommentRepository.countByIssueId(ISSUE_ID)).thenReturn(0L);
+        lenient().when(issueCommentRepository.countByIssue_Id(ISSUE_ID)).thenReturn(0L);
         lenient().when(issueCommentRepository.findMessages(ISSUE_ID)).thenReturn(List.of());
     }
 
@@ -291,7 +291,7 @@ class IssueContentSourceTest extends BaseUnitTest {
     }
 
     private void stubComments(List<StoredMessage> chronological) {
-        when(issueCommentRepository.countByIssueId(ISSUE_ID)).thenReturn((long) chronological.size());
+        when(issueCommentRepository.countByIssue_Id(ISSUE_ID)).thenReturn((long) chronological.size());
         when(issueCommentRepository.findMessages(ISSUE_ID)).thenReturn(chronological.reversed());
     }
 

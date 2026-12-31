@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Discussion;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkHistory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
@@ -105,10 +106,10 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
         jdbc.update("UPDATE gitlab.approval SET withdrawn_at = now() WHERE merge_request_id = ?", change.getId());
         erase(erased);
 
-        var history = rows.history(ScmItemEvents.PULL_REQUEST, change.getId(), 50);
+        var history = rows.happened().history(ScmItemEvents.PULL_REQUEST, change.getId(), 50);
 
         assertThat(history)
-                .extracting(ToolWorkRows.Event::kind, ToolWorkRows.Event::body, ToolWorkRows.Event::decision)
+                .extracting(ToolWorkHistory.Event::kind, ToolWorkHistory.Event::body, ToolWorkHistory.Event::decision)
                 .containsExactlyInAnyOrder(
                         tuple("PULL_REQUEST_OPENED", null, null),
                         tuple("COMMENTED", "Please look at the names.", null),
@@ -117,9 +118,10 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                         tuple("REVIEW_APPROVED", null, null));
         assertThat(history)
                 .filteredOn(event -> event.kind().equals("CODE_COMMENTED"))
-                .extracting(ToolWorkRows.Event::threadId)
+                .extracting(ToolWorkHistory.Event::threadId)
                 .containsExactly(theirs.getNativeId());
-        assertThat(rows.history(ScmItemEvents.PULL_REQUEST, change.getId(), 2)).isEqualTo(history.subList(0, 2));
+        assertThat(rows.happened().history(ScmItemEvents.PULL_REQUEST, change.getId(), 2))
+                .isEqualTo(history.subList(0, 2));
     }
 
     @Test
@@ -134,15 +136,15 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                 theirs.getId(),
                 reviewer.getId());
 
-        var replies = rows.replies(change.getId(), 50);
+        var replies = rows.happened().replies(change.getId(), 50);
 
         assertThat(replies)
-                .extracting(ToolWorkRows.Reply::body, ToolWorkRows.Reply::root, ToolWorkRows.Reply::threadId)
+                .extracting(ToolWorkHistory.Reply::body, ToolWorkHistory.Reply::root, ToolWorkHistory.Reply::threadId)
                 .containsExactly(
                         tuple("I shall.", false, theirs.getNativeId()),
                         tuple("Why not reuse the reader?", true, theirs.getNativeId()));
         assertThat(replies.getFirst())
-                .extracting(ToolWorkRows.Reply::path, ToolWorkRows.Reply::side, ToolWorkRows.Reply::line)
+                .extracting(ToolWorkHistory.Reply::path, ToolWorkHistory.Reply::side, ToolWorkHistory.Reply::line)
                 .containsExactly("Files.java", "RIGHT", 3);
         assertThat(replies.getFirst().outdated()).isFalse();
     }

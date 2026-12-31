@@ -1,26 +1,23 @@
-package de.tum.cit.aet.hephaestus.work.scm;
+package de.tum.cit.aet.hephaestus.work.integrations.github;
 
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.ErasedGitLabReviews;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueComment;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewComment;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewCommentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage;
@@ -32,58 +29,32 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.mockito.quality.Strictness;
 
-/** The stored work of the shared tables, over the repositories that a test doubles. */
-public final class SharedStoredWorkFixtures {
-    /** The provider that {@link #over} knows as GitLab when the test gives no lookup. */
-    public static final long GITLAB_PROVIDER = 900L;
-
+/** The stored work of GitHub, over the repositories that a test doubles, for tests of what reads the work of any tool. */
+public final class GitHubStoredWorkFixtures {
     private static final AtomicLong IDS = new AtomicLong(1_000_000);
 
-    private SharedStoredWorkFixtures() {}
+    private GitHubStoredWorkFixtures() {}
 
-    /** Reads through these doubles. A repository that is not given holds nothing. Without a lookup, every provider but {@link #GITLAB_PROVIDER} is GitHub. */
+    /** Reads through these doubles. A repository that is not given holds nothing. */
     public static StoredWorkReader over(Object... doubles) {
         var given = List.of(doubles);
         var issues = pick(IssueRepository.class, given);
         var pullRequests = pick(PullRequestRepository.class, given);
         var reviews = pick(PullRequestReviewRepository.class, given);
-        var providers = given.stream()
-                .filter(IdentityProviderLookup.class::isInstance)
-                .map(IdentityProviderLookup.class::cast)
-                .findFirst()
-                .orElseGet(() -> defaultProviders());
-        var erased = new ErasedGitLabReviews(reviews, providers);
-        var work = new SharedToolStoredWork(
+        var work = new GitHubStoredWork(
                 issues,
                 pullRequests,
                 reviews,
-                erased,
                 pick(RepositoryRepository.class, given),
-                providers,
-                pick(SharedStoredSourceRepository.class, given));
-        var discussions = new SharedToolStoredDiscussions(
+                pick(GitHubStoredSourceRepository.class, given));
+        var discussions = new GitHubStoredDiscussions(
                 issues,
                 pullRequests,
-                pick(IssueCommentRepository.class, given),
+                reviews,
                 pick(PullRequestReviewCommentRepository.class, given),
                 pick(PullRequestReviewThreadRepository.class, given),
-                reviews,
-                erased,
-                pick(SharedDiscussionEntryRepository.class, given),
-                providers,
-                work);
-        var sources = new SharedToolStoredSources(pick(SharedStoredSourceRepository.class, given));
-        return new StoredWorkReader(List.of(work), List.of(discussions), List.of(work), List.of(sources));
-    }
-
-    private static IdentityProviderLookup defaultProviders() {
-        var providers = mock(IdentityProviderLookup.class, withSettings().strictness(Strictness.LENIENT));
-        lenient().when(providers.findById(anyLong())).thenAnswer(call -> {
-            long id = call.getArgument(0);
-            var type = id == GITLAB_PROVIDER ? IdentityProviderType.GITLAB : IdentityProviderType.GITHUB;
-            return Optional.of(new IdentityProviderLookup.Provider(id, type, "https://scm.example"));
-        });
-        return providers;
+                pick(IssueCommentRepository.class, given));
+        return new StoredWorkReader(List.of(work), List.of(discussions), List.of(work), List.of());
     }
 
     public static StoredChange stored(PullRequest pull) {
@@ -105,35 +76,33 @@ public final class SharedStoredWorkFixtures {
         if (review.getProviderId() == null) review.setProviderId(1L);
         if (review.getState() == null) review.setState(PullRequestReview.State.COMMENTED);
         var reviews = mock(PullRequestReviewRepository.class, withSettings().strictness(Strictness.LENIENT));
-        lenient()
-                .when(reviews.findAllByIdWithPullRequestAuthor(List.of(review.getId())))
-                .thenReturn(List.of(review));
+        lenient().when(reviews.findAllByIdWithPeople(List.of(review.getId()))).thenReturn(List.of(review));
         return over(reviews).review(review.getId()).orElseThrow();
     }
 
     /** The row, or no row for null, by each read of one issue. */
     public static void holds(IssueRepository issues, long id, @Nullable Issue issue) {
         var row = Optional.ofNullable(issue);
-        row.ifPresent(SharedStoredWorkFixtures::complete);
-        lenient().when(issues.findByIdWithRepository(id)).thenReturn(row);
-        lenient().when(issues.findByIdWithAuthorAndRepository(id)).thenReturn(row);
+        row.ifPresent(GitHubStoredWorkFixtures::complete);
+        lenient().when(issues.findById(id)).thenReturn(row);
+        lenient().when(issues.findStored(id)).thenReturn(row);
     }
 
     /** The row, or no row for null, by each read of one change. */
     public static void holds(PullRequestRepository pullRequests, long id, @Nullable PullRequest pull) {
         var row = Optional.ofNullable(pull);
-        row.ifPresent(SharedStoredWorkFixtures::complete);
+        row.ifPresent(GitHubStoredWorkFixtures::complete);
         lenient().when(pullRequests.findById(id)).thenReturn(row);
-        lenient().when(pullRequests.findByIdWithAuthorAndRepository(id)).thenReturn(row);
+        lenient().when(pullRequests.findStored(id)).thenReturn(row);
     }
 
     /** Gives a row the columns that no stored row is without, where the test has no opinion on them. */
-    public static <T extends Issue> T complete(T work) {
+    public static <T extends GitHubWork> T complete(T work) {
         if (work.getId() == null) work.setId(IDS.incrementAndGet());
         if (work.getNativeId() == null) work.setNativeId(work.getId());
         if (work.getProviderId() == null) work.setProviderId(1L);
         if (work.getRepository() == null) work.setRepository(new Repository());
-        var repository = work.requireRepository();
+        var repository = work.getRepository();
         if (repository.getId() == null) repository.setId(IDS.incrementAndGet());
         if (repository.getNativeId() == null) repository.setNativeId(repository.getId());
         if (repository.getProviderId() == null) repository.setProviderId(work.getProviderId());

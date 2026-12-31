@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjec
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -154,7 +153,11 @@ public class GitLabDiscussionSyncService {
     }
 
     static Outcome outcome(UnstoredNotes unstored) {
-        return Outcome.forNotes(Issue.UnstoredNotes.valueOf(unstored.name()));
+        return switch (unstored) {
+            case NONE -> Outcome.WHOLE;
+            case INTERNAL -> Outcome.INTERNAL_NOTE;
+            case REFUSED -> Outcome.NOTE_NOT_STORED;
+        };
     }
 
     /** A whole read of a merge request's discussions, begun at {@code requestedAt}. */

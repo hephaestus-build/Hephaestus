@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
-import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.complete;
-import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.holds;
-import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.over;
-import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.stored;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.complete;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.holds;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.over;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.stored;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,14 +33,14 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.CommitSignature;
@@ -113,7 +113,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         // Git disabled by default; the commit-message scan must no-op. Individual tests enable it.
         lenient().when(gitRepositoryManager.isEnabled()).thenReturn(false);
         lenient()
-                .when(issueRepository.findAllByRepositoryIdAndNumberIn(eq(REPO_ID), any(), eq(false)))
+                .when(issueRepository.findAllByRepositoryIdAndNumberIn(eq(REPO_ID), any()))
                 .thenAnswer(invocation -> {
                     Collection<Integer> numbers = invocation.getArgument(1);
                     if (everyNumberIsAnIssue)
@@ -526,7 +526,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             mr.setTitle("#1: Add a short demo learner introduction");
             mr.setBody("Closes #1");
             reviewed(mr);
-            when(pullRequestRepository.findAllClosingIssuesById(PR_ID))
+            when(pullRequestRepository.findClosingIssuesById(PR_ID))
                     .thenReturn(List.of(issue(1, "Add a short demo learner introduction", "")));
 
             var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));
@@ -551,8 +551,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             pr.setId(PR_ID);
             pr.setBody("Closes #42, see also #7");
             reviewed(pr);
-            when(pullRequestRepository.findAllClosingIssuesById(PR_ID))
-                    .thenReturn(List.of(issue(42, "Closed one", "")));
+            when(pullRequestRepository.findClosingIssuesById(PR_ID)).thenReturn(List.of(issue(42, "Closed one", "")));
             mirrored.add(issue(7, "Mentioned one", ""));
 
             JsonNode root = payload(sampleMetadata());
@@ -570,8 +569,8 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
             pr.setBody("See #42");
             reviewed(pr);
             var other = issue(42, "Foreign closing issue", "Foreign text");
-            other.requireRepository().setId(456L);
-            when(pullRequestRepository.findAllClosingIssuesById(PR_ID)).thenReturn(List.of(other));
+            other.getRepository().setId(456L);
+            when(pullRequestRepository.findClosingIssuesById(PR_ID)).thenReturn(List.of(other));
             mirrored.add(issue(42, "Local mention", "Local text"));
 
             var captured = provider.capture(request(sampleMetadata()), Set.of(KIND));
@@ -846,7 +845,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         void shouldPropagateProgrammingFailuresWithoutRecordingCaptureRefusals() {
             pullRequestWithBody("Closes #42");
             var failure = new NullPointerException("Invalid issue mapping");
-            when(issueRepository.findAllByRepositoryIdAndNumberIn(eq(REPO_ID), any(), eq(false)))
+            when(issueRepository.findAllByRepositoryIdAndNumberIn(eq(REPO_ID), any()))
                     .thenThrow(failure);
 
             Map<String, byte[]> files = new LinkedHashMap<>();

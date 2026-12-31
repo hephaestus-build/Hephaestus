@@ -5,14 +5,13 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemRows;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Comments have no workspace item of their own. A deletion names the native pull request and comment. */
+/** Comments have no workspace item of their own. A deletion names what held the comment, and the comment. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -38,17 +37,13 @@ public class CommentErasure {
     }
 
     /**
-     * @param parent the pull request that held the comment
-     * @param nativeParent whether {@code parent} is the number of the provider, not of our row
+     * @param parent our row of the issue or the change that held the comment
      * @param comment the number that the provider gave the comment
      * @param inline whether the comment was on a line
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void erase(EventContext context, long parent, boolean nativeParent, long comment, boolean inline) {
-        var repository = context.repository();
-        var provider = context.providerType();
-        if (repository == null || provider == null) return;
-        for (var item : items.commented(repository.id(), provider, parent, nativeParent)) {
+    public void erase(long parent, long comment, boolean inline) {
+        for (var item : items.commented(parent)) {
             long workspace = item.getWorkspaceId();
             events.publishEvent(new SourceErased(
                     workspace,

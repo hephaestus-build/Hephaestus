@@ -9,8 +9,11 @@ import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories.Monitoring;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredSources.Closing;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
@@ -26,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -129,21 +133,17 @@ public class ScmItemEventRecorder {
         if (!linkedChange) return;
         for (var source : audience.imports()) {
             long workspace = source.workspaceId();
-            for (var parent : queries.closingPullRequests(workspace, source.connectionId(), issue.id())) {
+            for (var parent : closing(source, issue.id())) {
                 // A workspace that monitors only the pull request cannot receive the linked issue's update.
-                var holder = claim(parent.getRepositoryId());
                 var target = new Audience(
-                        holder,
-                        queries
-                                .claimMonitoringWorkspaces(
-                                        holder.providerId(), holder.nativeId(), holder.path(), workspace)
-                                .stream()
+                        claim(parent.repositoryId()),
+                        stored.claimMonitors(parent.repositoryId(), workspace).stream()
                                 .filter(source::equals)
                                 .toList());
-                pinUnresolved(target, parent.getSourceId());
+                pinUnresolved(target, parent.id());
                 record(
                         target,
-                        parent.getSourceId(),
+                        parent.id(),
                         ScmItemEvents.PULL_REQUEST,
                         null,
                         ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED,
@@ -160,11 +160,10 @@ public class ScmItemEventRecorder {
     public void onDeleted(ScmDomainEvent.IssueDeleted event) {
         var version = issueVersions.of(event.issueId());
         for (var item : queries.deletedItems(ScmItemEvents.ISSUE.value(), event.issueId())) {
-            if (writer.remove(
-                    item.getWorkspaceId(), item.getItemId(), event.context().occurredAt())) {
+            if (writer.remove(item.workspaceId(), item.itemId(), event.context().occurredAt())) {
                 writer.record(new ItemEventInput(
-                        item.getWorkspaceId(),
-                        item.getItemId(),
+                        item.workspaceId(),
+                        item.itemId(),
                         ScmItemEvents.ISSUE_DELETED,
                         version.value(),
                         event.context().occurredAt(),
@@ -180,8 +179,7 @@ public class ScmItemEventRecorder {
     @Transactional
     public void onPullRequestDeleted(ScmDomainEvent.PullRequestDeleted event) {
         for (var item : queries.deletedItems(ScmItemEvents.PULL_REQUEST.value(), event.pullRequestId())) {
-            writer.remove(
-                    item.getWorkspaceId(), item.getItemId(), event.context().occurredAt());
+            writer.remove(item.workspaceId(), item.itemId(), event.context().occurredAt());
         }
     }
 
@@ -190,8 +188,7 @@ public class ScmItemEventRecorder {
     public void onReviewDeleted(ScmDomainEvent.ReviewDeleted event) {
         refresh(ScmItemEvents.PULL_REQUEST, event.pullRequestId());
         for (var item : queries.deletedItems(ScmItemEvents.PULL_REQUEST_REVIEW.value(), event.reviewId())) {
-            writer.remove(
-                    item.getWorkspaceId(), item.getItemId(), event.context().occurredAt());
+            writer.remove(item.workspaceId(), item.itemId(), event.context().occurredAt());
         }
     }
 
@@ -232,7 +229,21 @@ public class ScmItemEventRecorder {
         });
     }
 
-    private record Audience(StoredRepository repository, List<ScmItemSourceQuery.Import> imports) {}
+    /** The changes that close the issue, in repositories that the same connection of the workspace monitors. */
+    private List<StoredSource> closing(Monitoring source, long issueId) {
+        var changes = stored.closings(List.of(issueId)).stream()
+                .filter(closing -> closing.issueId() == issueId)
+                .map(Closing::changeId)
+                .toList();
+        return stored.sources(changes).stream()
+                .filter(change -> !change.deleted())
+                .filter(change ->
+                        stored.monitors(source.workspaceId(), source.connectionId(), change.repositoryId(), false))
+                .sorted(Comparator.comparingLong(StoredSource::repositoryId).thenComparingLong(StoredSource::id))
+                .toList();
+    }
+
+    private record Audience(StoredRepository repository, List<Monitoring> imports) {}
 
     private StoredRepository claim(long repositoryId) {
         stored.claimForIndex(repositoryId);
@@ -241,10 +252,7 @@ public class ScmItemEventRecorder {
 
     private Audience audience(long repositoryId) {
         var repository = claim(repositoryId);
-        return new Audience(
-                repository,
-                queries.claimMonitoringWorkspaces(
-                        repository.providerId(), repository.nativeId(), repository.path(), null));
+        return new Audience(repository, stored.claimMonitors(repositoryId, null));
     }
 
     private void record(

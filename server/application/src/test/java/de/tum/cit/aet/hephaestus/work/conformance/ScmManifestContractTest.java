@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemRowFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmMonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
@@ -150,8 +149,8 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 .thenReturn(List.of(new Monitored(5L, connection.getId(), "owner/repo", repository)));
         when(providers.requireByIds(Set.of(1L)))
                 .thenReturn(Map.of(1L, new IdentityProviderLookup.Provider(1L, tool.scmProviderType(), origin())));
-        var monitored = new ScmMonitoredRepositoryQuery(
-                new ScmItemRows(queries, mock(ScmItemSourceQuery.class), stored, providers, connections), connections);
+        var monitored =
+                new ScmMonitoredRepositoryQuery(new ScmItemRows(queries, stored, providers, connections), connections);
         assertThat(monitored.repositories(WORKSPACE)).isEmpty();
         when(connections.activeSources(WORKSPACE)).thenReturn(List.of(source(connection, origin())));
         assertThat(monitored.repositories(WORKSPACE)).containsOnlyKeys(16L);

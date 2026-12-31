@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import java.time.Clock;
@@ -38,7 +37,6 @@ class ScmCaptureRoleContextTest extends BaseUnitTest {
                 .withBean(ScmRetainedOccasionEvidence.class, () -> mock(ScmRetainedOccasionEvidence.class))
                 .withBean(ScmItemTransactions.class, ScmItemTransactions::new)
                 .withBean(ScmCaptureContributors.class, () -> mock(ScmCaptureContributors.class))
-                .withBean(RepositoryRepository.class, () -> mock(RepositoryRepository.class))
                 .withBean(JdbcTemplate.class, () -> mock(JdbcTemplate.class))
                 .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))
                 .withBean(People.class, () -> mock(People.class))

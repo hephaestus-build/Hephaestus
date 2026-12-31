@@ -1,21 +1,18 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
-import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.holds;
-import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.over;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.holds;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWorkFixtures.over;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.ai.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.ai.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
@@ -27,14 +24,17 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewComment;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -69,7 +69,6 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
     private static final String FILE_KEY = "context/review_threads.json";
     private static final Long PR_ID = 456L;
     private static final long GITHUB = 1L;
-    private static final long GITLAB = 2L;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -87,9 +86,6 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
     @Mock
     private DeliveredPullRequestCommentLookup deliveredComments;
 
-    @Mock
-    private IdentityProviderLookup providerLookup;
-
     private ReviewThreadContentSource provider;
 
     @BeforeEach
@@ -97,25 +93,13 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         var pull = new PullRequest();
         pull.setDiscussionReadWhole(true);
         provider = new ReviewThreadContentSource(
-                objectMapper,
-                over(pullRequestRepository, threadRepository, reviewRepository, providerLookup),
-                deliveredComments);
+                objectMapper, over(pullRequestRepository, threadRepository, reviewRepository), deliveredComments);
         lenient()
                 .when(deliveredComments.findForPullRequest(anyLong(), anyLong(), any()))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of()));
         holds(pullRequestRepository, PR_ID, pull);
-        for (var type : List.of(IdentityProviderType.GITHUB, IdentityProviderType.GITLAB)) {
-            long id = type == IdentityProviderType.GITHUB ? GITHUB : GITLAB;
-            lenient()
-                    .when(providerLookup.findById(id))
-                    .thenReturn(Optional.of(new IdentityProviderLookup.Provider(id, type, "https://scm.example")));
-        }
-        lenient()
-                .when(threadRepository.findRecentIdsByPullRequestId(any(), any()))
-                .thenReturn(List.of());
-        lenient()
-                .when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
-                .thenReturn(List.of());
+        lenient().when(threadRepository.findAllWithComments(anyLong())).thenReturn(List.of());
+        lenient().when(reviewRepository.findSubmittedByPullRequestId(anyLong())).thenReturn(List.of());
     }
 
     private ObjectNode metadataWithPr() {
@@ -177,20 +161,8 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
     }
 
     private void stubThreads(List<PullRequestReviewThread> threads) {
-        List<Long> ids = new ArrayList<>();
-        for (int i = 0; i < threads.size(); i++) {
-            long id = i + 1L;
-            ReflectionTestUtils.setField(threads.get(i), "id", id);
-            ids.add(id);
-        }
-        List<Long> boundedIds = ids;
-        when(threadRepository.findRecentIdsByPullRequestId(any(), any())).thenReturn(boundedIds);
-        when(threadRepository.findAllByIdWithResolvedBy(any())).thenAnswer(invocation -> {
-            List<Long> requested = invocation.getArgument(0);
-            return threads.stream()
-                    .filter(thread -> requested.contains(thread.getId()))
-                    .toList();
-        });
+        for (int i = 0; i < threads.size(); i++) threads.get(i).setId(i + 1L);
+        when(threadRepository.findAllWithComments(PR_ID)).thenReturn(threads);
     }
 
     @Test
@@ -200,8 +172,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         var author = Objects.requireNonNull(target.getAuthor());
         ReflectionTestUtils.setField(author, "id", 32L);
         author.setNativeId(33L);
-        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
-                .thenReturn(List.of(target));
+        when(reviewRepository.findSubmittedByPullRequestId(anyLong())).thenReturn(List.of(target));
         var metadata = metadataWithPr();
         metadata.put("subject_role", "REVIEWER");
         metadata.put("review_id", 31L);
@@ -249,9 +220,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         var failing = spy(objectMapper);
         doThrow(StreamWriteException.class).when(failing).createArrayNode();
         var source = new ReviewThreadContentSource(
-                failing,
-                over(pullRequestRepository, threadRepository, reviewRepository, providerLookup),
-                deliveredComments);
+                failing, over(pullRequestRepository, threadRepository, reviewRepository), deliveredComments);
 
         assertThatThrownBy(() -> source.capture(request(metadataWithPr()), Set.of(ReviewThreadContentSource.KIND)))
                 .isInstanceOfSatisfying(
@@ -277,8 +246,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         var author = Objects.requireNonNull(target.getAuthor());
         ReflectionTestUtils.setField(author, "id", 32L);
         author.setNativeId(33L);
-        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
-                .thenReturn(List.of(target));
+        when(reviewRepository.findSubmittedByPullRequestId(anyLong())).thenReturn(List.of(target));
         var metadata = metadataWithPr();
         metadata.put("subject_role", "REVIEWER");
         metadata.put("review_id", 31L);
@@ -437,8 +405,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         posted.setBody("Edited feedback without a marker.");
         when(deliveredComments.findForPullRequest(1L, PR_ID, ScmItemEvents.PULL_REQUEST))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of(87L)));
-        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
-                .thenReturn(List.of(posted));
+        when(reviewRepository.findSubmittedByPullRequestId(anyLong())).thenReturn(List.of(posted));
 
         var files = provider.capture(request(metadataWithPr()), provider.sourceKinds())
                 .files();
@@ -452,8 +419,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         var human = review(PullRequestReview.State.COMMENTED, "reviewer", Instant.parse("2025-06-01T10:00:00Z"));
         human.setNativeId(89L);
         human.setBody("The comment contains <!-- hephaestus-diff-note --> as an example.");
-        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
-                .thenReturn(List.of(human));
+        when(reviewRepository.findSubmittedByPullRequestId(anyLong())).thenReturn(List.of(human));
         var captured = provider.capture(request(metadataWithPr()), provider.sourceKinds());
         var decisions = objectMapper.readTree(captured.files().get(FILE_KEY)).path("reviewDecisions");
         assertThat(decisions).hasSize(1);
@@ -462,24 +428,39 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldIdentifyOnlyAKnownApprovalWhenTheProviderReportsADismissal() {
+    void shouldShowTheDecisionBeforeAWithdrawalOnlyWhenTheToolKeepsIt() {
         var submitted = Instant.parse("2025-06-01T10:00:00Z");
-        var recorded = review(PullRequestReview.State.DISMISSED, "reviewer", submitted);
-        recorded.setUpdatedAt(submitted.plusSeconds(60));
-        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
-                .thenReturn(List.of(recorded));
+        when(reviewRepository.findSubmittedByPullRequestId(anyLong()))
+                .thenReturn(List.of(review(PullRequestReview.State.DISMISSED, "reviewer", submitted)));
 
-        var github = provider.capture(request(metadataWithPr()), provider.sourceKinds());
-        recorded.setProviderId(GITLAB);
-        var gitlab = provider.capture(
-                ScmCaptureFixtures.context(metadataWithPr(), 1L, false, IntegrationKind.GITLAB),
-                provider.sourceKinds());
+        var forgotten = provider.capture(request(metadataWithPr()), provider.sourceKinds());
+        var stored = mock(StoredWorkReader.class);
+        when(stored.discussion(PR_ID)).thenReturn(Optional.of(StoredDiscussion.WHOLE));
+        when(stored.reviewsOf(PR_ID))
+                .thenReturn(List.of(new StoredReview(
+                        7L,
+                        7L,
+                        PR_ID,
+                        null,
+                        user("reviewer"),
+                        StoredReview.State.DISMISSED,
+                        StoredReview.State.APPROVED,
+                        true,
+                        null,
+                        null,
+                        null,
+                        false,
+                        submitted,
+                        submitted.plusSeconds(60))));
+        var kept = new ReviewThreadContentSource(objectMapper, stored, deliveredComments)
+                .capture(request(metadataWithPr()), provider.sourceKinds());
+
         assertThat(objectMapper
-                        .readTree(github.files().get(FILE_KEY))
+                        .readTree(forgotten.files().get(FILE_KEY))
                         .at("/reviewDecisions/0/state")
                         .asString())
                 .isEqualTo("DISMISSED");
-        var decision = objectMapper.readTree(gitlab.files().get(FILE_KEY)).at("/reviewDecisions/0");
+        var decision = objectMapper.readTree(kept.files().get(FILE_KEY)).at("/reviewDecisions/0");
         assertThat(decision.path("state").asString()).isEqualTo("APPROVED");
         assertThat(decision.path("dismissed").asBoolean()).isTrue();
         assertThat(decision.path("submittedAt").asString()).isEqualTo(submitted.toString());
@@ -494,8 +475,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         Objects.requireNonNull(recorded.getAuthor()).setNativeId(72L);
         recorded.setCommitId("original-reviewed-head");
         recorded.setUpdatedAt(Instant.parse("2025-06-01T10:30:00Z"));
-        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
-                .thenReturn(List.of(recorded));
+        when(reviewRepository.findSubmittedByPullRequestId(anyLong())).thenReturn(List.of(recorded));
 
         Map<String, byte[]> files = new HashMap<>();
         files.putAll(provider.capture(request(metadataWithPr()), provider.sourceKinds())
@@ -522,8 +502,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         PullRequestReview refused =
                 review(PullRequestReview.State.APPROVED, "refusing", Instant.parse("2025-06-01T10:00:00Z"));
         Objects.requireNonNull(refused.getAuthor()).setId(22L);
-        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
-                .thenReturn(List.of(refused));
+        when(reviewRepository.findSubmittedByPullRequestId(anyLong())).thenReturn(List.of(refused));
 
         var captured =
                 provider.capture(ScmCaptureFixtures.leavingOut(request(metadataWithPr()), 22L), provider.sourceKinds());
@@ -545,8 +524,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
                 review(PullRequestReview.State.CHANGES_REQUESTED, "refusing", Instant.parse("2025-06-01T10:00:00Z"));
         refused.setBody("The retry loses the cause.");
         Objects.requireNonNull(refused.getAuthor()).setId(22L);
-        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
-                .thenReturn(List.of(refused));
+        when(reviewRepository.findSubmittedByPullRequestId(anyLong())).thenReturn(List.of(refused));
 
         var captured =
                 provider.capture(ScmCaptureFixtures.leavingOut(request(metadataWithPr()), 22L), provider.sourceKinds());
@@ -565,7 +543,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
 
     @Test
     void contribute_changesRequestedThenApproved_emitsBothRowsWithTimestamps() throws Exception {
-        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
+        when(reviewRepository.findSubmittedByPullRequestId(anyLong()))
                 .thenReturn(List.of(
                         review(
                                 PullRequestReview.State.CHANGES_REQUESTED,
@@ -590,32 +568,6 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         assertThat(decisions.get(0).has("superseded")).isFalse();
     }
 
-    /** An erased reviewer's GitLab approval has no author: it is no one's decision, so the capture lists none (#6209). */
-    @Test
-    void shouldLeaveAnErasedReviewersGitLabApprovalOutOfTheDecisions() throws Exception {
-        PullRequestReview erased =
-                review(PullRequestReview.State.APPROVED, "gone", Instant.parse("2025-06-01T10:00:00Z"));
-        erased.setId(41L);
-        erased.setAuthor(null);
-        PullRequestReview live =
-                review(PullRequestReview.State.APPROVED, "reviewer-a", Instant.parse("2025-06-01T11:00:00Z"));
-        live.setId(42L);
-        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
-                .thenReturn(List.of(erased, live));
-        when(providerLookup.findIdsByType(IdentityProviderType.GITLAB)).thenReturn(List.of(7L));
-        when(reviewRepository.findAuthorlessIds(List.of(41L), List.of(7L))).thenReturn(List.of(41L));
-
-        Map<String, byte[]> files = new HashMap<>();
-        files.putAll(provider.capture(request(metadataWithPr()), provider.sourceKinds())
-                .files());
-
-        JsonNode decisions = objectMapper.readTree(files.get(FILE_KEY)).get("reviewDecisions");
-        assertThat(decisions)
-                .singleElement()
-                .satisfies(decision ->
-                        assertThat(decision.path("author").asString()).isEqualTo("reviewer-a"));
-    }
-
     @Test
     void shouldMarkADecisionBotWhenTheAdapterStoredItsAuthorAsOne() throws Exception {
         User token = user("project_7_bot_a1b2");
@@ -623,7 +575,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         PullRequestReview automated =
                 review(PullRequestReview.State.APPROVED, "replaced", Instant.parse("2025-06-01T10:00:00Z"));
         automated.setAuthor(token);
-        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
+        when(reviewRepository.findSubmittedByPullRequestId(anyLong()))
                 .thenReturn(List.of(
                         review(PullRequestReview.State.APPROVED, "reviewer-a", Instant.parse("2025-06-01T11:00:00Z")),
                         automated));
@@ -650,7 +602,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         PullRequestReview approval =
                 review(PullRequestReview.State.APPROVED, "reviewer-a", Instant.parse("2025-06-01T13:00:00Z"));
         approval.setBody("LGTM, thanks for the tests.");
-        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
+        when(reviewRepository.findSubmittedByPullRequestId(anyLong()))
                 .thenReturn(List.of(approval, worded, synthetic, batch));
 
         Map<String, byte[]> files = new HashMap<>();
@@ -718,7 +670,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         // submittedAt — it
         // must never reach the agent as a real decision, else it fabricates an outstanding-CHANGES
         // signal.
-        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
+        when(reviewRepository.findSubmittedByPullRequestId(anyLong()))
                 .thenReturn(List.of(
                         review(
                                 PullRequestReview.State.PENDING,
@@ -739,7 +691,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
     @Test
     void contribute_unknownReview_excludedFromDecisions() throws Exception {
         // UNKNOWN is the unmapped forward-compat fallback — not a genuine submitted decision.
-        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
+        when(reviewRepository.findSubmittedByPullRequestId(anyLong()))
                 .thenReturn(List.of(
                         review(PullRequestReview.State.UNKNOWN, "reviewer-x", Instant.parse("2025-05-01T12:00:00Z"))));
 
@@ -753,8 +705,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
     @Test
     void shouldPropagateProgrammingFailuresWithoutRecordingCaptureRefusals() {
         var failure = new NullPointerException("Invalid review mapping");
-        when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
-                .thenThrow(failure);
+        when(reviewRepository.findSubmittedByPullRequestId(anyLong())).thenThrow(failure);
 
         Map<String, byte[]> files = new HashMap<>();
         assertThatExceptionOfType(NullPointerException.class)

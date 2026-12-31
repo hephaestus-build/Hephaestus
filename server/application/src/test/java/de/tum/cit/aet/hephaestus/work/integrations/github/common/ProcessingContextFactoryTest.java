@@ -12,11 +12,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubTestEntities;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeFilter;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +46,7 @@ class ProcessingContextFactoryTest {
     private IdentityProviderLookup identityProviders;
     private static final Event DELIVERY = new Event("github", "fixture", 42L, Instant.EPOCH, "", null, 5L);
     private RepositoryScopeFilter repositoryScopeFilter;
+    private final ConnectedRepositoryRepository connected = mock(ConnectedRepositoryRepository.class);
     private ProcessingContextFactory factory;
 
     @BeforeEach
@@ -54,7 +58,8 @@ class ProcessingContextFactoryTest {
                         Objects.requireNonNull(TestEntities.gitProvider(GITHUB_PROVIDER_ID, IdentityProviderType.GITHUB)
                                 .getId())));
         repositoryScopeFilter = mock(RepositoryScopeFilter.class);
-        factory = new ProcessingContextFactory(repositoryRepository, identityProviders, repositoryScopeFilter);
+        factory =
+                new ProcessingContextFactory(repositoryRepository, identityProviders, repositoryScopeFilter, connected);
     }
 
     @Nested
@@ -206,7 +211,8 @@ class ProcessingContextFactoryTest {
                 when(repositoryRepository.findByNativeIdAndProviderId(nativeId, GITHUB_PROVIDER_ID))
                         .thenReturn(Optional.of(named));
             }
-            when(repositoryScopeFilter.isRepositoryMonitored(7L, 2L)).thenReturn(true);
+            when(connected.findByWorkspaceIdAndSourceRepositoryId(7L, 2L))
+                    .thenReturn(List.of(new ConnectedRepository()));
 
             Optional<ProcessingContext> result =
                     factory.forRelatedIssue(delivering, repositoryRef(repoFullName, nativeId), "blocked_by_added");

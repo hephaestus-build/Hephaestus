@@ -1385,8 +1385,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         var marks = context.getBean(DeletedComments.class);
         tx.executeWithoutResult(status -> {
             if (!github) {
-                marks.mark(place.id(), type, parent + 1, false, List.of(noteRef));
-                marks.mark(place.id(), type, parent, false, List.of(noteRef + "0"));
+                marks.mark(parent + 1, List.of(noteRef));
+                marks.mark(parent, List.of(noteRef + "0"));
                 return;
             }
             context.publishEvent(new ScmDomainEvent.ReviewCommentDeleted(23L, parent + 1, ref, event));
@@ -1398,7 +1398,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         var deleted = new ScmDomainEvent.ReviewCommentDeleted(23L, parent, ref, event);
         tx.executeWithoutResult(status -> {
             if (github) context.publishEvent(deleted);
-            else marks.mark(place.id(), type, parent, false, List.of(noteRef));
+            else marks.mark(parent, List.of(noteRef));
         });
         assertThat(children()).extracting(FeedbackCopy::getSeen).containsExactly("PRESENT", "GONE");
         assertThat(children().getLast().getExternalUrl()).isNull();
@@ -1412,7 +1412,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
         tx.executeWithoutResult(status -> {
             if (!github) {
-                marks.mark(place.id(), type, parent, false, List.of(summaryRef, noteRef));
+                marks.mark(parent, List.of(summaryRef, noteRef));
                 return;
             }
             context.publishEvent(new ScmDomainEvent.CommentDeleted(24L, local, overview, event));

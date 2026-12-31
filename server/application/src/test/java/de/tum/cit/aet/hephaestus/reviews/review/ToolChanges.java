@@ -335,8 +335,7 @@ final class ToolChanges {
         if (findById(review.changeId()).orElseThrow() instanceof OfGitLab(MergeRequest change))
             return GitLabPayloads.review(
                     review.id(),
-                    de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview.State.valueOf(
-                            review.state().name()),
+                    review.state(),
                     change,
                     Objects.requireNonNull(review.author()),
                     review.url(),

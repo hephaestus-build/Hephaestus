@@ -29,9 +29,6 @@ public interface RepositoryScopeFilter {
      */
     boolean isRepositoryAllowed(String nameWithOwner, @Nullable Long nativeId);
 
-    /** Whether this workspace monitors the exact source repository, including its provider. */
-    boolean isRepositoryMonitored(Long scopeId, Long repositoryId);
-
     /**
      * Whether configured allow-list filtering is active.
      * <p>

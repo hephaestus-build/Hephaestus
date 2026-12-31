@@ -18,13 +18,6 @@ public final class PullRequestChecksRecord {
 
     private PullRequestChecksRecord() {}
 
-    public static ObjectNode current(PullRequest pull, String head) {
-        String merge = head.equals(pull.getHeadRefOid()) && pull.getMergeStateStatus() != null
-                ? pull.getMergeStateStatus().name()
-                : null;
-        return render(head, pull.getHeadCheckState(), pull.getHeadCheckSha(), merge, pull.getHeadCheckRuns());
-    }
-
     /**
      * For a tool that names no single runs.
      *
