@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.actions.action.ActionNames;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
@@ -44,6 +45,7 @@ public class SlackNoticeActions {
     private final ActionRevisions revisions;
     private final ObjectMapper mapper;
     private final GitProviderRegistry providers;
+    private final ActionNames names;
     private final SlackReplyRemovals replies;
     private final ApplicationEventPublisher events;
 
@@ -60,7 +62,7 @@ public class SlackNoticeActions {
     @Transactional
     public boolean answer(long workspaceId, Answer to, SlackNotice notice) {
         var mentor = Objects.requireNonNull(notice.mentor());
-        actions.lockName(workspaceId, LOCK + to.name());
+        names.lock(workspaceId, LOCK + to.name());
         if (replies.refusesMentorAnswer(workspaceId, to.name())) return false;
         String source = to.team() + ":" + notice.channelId() + ":" + notice.messageTs() + MENTOR + to.account() + ":"
                 + mentor.key() + ":" + to.name();
@@ -92,8 +94,8 @@ public class SlackNoticeActions {
      */
     @Transactional
     public void takeBackAnswer(long workspaceId, long account, String name, Instant deletedAt) {
-        actions.lockName(workspaceId, LOCK + name);
-        var answer = actions.newestOfAccount(workspaceId, account, SlackMessageAdapter.NOTICE, ":" + name)
+        names.lock(workspaceId, LOCK + name);
+        var answer = names.newest(workspaceId, account, SlackMessageAdapter.NOTICE, ":" + name)
                 .orElse(null);
         if (answer != null) takeBack(workspaceId, account, answer, answer.idempotencyKey(), deletedAt);
         else replies.refuseMentorAnswer(workspaceId, account, name);

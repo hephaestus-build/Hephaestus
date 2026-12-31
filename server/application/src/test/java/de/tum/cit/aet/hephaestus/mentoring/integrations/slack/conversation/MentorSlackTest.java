@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.actions.action.ActionNames;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
@@ -81,7 +82,14 @@ class MentorSlackTest {
             teams,
             locks,
             identities,
-            new SlackNoticeActions(actions, mock(ActionRevisions.class), json, providers, replies, published::add),
+            new SlackNoticeActions(
+                    actions,
+                    mock(ActionRevisions.class),
+                    json,
+                    providers,
+                    mock(ActionNames.class),
+                    replies,
+                    published::add),
             operations,
             sources,
             journal,

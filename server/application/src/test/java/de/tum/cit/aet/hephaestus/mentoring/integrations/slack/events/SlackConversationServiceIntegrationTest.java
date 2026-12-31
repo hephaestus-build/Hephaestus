@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.actions.action.ActionNames;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
@@ -265,7 +266,13 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
                 new SlackNoticeActions(
-                        actions, revisions, mapper, registry, mock(SlackReplyRemovals.class), event -> {}),
+                        actions,
+                        revisions,
+                        mapper,
+                        registry,
+                        mock(ActionNames.class),
+                        mock(SlackReplyRemovals.class),
+                        event -> {}),
                 identities,
                 new KeywordSlackConversationInputGuard(operator),
                 readiness,

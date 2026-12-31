@@ -145,9 +145,9 @@ public class SlackReplyRemovals {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void refuseMentorAnswer(long workspaceId, long accountId, String name) {
-        if (refusesMentorAnswer(workspaceId, name)) return;
         var id = unknownAnswer(workspaceId, name);
         String key = replyKey(id);
+        if (actions.byKeys(workspaceId, List.of(key)).containsKey(key)) return;
         remove(workspaceId, key, key, new Payload(id, null, null), accountId, 1, null);
         actions.withdrawWithKeyPrefix(workspaceId, key);
     }
