@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
@@ -88,17 +87,21 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
                         new PersonDataSelection.RowKey(Map.of("workspace_id", "9", "locator", first.locator())));
     }
 
-    /** Row 13: with Slack off on this server, nothing is frozen, and the replies stay the administrator's. */
+    /** Row 13: with Slack off on this server, nothing deletes a reply, so each reply stays with its own store. */
     @Test
-    void shouldFreezeNothingWithoutASlackConnection() {
+    void shouldFreezeOnlyTheLineOfTheUnconfirmedAnswersWithoutASlackConnection() {
+        String line = "slack:T0TEAM/D0DM?after=1700000000.000400&answers=1";
+        var selected = new PersonDataSelection(List.of());
+        when(copies.select(person)).thenReturn(selected);
+        when(copies.slackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
+        var actions = mock(RunningActions.class);
+        when(actions.overdueSlackReplies(42L, RunningActions.SLACK_SEND_LIMIT))
+                .thenReturn(List.of(new ExternalDelivery(7L, line)));
         var store = new SlackReplyDeletionPersonDataStore(
-                copies,
-                places,
-                mock(RunningActions.class),
-                new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
+                copies, places, actions, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
 
-        assertThat(store.select(person).rows()).isEmpty();
-        verifyNoInteractions(copies, jdbc);
+        assertThat(store.select(person).rows())
+                .containsExactly(new PersonDataSelection.RowKey(Map.of("workspace_id", "7", "locator", line)));
     }
 
     /** Row 18: live, so a reply that is sent after the preview does not refuse the confirmation. */
