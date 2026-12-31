@@ -79,7 +79,7 @@ export const NoMatches = meta.story({
 });
 
 export const Adding = meta.story({
-	args: { onInclude: fn(() => pending()) },
+	args: { onInclude: fn(async () => pending()) },
 	play: async ({ userEvent, args }) => {
 		const dialog = within(await screen.findByRole("dialog"));
 		await userEvent.click(dialog.getByRole("option", { name: "acme/api" }));
@@ -111,10 +111,11 @@ export const Refused = meta.story({
 
 export const AddFailed = meta.story({
 	args: {
-		onInclude: fn().mockRejectedValue({
-			status: 503,
-			title: "Service Unavailable",
-			detail: "GitLab did not answer.",
+		onInclude: fn(async () => {
+			throw Object.assign(new Error("Service unavailable"), {
+				status: 503,
+				detail: "GitLab did not answer.",
+			});
 		}),
 	},
 	play: async ({ userEvent, args }) => {

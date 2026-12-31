@@ -340,7 +340,7 @@ export const ConfirmNewProjects = meta.story({
 			},
 		},
 	},
-	play: async ({ canvas, args, userEvent }) => {
+	play: async ({ canvas, args }) => {
 		const toggle = canvas.getByRole("switch", { name: "Include new projects" });
 		await userEvent.click(toggle);
 		const dialog = within(

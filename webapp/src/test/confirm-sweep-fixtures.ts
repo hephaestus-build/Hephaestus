@@ -538,9 +538,9 @@ const INTEGRATION_FAMILY: Record<string, string> = {
 };
 
 const connections = (gitLab: boolean) =>
-	connectionsOf(gitLab ? gitLabIntegrations : integrations).map((connection) => ({
-		...connection,
-		family: INTEGRATION_FAMILY[connection.kind] ?? "SCM",
+	connectionsOf(gitLab ? gitLabIntegrations : integrations).map((source) => ({
+		...source,
+		family: INTEGRATION_FAMILY[source.kind] ?? "SCM",
 	}));
 
 const slackChannel = {
@@ -949,15 +949,15 @@ export function workspaceHandlers() {
 			HttpResponse.json(connections(gitLab(params.workspaceSlug))),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync", ({ params }) => {
-			const connection = connections(gitLab(params.workspaceSlug)).find(
+			const selected = connections(gitLab(params.workspaceSlug)).find(
 				({ id }) => id === Number(params.connectionId),
 			);
 			return HttpResponse.json({
 				connectionId: Number(params.connectionId),
 				connectionState: "ACTIVE",
-				reference: connection?.reference ?? { availability: "UNAVAILABLE" },
+				reference: selected?.reference ?? { availability: "UNAVAILABLE" },
 				health: "HEALTHY",
-				kind: connection?.kind ?? "GITHUB",
+				kind: selected?.kind ?? "GITHUB",
 				backfillSupported: false,
 				freshness: "NEVER",
 				resourceCounts: { errored: 0, pending: 0, stale: 0, total: 2 },

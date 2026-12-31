@@ -31,6 +31,7 @@ import type {
 	Workspace,
 	ConnectionChannel,
 } from "@/api/types.gen";
+import { zUpdateConnectionProjectsRequest } from "@/api/zod.gen";
 import { DISCONNECT_EFFECTS } from "@/areas/connections/admin/integrations/disconnect-fixtures";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -755,46 +756,55 @@ describe("GitLab", () => {
 		const changes: unknown[] = [];
 		const versions: (string | null)[] = [];
 		const additions: unknown[] = [];
-		const item = projectsUrl + "/31";
+		const item = `${projectsUrl}/31`;
+		const detail = serveRead(item, {
+			project: paused,
+			ending: { removes: [], keeps: ["Practice reviews stay."] },
+		});
 		server.use(
-			http.patch(item, async ({ request }) => {
-				changes.push(await request.json());
-				const next = changes.length === 2 ? project : paused;
-				list.answer({ newProjects: false, projects: [next] });
-				return HttpResponse.json(next);
-			}),
-			http.get(item, () =>
-				HttpResponse.json({
-					project: {
-						...paused,
-						version:
-							versions.length === 0 ? paused.version : "00000000-0000-4000-8000-000000000002",
+			...[paused, project, paused].map((next) =>
+				http.patch(
+					item,
+					async ({ request }) => {
+						changes.push(await request.json());
+						list.answer({ newProjects: false, projects: [next] });
+						return HttpResponse.json(next);
 					},
-					ending: {
-						removes: [],
-						keeps: [
-							versions.length === 0
-								? "Practice reviews stay."
-								: "Another connection still reads this project.",
-						],
-					},
-				}),
+					{ once: true },
+				),
+			),
+			http.delete(
+				item,
+				({ request }) => {
+					versions.push(new URL(request.url).searchParams.get("version"));
+					detail.answer({
+						project: { ...paused, version: "00000000-0000-4000-8000-000000000002" },
+						ending: { removes: [], keeps: ["Another connection still reads this project."] },
+					});
+					return refused(409);
+				},
+				{ once: true },
 			),
 			http.delete(item, ({ request }) => {
 				versions.push(new URL(request.url).searchParams.get("version"));
-				if (versions.length === 1) return refused(409);
 				list.answer({ newProjects: false, projects: [] });
 				return new HttpResponse(null, { status: 204 });
 			}),
-			http.get(projectsUrl + "/available", () =>
+			http.get(`${projectsUrl}/available`, () =>
 				HttpResponse.json({ content: [{ nativeId: "31", path: "acme/api", group: "acme" }] }),
 			),
-			http.post(projectsUrl, async ({ request }) => {
-				additions.push(await request.json());
-				if (additions.length === 1)
+			http.post(
+				projectsUrl,
+				async ({ request }) => {
+					additions.push(await request.json());
 					return HttpResponse.json({
 						results: [{ nativeId: "31", refusal: "GitLab did not answer." }],
 					});
+				},
+				{ once: true },
+			),
+			http.post(projectsUrl, async ({ request }) => {
+				additions.push(await request.json());
 				list.answer({ newProjects: false, projects: [project] });
 				return HttpResponse.json({ results: [{ nativeId: "31", project }] });
 			}),
@@ -827,10 +837,18 @@ describe("GitLab", () => {
 		const list = serveRead(projectsUrl, { newProjects: false, projects: [project] });
 		const changes: unknown[] = [];
 		server.use(
+			http.patch(
+				projectsUrl,
+				async ({ request }) => {
+					changes.push(await request.json());
+					return refused(409, "The project choice changed. Try again.");
+				},
+				{ once: true },
+			),
 			http.patch(projectsUrl, async ({ request }) => {
-				changes.push(await request.json());
-				if (changes.length === 1) return refused(409, "The project choice changed. Try again.");
-				const answer = { newProjects: changes.length === 3, projects: [project] };
+				const change = zUpdateConnectionProjectsRequest.parse(await request.json());
+				changes.push(change);
+				const answer = { ...change, projects: [project] };
 				list.answer(answer);
 				return HttpResponse.json(answer);
 			}),
