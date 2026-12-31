@@ -482,14 +482,16 @@ class RepositoryConnectionMigrationTest {
                 WHERE i.id BETWEEN 981001 AND 981081 AND i.source_tool='GITLAB' AND i.removed_at IS NULL ORDER BY i.id
                 """))
                 .as("an import of a proven owner is live and has its reader after every later change set")
-                .containsExactly("981001", "981002", "981005", "981021", "981041", "981042");
+                .containsExactly("981001", "981002", "981005", "981021", "981041", "981042", "981060");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT i.id::text FROM item i WHERE i.id BETWEEN 981001 AND 981081 AND i.source_tool IS NULL
                     AND i.removed_at IS NOT NULL AND NOT i.listed
                     AND NOT EXISTS (SELECT FROM item_reader r WHERE r.item_id=i.id) ORDER BY i.id
                 """))
                 .as("an import without a proven owner has ended and nobody reads it")
-                .containsExactly("981004", "981012", "981022", "981023", "981024", "981043", "981044", "981081");
+                .containsExactly(
+                        "981004", "981012", "981022", "981023", "981024", "981043", "981044", "981061", "981062",
+                        "981081");
     }
 
     private static void seedResults(PostgreSQLTestContainer.TestDatabase owner) {
