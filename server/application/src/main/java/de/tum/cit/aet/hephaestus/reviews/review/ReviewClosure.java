@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -22,7 +21,6 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -44,7 +42,6 @@ public class ReviewClosure {
     private final OffPracticeMilestones offMilestones;
     private final ReviewEnded ended;
     private final ResultRepository results;
-    private final ReviewReaderOutcomes feedbackOutcomes;
 
     void withholdListed(Review review, List<ReviewItem> listed, String reason, String message, Instant at) {
         for (var member : listed) member.withhold(reason, message, at);
@@ -94,17 +91,6 @@ public class ReviewClosure {
         var id = review.getId();
         var people = new TreeSet<>(memberships.people(workspace, id));
         var notMet = new HashSet<>(results.findPeopleOfNotMet(workspace, id));
-        Set<Long> notWritten = Set.of();
-        if (review.getFeedbackWriting() != null) {
-            var pages = feedbackOutcomes.pageFailures(workspace, id);
-            notWritten =
-                    !pages.planned() && review.getFeedbackWriting() == FeedbackWriting.FAILED ? notMet : pages.people();
-        }
-        var unavailable = ReviewFeedbackWriting.hasUnavailableModel(review)
-                ? ReviewEnded.FeedbackUnavailable.MODEL_UNAVAILABLE
-                : completedAndSealed && review.getOrigin() == ReviewOrigin.BACKFILL
-                        ? ReviewEnded.FeedbackUnavailable.OBSERVATIONS_ONLY
-                        : null;
         ended.reviewEnded(new ReviewEnded.End(
                 workspace,
                 id,
@@ -117,9 +103,7 @@ public class ReviewClosure {
                 completedAndSealed,
                 people,
                 notMet,
-                notWritten,
-                review.getChecks().path(ReviewFeedbackWriting.WORK_FAILED).asBoolean(false),
-                unavailable));
+                completedAndSealed && review.getOrigin() == ReviewOrigin.BACKFILL));
     }
 
     /**

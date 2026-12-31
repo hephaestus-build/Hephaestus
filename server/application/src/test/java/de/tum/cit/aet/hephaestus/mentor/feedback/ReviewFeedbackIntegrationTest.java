@@ -252,18 +252,14 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 false,
                 new TreeSet<>(List.of(developerId)),
                 Set.of(developerId),
-                Set.of(),
-                false,
-                null));
+                false));
 
         assertThat(ofPerson(developerId)).containsExactly("SILENT:NOT_WRITTEN");
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
-    @ParameterizedTest
-    @EnumSource(ReviewEnded.FeedbackUnavailable.class)
-    void shouldKeepAnUnavailableFeedbackReasonWithThePersonWhoWasDueFeedback(
-            ReviewEnded.FeedbackUnavailable unavailable) {
+    @Test
+    void shouldTellOnlyThePersonWithAnUnmetPracticeThatAReviewOfEarlierWorkGivesNoFeedback() {
         long colleague = anotherMember("Colleague who met the practice");
         tell(new ReviewEnded.End(
                 workspace.getId(),
@@ -275,11 +271,9 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 true,
                 new TreeSet<>(List.of(developerId, colleague)),
                 Set.of(developerId),
-                Set.of(),
-                false,
-                unavailable));
+                true));
 
-        assertThat(ofPerson(developerId)).containsExactly("SILENT:" + unavailable.name());
+        assertThat(ofPerson(developerId)).containsExactly("SILENT:OBSERVATIONS_ONLY");
         assertThat(ofPerson(colleague)).containsExactly("SILENT:NOTHING_TO_SAY");
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
@@ -292,7 +286,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 reviewId,
                 List.of(withheld(
                         FeedbackDestination.ON_WORK, supportingResult.getId(), FeedbackStopReason.INSTANCE_SILENCED)));
-        jdbc.update("UPDATE review SET feedback_writing = 'WRITTEN' WHERE id = ?", reviewId);
         var now = Instant.now();
         inTransaction(() -> reviews.complete(
                 workspace.getId(),
@@ -348,9 +341,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 true,
                 new TreeSet<>(List.of(developerId)),
                 Set.of(),
-                Set.of(),
-                false,
-                null)));
+                false)));
 
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK").isEqualTo(ofWork(everythingMet));
     }
@@ -421,9 +412,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 true,
                 new TreeSet<>(List.of(developerId, erased)),
                 Set.of(),
-                Set.of(),
-                false,
-                null)));
+                false)));
         assertThat(owner.queryForList(
                         "SELECT audience || coalesce(':' || account_id, '') FROM review_feedback WHERE review_id = ?",
                         String.class,
@@ -682,9 +671,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 completedAndSealed,
                 new TreeSet<>(List.of(people)),
                 notMet,
-                Set.of(),
-                false,
-                null);
+                false);
     }
 
     private void tell(ReviewEnded.End end) {

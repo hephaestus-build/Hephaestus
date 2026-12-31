@@ -23,7 +23,6 @@ The alert or the objective tells the operator when the answer needs work.
 | Do two workspaces share one token? | `integration_connection_problems`, by `kind` and `problem` | `HephaestusConnectionCredentialShared` |
 | Does GitHub refuse the installed app of a workspace? | `integration_connection_problems`, by `kind` and `problem` | `HephaestusConnectionProviderRefused` |
 | Is a gauge that reads stored rows old, such as the count of connection problems or the wait of a review check? | `integration_gauge_read_timestamp_seconds`, by `gauge` | `HephaestusConnectionGaugesUnsampled` |
-| Did writing feedback end without a result? | `practice_review_feedback_failed_total` | `HephaestusReviewFeedbackFailed`. See [Practice reviews and the runtime](./production-operations-runbook#practice-reviews-and-the-runtime) |
 | Do item reviews end complete? | `practice_review_ended_total` | `HephaestusReviewsIncomplete` |
 | Which items got no result, and why? | `practice_review_items_ended_total`, by `state` and `reason` | `HephaestusReviewsIncomplete` |
 | Does feedback reach each destination, and why was it withheld? | `practice_feedback_settled_total`, by `destination`, `state` and `reason` | `HephaestusFeedbackDeliveriesFailing`, `HephaestusFeedbackNotWritten` |

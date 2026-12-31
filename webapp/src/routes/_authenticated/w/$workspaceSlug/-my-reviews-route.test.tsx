@@ -34,7 +34,6 @@ let reads = 0;
 async function follow(linked = false, privateCall = false) {
 	const { review, item } = ownItemTrace;
 	let state: "RUNNING" | "COMPLETE" | "lost" = "RUNNING";
-	let feedbackWriting: "FAILED" | undefined;
 	let callReads = 0;
 	const staffRead = vi.fn(() => HttpResponse.json({ status: 403 }, { status: 403 }));
 	const personal = reviewCall("Write practice page feedback", { id: "private-call" });
@@ -95,7 +94,6 @@ async function follow(linked = false, privateCall = false) {
 						results: [metOwnResult],
 						live: {
 							status: state,
-							feedbackWriting,
 							stopping: false,
 							practices: [
 								{ name: "Waiting practice", slug: metOwnResult.practiceSlug, status: "RUNNING" },
@@ -114,9 +112,8 @@ async function follow(linked = false, privateCall = false) {
 	return {
 		staffRead,
 		user,
-		finish: (writing?: "FAILED") => {
+		finish: () => {
 			state = "COMPLETE";
-			feedbackWriting = writing;
 		},
 		revoke: () => {
 			state = "lost";
@@ -139,14 +136,6 @@ it("reads a running review again until it has ended, and never in a hidden tab",
 	const ended = reads;
 	await vi.advanceTimersByTimeAsync(3 * ACTIVE_REVIEW_POLL_MS);
 	expect(reads).toBe(ended);
-});
-
-it("keeps observations visible when feedback writing fails", async () => {
-	const { finish } = await follow();
-	finish("FAILED");
-	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-	await screen.findByText("No feedback was written for this review.");
-	expect(screen.getByText("Met")).not.toBeNull();
 });
 
 it("opens an own feedback call and removes its content when access ends", async () => {
