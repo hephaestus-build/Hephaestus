@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLab
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
@@ -123,7 +125,20 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
                                         repositoryId)
                                 .isEmpty()))
             throw new IllegalStateException("The restored item does not match the GitLab connection");
-        return recordedConnectionId == null ? owner : recordedConnectionId;
+        return recordedConnectionId == null ? onlyReader(workspaceId, ref.kind(), repositoryId) : recordedConnectionId;
+    }
+
+    /**
+     * A fact of an earlier release names no connection. The item then names it only if no other connection ever read
+     * the project: the one that reads it now can be the peer of the one that stopped it.
+     */
+    private @Nullable Long onlyReader(long workspaceId, ItemKind kind, long repositoryId) {
+        var readers = connections.findAll(workspaceId).stream()
+                .map(RecordedConnection::connectionId)
+                .filter(connectionId -> items.findOnConnection(workspaceId, connectionId, kind.value(), repositoryId)
+                        .isPresent())
+                .toList();
+        return readers.size() == 1 ? readers.getFirst() : null;
     }
 
     /** The live removal's own write, events and orphan sweep. */
