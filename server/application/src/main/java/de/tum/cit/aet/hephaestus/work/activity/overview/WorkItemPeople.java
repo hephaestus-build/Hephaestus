@@ -2,18 +2,22 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemRowRepository.Admitted;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO.PersonRefDTO;
 import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -41,17 +45,36 @@ class WorkItemPeople {
                 .collect(Collectors.toSet());
     }
 
+    /** Those of these users whom the reader may see under a name with these words, as a list shows it. */
+    Set<Long> named(Admitted reader, Set<Long> users, String words) {
+        var accounts = of(reader, users);
+        return keysOf(reader, accounts).keySet().stream()
+                .filter(user -> {
+                    var reference = Objects.requireNonNull(accounts.get(user)).reference();
+                    return Stream.of(reference.title(), reference.nativeLabel())
+                            .anyMatch(name -> name != null
+                                    && name.toLowerCase(Locale.ROOT).contains(words));
+                })
+                .collect(Collectors.toSet());
+    }
+
+    /** A person as a list names them, by the words of one account. */
+    static PersonRefDTO ref(String key, Person account) {
+        var reference = account.reference();
+        return new PersonRefDTO(
+                key,
+                Objects.requireNonNullElse(
+                        reference.title(), Objects.requireNonNullElse(reference.nativeLabel(), reference.id())),
+                reference.avatarUrl(),
+                reference);
+    }
+
     private static Set<Long> numbers(Pattern form, Set<String> keys) {
         return keys.stream()
                 .map(form::matcher)
                 .filter(Matcher::matches)
                 .map(key -> Long.valueOf(key.group(1)))
                 .collect(Collectors.toSet());
-    }
-
-    /** The stored users that the reader linked. */
-    Set<Long> own(Admitted reader) {
-        return accounts.linked(reader.workspaceId(), Set.of(reader.accountId()));
     }
 
     /** The accounts behind these users for their keys and facts, which are the same on each connection. */

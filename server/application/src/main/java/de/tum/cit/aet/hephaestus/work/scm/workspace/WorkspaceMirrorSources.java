@@ -22,7 +22,8 @@ interface WorkspaceMirrorSources extends org.springframework.data.repository.Rep
             UNION
             SELECT i.source_id FROM item i
             WHERE i.workspace_id = :workspaceId
-              AND (CAST(:connectionId AS bigint) IS NULL OR i.connection_id = :connectionId)
+              AND (CAST(:connectionId AS bigint) IS NULL OR EXISTS (
+                SELECT FROM item_connection c WHERE c.item_id = i.id AND c.connection_id = :connectionId AND c.ended_at IS NULL))
               AND i.kind = 'scm.repository' AND i.parent_id IS NULL AND i.source_id IS NOT NULL AND i.removed_at IS NULL
             ORDER BY id
             """, nativeQuery = true)

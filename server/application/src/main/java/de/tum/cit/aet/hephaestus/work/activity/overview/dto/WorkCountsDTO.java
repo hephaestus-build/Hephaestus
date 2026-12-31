@@ -1,13 +1,20 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO.WorkCountBeforeDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO.PersonRefDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -42,11 +49,40 @@ public record WorkCountsDTO(
                         "How many groups are left out, automated accounts included. Absent if none is, or if only `moreGroups` is known")
         Integer groupsLeftOut,
 
-        @NonNull
-        @Schema(
-                description =
-                        "Keys of the connections that did not answer in full, so work of them can be missing here")
-        List<String> incomplete) {
+        @NonNull @Schema(description = "The tools that did not answer in full, so work of them can be missing here")
+        List<IncompleteToolDTO> incomplete) {
+
+    @Schema(name = "IncompleteTool")
+    public record IncompleteToolDTO(
+            @NonNull IntegrationKind tool,
+
+            @Nullable
+            @Schema(
+                    description =
+                            "The server of the connection. Absent if you read the tool on one server only: then its own name is enough")
+            String name) {
+
+        /**
+         * @param missing the connections that did not answer in full
+         * @param visible all connections that the reader sees. One that they do not see is not named, and a server is
+         *     told apart only from the servers that they know
+         */
+        public static List<IncompleteToolDTO> of(Collection<Origin> missing, Collection<Origin> visible) {
+            var servers = visible.stream()
+                    .filter(origin -> origin.host() != null)
+                    .collect(Collectors.groupingBy(
+                            Origin::provider, Collectors.mapping(Origin::host, Collectors.toSet())));
+            return missing.stream()
+                    .filter(visible::contains)
+                    .map(origin -> new IncompleteToolDTO(
+                            IntegrationKind.fromName(origin.provider()),
+                            servers.getOrDefault(origin.provider(), Set.of()).size() > 1 ? origin.host() : null))
+                    .distinct()
+                    .sorted(Comparator.comparing(IncompleteToolDTO::tool)
+                            .thenComparing(IncompleteToolDTO::name, Comparator.nullsFirst(Comparator.naturalOrder())))
+                    .toList();
+        }
+    }
 
     @Schema(name = "WorkCountGroup")
     public record WorkCountGroupDTO(
@@ -98,7 +134,13 @@ public record WorkCountsDTO(
             Boolean automated,
 
             @Nullable @Schema(description = "True if you are the person of the group; otherwise absent")
-            Boolean viewer) {}
+            Boolean viewer,
+
+            @Nullable
+            @Schema(
+                    description =
+                            "The person of the group, with one of their accounts; absent without `person` in `by`")
+            PersonRefDTO person) {}
 
     @Schema(name = "WorkLatest")
     public record WorkLatestDTO(

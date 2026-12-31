@@ -165,7 +165,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 .thenReturn(Map.of());
         when(reader.preview(4, 9, List.of(parent.ref()))).thenReturn(Map.of(1L, preview(8)));
         var children = LongStream.rangeClosed(3, 16).mapToObj(id -> row(id, 2L)).toList();
-        when(index.children(4, person, 2, 7, Long.MAX_VALUE)).thenReturn(children);
+        when(index.children(4, person, 2, Long.MAX_VALUE)).thenReturn(children);
         var admitted = new HashMap<Long, Preview>();
         for (var child : children) if (child.id() > 3) admitted.put(child.id(), preview(7));
         when(reader.preview(4, 9, children.stream().map(Candidate::ref).toList()))
@@ -214,7 +214,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         when(reader.preview(4, 9, List.of(root.ref()))).thenReturn(Map.of(9L, preview(7)));
         when(links.related(root.ref(), 9, reference, "r42", 10))
                 .thenReturn(List.of(new WorkRelationDTO(WorkRelationKind.CLOSES, peer)));
-        when(index.children(4, person, 9, 7, Long.MAX_VALUE)).thenReturn(List.of(child));
+        when(index.children(4, person, 9, Long.MAX_VALUE)).thenReturn(List.of(child));
         when(reader.preview(4, 9, List.of(child.ref()))).thenReturn(Map.of(7L, preview(7)));
         when(index.current(4, person, List.of(9L, 7L, 8L))).thenReturn(Map.of(9L, root, 8L, linked, 7L, child));
         when(reader.preview(4, 9, List.of(root.ref(), child.ref(), linked.ref())))

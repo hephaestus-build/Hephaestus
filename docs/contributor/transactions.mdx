@@ -322,12 +322,16 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - **The captured version before the review.** A callback of a run holds the submitted version `FOR SHARE` after the memberships and before it locks the review (`RunAuthority.heldInScope`).
   A workspace purge takes the two in the same order.
 - **The source of an item, then its parent, then the item.** Three database functions write what lists show of an item: `item_refresh`, `item_end` and `item_restore`.
-  A function that lists an item shares the source row first. A deletion, an erasure or a confidential source then waits, and its trigger `item_follows_source` finds the new item.
+  A function that lists an item shares the source row first. A deletion, an erasure or a confidential source then waits, and its own refresh finds the new item.
   It shares the parent next, so work of one repository does not wait for other work of it.
   The end of a repository takes the repository item alone. It waits for each refresh that runs, and a later refresh sees the end.
-  Write the source first, then refresh its item, and then lock the item or add work under it. Do not write the source after the refresh:
-  two transactions that share a source row and then write it wait for each other.
-  An event handler refreshes before the commit and before it locks an item (`ScmItemEventRecorder`), and a withdrawal ends the repository before the work under it (`ScmRepositoryItemLifecycle`).
+  `item_restore` locks nothing if the item did not end. Each recorded event calls it for the repository, so it must not lock the other work there.
+  For an item that ended, it locks the item and the work under it, and then checks again that the item ended.
+  No writer of a stored source reports its write. A trigger on each table that `item_refresh` reads notes the source (`item_stale`).
+  The commit then refreshes all noted sources in one call, in this order and sorted, so two transactions never take two items in opposite order.
+  Until its commit, a transaction reads the item as the last commit left it.
+  A transaction that locks an item itself refreshes it first: the refresh at the commit would otherwise ask for the parent after the item, and the end of a repository asks for them in the other order.
+  Thus, an event handler refreshes before it locks an item (`ScmItemEventRecorder`), and a withdrawal ends the repository before the work under it (`ScmRepositoryItemLifecycle`).
   A source removal locks the item first and then deletes the source row, so it can meet another writer in the opposite order.
   PostgreSQL then rolls back one of the two, and the next pass of the erasure, the removal or the sync tries again.
 - **The native keys of a commit's people.** A GitHub commit write (`ErasedCommitActors.holdNoneErased`) knows them only after the commit is stored, so it shares them after the workspace and connection rows.

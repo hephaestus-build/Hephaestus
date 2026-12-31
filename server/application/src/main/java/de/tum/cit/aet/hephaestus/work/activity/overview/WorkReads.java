@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemRowRepository.Fi
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO.WorkCountBeforeDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO.IncompleteToolDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO.WorkCountGroupDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO.WorkLatestDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkDurationsDTO;
@@ -39,7 +41,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -65,7 +66,8 @@ public class WorkReads {
     private static final Set<String> ACTIVITY_BY = Set.of("type", "person", "event", "day", "week");
     private static final Set<String> MEASURED_BY = Set.of("type");
     /** One of these must narrow a list: work of all tools and people is no list that anybody reads. */
-    private static final Set<String> NARROWING = Set.of("tool", "type", "person", "status", "stage", "measure");
+    private static final Set<String> NARROWING =
+            Set.of("tool", "type", "person", "status", "stage", "measure", "q", "repository", "project");
 
     private final WorkItemRowRepository rows;
     private final WorkActivity activity;
@@ -91,7 +93,8 @@ public class WorkReads {
         if (sort != null && !Set.of("-lastEventAt", "openedAt").contains(sort))
             throw new InvalidInputException("Sort by -lastEventAt or by openedAt.");
         if (NARROWING.stream().noneMatch(query::has))
-            throw new InvalidInputException("Name a tool, a type, a status or a person.");
+            throw new InvalidInputException(
+                    "Name a tool, a type, a repository or project, a status or a person, or search for words.");
         boolean oldestFirst = "openedAt".equals(sort);
         long accountId = act.requireSelf();
         var asked = types(query);
@@ -100,6 +103,7 @@ public class WorkReads {
             return active(workspaceId, act, query, cursor, size);
         }
         if (asked != null && asked.stream().anyMatch(type -> !type.stored())) {
+            if (query.has("q")) throw new InvalidInputException("This type of work cannot be searched yet.");
             // Only its tool can say who may open a thread, a document or a board, so no stored fact filters them.
             if (asked.size() > 1
                     || !Set.of("tool", "type").containsAll(query.values().keySet()))
@@ -213,27 +217,27 @@ public class WorkReads {
         var groups = by.isEmpty()
                 ? List.<WorkActivity.Group>of()
                 : all.stream().limit(WorkItemRowRepository.GROUPS).toList();
-        var visible = new HashSet<String>();
+        var visible = new HashSet<Origin>();
         var answered = new HashSet<IntegrationKind>();
-        var incomplete = new TreeSet<String>();
+        var incomplete = new HashSet<Origin>();
         var asked = types(query);
         sources.visible(workspaceId, accountId).forEach((tool, origins) -> {
             boolean covered = activity.covers(tool);
             if (covered) answered.add(tool);
             for (var origin : origins)
                 if (origin instanceof ProviderReference.Visible connection) {
-                    var key = WorkActivity.connection(connection.origin());
-                    visible.add(key);
+                    visible.add(connection.origin());
                     if (!covered
                             && (asked == null
                                     || asked.stream()
-                                            .anyMatch(type -> type.tool().equals(tool)))) incomplete.add(key);
+                                            .anyMatch(type -> type.tool().equals(tool))))
+                        incomplete.add(connection.origin());
                 }
         });
         for (var origin : found.incomplete()) {
             // A tool that the reader has no account in has no gap for them: they can read none of it.
-            if (!visible.contains(WorkActivity.connection(origin))) continue;
-            incomplete.add(WorkActivity.connection(origin));
+            if (!visible.contains(origin)) continue;
+            incomplete.add(origin);
             answered.remove(IntegrationKind.fromName(origin.provider()));
         }
         // Zero says that the reader may read such work and there is none. Without that it is not known.
@@ -295,12 +299,13 @@ public class WorkReads {
                                     null,
                                     latest(shown, group.latest(), Latest::itemId, Latest::at, Latest::event),
                                     group.automated() ? true : null,
-                                    viewer(accountId, group.by()));
+                                    viewer(accountId, group.by()),
+                                    group.person());
                         })
                         .toList(),
                 !by.isEmpty() && all.size() > groups.size(),
                 by.isEmpty() || all.size() == groups.size() ? null : all.size() - groups.size(),
-                List.copyOf(incomplete));
+                IncompleteToolDTO.of(incomplete, visible));
     }
 
     private WorkCountsDTO stored(
@@ -369,7 +374,7 @@ public class WorkReads {
                                     null,
                                     null,
                                     // How long the work of one person waits is no number to show (ADR 0202 rule 3).
-                                    query.has("person") ? null : group.oldest(),
+                                    query.has("person") || query.has("q") ? null : group.oldest(),
                                     latest(
                                             shown,
                                             group.latest(),
@@ -377,7 +382,8 @@ public class WorkReads {
                                             WorkItemRowRepository.Latest::at,
                                             ignored -> null),
                                     group.automated() ? true : null,
-                                    viewer(accountId, group.by()));
+                                    viewer(accountId, group.by()),
+                                    group.person());
                         })
                         .toList(),
                 found.more(),
@@ -414,8 +420,12 @@ public class WorkReads {
         if (query.ofActivity()) throw new InvalidInputException("Durations are of stored work. Leave out of.");
         if (!query.has("measure")) throw new InvalidInputException("Choose a measure: first-review or merge.");
         // ADR 0202 rule 3: no time of one person's work.
-        if (query.has("person") || query.has("role"))
+        // A search can be the name of a person.
+        if (query.has("person") || query.has("role") || query.has("q"))
             throw new InvalidInputException("Durations are not shown for one person.");
+        // One person can do all the work of a repository.
+        if (query.has("repository") || query.has("project"))
+            throw new InvalidInputException("Durations are not shown for one repository or project.");
         groups(by, MEASURED_BY);
         var now = clock.instant();
         var measured = rows.durations(workspaceId, accountId, filter(accountId, query, by), by);
@@ -563,9 +573,10 @@ public class WorkReads {
                 asked == null ? null : asked.stream().map(WorkTypes.Type::code).collect(Collectors.toSet()),
                 persons(accountId, query),
                 null,
+                null,
                 query.has("from") ? start(query) : null,
                 query.has("from") ? end(query) : null,
-                query.has("person") || by.contains("person"),
+                query.has("person") || query.has("q") || by.contains("person"),
                 query.changesOnly() || by.contains("stage"));
     }
 
@@ -584,7 +595,6 @@ public class WorkReads {
 
     /** Whether the reader may see one of these people. For the others an answer without work is not zero. */
     private boolean seen(long workspaceId, long accountId, Set<String> asked) {
-        return asked.stream()
-                .anyMatch(key -> !people.accounts(workspaceId, accountId, key).isEmpty());
+        return asked.stream().anyMatch(key -> people.known(workspaceId, accountId, key));
     }
 }

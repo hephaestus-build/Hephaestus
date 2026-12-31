@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO.PersonRefDTO;
 import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
@@ -101,16 +102,11 @@ class WorkActivity {
             List<Integer> weeks,
             List<Integer> days,
             List<Latest> latest,
-            boolean automated) {}
+            boolean automated,
+            @Nullable PersonRefDTO person) {}
 
     static final Comparator<Latest> NEWEST =
             Comparator.comparing(Latest::at).thenComparingLong(Latest::itemId).reversed();
-
-    /** The key of a connection, as the list of tools gives it. A tool without a connection has its submissions. */
-    static String connection(Origin origin) {
-        var key = origin.sourceKey();
-        return key.contains(":") ? key : "connection:" + key;
-    }
 
     /** Whether the activity of this tool can be read. If not, an answer about it is incomplete and never zero. */
     public boolean covers(IntegrationKind tool) {
@@ -183,6 +179,16 @@ class WorkActivity {
                 .toList();
     }
 
+    /** The rows are of one person, so the same account names them in each answer. */
+    private static @Nullable PersonRefDTO person(@Nullable String key, List<Row> rows) {
+        if (key == null) return null;
+        return rows.stream()
+                .map(row -> Objects.requireNonNull(row.event().actor()))
+                .min(Comparator.comparing(Person::key))
+                .map(account -> WorkItemPeople.ref(key, account))
+                .orElseThrow();
+    }
+
     static int items(List<Row> rows) {
         return Math.toIntExact(rows.stream().mapToLong(Row::itemId).distinct().count());
     }
@@ -238,7 +244,8 @@ class WorkActivity {
                             by.contains("person")
                                     && entry.getValue().stream()
                                             .map(row -> row.event().actor())
-                                            .allMatch(actor -> actor != null && actor.automated()));
+                                            .allMatch(actor -> actor != null && actor.automated()),
+                            person(entry.getKey().get("person"), entry.getValue()));
                 })
                 .sorted(Comparator.comparing(Group::at)
                         .reversed()

@@ -41,9 +41,18 @@ class WorkTypes {
     /** One count of a tool: the items of one type on which the activities of one measure happened. */
     record Counted(String measure, Type type) {}
 
+    /** The word of a tool for its repositories, such as "project", and the tool. */
+    private final Map<String, IntegrationKind> places = new HashMap<>();
+
     WorkTypes(IntegrationManifestRegistry manifests) {
         for (var tool : manifests.registeredKinds()) {
             var manifest = manifests.manifestFor(tool).orElseThrow();
+            manifest.workTypes().stream()
+                    .filter(declared -> declared.kind().isRepository())
+                    .forEach(declared -> {
+                        if (places.putIfAbsent(declared.code(), tool) != null)
+                            throw new IllegalStateException("Two tools have the word " + declared.code());
+                    });
             manifest.workTypes().stream()
                     // A repository, a file and a review are parts of work, and no list has them as items.
                     .filter(declared -> !declared.kind().isRepositoryWork() || STORED.contains(declared.kind()))
@@ -98,6 +107,14 @@ class WorkTypes {
         if (!measures.containsValue(measure))
             throw new InvalidInputException("No tool has this activity. Check the address.");
         return measure;
+    }
+
+    /** The repositories that a query names, each with its tool as the database has it. */
+    String[] places(WorkItemQuery query) {
+        return places.entrySet().stream()
+                .flatMap(place -> query.all(place.getKey()).stream()
+                        .map(id -> place.getValue().name() + ":" + id))
+                .toArray(String[]::new);
     }
 
     String key(String code) {
