@@ -464,10 +464,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         transactions.executeWithoutResult(status -> {
             context.exclude(List.of(workspace));
             modules.forEach(module -> module.erase(
-                    workspace,
-                    new ItemKind("chat.thread"),
-                    List.of(source(erased)),
-                    ItemErasure.Reason.REMOVED_HERE));
+                    workspace, new ItemKind("chat.thread"), List.of(source(erased)), ItemErasure.Reason.REMOVED_HERE));
         });
 
         assertThat(copies(erased)).isEqualTo(tuple(0, 0, 0, "deleted"));
