@@ -158,7 +158,6 @@ export function WorkItem({
 			return { status: "loading" };
 		}
 		const { item, asOf, revision, relations, outcome, history, earlier, results } = opened;
-		const discussion = isOwnItem(opened) ? undefined : opened.discussion;
 		const native = isAvailableReference(item.reference)
 			? contentOf(opened, artwork, panel ? 3 : 2)
 			: undefined;
@@ -218,18 +217,7 @@ export function WorkItem({
 				) : undefined,
 			reference: item.reference,
 			asOf,
-			discussionActors: discussion
-				? history.flatMap(({ actor }) =>
-						isAvailableReference(actor) &&
-						actor.kind === "person" &&
-						actor.origin.provider === item.reference.origin.provider &&
-						actor.origin.sourceKey === item.reference.origin.sourceKey
-							? [actor]
-							: [],
-					)
-				: undefined,
 			revision: matches && native?.shownCommit === revision ? undefined : (revision ?? undefined),
-			discussion,
 			review: outcome
 				? {
 						recordedAt: outcome.recordedAt,

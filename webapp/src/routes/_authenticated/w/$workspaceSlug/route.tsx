@@ -17,6 +17,7 @@ import { useAuth } from "@/runtime/auth/AuthContext";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { itemSearch } from "./-detail-address";
 import { OutlineComparisonProvider } from "./-OutlineComparison";
+import { SlackEarlierMessagesProvider } from "./-SlackEarlierMessages";
 import { practiceDetail, reviewDetail, WorkItem } from "./-workspace-details";
 
 import {
@@ -177,39 +178,41 @@ function WorkspaceLayout() {
 					>
 						<WorkWorkspace value={member ? workspaceSlug : undefined}>
 							<OutlineComparisonProvider>
-								<DetailBoundary
-									workspaceSlug={workspaceSlug}
-									resolve={(address) => {
-										if (!member || settingUp || workspace.status === "SUSPENDED") {
-											return;
-										}
-										const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
-										if (address.pathname.startsWith(prefix)) {
-											const itemId = address.pathname.slice(prefix.length);
-											const search = itemSearch.strict().safeParse(address.search);
-											if (!WORK_ITEM_ID.test(itemId) || !search.success) {
+								<SlackEarlierMessagesProvider>
+									<DetailBoundary
+										workspaceSlug={workspaceSlug}
+										resolve={(address) => {
+											if (!member || settingUp || workspace.status === "SUSPENDED") {
 												return;
 											}
-											return {
-												title: "Work",
-												content: (
-													<WorkItem
-														workspaceSlug={workspaceSlug}
-														itemId={itemId}
-														type={search.data.type}
-														panel
-													/>
-												),
-											};
-										}
-										return (
-											practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
-											reviewDetail(address, workspaceSlug, hasMinimumWorkspaceRole(role, "ADMIN"))
-										);
-									}}
-								>
-									<Outlet />
-								</DetailBoundary>
+											const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
+											if (address.pathname.startsWith(prefix)) {
+												const itemId = address.pathname.slice(prefix.length);
+												const search = itemSearch.strict().safeParse(address.search);
+												if (!WORK_ITEM_ID.test(itemId) || !search.success) {
+													return;
+												}
+												return {
+													title: "Work",
+													content: (
+														<WorkItem
+															workspaceSlug={workspaceSlug}
+															itemId={itemId}
+															type={search.data.type}
+															panel
+														/>
+													),
+												};
+											}
+											return (
+												practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
+												reviewDetail(address, workspaceSlug, hasMinimumWorkspaceRole(role, "ADMIN"))
+											);
+										}}
+									>
+										<Outlet />
+									</DetailBoundary>
+								</SlackEarlierMessagesProvider>
 							</OutlineComparisonProvider>
 						</WorkWorkspace>
 					</EvidenceReaderContext>

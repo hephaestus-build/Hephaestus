@@ -162,6 +162,8 @@ describe("the choice of a tool", () => {
 	it("clears the filters of the last tool and closes its levels", () => {
 		const outline = workSearchSchema.parse({
 			collection: "3",
+			channel: "5",
+			answered: false,
 			place: "org:17",
 			repository: "19",
 			project: "7",
@@ -171,6 +173,8 @@ describe("the choice of a tool", () => {
 			collection: undefined,
 			unresolved: undefined,
 			quietSince: undefined,
+			channel: undefined,
+			answered: undefined,
 			place: undefined,
 			repository: undefined,
 			project: undefined,

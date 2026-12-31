@@ -5,6 +5,7 @@ import { byProvider } from "@/integrations/registry";
 
 import type { WorkGroup, WorkSearch } from "./activity/activity-search";
 import { NO_OUTLINE_FILTER } from "./outline/outline-filter";
+import { NO_SLACK_FILTER } from "./slack/slack-filter";
 import { parseWorkQuery, toolKey, type WorkQuery } from "./work-address";
 
 /** What the controls of the Work page change in its address. The rest of the address stays. */
@@ -83,6 +84,7 @@ export function toolSearch(
 	return {
 		...NO_OUTLINE_FILTER,
 		...NO_TOOL_FILTER,
+		...NO_SLACK_FILTER,
 		tool: tool === undefined ? undefined : [tool],
 		type: kept ? type : undefined,
 		status: kept ? status : undefined,

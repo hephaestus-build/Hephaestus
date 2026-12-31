@@ -1,13 +1,14 @@
 import { cn } from "cn";
 import { Fragment, use, type ReactElement } from "react";
-import type { GetWorkItemResponse, VisibleReference } from "@/api/types.gen";
+import { LoadMore } from "@/components/patterns/results/LoadMore";
 import { useNow } from "@/hooks/use-now";
 import { FindingTarget } from "@/integrations/citations/FindingTarget";
-import { ArrivalTarget, ItemPartLink } from "@/integrations/items/ArrivalTarget";
+import { ArrivalTarget, ItemArrival, ItemPartLink } from "@/integrations/items/ArrivalTarget";
+import type { EarlierReplies } from "@/integrations/items/EarlierMessages";
 import { formatNumber } from "@/lib/numbers";
 import { SlackFile } from "./File";
 import { replyCount, SlackMessage, SlackReactions } from "./Message";
-import { threadAuthors } from "./thread-facts";
+import { authorOf, type ShownThread } from "./thread-facts";
 import v from "./conversation.module.css";
 import s from "@/integrations/slack/foundations/Colors.module.css";
 
@@ -25,71 +26,79 @@ const reactions = new Map([
 	["pray", "🙏"],
 ]);
 
-type Discussion = NonNullable<GetWorkItemResponse["discussion"]>;
-
 export function ThreadMessages({
-	discussion,
-	actors,
+	thread: { messages, incomplete, hasEarlier },
+	earlier,
 	review,
 }: {
-	discussion: Discussion;
-	actors?: readonly VisibleReference[];
+	thread: ShownThread;
+	/** Loads the replies between the first message and the newest ones. */
+	earlier?: EarlierReplies;
 	/** Evidence for one message opened apart from its thread. */
 	review?: ReactElement;
 }) {
 	const now = useNow();
 	const partLink = use(ItemPartLink);
-	const messageAuthor = threadAuthors(actors);
-	const first = discussion.messages.find(
-		(message) => !message.reply && message.ts === discussion.threadTs,
+	const arrival = use(ItemArrival);
+	const replies = messages.filter((message) => message.reply).length;
+	const older = earlier && (
+		<div className="px-4 py-2 empty:hidden">
+			<LoadMore
+				{...earlier}
+				items="earlier replies"
+				// A link to a message loads the thread back to it.
+				loadOnPress={arrival?.part !== "MESSAGE" || messages.some(({ id }) => id === arrival.id)}
+			/>
+		</div>
 	);
-	const replies = discussion.messages.filter((message) => message.reply).length;
 	return (
 		<section
 			aria-label="Thread messages"
 			className={cn(s.root, s.surface, v.thread, "grid min-w-0 grid-cols-1 rounded-lg border py-2")}
 		>
 			{review && <div hidden>{review}</div>}
-			{discussion.partial && (
+			{incomplete && (
 				<p className={cn(s.meta, v.divider)}>
 					Partial thread ·{" "}
-					{discussion.messages.length === 1
+					{messages.length === 1
 						? "1 message shown"
-						: `${formatNumber(discussion.messages.length)} messages shown`}
+						: `${formatNumber(messages.length)} messages shown`}
 				</p>
 			)}
-			{discussion.messages.map(
-				({ ts, sentAt, reply, edited, author, authorName, text, details, url }) => (
-					<Fragment key={ts}>
+			{messages[0]?.reply !== false && older}
+			{messages.map((message) => {
+				const { id, sentAt, reply, edited, text, extras, url } = message;
+				return (
+					<Fragment key={id}>
 						{reply && <span className="sr-only">Reply</span>}
-						<ArrivalTarget part="MESSAGE" id={ts}>
+						<ArrivalTarget part="MESSAGE" id={id}>
 							<SlackMessage
 								message={{
 									state: edited ? "edited" : "sent",
-									author: messageAuthor({ author, authorName }),
+									author: authorOf(message),
 									timeUrl: url,
-									timeLink: ts.trim() === "" ? undefined : partLink?.(`message:${ts}`),
+									timeLink: partLink?.(`message:${id}`),
 									time: sentAt,
 									now,
 									text,
 								}}
 							>
-								{details && (
+								{extras && (
 									<div className="mt-1 grid min-w-0 grid-cols-1 gap-1 wrap-anywhere">
 										<SlackReactions
 											register="compact"
-											items={Object.entries(details.reactions).map(([name, count]) => ({
+											items={Object.entries(extras.reactions).map(([name, count]) => ({
 												emoji: { name, symbol: reactions.get(name) ?? `:${name}:` },
 												count,
 											}))}
 										/>
-										{details.files.map(({ type, bytes }, index) => (
+										{extras.files.map(({ name, type, bytes }, index) => (
 											<SlackFile
 												key={index}
 												register="compact"
 												item={{
 													kind: "file",
-													name: "Attachment",
+													name: name ?? "Attachment",
 													type,
 													size: bytes === 1 ? "1 byte" : `${formatNumber(bytes)} bytes`,
 												}}
@@ -99,17 +108,18 @@ export function ThreadMessages({
 								)}
 							</SlackMessage>
 						</ArrivalTarget>
-						<FindingTarget messageTs={ts} text={text} />
+						<FindingTarget messageTs={id} text={text} />
 						{/* Slack counts the replies under the first message. Part of a thread proves no count. */}
-						{ts === first?.ts && !discussion.partial && replies > 0 && (
+						{!reply && !incomplete && !hasEarlier && replies > 0 && (
 							<div className={cn(s.meta, v.divider)}>
 								{replyCount(replies)}
 								<span className={s.rule} />
 							</div>
 						)}
+						{!reply && older}
 					</Fragment>
-				),
-			)}
+				);
+			})}
 		</section>
 	);
 }

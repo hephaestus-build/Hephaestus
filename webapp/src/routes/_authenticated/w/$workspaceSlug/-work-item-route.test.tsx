@@ -17,7 +17,7 @@ import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { mergedPullRequest } from "@/stories/activity-story-data";
-import { pull, issue, thread } from "@/stories/integrations/examples";
+import { pull, issue } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { detailResult } from "@/stories/practice-detail-story-mock-data";
 import { deferred } from "@/test/async";
@@ -469,55 +469,6 @@ it("removes the previous title and all peers when access is refused", async () =
 			/Save the last stop|Saved stops disappear|Linked work|Your latest review|Open review|retain-stops|last stop when|stop stays|Cover the regression|tests do not reload/u,
 		),
 	).toBeNull();
-});
-
-it("removes a discussion when the reader can still open the item but no longer read the messages", async () => {
-	const threadTs = "1792411200.000100";
-	const message = {
-		ts: threadTs,
-		sentAt: new Date("2026-10-19T12:00:00Z"),
-		author: "U123",
-		url: "https://trail.slack.com/archives/CRIDE/p1793373500123456",
-		reply: false,
-		edited: false,
-		text: "I can reproduce it offline.",
-		details: {
-			observedAt: detail.asOf,
-			reactions: { eyes: 2 },
-			files: [{ type: "png", bytes: 860 }],
-		},
-	};
-	const item = { id: request.id, kind: thread.kind, reference: thread };
-	const current = {
-		item,
-		asOf: detail.asOf,
-		relations: [],
-		history: [
-			{
-				kind: "CREATED",
-				occurredAt: message.sentAt,
-				actor: { ...thread, id: "U123", kind: "person", title: "Ali", nativeLabel: undefined },
-			},
-		],
-		discussion: { threadTs, partial: false, messages: [message] },
-	} satisfies GetWorkItemResponse;
-	server.use(http.get(path, () => HttpResponse.json(current)));
-	const client = renderRouteAt(page);
-	await screen.findByText(message.text, {}, ROUTE_RENDER_WAIT);
-	screen.getByText("860 bytes · png");
-	const discussion = screen.getByRole("region", { name: "Thread messages" });
-	expect(discussion.textContent).toContain("Ali");
-	expect(within(discussion).getByRole("link").getAttribute("href")).toBe(
-		`${page}#message:${message.ts}`,
-	);
-	expect(discussion.textContent).not.toContain("U123");
-	server.use(http.get(path, () => HttpResponse.json({ ...current, discussion: null })));
-	await act(async () => {
-		await client.invalidateQueries({ queryKey });
-	});
-	await waitFor(() => expect(screen.queryByText(message.text)).toBeNull());
-	expect(screen.queryByRole("region", { name: "Thread messages" })).toBeNull();
-	expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(thread.title);
 });
 
 it("redirects old drawer addresses without showing a cached item after access changes", async () => {

@@ -126,7 +126,7 @@ export type OwnItemRead = (
 ) => Promise<OwnItem>;
 
 /** What the page of one tool under Work lists. A tool without one has the list that all tools share. */
-export type WorkPage = "documents";
+export type WorkPage = "documents" | "threads" | "boards";
 
 /** A filter of Work by a noun of one tool, as an address names it. */
 export type WorkFilter = "repository" | "project";
@@ -176,7 +176,6 @@ export interface ItemParts extends ItemLinks {
 	review?: ReactElement;
 	links?: ReactElement;
 	history?: ReactElement;
-	discussion?: ReactElement;
 	open?: ReactElement;
 }
 
@@ -204,10 +203,6 @@ export interface Artwork {
 	sourceSummary?: ComponentType<NativeSourceProps>;
 	workSummary?: ComponentType<NativeWorkProps>;
 	workDetail?: (response: GetWorkItemResponse, level: 2 | 3) => NativeDetail | undefined;
-	discussion?: ComponentType<{
-		discussion: NonNullable<GetWorkItemResponse["discussion"]>;
-		actors?: readonly VisibleReference[];
-	}>;
 	activity?: (kind: string) => NativeActivity | undefined;
 	citations?: () => Promise<CitationViews>;
 	preview?: ComponentType<NativeProps>;

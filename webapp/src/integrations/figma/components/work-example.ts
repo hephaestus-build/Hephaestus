@@ -1,32 +1,28 @@
-import type { FigJamDetail, GetWorkItemResponse } from "@/api/types.gen";
+import type { FigJamBoardPage, FigJamNoteNode, FigJamSectionNode } from "@/api/types.gen";
 import { exampleReference } from "@/stories/integrations/test-data";
-import { hoursBefore } from "@/stories/story-clock";
+import { daysBefore, hoursBefore } from "@/stories/story-clock";
 
 const origin = { provider: "FIGMA", sourceKey: "FIGMA/cloud" };
-const mina = exampleReference({
-	...origin,
-	kind: "person",
-	id: "f-mina",
-	title: "Mina Park",
-	url: "https://www.figma.com/@minapark",
-});
-
 const yellow = "#FFE299";
 const green = "#B3EFBD";
 const blue = "#A8DAFF";
 const pink = "#FFC2EC";
 
+type Place = [column: number, row: number];
+
 function sticky(
+	parentId: string,
 	id: string,
-	column: number,
-	row: number,
+	[column, row]: Place,
 	color: string,
 	authorName: string,
 	text: string,
-) {
+): FigJamNoteNode {
 	return {
+		kind: "NOTE",
+		form: "sticky",
 		id,
-		kind: "sticky",
+		parentId,
 		color,
 		authorName,
 		text,
@@ -34,83 +30,100 @@ function sticky(
 	};
 }
 
-const heard = {
+const heard: FigJamSectionNode = {
+	kind: "SECTION",
 	id: "12:4",
-	title: "What riders told us",
+	name: "What riders told us",
 	bounds: { x: 0, y: 0, width: 890, height: 660 },
-	elements: [
-		{
-			id: "12:5",
-			kind: "text",
-			text: "Five riders, saved routes with a closed stop",
-			bounds: { x: 40, y: 36, width: 620, height: 44 },
-		},
-		sticky("12:6", 0, 0, yellow, "Eli West", "I walked to the stop and the gate was locked."),
-		sticky("12:7", 1, 0, yellow, "Lin Shah", "The map still showed the stop as open."),
-		sticky(
-			"12:8",
-			2,
-			0,
-			pink,
-			"Eli West",
-			"I thought the app lost my route when one stop was gone.",
-		),
-		sticky("12:9", 0, 1, green, "Lin Shah", "Tell me when it opens again."),
-		sticky(
-			"12:10",
-			1,
-			1,
-			green,
-			"Mina Park",
-			"I plan the evening before. I need to know then, not at the gate.",
-		),
-	],
-	notes: [],
 };
-
-const next = {
+const next: FigJamSectionNode = {
+	kind: "SECTION",
 	id: "12:20",
-	title: "What we try next",
+	name: "What we try next",
 	bounds: { x: 0, y: 0, width: 890, height: 400 },
-	elements: [
-		sticky("12:21", 0, 0, blue, "Mina Park", "Keep the stop. Mark it closed."),
-		sticky("12:22", 1, 0, blue, "Lin Shah", "Show the reopening date under the name."),
-		{
-			id: "12:23",
-			kind: "shape",
-			text: "Test with three riders on Thursday",
-			bounds: { x: 600, y: 170, width: 250, height: 120 },
-		},
-	],
-	notes: [],
-};
-
-const detail: FigJamDetail = {
-	submittedBy: mina,
-	submittedAt: hoursBefore(5),
-	sections: [heard, next],
 };
 
 /** A complete board: both sections, every note in its position with its words and its writer. */
-export const boardWork = {
-	asOf: hoursBefore(1),
-	item: {
-		id: "7303",
-		kind: "design.board",
-		lastActivityAt: hoursBefore(5),
-		lastActivityKind: "SUBMITTED",
-		reference: exampleReference({
-			...origin,
-			kind: "design.board",
+export const boardPage: FigJamBoardPage = {
+	work: {
+		asOf: hoursBefore(1),
+		revision: "4481",
+		item: {
 			id: "7303",
-			itemId: "7303",
-			title: "Closed stops: what riders need",
-			url: "https://www.figma.com/board/Qm3xV8n2LpT7/Closed-stops",
-		}),
+			kind: "design.board",
+			lastActivityAt: hoursBefore(5),
+			lastActivityKind: "SUBMITTED",
+			reference: exampleReference({
+				...origin,
+				kind: "design.board",
+				id: "7303",
+				itemId: "7303",
+				title: "Closed stops: what riders need",
+				url: "https://www.figma.com/board/Qm3xV8n2LpT7/Closed-stops",
+			}),
+		},
+		relations: [],
 	},
-	figma: detail,
-	history: [{ kind: "SUBMITTED", occurredAt: hoursBefore(5), actor: mina }],
-	relations: [],
-} satisfies GetWorkItemResponse;
-
-export const boardDetail = detail;
+	board: {
+		submittedAt: hoursBefore(5),
+		expiresAt: daysBefore(-25),
+		extent: "WHOLE_PAGE",
+		submissions: [{ revision: "4481", submittedAt: hoursBefore(5) }],
+		leftOut: [],
+		nodes: [
+			heard,
+			{
+				kind: "NOTE",
+				form: "text",
+				id: "12:5",
+				parentId: heard.id,
+				text: "Five riders, saved routes with a closed stop",
+				bounds: { x: 40, y: 36, width: 620, height: 44 },
+			},
+			sticky(
+				heard.id,
+				"12:6",
+				[0, 0],
+				yellow,
+				"Eli West",
+				"I walked to the stop and the gate was locked.",
+			),
+			sticky(
+				heard.id,
+				"12:7",
+				[1, 0],
+				yellow,
+				"Lin Shah",
+				"The map still showed the stop as open.",
+			),
+			sticky(
+				heard.id,
+				"12:8",
+				[2, 0],
+				pink,
+				"Eli West",
+				"I thought the app lost my route when one stop was gone.",
+			),
+			sticky(heard.id, "12:9", [0, 1], green, "Lin Shah", "Tell me when it opens again."),
+			sticky(
+				heard.id,
+				"12:10",
+				[1, 1],
+				green,
+				"Mina Park",
+				"I plan the evening before. I need to know then, not at the gate.",
+			),
+			next,
+			sticky(next.id, "12:21", [0, 0], blue, "Mina Park", "Keep the stop. Mark it closed."),
+			sticky(next.id, "12:22", [1, 0], blue, "Lin Shah", "Show the reopening date under the name."),
+			{
+				kind: "NOTE",
+				form: "shape",
+				id: "12:23",
+				parentId: next.id,
+				text: "Test with three riders on Thursday",
+				bounds: { x: 600, y: 170, width: 250, height: 120 },
+			},
+		],
+	},
+};
