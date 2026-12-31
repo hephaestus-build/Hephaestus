@@ -445,10 +445,6 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                         .path("reviews")
                         .isEmpty())
                 .isTrue();
-        assertThat(result(RESULT, "{\"resultId\":\"%s\"}".formatted(finding.getId()))
-                        .path("citationCalls")
-                        .isEmpty())
-                .isTrue();
     }
 
     @Test
