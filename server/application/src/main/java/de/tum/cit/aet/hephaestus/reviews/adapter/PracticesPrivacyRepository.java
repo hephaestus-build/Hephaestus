@@ -126,12 +126,13 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
         """, nativeQuery = true)
     List<ErasedOfItem> itemsOf(long ws, UUID[] ids);
 
-    /** The problems that these results say something about, seen or not. */
-    @Query(
-            value = "SELECT DISTINCT s.problem_id FROM sighting s"
-                    + " WHERE s.workspace_id=:ws AND s.result_id=ANY(CAST(:ids AS uuid[]))",
-            nativeQuery = true)
-    List<UUID> sightedProblems(long ws, UUID[] ids);
+    /** Locks the problems that these results say something about, seen or not. */
+    @Query(value = """
+        SELECT p.id FROM problem p WHERE p.workspace_id=:ws AND p.id IN(
+          SELECT s.problem_id FROM sighting s WHERE s.workspace_id=:ws AND s.result_id=ANY(CAST(:ids AS uuid[])))
+        ORDER BY p.id FOR UPDATE
+        """, nativeQuery = true)
+    List<UUID> lockSightedProblems(long ws, UUID[] ids);
 
     /** A problem goes with the last result that says something about it. */
     @Modifying

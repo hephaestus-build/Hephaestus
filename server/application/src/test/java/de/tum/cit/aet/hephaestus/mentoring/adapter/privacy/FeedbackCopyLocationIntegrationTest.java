@@ -437,8 +437,11 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 result.getId(),
                 developer);
 
-        transactions.executeWithoutResult(status ->
-                lineages.eraseBasedOn(result.getWorkspaceId(), List.of(result.getId()), ResultErasureCause.WITHDRAWAL));
+        transactions.executeWithoutResult(status -> lineages.eraseBasedOn(
+                result.getWorkspaceId(),
+                List.of(result.getId()),
+                new FeedbackErasure.Sighted(List.of(), List.of()),
+                ResultErasureCause.WITHDRAWAL));
 
         assertThat(count("SELECT count(*) FROM feedback")).isZero();
         assertThat(owner.queryForObject(

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback.adapter;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackLineages;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
@@ -23,6 +24,7 @@ class RetiredFeedbackErasure implements FeedbackErasure {
     private final FeedbackRepository feedback;
     private final FeedbackLineages lineages;
     private final FeedbackCopyCleanupCustody custody;
+    private final ErasedPlanWords planWords;
 
     @Override
     public void requireAcknowledged(long workspaceId, Collection<UUID> feedbackIds) {
@@ -41,11 +43,18 @@ class RetiredFeedbackErasure implements FeedbackErasure {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public int eraseBasedOn(long workspaceId, Collection<UUID> resultIds, ResultErasureCause cause) {
-        var ids =
-                lineages.lockForErasure(workspaceId, feedback.idsBasedOn(workspaceId, resultIds.toArray(UUID[]::new)));
-        if (ids.isEmpty()) return 0;
-        return lineages.erase(workspaceId, ids);
+    public int eraseBasedOn(long workspaceId, Collection<UUID> resultIds, Sighted sighted, ResultErasureCause cause) {
+        var basedOn = lineages.lock(workspaceId, feedback.idsBasedOn(workspaceId, resultIds.toArray(UUID[]::new)));
+        // The number of an item comes after the feedback, and before the placements and the actions of its copies.
+        forgetWords(workspaceId, sighted);
+        if (basedOn.isEmpty()) return 0;
+        return lineages.erase(workspaceId, lineages.lockForErasure(workspaceId, basedOn));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void forgetWords(long workspaceId, Sighted sighted) {
+        planWords.forget(workspaceId, sighted.items(), sighted.problems());
     }
 
     @Override

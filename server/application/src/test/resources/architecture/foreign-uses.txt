@@ -4,7 +4,4 @@ mentoring -> de.tum.cit.aet.hephaestus.actions.integrations.github.feedback.GitH
 mentoring -> de.tum.cit.aet.hephaestus.actions.integrations.gitlab.workspace.GitLabCommentReplySink
 mentoring -> de.tum.cit.aet.hephaestus.reviews.model.Result
 mentoring -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository
-mentoring -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository
-mentoring -> de.tum.cit.aet.hephaestus.reviews.review.model.Review
-mentoring -> de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository
 work -> de.tum.cit.aet.hephaestus.workspaces.Workspace

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentoring.together.PlannedWords;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -88,7 +89,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private Connection github;
     private Map<ItemKind, Derived> derived;
 
-    private record Derived(UUID result, UUID feedback) {}
+    private record Derived(UUID result, UUID feedback, PlannedWords plan) {}
 
     @BeforeEach
     void setUp() {
@@ -127,6 +128,9 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(exists("feedback", rows.feedback()))
                     .as("feedback on %s", kind)
                     .isEqualTo(kept);
+            assertThat(rows.plan().forgotten())
+                    .as("words in the plan of %s", kind)
+                    .isEqualTo(!kept);
         });
     }
 
@@ -191,6 +195,8 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(exists("result", ended.result())).isEqualTo(!end.erases);
         assertThat(exists("feedback", ended.feedback())).isEqualTo(!end.erases);
+        assertThat(ended.plan().forgotten()).isEqualTo(end.erases);
+        assertThat(kept.plan().forgotten()).isFalse();
         assertThat(exists("result", kept.result())).isTrue();
         assertThat(exists("feedback", kept.feedback())).isTrue();
         derived.values()
@@ -327,7 +333,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
                 .param("result", result.getId())
                 .param("developer", on.account().getId())
                 .update();
-        return new Derived(result.getId(), feedback);
+        return new Derived(result.getId(), feedback, PlannedWords.of(result.getId()));
     }
 
     private boolean exists(String table, UUID id) {

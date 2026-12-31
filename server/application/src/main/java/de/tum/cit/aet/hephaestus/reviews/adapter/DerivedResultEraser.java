@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.ErasedOfItem;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -154,16 +155,20 @@ class DerivedResultEraser {
         var selected = ids.toArray(UUID[]::new);
         results.lockInIdOrder(ws, selected);
         // A session can still repeat what it read. Words of a result that reached its retention end at their own age.
+        var worked = rows.itemsOf(ws, selected);
         if (cause != ResultErasureCause.RETENTION)
-            for (var item : rows.itemsOf(ws, selected))
+            for (var item : worked)
                 events.publishEvent(new ResultsErased(
                         UUID.randomUUID(), ws, item.getItemId(), Set.of(item.getPeople()), item.getSince()));
-        int erased = erasure.eraseBasedOn(ws, ids, cause);
-        var problems = rows.sightedProblems(ws, selected).toArray(UUID[]::new);
+        // An admission that gives one of them a new sighting ends first. It takes the feedback plan after that.
+        var problems = rows.lockSightedProblems(ws, selected);
+        var sighted = new FeedbackErasure.Sighted(
+                worked.stream().map(ErasedOfItem::getItemId).toList(), problems);
+        int erased = erasure.eraseBasedOn(ws, ids, sighted, cause);
         // Before the results, which tell what the review judged.
         rows.deleteJudgedItems(ws, selected);
         results.keepReplaced(ws, selected);
         erased += rows.deleteResults(ws, selected);
-        return erased + rows.deleteProblemsWithoutSighting(ws, problems);
+        return erased + rows.deleteProblemsWithoutSighting(ws, problems.toArray(UUID[]::new));
     }
 }
