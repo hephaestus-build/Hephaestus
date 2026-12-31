@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -12,16 +13,19 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.context.OwnWork;
 import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoadException;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Reader;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.RecentWork;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Work;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,6 +36,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.eclipse.jgit.api.Git;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,12 +52,24 @@ class ScmContextLoaderTest extends BaseUnitTest {
 
     private final ReviewRepositoryPreparer preparer = mock(ReviewRepositoryPreparer.class);
     private final ScmConversationWorkQuery work = mock(ScmConversationWorkQuery.class);
-    private final ConversationContextQueryRepository authored = mock(ConversationContextQueryRepository.class);
+    private final ToolOwnWork authored = mock(ToolOwnWork.class);
     private final ScmRepositoryCheckouts checkouts = mock(ScmRepositoryCheckouts.class);
     private final RepositoryReadAccess access = mock(RepositoryReadAccess.class);
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
-    private final ScmContextLoader loader = new ScmContextLoader(
-            checkouts, preparer, pullRequests, work, authored, access, ScmLabelFixtures.manifests());
+    private ScmContextLoader loader;
+
+    @BeforeEach
+    void createLoader() {
+        when(authored.tools()).thenReturn(Set.of(IntegrationKind.GITHUB));
+        loader = new ScmContextLoader(
+                checkouts,
+                preparer,
+                pullRequests,
+                work,
+                new OwnWork(List.of(authored)),
+                access,
+                ScmLabelFixtures.manifests());
+    }
 
     private Repository repository(long id, String name, String defaultBranch) {
         var repository = new Repository();
@@ -89,12 +106,25 @@ class ScmContextLoaderTest extends BaseUnitTest {
                                 ignored -> RepositoryReadAccess.Feature.ALL)));
     }
 
-    private static PullRequest pullRequest(Repository repository, int number, Issue.State state) {
-        var pullRequest = new PullRequest();
-        pullRequest.setRepository(repository);
-        pullRequest.setNumber(number);
-        pullRequest.setState(state);
-        return pullRequest;
+    private static RecentWork pullRequest(Repository repository, int number, Issue.State state) {
+        var work = new Work(
+                number,
+                true,
+                number,
+                "Change " + number,
+                null,
+                repository.getId(),
+                repository.getNameWithOwner(),
+                state.name(),
+                false,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                true);
+        return new RecentWork(work, List.of(), null, null, null);
     }
 
     @Test
@@ -104,9 +134,8 @@ class ScmContextLoaderTest extends BaseUnitTest {
         Repository zeta = repository(3, "acme/zeta", "main");
         workspace(List.of(zeta, api, web));
         when(work.actors(WS, ACCOUNT))
-                .thenReturn(
-                        List.of(new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Map.of())));
-        when(authored.findRecentAuthoredPullRequests(eq(WS), any(ScmConversationWorkQuery.Actors.class), any()))
+                .thenReturn(List.of(new Reader(9, IntegrationKind.GITHUB, List.of(7L), Map.of())));
+        when(authored.recentChanges(eq(WS), any(Reader.class), anyInt()))
                 .thenReturn(List.of(
                         pullRequest(web, 12, Issue.State.OPEN),
                         pullRequest(api, 3, Issue.State.CLOSED),
@@ -216,12 +245,10 @@ class ScmContextLoaderTest extends BaseUnitTest {
         Repository only = repository(1, path, "main");
         workspace(List.of(only));
         when(work.actors(WS, ACCOUNT))
-                .thenReturn(
-                        List.of(new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Map.of())));
-        List<PullRequest> open = new ArrayList<>();
+                .thenReturn(List.of(new Reader(9, IntegrationKind.GITHUB, List.of(7L), Map.of())));
+        List<RecentWork> open = new ArrayList<>();
         for (int number = 100_000; number < 100_020; number++) open.add(pullRequest(only, number, Issue.State.OPEN));
-        when(authored.findRecentAuthoredPullRequests(eq(WS), any(ScmConversationWorkQuery.Actors.class), any()))
-                .thenReturn(open);
+        when(authored.recentChanges(eq(WS), any(Reader.class), anyInt())).thenReturn(open);
 
         assertThat(loader.situation(WS, ACCOUNT))
                 .contains(path, "@pull/100000", "@pull/100004 and 15 more")

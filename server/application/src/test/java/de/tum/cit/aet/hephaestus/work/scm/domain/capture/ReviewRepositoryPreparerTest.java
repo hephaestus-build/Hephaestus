@@ -58,6 +58,10 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository.FeatureLevels;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.ToolRepositories;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -76,6 +80,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mock;
 import tools.jackson.databind.ObjectMapper;
 
 class ReviewRepositoryPreparerTest extends BaseUnitTest {
@@ -90,6 +95,9 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     private final GitCredentials credentials = mock(GitCredentials.class);
     private ScmCaptureContext context;
     private ReviewRepositoryPreparer preparer;
+
+    @Mock
+    private ToolRepositories tool;
 
     @BeforeEach
     void setupPinnedWork() {
@@ -113,7 +121,14 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         when(providers.findById(4L))
                 .thenReturn(Optional.of(
                         new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://scm.example")));
-        preparer = new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providers);
+        preparer = new ReviewRepositoryPreparer(
+                git,
+                pullRequests,
+                connections,
+                credentials,
+                repositories,
+                new RepositoryMonitors(List.of(tool)),
+                providers);
     }
 
     @TempDir
@@ -318,8 +333,14 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 new FabricLayout(root.toString()),
                 GitTransportFixtures.guarded(),
                 new SimpleMeterRegistry());
-        var realPreparer =
-                new ReviewRepositoryPreparer(manager, pullRequests, connections, credentials, repositories, providers);
+        var realPreparer = new ReviewRepositoryPreparer(
+                manager,
+                pullRequests,
+                connections,
+                credentials,
+                repositories,
+                new RepositoryMonitors(List.of(tool)),
+                providers);
         when(pullRequests.findById(3L)).thenReturn(Optional.of(new PullRequest()));
         return new PullRequestContentSource(
                 mapper,
@@ -399,16 +420,10 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
 
     @Test
     void shouldPermitOnlyTheMonitoredRepositoriesOfTheConnectedServer() {
-        var own = mock(RepositoryRepository.MonitoredRepositoryRow.class);
         when(connections.activeSources(1L))
                 .thenReturn(List.of(gitHubToken(7L, "https://scm.example"), gitHubToken(8L, "https://scm.example")));
-        when(own.getConnectionId()).thenReturn(8L);
-        when(own.getProviderId()).thenReturn(4L);
-        when(own.getNameWithOwner()).thenReturn("owner/repo");
-        var foreign = mock(RepositoryRepository.MonitoredRepositoryRow.class);
-        when(foreign.getConnectionId()).thenReturn(7L);
-        when(foreign.getProviderId()).thenReturn(5L);
-        when(repositories.findMonitoredRepositories(1L)).thenReturn(List.of(own, foreign));
+        when(tool.repositories(1L))
+                .thenReturn(List.of(repository(1L, 8L, 4L, "owner/repo"), repository(2L, 7L, 5L, "foreign/repo")));
         when(providers.requireByIds(Set.of(4L, 5L)))
                 .thenReturn(Map.of(
                         4L,
@@ -506,5 +521,20 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessageContaining("Pinned review diff range");
         verify(git, never()).commitExists(any(), anyString());
+    }
+
+    private static MonitoredRepository repository(long id, long connectionId, long providerId, String path) {
+        return new MonitoredRepository(
+                id * 10,
+                connectionId,
+                id,
+                id * 100,
+                providerId,
+                path,
+                null,
+                true,
+                false,
+                null,
+                new FeatureLevels(Set.of(), Set.of(), null));
     }
 }

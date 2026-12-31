@@ -401,6 +401,18 @@ export const Year = meta.story({
 	},
 });
 
+/** The code reviews: the merged requests of each tool with a review of a person, and those without. */
+export const CodeReviews = meta.story({
+	args: { state: ready("reviewing", {}, overviewOf("quarter")) },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Merged pull requests")).toBeVisible();
+		await expect(canvas.getByText("Merged merge requests")).toBeVisible();
+		await expect(
+			canvas.getAllByRole("button", { name: /Reviewed by a person$/u })[0],
+		).toBeVisible();
+	},
+});
+
 export const Phone = meta.story({
 	render: (args) => <WorldDetail {...args} chart="measures" query={ISSUES} />,
 	args: { items: issueRows },

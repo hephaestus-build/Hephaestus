@@ -29,6 +29,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditAcc
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
+import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
+import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -567,6 +569,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                         || javaClass.isAssignableTo(
                                 JavaClass.Predicates.resideInAPackage(BASE_PACKAGE + ".accounts.privacy.spi.."))
                         || javaClass.isAssignableTo(SourcePeople.class)
+                        || javaClass.isAssignableTo(ToolWorkPeople.class)
+                        || javaClass.isAssignableTo(ToolPersonRows.class)
                         || javaClass.isAssignableTo(PersonalReviews.class)
                         || javaClass.isAssignableTo(ReportDrafts.class)
                         || javaClass.isEquivalentTo(ConnectionAuditAccountErasureAdapter.class)

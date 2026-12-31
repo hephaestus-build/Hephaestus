@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
@@ -38,6 +37,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.ToolChangeEvidence;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +55,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("unit")
 class ChangeEvidenceTest {
     private static final String HEAD = "a".repeat(40);
-    private final ScmEvidenceStore store = mock();
+    private final ToolChangeEvidence store = mock();
     private final RepositoryReadAccess access = mock();
     private final ScmItemSourceAccess authors = mock();
     private final ScmReferences references = mock();
@@ -66,7 +66,7 @@ class ChangeEvidenceTest {
     private final ScmCaptureConsent consent = mock();
     private final JsonMapper json = new JsonMapper();
     private final ChangeEvidence evidence = new ChangeEvidence(
-            store,
+            List.of(store),
             access,
             authors,
             references,
@@ -115,7 +115,7 @@ class ChangeEvidenceTest {
         var run = new HeadCheckRuns.Run(
                 "Build", "CI", "failed", true, "https://ci.example.org/job?key=value", null, null);
         var checks = json.writeValueAsString(new HeadCheckRuns(checksFor, List.of(run), true, Instant.EPOCH, null));
-        var row = new ScmEvidenceStore.Work(
+        var row = new ToolChangeEvidence.Work(
                 3,
                 6,
                 5,
@@ -136,8 +136,7 @@ class ChangeEvidenceTest {
                 true,
                 notes,
                 Instant.EPOCH);
-        when(store.work(eq(1L), eq(2L), eq(7L), eq(tool), eq(ScmItemAccess.KINDS), anyBoolean()))
-                .thenReturn(Optional.of(row));
+        when(store.work(eq(1L), eq(7L), eq(2L), eq(tool), anyBoolean())).thenReturn(Optional.of(row));
     }
 
     @Test
@@ -334,12 +333,12 @@ class ChangeEvidenceTest {
         assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(comments);
         work("NONE", HEAD, kind.name());
-        when(store.boundedComments(1, 7, 3, item.kind().value())).thenReturn(true);
-        when(store.thread(1, 7, 3, item.kind().value(), 12))
+        when(store.boundedComments(1, 7, 3)).thenReturn(true);
+        when(store.thread(1, 7, 3, 12))
                 .thenReturn(List.of(
-                        new ScmEvidenceStore.ThreadState(
+                        new ToolChangeEvidence.ThreadState(
                                 10, "RESOLVED", Instant.EPOCH, null, null, source.url() + anchor + "17"),
-                        new ScmEvidenceStore.ThreadState(
+                        new ToolChangeEvidence.ThreadState(
                                 9, "RESOLVED", Instant.EPOCH, null, null, source.url() + anchor + "16")));
         User writer = mock();
         when(writer.getId()).thenReturn(45L);

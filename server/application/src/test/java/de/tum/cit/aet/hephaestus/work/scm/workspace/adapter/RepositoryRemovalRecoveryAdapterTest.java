@@ -24,9 +24,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -37,8 +37,7 @@ import org.springframework.context.ApplicationEventPublisher;
 class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     private static final String ORIGINAL = "https://first.example.org";
     private static final String PEER = "https://second.example.org";
-    private final RepositoryMonitorCommands commands = mock();
-    private final RepositoryMonitorSources monitors = mock();
+    private final RepositoryMonitors monitors = mock();
     private final RepositoryRepository repositories = mock();
     private final ItemIndexService items = mock();
     private final UnusedRepositories unused = mock();
@@ -47,7 +46,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     private final IdentityProviderLookup providers = mock();
     private final ApplicationEventPublisher events = mock();
     private final RepositoryRemovalRecoveryAdapter recovery = new RepositoryRemovalRecoveryAdapter(
-            commands, monitors, repositories, items, unused, stops, connections, providers, events);
+            monitors, repositories, items, unused, stops, connections, providers, events);
 
     private void differentServers() {
         when(connections.findAll(1L))
@@ -60,7 +59,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     void shouldNotStopTheActivePeerWhenAnOldFactDoesNotNameTheServer() {
         differentServers();
         assertThat(recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null)).isFalse();
-        verifyNoInteractions(stops, commands, events, unused);
+        verifyNoInteractions(stops, events, unused);
     }
 
     @Test
@@ -73,7 +72,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         when(providers.findId(IdentityProviderType.GITLAB, PEER)).thenReturn(Optional.of(7L));
 
         assertThat(recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, 3L)).isFalse();
-        verifyNoInteractions(stops, commands, events, unused);
+        verifyNoInteractions(stops, events, unused);
     }
 
     @Test
@@ -81,7 +80,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         differentServers();
         when(stops.stopAgain(1L, 2L, 5L)).thenReturn(true);
         assertThat(recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, 2L)).isTrue();
-        verify(monitors).monitorIdOf(1L, 2L, 5L);
+        verify(monitors).find(1L, 2L, 5L);
         verify(events).publishEvent(new RepositoryMonitoringChangedEvent(1L, 2L, List.of(4L)));
         verify(unused).deleteIfUnused(4L);
     }
@@ -100,7 +99,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
             assertThat(recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null)).isTrue();
 
         verify(stops, times(2)).stopAgain(1L, owner, 5L);
-        verify(monitors, times(2)).monitorIdOf(1L, owner, 5L);
+        verify(monitors, times(2)).find(1L, owner, 5L);
         verify(events, times(2)).publishEvent(new RepositoryMonitoringChangedEvent(1L, owner, List.of(4L)));
         verifyNoMoreInteractions(stops, monitors, events);
     }
@@ -111,7 +110,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false, 2L)));
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null));
-        verifyNoInteractions(stops, monitors, commands, events, unused);
+        verifyNoInteractions(stops, monitors, events, unused);
     }
 
     @Test
@@ -120,7 +119,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false, 2L)));
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, 3L));
-        verifyNoInteractions(stops, monitors, commands, events, unused);
+        verifyNoInteractions(stops, monitors, events, unused);
     }
 
     @Test
@@ -129,16 +128,18 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         when(repositories.isIndexedByWorkspace(1L, 4L)).thenReturn(true);
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null));
-        verifyNoInteractions(stops, monitors, commands, events, unused);
+        verifyNoInteractions(stops, monitors, events, unused);
     }
 
     @Test
     void shouldBlockRecoveryWhenAMonitorCouldRestoreAccessToAnAmbiguousProject() {
         sameServer();
-        when(monitors.monitorIdOf(1L, 3L, 5L)).thenReturn(Optional.of(10L));
+        when(monitors.find(1L, 3L, 5L))
+                .thenReturn(Optional.of(new RepositoryMonitor(
+                        10L, 1L, 3L, 5L, "group/project", List.of(), null, null, null, false, false)));
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null));
-        verifyNoInteractions(stops, commands, events, unused);
+        verifyNoInteractions(stops, events, unused);
     }
 
     @Test
@@ -146,7 +147,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         differentServers();
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, 2L));
         verify(stops).stopAgain(1L, 2L, 5L);
-        verifyNoInteractions(monitors, commands, events, unused);
+        verifyNoInteractions(monitors, events, unused);
     }
 
     private void sameServer() {

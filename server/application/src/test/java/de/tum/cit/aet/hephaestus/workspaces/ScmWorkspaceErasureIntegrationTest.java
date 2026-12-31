@@ -46,7 +46,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorSe
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.ScmWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
@@ -97,7 +97,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private RepositoryToMonitorRepository repositoryToMonitorRepository;
 
     @Autowired
-    private RepositoryMonitorCommands monitorCommands;
+    private RepositoryMonitors monitorCommands;
 
     @Autowired
     private RepositoryRepository repositoryRepository;

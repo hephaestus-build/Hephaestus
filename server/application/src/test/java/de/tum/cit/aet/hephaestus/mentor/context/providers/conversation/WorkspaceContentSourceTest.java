@@ -14,15 +14,17 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProfile;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
-import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.context.OwnWork;
 import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery.Reach;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Instant;
@@ -31,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -177,7 +180,8 @@ class WorkspaceContentSourceTest extends BaseUnitTest {
     void shouldMarkTheListThatLostItsActorAfterReachSucceeded(boolean losesAssignedIssues) {
         var providers = mock(GitProviderRegistry.class);
         var repositorySources = mock(RepositorySources.class);
-        var queries = mock(ConversationContextQueryRepository.class);
+        var tool = mock(ToolOwnWork.class);
+        when(tool.tools()).thenReturn(Set.of(IntegrationKind.GITHUB));
         var access = mock(RepositoryReadAccess.class);
         var linked = List.of(new ActorProfile(4L, 3L, "GITHUB", "https://github.com", "4", "octo", "Octo", true));
         List<ActorProfile> unlinked = List.of();
@@ -190,17 +194,17 @@ class WorkspaceContentSourceTest extends BaseUnitTest {
                 .thenReturn(Map.of(new RepositoryReadAccess.Source(7, 5), RepositoryReadAccess.Feature.ALL));
 
         if (losesAssignedIssues) {
-            when(queries.findPendingReviewRequestPrs(eq(1L), any(), eq(false)))
+            when(tool.pendingReviewRequests(eq(1L), any()))
                     .thenReturn(List.of(new ConversationWorkQuery.RequestedReview(
                             7, 42, "Fix login", "https://github.com/acme/app/pull/42", "mona", "acme/app", null)));
         } else {
-            when(queries.findAssignedOpenIssues(eq(1L), any())).thenReturn(List.of());
+            when(tool.assignedOpenIssues(eq(1L), any())).thenReturn(List.of());
         }
 
         provider = new WorkspaceContentSource(
                 accounts,
                 workspaces,
-                new ScmConversationWorkQuery(providers, repositorySources, queries, access),
+                new ScmConversationWorkQuery(providers, repositorySources, new OwnWork(List.of(tool)), access),
                 objectMapper);
         JsonNode root = readWorkspace();
 

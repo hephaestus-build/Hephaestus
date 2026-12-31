@@ -86,8 +86,12 @@ export const Workspace = meta.story({
 		await expect(opened).toHaveBeenLastCalledWith("chart:measures:GITHUB");
 		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
 		await expect(await canvas.findByRole("button", { name: "Show fewer charts" })).toBeVisible();
-		await expect(canvas.getByRole("heading", { name: /^Pull requests/u, level: 4 })).toBeVisible();
-		await expect(canvas.getByRole("heading", { name: /^Merge requests/u, level: 4 })).toBeVisible();
+		await expect(
+			canvas.getByRole("heading", { name: /^Pull requests.*open$/u, level: 4 }),
+		).toBeVisible();
+		await expect(
+			canvas.getByRole("heading", { name: /^Merge requests.*open$/u, level: 4 }),
+		).toBeVisible();
 		// The name of a lane opens its requests, and "Show all" every open request of the type.
 		const lanes = canvas.getByRole("list", { name: "Open pull requests" });
 		await userEvent.click(within(lanes).getByRole("button", { name: "Review requested" }));
@@ -294,7 +298,9 @@ export const Repository = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("heading", { name: /^Merge requests/u, level: 4 })).toBeNull();
-		await expect(canvas.getByRole("heading", { name: /^Pull requests/u, level: 4 })).toBeVisible();
+		await expect(
+			canvas.getByRole("heading", { name: /^Pull requests.*open$/u, level: 4 }),
+		).toBeVisible();
 	},
 });
 
