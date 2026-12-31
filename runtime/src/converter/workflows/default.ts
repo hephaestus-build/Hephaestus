@@ -94,11 +94,7 @@ export default (async (kit) =>
 			}
 		}
 		const supplied =
-			(scopes.has("change") || key === "describe-what-and-why") &&
-			!commits.apart &&
-			evidence.every(({ receipt }) =>
-				["record", "commits", "change", "issues"].includes(receipt.scope),
-			);
+			(scopes.has("change") || key === "describe-what-and-why") && fits(evidence, commits.apart);
 		const { selected, context, parts, skipped } = plan(evidence, target, overview);
 		const told = context + commits.note;
 		if (skipped.length > 0) {
@@ -164,6 +160,14 @@ function withdrawLongCommits(evidence: Read[]) {
 		apart,
 		note: " The commits are too long to show here. Read or search the commits scope before you say what they contain.",
 	};
+}
+function fits(evidence: Read[], apart: boolean) {
+	return (
+		!apart &&
+		evidence.every(({ receipt }) =>
+			["record", "commits", "change", "issues"].includes(receipt.scope),
+		)
+	);
 }
 function lost(part: Read) {
 	return part.receipt.matches > part.pages.length;
