@@ -1050,11 +1050,12 @@ export async function finishReview(
 		SELECT id, workspace_id, feedback_id, 'PRESENT', 'UNKNOWN', 'FAILED', $4, 'GitLab did not answer.' FROM stored`,
 		[copyId, workspace, onWorkId, copyId],
 	);
-	// The server also records for whom the review has feedback: one row for the person, and one for the work.
+	// The server also records for whom the review has feedback: one row for the person, and one for the work. If it ended
+	// the review already, it recorded silence there. Its own function lets feedback replace that, and never the reverse.
 	await query(
-		`INSERT INTO review_feedback (id, workspace_id, review_id, audience, account_id, state)
-		SELECT gen_random_uuid(), $1::bigint, $2::uuid, audience, account_id, 'FEEDBACK'
-		FROM (VALUES ('PERSON', $3::bigint), ('WORK', NULL)) AS row(audience, account_id)`,
+		`SELECT recorded.recorded_state
+		FROM (VALUES ('PERSON', $3::bigint), ('WORK', NULL)) AS row(audience, account_id)
+		CROSS JOIN LATERAL record_review_feedback($1::bigint, $2::uuid, audience, account_id, 'FEEDBACK', NULL, true) recorded`,
 		[workspace, reviewId, account],
 	);
 	return { resultId, problemId, onWorkId, privateIds: [practicePageId, conversationId] };
