@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
@@ -140,16 +141,21 @@ public final class EarlierFeedback {
                 .executeWithoutResult(_ -> decide(context, row, deadline));
     }
 
+    private static FeedbackCheck check(FeedbackDeliveryPolicy policy, Feedback row, FeedbackCheckStage stage) {
+        return Objects.requireNonNull(
+                policy.checkAll(row.getWorkspaceId(), List.of(row), stage).get(row.getId()));
+    }
+
     private static void decide(ApplicationContext context, Feedback row, Instant deadline) {
         if (row.getState() != FeedbackState.READY) return;
         var policy = context.getBean(FeedbackDeliveryPolicy.class);
-        var check = policy.check(row, FeedbackCheckStage.COMPOSITION);
+        var check = check(policy, row, FeedbackCheckStage.COMPOSITION);
         if (!check.allowed()) {
             policy.withhold(row, Objects.requireNonNull(check.reason()));
             return;
         }
         if (row.getDestination() != FeedbackDestination.ON_WORK) return;
-        var automatic = policy.check(row, FeedbackCheckStage.AUTOMATIC);
+        var automatic = check(policy, row, FeedbackCheckStage.AUTOMATIC);
         if (!automatic.allowed()) {
             policy.withhold(row, Objects.requireNonNull(automatic.reason()));
             return;

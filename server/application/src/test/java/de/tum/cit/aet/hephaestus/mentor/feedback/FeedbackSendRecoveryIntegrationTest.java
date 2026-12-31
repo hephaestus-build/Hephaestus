@@ -71,7 +71,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
-    /** The work that {@link #workEvidence} names for this test's item. */
+    /** The provider address of this test's item. */
     private static final String TARGET = "github:123#31";
 
     @Autowired

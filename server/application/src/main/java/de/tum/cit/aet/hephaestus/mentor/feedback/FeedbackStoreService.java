@@ -110,7 +110,7 @@ public class FeedbackStoreService {
         return outcomes.firstRead(row, developerId, readAt);
     }
 
-    /** {@link #check} for the pieces of one workspace, keyed by feedback id. */
+    /** Whether each piece of one workspace may be shown now, keyed by feedback id. */
     public Map<UUID, FeedbackCheck> checkAll(long workspaceId, List<Feedback> rows) {
         return policy.checkAll(workspaceId, rows, FeedbackCheckStage.EGRESS);
     }
