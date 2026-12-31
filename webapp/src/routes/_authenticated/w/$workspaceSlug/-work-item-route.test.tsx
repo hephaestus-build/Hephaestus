@@ -5,7 +5,12 @@ import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { boardPage } from "@/integrations/figma/components/work-fixtures";
 
 import { getOwnResultQueryKey, getWorkItemQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { FigJamBoard, GetWorkItemResponse, GitHubDetail, OutlineDocumentPage } from "@/api/types.gen";
+import type {
+	FigJamBoard,
+	GetWorkItemResponse,
+	GitHubDetail,
+	OutlineDocumentPage,
+} from "@/api/types.gen";
 import {
 	issueDetail as gitHubIssue,
 	mergeCommit,
