@@ -12,13 +12,13 @@ import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.host.AbstractHostSessionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.host.dto.HostBoardReviewStartedDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.host.dto.HostCapturedVersionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -39,14 +39,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /** A submitted version whose time ends while a run reviews it (ADR 0165). Every write of a run goes through its authority. */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
-class EndedVersionRunIntegrationTest extends RealAuthIntegrationTest {
+class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest {
     @Autowired
     private RunAuthority authority;
 
