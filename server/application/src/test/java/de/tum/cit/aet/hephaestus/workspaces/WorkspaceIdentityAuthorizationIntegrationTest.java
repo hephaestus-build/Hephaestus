@@ -276,7 +276,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
     private void openIssue(Workspace workspace, IdentityProvider provider, User author, int number, String title) {
         long workspaceId = Objects.requireNonNull(workspace.getId());
         long connectionId = WorkspaceTestFixtures.sourceId(workspaceId);
-        // The provider confirmed the project public, so every member may read it in Activity.
+        // The provider confirmed the place public, so every member may read it in Activity.
         var place = StoredWorkFixtures.place(jdbc, provider, "profile/issues-" + number, 77_000L + number, "PUBLIC");
         if (!place.gitHub()) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, place.id());
         long connectedId = StoredWorkFixtures.connect(jdbc, workspaceId, connectionId, place);

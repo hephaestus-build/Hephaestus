@@ -809,22 +809,24 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         listed(workspace, repository, reader);
         if (gitLab) access(repository, "PRIVATE", "PRIVATE", "PRIVATE");
         long account = signedIn(reader);
-        long stored = StoredWorkFixtures.work(
-                        jdbc,
-                        repository,
-                        false,
-                        2,
-                        "A question",
-                        null,
-                        reader.getId(),
-                        Instant.parse("2026-12-22T09:00:00Z"))
-                .id();
+        var issue = StoredWorkFixtures.work(jdbc, repository, false, 2, "A question", null);
+        var at = time("2026-12-22T09:00:00Z");
+        StoredWorkFixtures.change(
+                jdbc,
+                issue,
+                Map.of(
+                        "author_id", Objects.requireNonNull(reader.getId()),
+                        "state", gitLab ? "closed" : "CLOSED",
+                        "created_at", at,
+                        "updated_at", at,
+                        "closed_at", at));
         long space = Objects.requireNonNull(workspace.getId());
         var root = index.importRoot(
                 new ItemRegistration(space, ScmItemEvents.REPOSITORY, repository.id(), null),
                 WorkspaceTestFixtures.sourceId(space));
-        String id = Long.toString(index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, stored, root.itemId()))
-                .itemId());
+        String id =
+                Long.toString(index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, issue.id(), root.itemId()))
+                        .itemId());
 
         assertThat(as(workspace, account, "/items/" + id))
                 .hasEntrySatisfying("item", item -> assertThat(asMap(item)).containsEntry("id", id))
@@ -1434,6 +1436,41 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         "testuser ISSUE_OPENED",
                         "peer ISSUE_CLOSED",
                         "answering COMMENTED");
+    }
+
+    @Test
+    void shouldPutReviewsAndCommentsOnTheirUtcDayAndLeaveOutTheEndOfThePeriod() {
+        provider = ensureGitHubProvider();
+        User author = persistUser("testuser");
+        User peer = persistUser("peer");
+        Workspace workspace = createWorkspace("work-days", "Days", "work-days", AccountType.ORG, author);
+        connectActivitySource(workspace, provider);
+        Place repository = repository();
+        connect(workspace, repository);
+        listed(workspace, repository, author);
+        String change = pull(workspace, repository, author, 1, "Reviewed", "2026-12-20T09:00:00Z", Map.of());
+        long first = review(change, peer, "COMMENTED", "Two notes", "2026-12-21T23:59:59Z");
+        review(change, peer, "COMMENTED", "One more", "2026-12-23T00:00:00Z");
+        for (String at :
+                List.of("2026-12-21T09:00:00Z", "2026-12-21T23:59:59Z", "2026-12-22T00:00:00Z", "2026-12-23T00:00:00Z"))
+            codeComment(change, first, null, peer, at);
+
+        var acts = activity.stream()
+                .filter(reader -> reader.covers(IntegrationKind.GITHUB))
+                .flatMap(reader -> reader
+                        .activity(
+                                Objects.requireNonNull(workspace.getId()),
+                                accountId(author),
+                                Instant.parse("2026-12-21T00:00:00Z"),
+                                Instant.parse("2026-12-23T00:00:00Z"))
+                        .events()
+                        .stream());
+        assertThat(acts)
+                .extracting(event -> event.kind() + " " + event.at() + " " + event.day())
+                .containsExactlyInAnyOrder(
+                        "REVIEW_COMMENTED 2026-12-21T23:59:59Z 2026-12-21",
+                        "CODE_COMMENTED 2026-12-21T23:59:59Z 2026-12-21",
+                        "CODE_COMMENTED 2026-12-22T00:00:00Z 2026-12-22");
     }
 
     /** The promise of every number: its query lists that many items. */
