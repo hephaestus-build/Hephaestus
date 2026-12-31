@@ -30,6 +30,9 @@ class GitLabRootErasure implements ToolRootErasure {
             @Nullable Long connectionId,
             Collection<Long> releasedRoots,
             Collection<Long> repositoryIds) {
+        // Before the erasure removes the projects: another one can wait here while it holds the projects that it
+        // removed.
+        if (!releasedRoots.isEmpty()) groups.lockForRemoval();
         Long[] roots = releasedRoots.toArray(Long[]::new);
         return remaining -> {
             int deleted = delete(groups.findUnheldFrom(roots));
