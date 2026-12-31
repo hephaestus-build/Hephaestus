@@ -28,6 +28,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.dto.GitLabIssueEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItem;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
@@ -39,7 +41,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
@@ -129,7 +130,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private RepositoryToMonitorRepository repositoryMonitors;
+    private ConnectedProjectRepository repositoryMonitors;
 
     @Autowired
     private IdentityProviderRepository gitProviderRepository;
@@ -885,8 +886,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                 WorkspaceTestFixtures.gitLabPatWorkspace(FIXTURE_ORG_LOGIN).withSlug("hephaestus-test-gitlab");
         savedWorkspace = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaceRepository, connectionRepository, workspace, "https://gitlab.lrz.de");
-        repositoryMonitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                savedWorkspace, FIXTURE_REPO_FULL_NAME, savedRepo.getNativeId()));
+        repositoryMonitors.saveAndFlush(ConnectedProjectFixtures.connected(savedWorkspace.getId(), savedRepo));
     }
 
     private static long persistedId(IdentityProvider provider) {

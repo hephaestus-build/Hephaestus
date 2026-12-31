@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -485,12 +484,6 @@ public final class WorkspaceTestFixtures {
                 """, Long.class, connectionId, workspaceId));
     }
 
-    /** Binds both parts of a source, including for monitors that outlive a disconnect. */
-    public static void bindMonitor(RepositoryToMonitor monitor, long connectionId) {
-        monitor.setConnectionId(connectionId);
-        monitor.setProviderId(providerOf(monitor.getWorkspaceId(), connectionId));
-    }
-
     /** The connection that the workspace reads its members from, or its only one. */
     public static long connectionOf(Workspace workspace) {
         return workspace.getMembershipConnectionId() == null
@@ -518,23 +511,6 @@ public final class WorkspaceTestFixtures {
                 .stream()
                 .findFirst()
                 .orElse(null);
-    }
-
-    /**
-     * Creates an unsaved repository monitor.
-     */
-    public static RepositoryToMonitor repositoryMonitor(Workspace workspace, String nameWithOwner, long nativeId) {
-        return repositoryMonitor(workspace, connectionOf(workspace), nameWithOwner, nativeId);
-    }
-
-    public static RepositoryToMonitor repositoryMonitor(
-            Workspace workspace, long connectionId, String nameWithOwner, long nativeId) {
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(workspace.getId());
-        bindMonitor(monitor, connectionId);
-        monitor.setNameWithOwner(nameWithOwner);
-        monitor.setNativeId(nativeId);
-        return monitor;
     }
 
     /**

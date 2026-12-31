@@ -22,6 +22,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlCl
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectVisibility;
@@ -29,7 +31,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjec
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -82,7 +83,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedProjectRepository monitors;
 
     private long scopeId;
 
@@ -142,8 +143,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
                 provider.getServerUrl());
         scopeId = workspace.getId();
         repository = repository(provider, 1, PROJECT);
-        var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, PROJECT, repository.getNativeId());
-        monitors.saveAndFlush(monitor);
+        monitors.saveAndFlush(ConnectedProjectFixtures.connected(scopeId, repository));
         parent = issue(repository, 1, 1, null);
         existingChild = issue(repository, 2, 2, parent);
         newChild = issue(repository, 3, 3, null);
