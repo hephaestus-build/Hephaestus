@@ -10,12 +10,12 @@ import {
 	TableRow,
 	TableCell,
 } from "@/components/ui/table";
-import { placeLevel } from "@/integrations/levels/level-kinds";
+import { structureLevel } from "@/integrations/levels/level-kinds";
 import { LevelNotAvailable, LevelError, LevelLoading } from "@/integrations/levels/LevelStates";
 import { PersonPageHeader } from "@/integrations/levels/PersonPageHeader";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { allPlaces, type PeoplePlace, type PlaceMembership } from "@/integrations/places/people";
-import { PlacePicture } from "@/integrations/places/Where";
+import { StructurePicture } from "@/integrations/places/Where";
 import type { LoadState } from "@/lib/panel-state";
 import { membershipDetails } from "./membership-details";
 import type { DirectoryEntry } from "./PeopleDirectory";
@@ -24,12 +24,12 @@ function MembershipName({ root }: { root: PeoplePlace }) {
 	const view = root.tool.people?.places.get(root.kind);
 	return (
 		<div className="flex min-w-0 items-start gap-3">
-			<PlacePicture place={root} size="default" />
+			<StructurePicture structure={root} size="default" />
 			<div className="min-w-0">
 				<h2 className="flex items-baseline gap-1">
 					<InlineLink
 						tone="action"
-						render={<WorkLevelLink level={placeLevel(root.key)} />}
+						render={<WorkLevelLink level={structureLevel(root.key)} />}
 						className="min-w-0 wrap-anywhere"
 					>
 						{root.name}
@@ -129,7 +129,7 @@ function ChildMemberships({
 			<ul className="flex flex-wrap gap-x-4 gap-y-1">
 				{memberships.map(({ place, member }) => (
 					<li key={place.key} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-						<InlineLink tone="action" render={<WorkLevelLink level={placeLevel(place.key)} />}>
+						<InlineLink tone="action" render={<WorkLevelLink level={structureLevel(place.key)} />}>
 							{place.name}
 						</InlineLink>
 						{membershipDetails(place, {

@@ -3,36 +3,36 @@ import preview from "#.storybook/preview";
 
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 
-import { placeLevel } from "./level-kinds";
-import { PlacePath, type PlacePathPlace } from "./PlacePath";
+import { structureLevel } from "./level-kinds";
+import { StructurePath, type StructurePathEntry } from "./StructurePath";
 
-function places(...path: string[]): PlacePathPlace[] {
+function parents(...path: string[]): StructurePathEntry[] {
 	return path.map((name, index) => {
-		const key = `gitlab:${path.slice(0, index + 1).join("/")}`;
-		return { key, name, link: <DetailStackLink entry={placeLevel(key)} /> };
+		const key = `gitlab.group.${path.slice(0, index + 1).join("/")}`;
+		return { key, name, link: <DetailStackLink entry={structureLevel(key)} /> };
 	});
 }
 
 const meta = preview.meta({
-	component: PlacePath,
+	component: StructurePath,
 	parameters: { layout: "padded" },
-	args: { places: places("atlas", "platform", "routing"), current: "planner" },
-	argTypes: { places: { control: false } },
+	args: { parents: parents("atlas", "platform", "routing"), current: "planner" },
+	argTypes: { parents: { control: false } },
 });
 
-/** Each place around the project opens its own level. */
+/** Each group around the project opens its own level. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const path = within(canvas.getByRole("list", { name: "Location" }));
 		await expect(path.getByText("planner")).toHaveAttribute("aria-current", "location");
 		await expect(path.getByRole("link", { name: "platform" })).toHaveAttribute(
 			"href",
-			expect.stringContaining("detail=place:gitlab:atlas/platform"),
+			expect.stringContaining("detail=gitlab.group:atlas/platform"),
 		);
 	},
 });
 
-/** Beside a title that names the place, the path ends at the nearest place around it. */
+/** Beside a title that names the project, the path ends at its nearest group. */
 export const WithoutCurrent = meta.story({
 	args: { current: undefined },
 	play: async ({ canvas }) => {
@@ -42,13 +42,13 @@ export const WithoutCurrent = meta.story({
 	},
 });
 
-export const OnePlace = meta.story({
-	args: { places: places("atlas"), current: "api" },
+export const OneParent = meta.story({
+	args: { parents: parents("atlas"), current: "api" },
 });
 
 export const LongNames = meta.story({
 	args: {
-		places: places(
+		parents: parents(
 			"atlas-research-and-teaching",
 			"commuter-survey-2027-winter-term",
 			"interview-analysis-working-group",
@@ -61,7 +61,7 @@ export const LongNames = meta.story({
 	},
 });
 
-/** On a narrow line the nearest place stays, and the places before it share a menu. */
+/** On a narrow line the nearest group stays, and the groups before it share a menu. */
 export const NarrowLine = meta.story({
 	decorators: [
 		(Story) => (
@@ -77,7 +77,7 @@ export const NarrowLine = meta.story({
 		await userEvent.click(path.getByRole("button", { name: "Show full location" }));
 		await expect(await screen.findByRole("menuitem", { name: "atlas" })).toHaveAttribute(
 			"href",
-			expect.stringMatching(/detail=place:gitlab:atlas$/u),
+			expect.stringMatching(/detail=gitlab\.group:atlas$/u),
 		);
 	},
 });

@@ -221,7 +221,8 @@ async function expectNumbersOnOneLine(page: HTMLElement) {
 	await expect(numbers).toHaveLength(5);
 	const lines = numbers.map((number) => {
 		const text = document.createRange();
-		text.selectNodeContents(number);
+		// The number inside its link: the box of the link starts higher than the text.
+		text.selectNodeContents(number.querySelector("button") ?? number);
 		return new Set([...text.getClientRects()].map(({ top }) => Math.round(top))).size;
 	});
 	await expect(lines).toEqual([1, 1, 1, 1, 1]);

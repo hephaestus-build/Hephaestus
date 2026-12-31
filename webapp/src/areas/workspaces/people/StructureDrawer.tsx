@@ -3,16 +3,22 @@ import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath"
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { DrawerBody } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
-import { placeLevel } from "@/integrations/levels/level-kinds";
+import { structureLevel } from "@/integrations/levels/level-kinds";
 import { LevelActions } from "@/integrations/levels/LevelActions";
 import { LevelNotAvailable } from "@/integrations/levels/LevelStates";
-import { PlaceLevelHeader } from "@/integrations/levels/PlaceLevelHeader";
-import { PlaceRow } from "@/integrations/levels/PlaceRow";
+import { StructureLevelHeader } from "@/integrations/levels/StructureLevelHeader";
+import { StructureRow } from "@/integrations/levels/StructureRow";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import type { PeoplePlace } from "@/integrations/places/people";
 import { MembersNotVisible } from "./membership-details";
 
-export function PlaceContents({ place, roster }: { place: PeoplePlace; roster?: ReactNode }) {
+export function StructureContents({
+	structure: place,
+	roster,
+}: {
+	structure: PeoplePlace;
+	roster?: ReactNode;
+}) {
 	const definition = place.tool.people?.places.get(place.kind);
 	const Held = definition?.holds?.icon;
 	if (
@@ -31,7 +37,10 @@ export function PlaceContents({ place, roster }: { place: PeoplePlace; roster?: 
 					<ul className="grid gap-x-4 gap-y-1 @md/drawer-body:grid-cols-2">
 						{place.children.map((child) => (
 							<li key={child.key} className="min-w-0">
-								<PlaceRow place={child} link={<WorkLevelLink level={placeLevel(child.key)} />} />
+								<StructureRow
+									structure={child}
+									link={<WorkLevelLink level={structureLevel(child.key)} />}
+								/>
 							</li>
 						))}
 					</ul>
@@ -71,9 +80,9 @@ export function PlaceContents({ place, roster }: { place: PeoplePlace; roster?: 
 }
 
 /** Shows the teams or subgroups inside a membership, what it holds, and the people who belong to it. */
-export function PlaceDrawer({
+export function StructureDrawer({
 	setup,
-	place,
+	structure: place,
 	path,
 	nested,
 	onSelect,
@@ -81,7 +90,7 @@ export function PlaceDrawer({
 	roster,
 }: {
 	setup?: ReactNode;
-	place?: PeoplePlace;
+	structure?: PeoplePlace;
 	path: LevelPath;
 	nested: boolean;
 	onSelect: (key: string) => void;
@@ -102,17 +111,17 @@ export function PlaceDrawer({
 	let parent = places.find((p) => p.children.includes(place));
 	while (parent) {
 		const { key, name } = parent;
-		parents.unshift({ key, name, link: <WorkLevelLink level={placeLevel(key)} /> });
+		parents.unshift({ key, name, link: <WorkLevelLink level={structureLevel(key)} /> });
 		parent = places.find((p) => p.children.some((child) => child.key === key));
 	}
 	const kind = place.tool.people?.places.get(place.kind)?.name ?? place.tool.name;
 	return (
 		<div className="contents" data-agent-hidden>
-			<PlaceLevelHeader
+			<StructureLevelHeader
 				path={path}
 				nested={nested}
 				kind={kind}
-				place={{ ...place, mark: place.tool.mark }}
+				structure={{ ...place, mark: place.tool.mark }}
 				parents={parents}
 				actions={
 					<LevelActions
@@ -127,7 +136,7 @@ export function PlaceDrawer({
 			/>
 			<DrawerBody className="@container/drawer-body space-y-4 pt-2">
 				{setup}
-				<PlaceContents place={place} roster={roster} />
+				<StructureContents structure={place} roster={roster} />
 			</DrawerBody>
 		</div>
 	);

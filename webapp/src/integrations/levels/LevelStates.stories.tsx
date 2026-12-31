@@ -17,7 +17,7 @@ const noop = () => undefined;
 function PlaceLevelExample({ children }: { children: ReactNode }) {
 	return (
 		<InLevelStack
-			entry={{ kind: "place", id: "github:tidewater-project/tidewater" }}
+			entry={{ kind: "structure", id: "github.team.tidewater" }}
 			path={{ behind: [{ label: "Work", depth: 0 }], onClose: noop }}
 		>
 			{(level) => (
