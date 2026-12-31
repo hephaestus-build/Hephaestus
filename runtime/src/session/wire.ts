@@ -23,6 +23,7 @@ const surface = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("app") }),
 	z.strictObject({ kind: z.literal("tool"), connection: id, channel: id }),
 ]);
+const subject = z.strictObject({ item: id, part: ref.optional(), revision: id.optional() });
 const message = z.strictObject({
 	conversation: id,
 	surface,
@@ -31,7 +32,7 @@ const message = z.strictObject({
 	revision: id,
 	at,
 	replyTo: id.optional(),
-	pageContext: z.string().optional(),
+	about: subject.optional(),
 	unreadFile: z.literal(true).optional(),
 	text,
 	attachments: z.array(z.strictObject({ id, digest: id })),

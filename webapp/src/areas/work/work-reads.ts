@@ -1,6 +1,7 @@
+import type { WorkReason } from "@/integrations/define-integration";
 import type { WorkListItem } from "@/integrations/items/work-list-item";
 
-export type WorkItem = WorkListItem & { reason?: string };
+export type WorkItem = WorkListItem & { reason?: WorkReason };
 
 export type { WorkLabel, WorkPerson, PersonRef } from "@/integrations/items/work-list-item";
 

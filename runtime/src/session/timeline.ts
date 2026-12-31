@@ -35,7 +35,6 @@ export interface State {
 	change: number;
 	finishedAt?: string;
 	error?: string;
-	page?: boolean;
 	read: Use[];
 	missing: Use[];
 	activity?: "TOOL" | "THINKING" | "WRITING";
@@ -114,7 +113,6 @@ export class Timeline {
 			attempt: 0,
 			maxAttempts: tries,
 			change: turn.position,
-			page: turn.asked?.pageContext !== undefined,
 			read: [],
 			missing: [],
 		} satisfies State);
@@ -281,7 +279,6 @@ export class Timeline {
 					recorded: Boolean(t),
 					read: t?.read ?? [],
 					couldNotCheck: t?.missing ?? [],
-					askedFromPage: t?.page ?? false,
 					refs: [],
 				};
 	}
@@ -328,6 +325,7 @@ export class Timeline {
 				kind: user ? "USER" : "ANSWER",
 				surface: surface(m.surface),
 				text: m.text,
+				about: m.about,
 				requestId: m.request ?? (user ? t?.requestId : undefined),
 				turnId: m.turnId,
 				turnStatus: user ? t?.status : undefined,

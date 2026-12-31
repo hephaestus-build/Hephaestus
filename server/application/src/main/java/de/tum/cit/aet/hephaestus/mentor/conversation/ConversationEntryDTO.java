@@ -33,6 +33,9 @@ public record ConversationEntryDTO(
         @NonNull
         String text,
 
+        @Schema(description = "What this question is about; only on the developer's messages") @Nullable
+        ConversationShownSubjectDTO about,
+
         @Schema(description = "The submission that wrote the message; the app matches its own optimistic message by it")
         @Nullable
         String requestId,
@@ -86,30 +89,6 @@ public record ConversationEntryDTO(
                         "Mentor session position of the last change to this message, its turn or its thread. Zero before the first event or outside the session.",
                 requiredMode = RequiredMode.REQUIRED)
         long position) {
-
-    ConversationEntryDTO withLinks(List<ConversationLinkDTO> links) {
-        return new ConversationEntryDTO(
-                id,
-                conversationId,
-                parentEntryId,
-                seq,
-                kind,
-                surface,
-                text,
-                requestId,
-                turnId,
-                turnStatus,
-                turnError,
-                createdAt,
-                editedAt,
-                slackDelivery,
-                deleted,
-                vote,
-                links,
-                thread,
-                used,
-                position);
-    }
 
     /** Who wrote a message the app shows. */
     public enum Kind {

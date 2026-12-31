@@ -13,8 +13,12 @@ import {
 const base = {
 	slackTeamId: "T0000000000",
 	consentAnnouncedAt: null,
+	pauseReason: null,
+	archived: false,
+	readersNotice: "NOT_POSTED",
+	readersNoticeAt: null,
 	createdAt: new Date("2026-01-01T00:00:00Z"),
-} satisfies Pick<SlackMonitoredChannel, "slackTeamId" | "consentAnnouncedAt" | "createdAt">;
+} satisfies Partial<SlackMonitoredChannel>;
 
 const pending: SlackMonitoredChannel = {
 	...base,
@@ -91,6 +95,13 @@ function setup(overrides: Partial<WorkspaceSlackChannelsSettingsProps> = {}) {
 		onRegisterChannel: vi.fn<WorkspaceSlackChannelsSettingsProps["onRegisterChannel"]>(),
 		onUpdateConsent: vi.fn<WorkspaceSlackChannelsSettingsProps["onUpdateConsent"]>(),
 		onRemoveChannel: vi.fn<WorkspaceSlackChannelsSettingsProps["onRemoveChannel"]>(),
+		readersNotice: {
+			selection: null,
+			text: { status: "ready" as const, paragraphs: [] },
+			onOpen: vi.fn<WorkspaceSlackChannelsSettingsProps["readersNotice"]["onOpen"]>(),
+			onOpenChange: vi.fn<WorkspaceSlackChannelsSettingsProps["readersNotice"]["onOpenChange"]>(),
+			onPost: vi.fn<WorkspaceSlackChannelsSettingsProps["readersNotice"]["onPost"]>(),
+		},
 		consentHistory: { status: "ready" as const, events: [] },
 		onHistoryOpenChange: vi.fn<WorkspaceSlackChannelsSettingsProps["onHistoryOpenChange"]>(),
 		...overrides,

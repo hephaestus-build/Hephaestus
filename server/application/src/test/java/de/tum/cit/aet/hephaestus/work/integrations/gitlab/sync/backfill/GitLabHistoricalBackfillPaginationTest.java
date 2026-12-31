@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueSyncService;
@@ -481,7 +482,14 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                 return new GitLabItemWrite.Stored<>(new Issue());
             });
             return new GitLabIssueSyncService(
-                    provider, handler, processor, mock(GitLabNoteSyncService.class), properties, admission, mock());
+                    provider,
+                    handler,
+                    processor,
+                    mock(GitLabNoteSyncService.class),
+                    properties,
+                    admission,
+                    mock(),
+                    new GitLabListReader(provider, handler, properties));
         }
 
         private GitLabMergeRequestSyncService mergeRequestReader(
@@ -507,7 +515,8 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                     properties,
                     mock(GitLabApprovalClient.class),
                     admission,
-                    mock());
+                    mock(),
+                    new GitLabListReader(provider, handler, properties));
         }
 
         private int runPass() {

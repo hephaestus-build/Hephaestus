@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { type ChartDetailData, type ChartSeries, chartDetailOf, holds } from "./chart-detail";
-import type { OverviewMeasure, WorkOverviewData } from "./work-overview";
+import type { OverviewMeasure, OverviewYear, WorkOverviewData } from "./work-overview";
 
 const DAY = 24 * 3_600_000;
 const FROM = Date.UTC(2026, 10, 1);
@@ -19,6 +19,16 @@ function measure(key: string, provider: string, kind: string, days: number): Ove
 		query: "",
 	};
 }
+
+const year = (key: string, provider: string): OverviewYear => ({
+	key,
+	provider,
+	title: key,
+	noun: { one: "one", many: "many" },
+	span: { from: new Date(FROM), to: new Date(FROM + 7 * DAY) },
+	days: [],
+	weeks: [1],
+});
 
 function overview(days: number, more: Partial<WorkOverviewData> = {}): WorkOverviewData {
 	return {
@@ -109,6 +119,19 @@ describe("chartDetailOf", () => {
 		);
 		expect(barsOf(detail).map(({ key }) => key)).toStrictEqual(["threads"]);
 		expect(detail?.sources?.map(({ provider }) => provider)).toStrictEqual(["SLACK"]);
+	});
+
+	it("narrows the calendars to the type of the week that opened them", () => {
+		const issues = year("github.issue", "GITHUB");
+		const threads = year("slack.thread", "SLACK");
+		const years = [issues, threads];
+		const calendarsOf = (query: { type?: string[]; from?: string; to?: string }) =>
+			chartDetailOf(overview(30, { years }), { chart: "years", query }, typeKey)?.chart;
+
+		expect(calendarsOf({})).toStrictEqual({ form: "calendar", years });
+		expect(
+			calendarsOf({ type: ["slack.thread"], from: "2026-11-02", to: "2026-11-09" }),
+		).toStrictEqual({ form: "calendar", years: [threads] });
 	});
 
 	it("has no detail where the chart has no data", () => {

@@ -57,6 +57,9 @@ public final class WorkspaceAuditSnapshots {
     public record RoleSnapshot(
             @Nullable String role, boolean hidden, @Nullable String roleSource) implements ConfigAuditSnapshot {}
 
+    /** Whether people from the connection can join. */
+    public record MemberConnectionSnapshot(boolean enabled) implements ConfigAuditSnapshot {}
+
     /** The date on which a closed workspace is erased, or null while none is set. */
     public record ErasureSnapshot(@Nullable Instant eraseAfter) implements ConfigAuditSnapshot {}
 

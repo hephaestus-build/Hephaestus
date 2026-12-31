@@ -118,7 +118,6 @@ class ReviewToolsContentStateTest {
 
         assertThat(result.get("contentState")).isEqualTo("HIDDEN");
         assertThat(result.get("practices")).isEqualTo(List.of());
-        assertThat(result.get("linkedIssueNotes")).isEqualTo(List.of());
     }
 
     /** A closed board review as the summaries build it: no practices and no outcome counts unless it is shown. */
@@ -181,7 +180,6 @@ class ReviewToolsContentStateTest {
                 s.versionKind(),
                 s.audience(),
                 new ReviewLiveDTO(s.status(), false, s.stopReason(), List.of(), null),
-                List.of(),
                 List.of(),
                 List.of());
     }

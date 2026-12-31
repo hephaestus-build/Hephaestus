@@ -1,4 +1,4 @@
 ---
 ---
 
-The evidence lease, the sandbox sessions and the review archives now live in Reviews, the one module that uses them. No behavior changes.
+No release note: this change was to the sandboxes of reviews and conversations, which are gone before a release has it.

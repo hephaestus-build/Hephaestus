@@ -31,11 +31,6 @@ class GitHubWorkApiIntegrationTest extends RepositoryWorkContract {
 
     @Override
     protected Set<String> missing() {
-        return Set.of(
-                TYPES,
-                "/work/github/pull-requests",
-                "/work/github/issues",
-                "/work/github/insights",
-                "/work/github/repositories");
+        return Set.of("/work/github/pull-requests", "/work/github/issues", "/work/github/insights");
     }
 }

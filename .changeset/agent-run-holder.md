@@ -1,4 +1,4 @@
 ---
 ---
 
-The database can store runs that the server handles. This release still sends all new runs to sandboxes.
+No release note: this change was to the sandboxes of reviews and conversations, which are gone before a release has it.

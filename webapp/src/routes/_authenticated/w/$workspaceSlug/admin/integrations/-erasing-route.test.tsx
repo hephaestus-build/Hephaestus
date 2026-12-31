@@ -19,6 +19,7 @@ function erasing(kind: string, displayName: string): IntegrationCatalogEntry {
 		kind,
 		reference: exampleReference({ provider: kind, kind: "tool", id: "7", title: displayName }),
 		displayName,
+		severalConnections: kind === "GITHUB" || kind === "GITLAB",
 		nextAction: "NONE",
 		noActionReason: "ERASING",
 		managedAtProvider: false,

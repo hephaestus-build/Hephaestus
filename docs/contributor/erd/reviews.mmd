@@ -97,6 +97,8 @@ erDiagram
         TEXT explanation
         SMALLINT evidence_version "NOT NULL"
         TIMESTAMPTZ recorded_at "NOT NULL"
+        TIMESTAMPTZ ended_at
+        VARCHAR(24) end_reason
         ARRAY source_kinds
         VARCHAR(64) item_kind "NOT NULL"
         UUID evidence_copy_id
@@ -107,6 +109,7 @@ erDiagram
         BIGINT workflow_version_id FK
         JSONB warrants
         TEXT example_note
+        TIMESTAMPTZ replaced_at
     }
 
     ResultMark {
@@ -148,6 +151,7 @@ erDiagram
         VARCHAR(24) version_kind
         VARCHAR(16) audience
         VARCHAR(16) feedback_producer
+        TIMESTAMPTZ sealed_at
         VARCHAR(64) item_kind "NOT NULL"
         VARCHAR(64) engine_build
         UUID saved_case_id FK

@@ -4,11 +4,8 @@ import { type RegisteredRouter, linkOptions, useNavigate } from "@tanstack/react
 import {
 	listMyReviewsOptions,
 	getOwnPracticeStandingsOptions,
-	getActivityFacetsOptions,
-	getIntegrationCatalogOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { activitySources } from "@/areas/work/activity/activity-source";
 import { useDetailDestination } from "@/components/patterns/details/DetailBoundary";
 import { CommandPalette } from "@/components/patterns/navigation/command-palette/CommandPalette";
 import {
@@ -32,7 +29,6 @@ import { formatDateTime } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
 import { isPlainKeyShortcut } from "@/lib/keyboard-shortcuts";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 interface CommandPaletteContainerProps {
 	open: boolean;
@@ -48,7 +44,7 @@ interface CommandPaletteContainerProps {
 
 /**
  * The palette with the commands of the signed-in person, and the pages that their workspace's data
- * names: their practices, and for an admin each practice's settings, the repositories and the members.
+ * names: their practices, and for an admin each practice's settings and the members.
  */
 export default function CommandPaletteContainer({
 	open,
@@ -78,8 +74,6 @@ export default function CommandPaletteContainer({
 	const workspaceSlug = chromeWorkspace?.workspaceSlug ?? "";
 	const practicesEnabled = chromeWorkspace?.practicesEnabled === true;
 	const workspaceAdmin = chromeWorkspace !== undefined && isAdmin;
-	const sites = activitySources(chromeWorkspace?.sites ?? []);
-	const searchCode = open && workspaceAdmin && sites.length > 0;
 
 	// Read once the palette opens, through the same queries as the pages that list them, so a page
 	// already visited answers from its cache.
@@ -102,25 +96,6 @@ export default function CommandPaletteContainer({
 		...listPracticesOptions(path),
 		enabled: open && workspaceAdmin,
 	});
-	const facetsOptions = getActivityFacetsOptions(path);
-	const facets = useQuery({ ...facetsOptions, enabled: searchCode });
-	useQueryReadRefusal(facetsOptions.queryKey, facets.isError, facets.error);
-	const catalogOptions = getIntegrationCatalogOptions(path);
-	const catalog = useQuery({ ...catalogOptions, enabled: searchCode });
-	useQueryReadRefusal(catalogOptions.queryKey, catalog.isError, catalog.error);
-	// A path alone can open the wrong connection. Match the opaque source key before building the link.
-	const sources = sites.flatMap((site) => {
-		const matches = catalog.data?.filter(
-			(entry) =>
-				entry.connectionState === "ACTIVE" &&
-				isAvailableReference(entry.reference) &&
-				entry.reference.origin.sourceKey === site.sourceKey &&
-				entry.reference.origin.provider === site.provider,
-		);
-		const connectionId = matches?.length === 1 ? matches[0]?.connectionId : undefined;
-		return connectionId === undefined ? [] : [{ ...site, connectionId }];
-	});
-	const codeFailed = searchCode && (facets.isError || catalog.isError);
 	const named =
 		chromeWorkspace === undefined
 			? []
@@ -136,11 +111,6 @@ export default function CommandPaletteContainer({
 						name: currentVersion.name ?? slug,
 						level: practiceFormLevel(slug),
 					})),
-					sources,
-					repositoryMark: (reference) => (
-						<ItemReference to={reference} level="mark" interactive={false} />
-					),
-					repositories: searchCode && !codeFailed ? facets.data?.repositories : undefined,
 				});
 	const reviewLinks = new Map<string, ReturnType<typeof detailLink>>();
 	if (showReviews && reviews.isSuccess && !reviews.isFetching) {
@@ -169,7 +139,6 @@ export default function CommandPaletteContainer({
 		...(reviews.isError ? (["My reviews"] as const) : []),
 		...(practices.isError ? (["Practices"] as const) : []),
 		...(practiceSettings.isError ? (["Practice settings"] as const) : []),
-		...(codeFailed ? (["Source control"] as const) : []),
 	];
 
 	// A page that the person can no longer open is in neither list, so its recent entry drops out.
@@ -206,9 +175,7 @@ export default function CommandPaletteContainer({
 			onOpenChange={onOpenChange}
 			commands={commands}
 			dataPages={named}
-			dataPagesLoading={[reviews, practices, practiceSettings, facets, catalog].some(
-				(query) => query.isLoading,
-			)}
+			dataPagesLoading={[reviews, practices, practiceSettings].some((query) => query.isLoading)}
 			dataPagesFailed={failed}
 			searchPages={workspaceAdmin ? (query) => [memberSearchPage(workspaceSlug, query)] : undefined}
 			recent={recent}

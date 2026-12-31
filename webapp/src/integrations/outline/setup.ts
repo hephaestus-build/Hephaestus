@@ -1,11 +1,11 @@
 import { article } from "@/integrations/items/phrasing";
 import type { Setup } from "@/integrations/setup";
-import { adapter } from "./integration";
+import { tool } from "./tool";
 
 export const setup = {
-	source: adapter,
+	source: tool,
 	scope: { one: "collection", many: "collections" },
-	add: { label: "Connect", rest: adapter.name },
+	add: { label: "Connect", rest: tool.name },
 	select: (noun, name) => `Select ${article(noun)} to sync from ${name}.`,
 	credentials: {
 		credential: "API key",
@@ -15,7 +15,7 @@ export const setup = {
 	},
 	disconnect: {
 		OUTLINE: {
-			name: adapter.name,
+			name: tool.name,
 			stops: "Hephaestus stops syncing Outline.",
 			again:
 				"Add each collection again to mirror its documents. Erased results and feedback do not come back.",

@@ -96,26 +96,20 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -437,9 +431,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     ReviewAdmissionData admissions;
 
     @Autowired
-    ResultStore resultStore;
-
-    @Autowired
     ResultRepository resultRows;
 
     @Autowired
@@ -671,6 +662,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(actionsForAnAdmin(prepared)).containsExactly(outOfScope);
         jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", author);
         assertThat(actionsForAnAdmin(prepared)).containsExactly(outOfScope);
+        assertThat(actions.forReader(workspace, author, prepared.item().itemId()))
+                .containsExactly(new ItemActions.ItemAction(
+                        "REQUEST_REVIEW",
+                        false,
+                        ReviewRefusal.OWN_AI_CHOICE.label().text()));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
     }
@@ -811,15 +807,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var incumbent = resultData.result(
                 scenario, ResultOutcome.MET, Instant.now().minusSeconds(60), Instant.now(), canonical.value());
 
-        var receipt = resultStore.admit(
-                item.workspaceId(),
-                pending.review().getId(),
-                pending.jobId(),
-                1,
-                List.of(admissions.candidate(pending, ResultOutcome.MET)));
+        var receipt = admissions.admit(pending, admissions.candidate(pending, ResultOutcome.MET));
 
-        assertThat(receipt.resultIds()).hasSize(1);
-        var historical = resultRows.findById(receipt.resultIds().getFirst()).orElseThrow();
+        assertThat(receipt).hasSize(1);
+        var historical = resultRows.findById(receipt.getFirst()).orElseThrow();
         assertThat(historical.getRevision()).isEqualTo(prepared.version().value());
         assertThat(lapsed(historical.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
         // The order of the reviews decides what replaces a result, not which of them read the newer work.
@@ -859,27 +850,15 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 scenario.account().getId(),
                 prepared.version().value());
         running(newer);
-        var incumbent = resultStore
-                .admit(
-                        item.workspaceId(),
-                        newer.review().getId(),
-                        newer.jobId(),
-                        1,
-                        List.of(admissions.candidate(newer, ResultOutcome.MET)))
-                .resultIds()
+        var incumbent = admissions
+                .admit(newer, admissions.candidate(newer, ResultOutcome.MET))
                 .getFirst();
         jdbc.update("UPDATE issue SET base_ref_oid=NULL WHERE id=?", pull.getId());
         assertThatThrownBy(() -> source.pin(item, null)).isInstanceOf(ItemCaptureException.class);
         running(older);
 
-        var historical = resultStore
-                .admit(
-                        item.workspaceId(),
-                        older.review().getId(),
-                        older.jobId(),
-                        1,
-                        List.of(admissions.candidate(older, ResultOutcome.MET)))
-                .resultIds()
+        var historical = admissions
+                .admit(older, admissions.candidate(older, ResultOutcome.MET))
                 .getFirst();
 
         assertThat(lapsed(historical)).isEqualTo(NoLongerHolds.NEWER_RESULT);
@@ -1025,14 +1004,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private UUID admit(ReviewAdmissionData.Pending pending) {
-        return resultStore
-                .admit(
-                        pending.review().getWorkspaceId(),
-                        pending.review().getId(),
-                        pending.jobId(),
-                        1,
-                        List.of(admissions.candidate(pending, ResultOutcome.NOT_MET)))
-                .resultIds()
+        return admissions
+                .admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET))
                 .getFirst();
     }
 
@@ -1114,14 +1087,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         .read(eq(item), any(), any(), isNull());
             }
             Future<?> sourceWrite;
-            Future<AdmissionReceipt> admitted;
+            Future<List<UUID>> admitted;
             if (admissionFirst) {
-                admitted = executor.submit(() -> resultStore.admit(
-                        item.workspaceId(),
-                        pending.review().getId(),
-                        pending.jobId(),
-                        1,
-                        List.of(admissions.candidate(pending, ResultOutcome.MET))));
+                admitted = executor.submit(
+                        () -> admissions.admit(pending, admissions.candidate(pending, ResultOutcome.MET)));
                 awaitLatch(held);
                 sourceWrite = executor.submit(() -> changeNativeBody(prepared, type, false, held, release, changed));
                 awaitLatch(changed);
@@ -1130,12 +1099,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 awaitLatch(held);
                 admitted = executor.submit(() -> {
                     admissionStarted.countDown();
-                    return resultStore.admit(
-                            item.workspaceId(),
-                            pending.review().getId(),
-                            pending.jobId(),
-                            1,
-                            List.of(admissions.candidate(pending, ResultOutcome.MET)));
+                    return admissions.admit(pending, admissions.candidate(pending, ResultOutcome.MET));
                 });
                 awaitLatch(admissionStarted);
             }
@@ -1144,7 +1108,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             sourceWrite.get(20, TimeUnit.SECONDS);
 
             assertThat(source.pin(item, null).version()).isNotEqualTo(prepared.version());
-            var historical = resultRows.findById(receipt.resultIds().getFirst()).orElseThrow();
+            var historical = resultRows.findById(receipt.getFirst()).orElseThrow();
             assertThat(historical.getRevision()).isEqualTo(prepared.version().value());
             assertThat(lapsed(historical.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
             assertThat(resultRows.forDevelopersSince(
@@ -1288,14 +1252,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         item.itemId()))
                 .isZero();
 
-        var receipt = resultStore.admit(
-                item.workspaceId(),
-                pending.review().getId(),
-                pending.jobId(),
-                1,
-                List.of(admissions.candidate(pending, ResultOutcome.MET)));
+        var receipt = admissions.admit(pending, admissions.candidate(pending, ResultOutcome.MET));
 
-        var result = resultRows.findById(receipt.resultIds().getFirst()).orElseThrow();
+        var result = resultRows.findById(receipt.getFirst()).orElseThrow();
         assertThat(result.getRevision()).isEqualTo(prepared.version().value());
         assertThat(lapsed(result.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
         assertThat(resultRows.forDevelopersSince(
@@ -1435,20 +1394,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         when(runtime.activeJobIds(
                         pending.review().getWorkspaceId(), pending.review().getId()))
                 .thenReturn(Set.of(pending.jobId()));
-        when(runtime.unsettledJobIds(
-                        pending.review().getWorkspaceId(), pending.review().getId()))
-                .thenReturn(Set.of());
-        when(runtime.runtime(pending.review().getWorkspaceId(), pending.review().getId()))
-                .thenReturn(Optional.of(new ReviewRuntimeSnapshot(List.of(new ReviewJobSnapshot(
-                        pending.jobId(),
-                        ReviewJobStatus.RUNNING,
-                        1,
-                        ProcessingStatus.PENDING,
-                        Instant.now(),
-                        Instant.now(),
-                        null,
-                        null,
-                        "late-capture")))));
     }
 
     @ParameterizedTest
@@ -2669,8 +2614,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
         // Withdrawal removes the pull request itself from the workspace index; it can still exist at the provider.
-        jdbc.update(
-                "UPDATE item SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+        jdbc.queryForList(
+                "SELECT item_end(workspace_id, id, now()) FROM item WHERE id = ? AND workspace_id = ?",
                 prepared.item().itemId(),
                 prepared.item().workspaceId());
 
@@ -2868,8 +2813,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
         // The workspace stopped monitoring the repository; the pull request is still indexed and still exists.
-        jdbc.update(
-                "UPDATE item SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+        jdbc.queryForList(
+                "SELECT item_end(workspace_id, id, now()) FROM item WHERE id = ? AND workspace_id = ?",
                 Objects.requireNonNull(prepared.item().parentId()),
                 prepared.item().workspaceId());
 
@@ -3035,19 +2980,33 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         return new Fetch(TransactionSynchronizationManager.isActualTransactionActive(), locked);
     }
 
-    /** The author of the prepared pull request, whose practice the fixture reviews. */
+    /** What an admin who did not write the work can do with it. */
     private List<ItemActions.ItemAction> actionsForAnAdmin(Prepared prepared) {
         long workspace = prepared.item().workspaceId();
+        var holder = source.pin(prepared.item(), prepared.version())
+                .roles()
+                .getFirst()
+                .identity();
+        var admin = users.saveAndFlush(TestUserFactory.createUser(
+                nativeId(),
+                "admin-" + UUID.randomUUID(),
+                providers.findById(holder.providerId()).orElseThrow()));
+        TestUserFactory.ensureAccountForUser(accounts, identities, admin);
+        long account = account(admin);
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id,role,role_source,joined_at) VALUES (?,?,'ADMIN','PERSON',now())",
+                workspace,
+                account);
         WorkspaceContextHolder.setContext(WorkspaceContext.fromWorkspace(
                 workspaces.findById(workspace).orElseThrow(), Set.of(Membership.WorkspaceRole.ADMIN), null));
         try {
-            return actions.forReader(
-                    workspace, memberAccount(workspace), prepared.item().itemId());
+            return actions.forReader(workspace, account, prepared.item().itemId());
         } finally {
             WorkspaceContextHolder.clearContext();
         }
     }
 
+    /** The author of the prepared pull request, whose practice the fixture reviews. */
     private ReviewIntegrationData.Scenario authorScenario(Prepared prepared) {
         var item = prepared.item();
         var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
@@ -5240,8 +5199,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(pending.getState()).isEqualTo(ItemEventState.RECORDED);
         assertThat(incompletePublications(pending)).isEmpty();
 
-        jdbc.update(
-                "UPDATE item SET removed_at = now() WHERE workspace_id = ? AND id = ?",
+        jdbc.queryForList(
+                "SELECT item_end(workspace_id, id, now()) FROM item WHERE workspace_id = ? AND id = ?",
                 prepared.item().workspaceId(),
                 prepared.item().itemId());
         var deadline = pending.getOccurredAt().plus(ledger.pendingLapseAfter());
@@ -7230,8 +7189,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 var offered = executor.submit(() -> offerAgain(prepared, older));
                 awaitLatch(read.reading());
                 // The window and first admission read the visible item. The second admission must read it again.
-                jdbc.update(
-                        "UPDATE item SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+                jdbc.queryForList(
+                        "SELECT item_end(workspace_id, id, now()) FROM item WHERE id = ? AND workspace_id = ?",
                         item.itemId(),
                         item.workspaceId());
                 read.release().countDown();

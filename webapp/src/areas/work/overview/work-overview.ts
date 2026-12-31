@@ -1,9 +1,9 @@
 import type { ReactElement } from "react";
 
 import type { ProviderReference, TimeBucketSize, UserInfo, WorkItem } from "@/api/types.gen";
-import type { CalendarDay, CalendarMark } from "@/components/patterns/metrics/ActivityCalendar";
+import type { CalendarDay } from "@/components/patterns/metrics/ActivityCalendar";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
-import type { WaitingItem, WaitingLane } from "@/components/patterns/metrics/WaitingLanes";
+import type { WaitingLane } from "@/components/patterns/metrics/WaitingLanes";
 
 import type { OverviewBlock } from "./overview-order";
 
@@ -16,8 +16,11 @@ export interface OverviewLinks {
 	listLink?: (query: string) => ReactElement | undefined;
 	placeLink?: (key: string) => ReactElement | undefined;
 	personLink?: (key: string) => ReactElement | undefined;
-	/** A piece of work, and the part of it a mark points to: a line, a message, a passage. */
-	itemLink?: (id: string, at?: string) => ReactElement | undefined;
+	/**
+	 * A piece of work, the part of it a mark points to (a line, a message, a passage), and its type
+	 * as the tools name it, where the mark has its reference.
+	 */
+	itemLink?: (id: string, at?: string, type?: string) => ReactElement | undefined;
 	/** All repositories, or channels, or another kind of one tool, by the query of the places read: `tool=github&kind=scm.repository`. */
 	placesLink?: (query: string) => ReactElement | undefined;
 	/** The detail of one chart, from its heading, or of one tool's part of it, from the card of the tool. */
@@ -36,65 +39,52 @@ export interface OverviewItem {
 	work?: WorkItem;
 }
 
-/** One open piece of work in a lane, with what its tool needs to draw it. */
-export interface OverviewLaneItem extends WaitingItem {
-	reference: ProviderReference;
-	work?: WorkItem;
-}
-
-export interface OverviewLane extends Omit<WaitingLane, "items"> {
-	items: readonly OverviewLaneItem[];
+export interface OverviewLane extends WaitingLane {
+	/** The filter of the list of the lane, as the server gives it. */
 	query: string;
 }
 
-/** The open work of one kind of one tool, by its state there and by how long it is open. */
+/** The open work of one type of one tool, by its status there, with the oldest of each status. */
 export interface OverviewOpenWork {
 	key: string;
 	/** The type as its tool names it: "Pull requests", "Merge requests". */
 	title: string;
 	provider: string;
 	/**
-	 * One lane per state, in the tool's words: Review requested, No review requested, Changes
-	 * requested, Approved, Checks failing (GitLab: Pipeline failed), Draft. Every open request is
-	 * in exactly one lane, so the lanes add up to what is open.
+	 * One lane per status that has open work: Review requested, No review requested, Changes
+	 * requested, Approved, Checks failing, Draft. The server puts every open request in exactly one.
 	 */
 	lanes: readonly OverviewLane[];
 	/** What the axis measures: "Open for". */
 	axis: string;
+	/** How many are open, as the server counts them. The page never adds the lanes up. */
+	total: number;
 	/** The filter of the list of all of them, behind "Show all". */
 	query?: string;
 }
 
-/** One step on the way to the merge, by its standard name: "Time to first review". */
+/** One step of a request that merged, by its standard name: "Time to first review", "Time to merge". */
 export interface OverviewFlowStep {
 	key: string;
 	label: string;
-	/** How many took this step in the period. */
+	/** How many requests have this step, as the server counts them. */
 	count: number;
-	/** The median in milliseconds with the middle 50% around it, and the median of the previous period. Left out when too few took the step. */
-	typical?: { q1: number; median: number; q3: number; before?: number };
-	/** The work of the period that took this step, longest first. */
-	query?: string;
+	/** The median in milliseconds, and the middle 50% around it. Left out when no request has the step. */
+	typical?: { median: number; middle?: { q1: number; q3: number } };
+	/** The requests that have this step, as the server lists them. */
+	query: string;
 }
 
-/** How long one kind of work of one tool takes to merge. Two tools are two flows, never one sum. */
+/** How long one type of request of one tool takes to merge. Two tools are two flows, never one sum. */
 export interface OverviewFlow {
 	key: string;
 	/** What merges, as its tool names it: "Pull requests", "Merge requests". */
 	title: string;
-	noun: Noun;
 	provider: string;
 	/** The kind of thing, for its icon: `scm.pull_request`. */
 	kind: string;
-	/** How many merged in the period and in the previous one. */
-	merged: { count: number; before?: number; query: string };
-	/** The median time from opened to merged with the middle 50%, and the median of the previous period. Left out when too few merged. */
-	total?: { q1: number; median: number; q3: number; before?: number };
+	/** The steps that the server measures, each from the opening of the request. The merge is the last. */
 	steps: readonly OverviewFlowStep[];
-	/** Merged per week, oldest first. The last week is the running one. */
-	weeks?: readonly number[];
-	/** How many were opened, were in review and merged in the period and in the previous one: "Opened", "In review", "Merged". */
-	stages?: readonly { key: string; label: string; count: number; before?: number; query: string }[];
 }
 
 /** One measure of one tool over the period, in that tool's own words. Never a sum across tools. */
@@ -169,14 +159,19 @@ export interface OverviewNewcomer {
 	at: Date;
 }
 
-/** The contributions of one tool by day. Two tools are two calendars: a contribution is counted within one tool. */
+/** The last year of one type of work by day. Two types are two calendars: no number adds two types. */
 export interface OverviewYear {
+	/** The key of the type, as the tools name it: `github.pull_request`. */
 	key: string;
+	/** The type as its tool names it: "Pull requests", "Threads". */
+	title: string;
 	provider: string;
 	span: DateSpan;
 	noun: Noun;
+	/** The pieces of work that were active on each day. */
 	days: readonly CalendarDay[];
-	marks: readonly CalendarMark[];
+	/** The pieces of work of each week, from a Monday. Not the sum of its days. */
+	weeks: readonly number[];
 }
 
 /** How much of the scope's history the numbers rest on. A complete and current history has none. */
@@ -214,8 +209,8 @@ export interface WorkOverviewData {
 	/** Code reviews, one entry per tool. Two tools never add up. */
 	reviewing?: readonly OverviewReviewing[];
 	newcomers?: { rows: readonly OverviewNewcomer[]; total?: { count: number; period: string } };
-	/** "Contributions in the last year", or for a shorter history its true length, and one calendar per tool. */
-	years?: { tools: readonly OverviewYear[] };
+	/** The last year, one calendar per type of one tool. */
+	years?: readonly OverviewYear[];
 	/** Repositories, projects, channels, collections, teams: one table per kind that the scope holds. */
 	places?: readonly OverviewPlaceTable[];
 }

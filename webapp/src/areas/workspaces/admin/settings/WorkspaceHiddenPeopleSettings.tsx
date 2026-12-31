@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Section } from "@/components/patterns/page/Section";
 import { LoadingRegion } from "@/components/ui/loading-region";
-import { teamSetupLabel } from "@/integrations/items/team-noun";
 import { isAvailableReference } from "@/lib/item-reference";
 
 import type { UserInfo } from "@/api/types.gen";
@@ -55,11 +54,9 @@ export function WorkspaceHiddenPeopleSettings({
 					>
 						Members
 					</InlineLink>{" "}
-					and teams, groups, repositories and projects in{" "}
-					<InlineLink
-						render={<Link to="/w/$workspaceSlug/admin/teams" params={{ workspaceSlug }} />}
-					>
-						{teamSetupLabel}
+					and teams and groups in{" "}
+					<InlineLink render={<Link to="/w/$workspaceSlug/people" params={{ workspaceSlug }} />}>
+						People
 					</InlineLink>
 					.
 				</>

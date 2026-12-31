@@ -17,10 +17,10 @@ page_type: how-to
 4. Follow the [stopped upgrade procedure](../upgrade#stopped-schema-upgrades).
    Verify the database backup. Keep every runtime role stopped until the migration completes.
 
-## If the upgrade finds feedback on a repository review
-
-The upgrade stops before it changes the database. Start the previous release again and contact the maintainers.
-Keep the feedback, its answers and its delivery records. Hephaestus needs these records to find and remove comments on the work.
+Before its first change, the migration looks for data that still needs a repository review.
+If it finds such data, it stops, deletes nothing and logs the counts.
+Otherwise it logs how many repository and file practices it deletes, with the number that an administrator wrote.
+If the migration fails later, correct the cause and run it again, or restore the database backup.
 
 ## After the upgrade
 

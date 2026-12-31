@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.architecture.TableUses.Named;
 import de.tum.cit.aet.hephaestus.architecture.TableUses.Schema;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -50,6 +51,11 @@ class TableUsesTest {
         assertThat(tables("SELECT 1 FROM pg_catalog.pg_class c, account a"))
                 .as("a table after one of another schema")
                 .containsExactly(read("account"));
+        assertThat(TableUses.tables(
+                        "INSERT INTO gitlab.issue SELECT i FROM issue i JOIN \"github\".\"issue\" g",
+                        Set.of("issue", "gitlab.issue", "github.issue")))
+                .as("three tables with one name")
+                .containsExactlyInAnyOrder(written("gitlab.issue"), read("issue"), read("github.issue"));
         assertThat(tables("DELETE FROM \"public\".\"account\" USING practice"))
                 .containsExactlyInAnyOrder(written("account"), read("practice"));
         assertThat(Stream.of(
@@ -203,6 +209,21 @@ class TableUsesTest {
         assertThat(TableUses.acrossPlatform(
                         Map.of(TableUses.DATABASE_WRITES, List.of(module), TableUses.WRITES, own), MODULES, SCHEMA))
                 .isEqualTo(Map.of(TableUses.DATABASE_WRITES, Set.of(module)));
+    }
+
+    @Test
+    void shouldFindAUseOfAToolsTableOutsideTheTool() {
+        var refused = Set.of(
+                new Borders.Use(name("work.item.ItemService"), "gitlab.issue"),
+                new Borders.Use(name("work.integrations.github.IssueSync"), "gitlab.issue"),
+                new Borders.Use("item", "gitlab.issue"),
+                new Borders.Use("github.issue", "gitlab.issue"));
+        var uses = new HashSet<>(refused);
+        uses.add(new Borders.Use(name("work.integrations.gitlab.IssueSync"), "gitlab.issue"));
+        uses.add(new Borders.Use("gitlab.note", "gitlab.issue"));
+        uses.add(new Borders.Use("gitlab.issue", "account"));
+
+        assertThat(TableUses.outsideItsTool(uses)).containsExactlyInAnyOrderElementsOf(refused);
     }
 
     @Test

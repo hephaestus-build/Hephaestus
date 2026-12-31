@@ -1,30 +1,25 @@
 package de.tum.cit.aet.hephaestus.work.people;
 
+import static java.util.Objects.requireNonNull;
+
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
-import de.tum.cit.aet.hephaestus.accounts.auth.dto.ProviderIdentityRefDTO;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.people.PersonDTO.PersonAccountDTO;
-import de.tum.cit.aet.hephaestus.work.people.PersonDTO.PersonPlaceDTO;
-import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Member;
-import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Place;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -42,188 +37,194 @@ public class PeopleService {
             Comparator.comparing(PeopleService::name).thenComparing(PersonDTO::key);
 
     private final WorkPlaces places;
-    private final PersonKeys keys;
-    private final MembershipService memberships;
+    private final PersonCollector collected;
+    private final PersonLinks links;
 
     static String memberKey(long accountId) {
         return PersonKeys.ofMember(accountId);
     }
 
-    /** What a list of people is narrowed by. An absent part narrows nothing. */
+    /**
+     * @param member whether they are in the workspace. An instance admin can administer a workspace that they are not in,
+     *     and sees no place and no work of it
+     */
+    public record Reader(long accountId, boolean member, boolean admin) {}
+
+    /** What a list of people is narrowed by. A repeated part widens, another part narrows, an absent part does nothing. */
     public record Filter(
-            @Nullable String place,
-            @Nullable String tool,
+            @Nullable List<String> tool,
             @Nullable String q,
             @Nullable Boolean member,
-            @Nullable Boolean automated) {
+            @Nullable Boolean automated,
+            @Nullable Boolean hidden,
+            @Nullable Boolean left,
+            @Nullable List<String> unlinked) {
         boolean keeps(PersonDTO person) {
             var accounts = person.accounts();
-            return (place == null || isIn(person, place))
-                    && (tool == null
+            return (tool == null
                             || accounts.stream()
-                                    .anyMatch(account -> tool.equalsIgnoreCase(
-                                            account.reference().origin().provider())))
+                                    .anyMatch(account -> WorkPlaces.names(
+                                            tool, account.reference().origin().provider())))
                     && (member == null || member == (person.member() != null))
-                    && (automated == null || automated == accounts.stream().anyMatch(PersonAccountDTO::automated));
+                    && (automated == null || automated == accounts.stream().anyMatch(PersonAccountDTO::automated))
+                    && (hidden == null || hidden == person.isHidden())
+                    // Who left is asked for: they are nobody that a workspace has now.
+                    && Boolean.TRUE.equals(left) == person.left();
         }
     }
 
+    /** One person with the memberships of their accounts that the reader may see. */
+    public record Listed(PersonDTO person, List<Member> memberships) {}
+
     public CursorPageDTO<PersonDTO> page(
-            long workspaceId, long accountId, Filter filter, @Nullable String cursor, int size, boolean withRoles) {
-        var place = filter.place();
+            long workspaceId, Reader reader, Filter filter, @Nullable String cursor, int size) {
+        var page = page(places.seen(workspaceId, reader), reader, null, filter, cursor, size);
+        return new CursorPageDTO<>(page.content().stream().map(Listed::person).toList(), page.nextCursor());
+    }
+
+    /** @param within keeps the people of this place, each with their memberships of it only */
+    public CursorPageDTO<Listed> page(
+            WorkPlaces.Seen seen,
+            Reader reader,
+            @Nullable Place within,
+            Filter filter,
+            @Nullable String cursor,
+            int size) {
+        long workspaceId = seen.workspaceId();
         var query = filter.q();
-        if (size < 1 || size > 100) throw new InvalidInputException("Choose a page size from 1 to 100.");
+        if (size < 1 || size > 50) throw new InvalidInputException("Choose a page size from 1 to 50.");
+        places.requireTools(filter.tool());
+        var unlinked = filter.unlinked();
+        if (unlinked != null && !(reader.member() && reader.admin()))
+            throw new InvalidInputException("Only workspace admins can ask who has not linked an account.");
+        places.requireTools(unlinked);
         var after = cursor == null ? null : decode(cursor);
-        var seen = places.seen(workspaceId, accountId);
-        if (place != null) requirePlace(seen.all(), place);
         var words = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
-        var people = all(seen).stream()
-                .filter(filter::keeps)
-                .filter(person -> words.isEmpty() || matches(person, words))
-                .filter(person -> after == null || after.isBefore(person))
-                .sorted(ORDER)
+        var everybody = collected.everybody(seen, reader.admin()).stream()
+                .map(listed -> within == null ? listed : inside(listed, within.key()))
+                .filter(listed -> within == null || !listed.memberships().isEmpty())
+                .toList();
+        var missing = unlinked == null
+                ? null
+                : links.read(
+                        workspaceId,
+                        members(everybody.stream().map(Listed::person).toList()));
+        var people = everybody.stream()
+                .filter(listed -> filter.keeps(listed.person()))
+                .filter(listed -> missing == null
+                        || (isMember(listed.person())
+                                && missing.missing(accountId(listed.person()), requireNonNull(unlinked))))
+                .filter(listed -> words.isEmpty() || matches(listed.person(), words))
+                .filter(listed -> after == null || after.isBefore(listed.person()))
+                .sorted(Comparator.comparing(Listed::person, ORDER))
                 .limit(size + 1L)
                 .toList();
         var shown = people.subList(0, Math.min(size, people.size()));
         return new CursorPageDTO<>(
-                withRoles ? withRoles(workspaceId, shown) : shown,
-                people.size() <= size ? null : Position.of(people.get(size - 1)).encode());
+                linked(workspaceId, reader, shown),
+                people.size() <= size
+                        ? null
+                        : Position.of(people.get(size - 1).person()).encode());
     }
 
-    public PersonDTO one(long workspaceId, long accountId, String key, boolean withRoles) {
-        var person = all(places.seen(workspaceId, accountId)).stream()
+    private static Listed inside(Listed listed, String place) {
+        return new Listed(
+                listed.person(),
+                listed.memberships().stream()
+                        .filter(membership -> membership.placeKey().equals(place))
+                        .toList());
+    }
+
+    /** The people behind these keys. A key of somebody whom the reader may not see is left out. */
+    public List<Listed> named(WorkPlaces.Seen seen, Reader reader, Collection<String> keys) {
+        var found = new ArrayList<>(collected.everybody(seen, reader.admin()).stream()
+                .filter(listed -> keys.contains(listed.person().key()))
+                .toList());
+        var mine = memberKey(reader.accountId());
+        if (keys.contains(mine)
+                && found.stream().noneMatch(listed -> listed.person().key().equals(mine)))
+            collected
+                    .hiddenMember(seen.workspaceId(), reader.accountId())
+                    .ifPresent(self -> found.add(new Listed(self, seen.ownMemberships())));
+        return found;
+    }
+
+    /** Admins also read a person who left, so that they can bring them back. */
+    public PersonDTO one(long workspaceId, Reader reader, String key) {
+        return find(workspaceId, reader, key).orElseThrow(() -> new EntityNotFoundException("Person", key));
+    }
+
+    /** The reader, who is a member. A hidden member gets their accounts too, and is not told that they are hidden. */
+    public PersonDTO me(long workspaceId, Reader reader) {
+        var key = memberKey(reader.accountId());
+        return find(workspaceId, reader, key)
+                .or(() -> collected
+                        .hiddenMember(workspaceId, reader.accountId())
+                        .map(self ->
+                                withLinks(workspaceId, reader, List.of(self)).getFirst()))
+                .orElseThrow(() -> new EntityNotFoundException("Person", key));
+    }
+
+    private Optional<PersonDTO> find(long workspaceId, Reader reader, String key) {
+        return collected.everybody(places.seen(workspaceId, reader), reader.admin()).stream()
+                .map(Listed::person)
                 .filter(candidate -> candidate.key().equals(key))
                 .findFirst()
-                .orElseThrow(() -> new EntityNotFoundException("Person", key));
-        return withRoles ? withRoles(workspaceId, List.of(person)).getFirst() : person;
+                .map(person -> withLinks(workspaceId, reader, List.of(person)).getFirst());
     }
 
-    private List<PersonDTO> withRoles(long workspaceId, List<PersonDTO> people) {
-        var roles = memberships.standingRoles(
-                workspaceId,
-                people.stream()
-                        .flatMap(person -> Stream.ofNullable(person.member()))
-                        .map(PeopleService::accountId)
-                        .toList());
-        return people.stream()
-                .map(person -> person.member() == null
-                        ? person
-                        : person.withWorkspaceRole(roles.get(accountId(person.member()))))
+    private List<Listed> linked(long workspaceId, Reader reader, List<Listed> people) {
+        var told = withLinks(
+                workspaceId, reader, people.stream().map(Listed::person).toList());
+        return IntStream.range(0, people.size())
+                .mapToObj(at -> new Listed(told.get(at), people.get(at).memberships()))
                 .toList();
     }
 
-    private static long accountId(AccountRefDTO member) {
+    /** Links tell which tools the workspace connects, so an instance admin outside it does not get them. */
+    private List<PersonDTO> withLinks(long workspaceId, Reader reader, List<PersonDTO> people) {
+        var told = people.stream()
+                .filter(person -> reader.member()
+                        && isMember(person)
+                        && (reader.admin() || accountId(person) == reader.accountId()))
+                .toList();
+        if (told.isEmpty()) return people;
+        var read = links.read(workspaceId, members(told));
+        return people.stream()
+                .map(person -> {
+                    if (!told.contains(person)) return person;
+                    long account = accountId(person);
+                    return person.withLinks(links.of(read, account, account == reader.accountId()));
+                })
+                .toList();
+    }
+
+    private static boolean isMember(PersonDTO person) {
+        return person.member() != null && !person.left();
+    }
+
+    private static List<Long> members(List<PersonDTO> people) {
+        return people.stream()
+                .filter(PeopleService::isMember)
+                .map(PeopleService::accountId)
+                .toList();
+    }
+
+    private static long accountId(PersonDTO member) {
+        return accountId(requireNonNull(member.member()));
+    }
+
+    static long accountId(AccountRefDTO member) {
         return Long.parseLong(member.id());
     }
 
     /** The accounts that the key names for this reader. Empty for a person that the reader may not see. */
     public List<Visible> accounts(long workspaceId, long accountId, String key) {
-        return all(places.seen(workspaceId, accountId)).stream()
+        return collected.everybody(places.seen(workspaceId, accountId), false).stream()
+                .map(Listed::person)
                 .filter(person -> person.key().equals(key))
                 .flatMap(person -> person.accounts().stream().map(PersonAccountDTO::reference))
                 .toList();
-    }
-
-    /** The same answer for a place that is not there and for one that the reader may not see. */
-    static Place requirePlace(List<Place> places, String key) {
-        return places.stream()
-                .filter(candidate -> candidate.key().equals(key))
-                .findFirst()
-                .orElseThrow(() -> new EntityNotFoundException("Place", key));
-    }
-
-    private static boolean isIn(PersonDTO person, String place) {
-        return person.accounts().stream()
-                .flatMap(account -> account.places().stream())
-                .anyMatch(membership -> membership.placeKey().equals(place));
-    }
-
-    /** One person while their accounts are collected. */
-    private record Draft(String key, @Nullable AccountRefDTO member, Map<String, Account> accounts) {}
-
-    private record Account(Person person, List<PersonPlaceDTO> places) {}
-
-    private List<PersonDTO> all(WorkPlaces.Seen seen) {
-        var rosters = seen.members();
-        var active = seen.people();
-        var standing = keys.standing(
-                seen.workspaceId(),
-                Stream.concat(rosters.stream().map(Member::person), active.stream())
-                        .toList());
-        var drafts = new LinkedHashMap<String, Draft>();
-        standing.members().forEach((id, member) -> {
-            if (!standing.withheld().contains(id))
-                drafts.put(memberKey(id), new Draft(memberKey(id), member, new LinkedHashMap<>()));
-        });
-        for (var membership : rosters) {
-            var key = standing.key(membership.person());
-            if (key != null) account(drafts, key, membership.person()).places().add(place(membership));
-        }
-        for (var person : active) {
-            var key = standing.key(person);
-            if (key != null) account(drafts, key, person);
-        }
-        for (var draft : drafts.values()) if (draft.member() != null) addLinked(draft, draft.member());
-        return drafts.values().stream().map(PeopleService::person).toList();
-    }
-
-    private static PersonPlaceDTO place(Member membership) {
-        return new PersonPlaceDTO(
-                membership.placeKey(),
-                membership.role(),
-                membership.origin(),
-                membership.grantedBy(),
-                membership.expiresAt());
-    }
-
-    private static Account account(Map<String, Draft> drafts, String key, Person person) {
-        var draft = drafts.computeIfAbsent(key, ignored -> new Draft(key, null, new LinkedHashMap<>()));
-        return draft.accounts().computeIfAbsent(person.key(), ignored -> new Account(person, new ArrayList<>()));
-    }
-
-    /** A member can have linked an account that is in no visible place and did no visible work. */
-    private static void addLinked(Draft draft, AccountRefDTO member) {
-        var known = new HashMap<String, List<String>>();
-        draft.accounts().values().forEach(account -> {
-            var reference = account.person().reference();
-            known.computeIfAbsent(reference.origin().provider(), ignored -> new ArrayList<>())
-                    .add(reference.id());
-        });
-        member.identities().stream()
-                .map(ProviderIdentityRefDTO::reference)
-                .flatMap(reference -> reference instanceof Visible visible ? Stream.of(visible) : Stream.empty())
-                .filter(reference -> !known.getOrDefault(reference.origin().provider(), List.of())
-                        .contains(reference.id()))
-                .forEach(reference -> {
-                    var key = PlaceReader.key(
-                            IntegrationKind.fromName(reference.origin().provider()), "account", reference.id());
-                    draft.accounts().putIfAbsent(key, new Account(new Person(key, reference, false, null), List.of()));
-                });
-    }
-
-    private static PersonDTO person(Draft draft) {
-        var member = draft.member();
-        var accounts = draft.accounts().values().stream()
-                .map(account -> new PersonAccountDTO(
-                        account.person().key(),
-                        account.person().reference(),
-                        account.person().automated(),
-                        List.copyOf(account.places())))
-                .toList();
-        var references = accounts.stream().map(PersonAccountDTO::reference).toList();
-        var name = Stream.concat(
-                        Stream.ofNullable(member == null ? null : member.displayName()),
-                        references.stream().flatMap(reference -> Stream.of(reference.title(), reference.nativeLabel())))
-                .filter(candidate -> candidate != null && !candidate.isBlank())
-                .findFirst()
-                .orElse("");
-        var avatarUrl = Stream.concat(
-                        Stream.ofNullable(member == null ? null : member.avatarUrl()),
-                        references.stream().map(Visible::avatarUrl))
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(null);
-        return new PersonDTO(draft.key(), name, avatarUrl, member, null, accounts);
     }
 
     private static Stream<String> names(PersonDTO person) {

@@ -5,17 +5,12 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.MemberRole;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import java.time.Clock;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.core.PropertyReferenceException;
@@ -59,7 +54,11 @@ public class MembershipService {
     public Membership createMembership(Workspace workspace, Long accountId, Membership.WorkspaceRole role) {
         var existing = decisions.find(workspace, accountId);
         return switch (MembershipDecisions.answer(accountId, existing, new MembershipRequest.Create(role))) {
-            case MembershipRequest.Change change -> decisions.store(workspace, accountId, existing, change);
+            case MembershipRequest.Change change -> {
+                var member = decisions.store(workspace, accountId, existing, change);
+                member.setJoinedDirectly(!workspace.followsRoster());
+                yield member;
+            }
             case MembershipRequest.Refused(var reason) ->
                 throw MembershipDecisions.refusal(reason, workspace, accountId);
             case MembershipRequest.Stays _ -> throw new IllegalStateException("A membership is made or refused");
@@ -78,6 +77,7 @@ public class MembershipService {
         var before = snapshot(member);
         var previousRole = member.getLeftAt() == null ? member.getRole() : null;
         member.become(change.after(), clock.instant());
+        if (previousRole == null) member.setJoinedDirectly(!workspace.followsRoster());
         audit.roleChanged(
                 ConfigAuditEntry.updated(
                         ConfigAuditEntityType.WORKSPACE_ROLE, accountId, workspaceId, before, snapshot(member)),
@@ -161,12 +161,10 @@ public class MembershipService {
         return memberships.findDirectoryAccountIds(workspaceId);
     }
 
-    /** The roles of those of the accounts that are members now, by account ID. */
+    /** Everybody whom the workspace stores, also who left and who only was hidden. For admins. */
     @Transactional(readOnly = true)
-    public Map<Long, WorkspaceRole> standingRoles(long workspaceId, Collection<Long> accountIds) {
-        if (accountIds.isEmpty()) return Map.of();
-        return memberships.findStandingRoles(workspaceId, accountIds).stream()
-                .collect(Collectors.toMap(MemberRole::accountId, MemberRole::role));
+    public List<ManagedMembership> managed(long workspaceId) {
+        return memberships.findManaged(workspaceId);
     }
 
     @Transactional(readOnly = true)

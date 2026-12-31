@@ -9,10 +9,10 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -39,6 +39,8 @@ class TrialComparisonsService implements TrialComparisons {
     private final ReviewRuntimeQuery runtime;
     private final ReviewCosts costs;
     private final Optional<RuntimeClient> client;
+    private final ReviewRequestTransactions transactions;
+    private final OpenWork work;
 
     /** Price resolution locks the model and assignment. */
     @Override
@@ -89,8 +91,17 @@ class TrialComparisonsService implements TrialComparisons {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public Report report(PersonAct act, long ws, UUID comparison) {
+        var report = transactions.read(() -> stored(act, ws, comparison));
+        var saved = report.saved();
+        // The tool of the work can be asked, so no transaction is open here.
+        return work.opens(ws, act, Long.parseLong(saved.itemId()))
+                ? report
+                : new Report(
+                        saved.withoutWork(), report.startedAt(), report.reviewIds(), report.usage(), report.models());
+    }
+
+    private Report stored(PersonAct act, long ws, UUID comparison) {
         long owner = owners.fromPrincipal(act);
         var trials = trials(ws, owner, comparison);
         var first = trials.getFirst();
@@ -123,7 +134,7 @@ class TrialComparisonsService implements TrialComparisons {
         var plan = admitted.checkBudget(selection.plan());
         plan.checks().put("savedTrial", true);
         if (experiment != null) plan.checks().set("experiment", experiment);
-        var read = new ReviewSourceReads.UnlockedRead(Map.of(), selection.sources(), Map.of());
+        var read = ReviewSourceReads.UnlockedRead.withoutFingerprints(selection.sources());
         var review = recorder.record(trial, selection.workspace(), selection.pinned(), plan, read, capture.id());
         material.ifPresent(data -> pin(ws, review, data.pin()));
         return review;

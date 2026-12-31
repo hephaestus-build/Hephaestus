@@ -10,6 +10,8 @@
 
 **Amended by:** the [update of 2026-12-24](#update--2026-12-24-a-private-answer-uses-the-goal-in-the-workspace-that-the-person-chose) (how a private answer uses the goal, for decision 6).
 
+**Amended by:** the [update of 2026-12-31](#update--2026-12-31-the-profile-replaces-the-one-goal-and-a-question-names-its-work) (the profile replaces the one goal of decision 6, and a question names its work for decision 8).
+
 **Supersedes:** the held proposal ADR 0156 in [#5222](https://github.com/hephaestus-build/Hephaestus/pull/5222). It never reached main.
 
 **Amends:**
@@ -369,3 +371,9 @@ This update states the rules, and changes decision 6 for the goal.
 `PersonalGoalReadersArchitectureTest` fails when another class reads the words.
 `ConversationTurnControllerIntegrationTest` covers a goal of another workspace, a goal with no workspace, an edit, a **Forget** and a change during the build.
 `SlackTurnReadsNoAppEntryIntegrationTest` covers Slack, with and without the personal context grant.
+
+## Update — 2026-12-31: The profile replaces the one goal, and a question names its work
+
+- **A profile of rows.** The learning goals, the feedback preferences and the person's own note are rows of the account (`mentor/memory/MentorProfiles.java`). They have no workspace. The Mentor of each workspace reads them, so the choice of one workspace in the update of 2026-12-24 ends.
+- **No profile in Slack.** An answer in a Slack direct message still gets none of it. `runtime/test/session-door.ts` covers this.
+- **A question names work, not a page.** It carries the address of the item and of the part, and no name of a page. **What Hephaestus used** therefore has no line about the page. The question shows the work that it is about.

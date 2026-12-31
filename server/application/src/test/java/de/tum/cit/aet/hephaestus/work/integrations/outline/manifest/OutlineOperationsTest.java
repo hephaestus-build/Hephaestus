@@ -84,7 +84,7 @@ class OutlineOperationsTest {
         assertThat(proof.dependencies()).contains(SourceDependencies.writer(new PersonIdentity(1, "writer", "team")));
         assertThat(proof.expiresAt()).isEqualTo(now.plus(OutlineReaders.MAX_AGE));
         assertThat(operations.authorize(access, item, "earlier")).isEmpty();
-        assertThat(operations.authorize(new Access(7, 5, "mentor", "turn", 1, "WORKSPACE"), item, version.value()))
+        assertThat(operations.authorize(new Access(7, 5, "review", "review", 1, "WORKSPACE"), item, version.value()))
                 .isEmpty();
         verify(documents, never()).forReader(7, source, viewer, 19);
         var pinned = mock(ItemSnapshot.class);

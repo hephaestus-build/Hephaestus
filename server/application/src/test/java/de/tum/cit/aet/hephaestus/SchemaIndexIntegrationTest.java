@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -31,7 +32,8 @@ class SchemaIndexIntegrationTest extends BaseIntegrationTest {
                      i.indisunique AS uniq, i.indisprimary AS pk, c.relam AS am,
                      pg_get_expr(i.indpred, i.indrelid) AS pred, pg_get_expr(i.indexprs, i.indrelid) AS exprs
               FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_class t ON t.oid = i.indrelid
-              WHERE t.relnamespace = 'public'::regnamespace AND NOT t.relispartition)
+              WHERE t.relnamespace IN""" + OwnSchemas.OIDS + """
+              AND NOT t.relispartition)
             SELECT DISTINCT a.idx || ' (covered by ' || b.idx || ')'
             FROM ix a JOIN ix b ON a.indrelid = b.indrelid AND a.indexrelid <> b.indexrelid AND a.am = b.am
               AND a.exprs IS NOT DISTINCT FROM b.exprs AND a.pred IS NOT DISTINCT FROM b.pred
@@ -50,7 +52,8 @@ class SchemaIndexIntegrationTest extends BaseIntegrationTest {
     private static final String UNINDEXED_FOREIGN_KEYS = """
             SELECT c.conrelid::regclass::text || '.' || c.conname
             FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid
-            WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace AND c.conparentid = 0
+            WHERE c.contype = 'f' AND c.connamespace IN""" + OwnSchemas.OIDS + """
+            AND c.conparentid = 0
               AND NOT t.relispartition
               AND NOT EXISTS (
                 SELECT 1 FROM pg_index i WHERE i.indrelid = c.conrelid

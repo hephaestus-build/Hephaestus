@@ -116,6 +116,19 @@ public class WorkReadAccess implements ReadableWork {
         return !review.isTrialOfAnother(accountId) || permits(review.getWorkspaceId(), Reviewed.of(review), accountId);
     }
 
+    /**
+     * Whether a trial may quote its work to the account, also to the one who started it. The words of repository work
+     * can come from linked issues. {@code OpenWork} decides about all other work.
+     */
+    public boolean permitsTrialQuotes(Review review, long accountId) {
+        var item = items.findAlsoRemoved(review.getWorkspaceId(), review.getItemId())
+                .orElse(null);
+        return item != null
+                && (!item.kind().isRepositoryWork()
+                        || permits(
+                                review.getWorkspaceId(), new Reviewed(review.getId(), review.getItemId()), accountId));
+    }
+
     /** Work that no repository holds, such as a board, has no reader list that could confirm the account. */
     public boolean permits(long workspaceId, Reviewed request, long accountId) {
         var item = items.findAlsoRemoved(workspaceId, request.itemId()).orElse(null);

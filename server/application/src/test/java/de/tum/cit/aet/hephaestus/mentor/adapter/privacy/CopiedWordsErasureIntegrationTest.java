@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -27,7 +28,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -102,7 +102,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private FeedbackCopiedIdentities copies;
 
     @Autowired
-    private ResultAdmissionPolicy admission;
+    private HistoryCustodyQuery receipts;
 
     @Autowired
     private ResultSourceAuthorization authorization;
@@ -264,21 +264,14 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(resultIsKept()).isTrue();
     }
 
-    /** The admission policy gives copy authority only to a job whose receipt names everyone whose words it copied. */
+    /** A job vouches for its results only when its receipt names everyone whose words it copied. */
     @ParameterizedTest
     @ValueSource(strings = {"COMPLETE", "UNKNOWN"})
-    void shouldGiveCopyAuthorityOnlyToAJobWhoseReceiptVouches(String dependencies) {
+    void shouldLetOnlyAJobWithACompleteReceiptVouchForItsResults(String dependencies) {
         receipt(dependencies, SUBJECT);
-        var review = reviews.findByIdAndWorkspaceId(result.getReviewId(), result.getWorkspaceId())
-                .orElseThrow();
 
-        var assessment = Objects.requireNonNull(
-                transactions.execute(status -> admission.assess(result.getWorkspaceId(), review, job)));
-
-        boolean vouches = dependencies.equals("COMPLETE");
-        assertThat(assessment.copyAuthority().complete()).isEqualTo(vouches);
-        assertThat(assessment.authorityUnavailable()).isEqualTo(!vouches);
-        if (!vouches) assertThat(assessment.reason(result.getAboutAccountId())).isEqualTo("COPY_AUTHORITY_UNAVAILABLE");
+        assertThat(receipts.find(result.getWorkspaceId(), List.of(job)).complete())
+                .isEqualTo(dependencies.equals("COMPLETE"));
     }
 
     @Test

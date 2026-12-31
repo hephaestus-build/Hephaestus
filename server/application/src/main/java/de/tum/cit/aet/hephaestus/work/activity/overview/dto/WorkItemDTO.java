@@ -76,7 +76,7 @@ public record WorkItemDTO(
         PullRequest change = Hibernate.unproxy(work) instanceof PullRequest pr ? pr : null;
         var kind = change == null ? ScmItemEvents.ISSUE : ScmItemEvents.PULL_REQUEST;
         var repository = work.getRepository();
-        var info = repository == null ? null : RepositoryInfoDTO.from(repository, page, false, false);
+        var info = repository == null ? null : RepositoryInfoDTO.from(repository, page);
         boolean draft = change != null && change.isDraft();
         boolean current = change != null
                 && change.getHeadCheckSha() != null

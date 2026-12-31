@@ -34,6 +34,10 @@ public class OwnerScope {
     /** Binds only the workspace of an admitted operation. A board requires its own transaction. */
     public void ofWorkspaceJob(long workspace) {
         requireTransaction();
+        bindWorkspace(workspace);
+    }
+
+    private void bindWorkspace(long workspace) {
         String scope = jdbc.queryForObject("""
             SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_board() IS NULL
                             AND COALESCE(public.current_owner_workspace(), ?) = ?
@@ -51,7 +55,7 @@ public class OwnerScope {
     public void keepWorkspaceJob(long workspace) {
         requireTransaction();
         Long bound = jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class);
-        if (bound == null || bound != workspace) ofWorkspaceJob(workspace);
+        if (bound == null || bound != workspace) bindWorkspace(workspace);
     }
 
     /**

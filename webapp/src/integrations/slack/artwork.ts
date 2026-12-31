@@ -26,7 +26,8 @@ import {
 import type { ChannelInfo } from "@/integrations/slack/items/thread/Channel";
 import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank } from "@/lib/text";
-import { adapter as integration, activityNouns } from "./integration";
+import { tool } from "./tool";
+import { activityNouns } from "./vocabulary";
 
 const activities = new Map<string, NativeActivity>([
 	[
@@ -133,7 +134,7 @@ export const adapter = {
 			},
 		};
 	},
-	...integration,
+	...tool,
 	discussion: ThreadMessages,
 	activity: (kind: string) => activities.get(kind),
 	...nativeViews(async () => import("@/integrations/slack/items/thread/Preview")),

@@ -28,13 +28,6 @@ public class RepositoryMonitorQueryAdapter implements RepositoryMonitorQuery {
     }
 
     @Override
-    public List<String> monitoredPaths(long workspaceId, long connectionId) {
-        return monitors.findActiveMonitors(workspaceId, connectionId).stream()
-                .map(monitor -> monitor.getNameWithOwner())
-                .toList();
-    }
-
-    @Override
     public Optional<String> monitoredPath(long workspaceId, long connectionId, long nativeId) {
         return monitors.findActiveMonitors(workspaceId, connectionId).stream()
                 .filter(monitor -> monitor.getNativeId() == nativeId)

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
@@ -41,6 +42,7 @@ class ReviewRequestAdmission {
     private final ReviewModelBindings bindings;
     private final WorkspaceQueries workspaces;
     private final ReviewPlanner planner;
+    private final ActingItems acting;
 
     sealed interface Admission {
         record Replay(UUID reviewId) implements Admission {}
@@ -92,9 +94,33 @@ class ReviewRequestAdmission {
             if (prior.isPresent())
                 return new Admission.Replay(prior.orElseThrow().getId());
         }
+        if (request.bySession()) {
+            var same = reviews.findSameLook(
+                    request.workspaceId(), request.itemId(), Objects.requireNonNull(request.requestDigest()));
+            if (same.isPresent()) return new Admission.Replay(same.orElseThrow());
+        }
+        // A trial writes nothing to the work, so it can read either import. Under the workspace lock, a change of the
+        // connection that acts comes before or after this check, and a review that started keeps its connection.
+        if (request.kind() != ReviewKind.TRIAL
+                && acting.of(request.workspaceId(), request.itemId())
+                        .filter(item -> item == request.itemId())
+                        .isEmpty())
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                    ReviewRefusal.OTHER_CONNECTION,
+                    ReviewRequestReason.CONCURRENT_DUPLICATE);
         // A trial can name a draft. Only its plan knows whether the pinned version needs a model.
         if (request.kind() == ReviewKind.ITEM) requireReadyModel(workspace, request.origin());
-        if (request.origin() == ReviewOrigin.REQUEST && request.kind() == ReviewKind.ITEM) {
+        if (request.bySession()) {
+            // The person quota counts no look, so this ends the chain of a result, a question and the next result.
+            if (reviews.countLooks(
+                            request.workspaceId(),
+                            request.itemId(),
+                            Objects.requireNonNull(request.version()).value())
+                    >= SessionReviews.LOOKS_PER_REVISION)
+                throw new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.LOOKS_USED, "This revision had all its looks.");
+        } else if (request.origin() == ReviewOrigin.REQUEST && request.kind() == ReviewKind.ITEM) {
             long requester = Objects.requireNonNull(request.requestedById());
             boolean board = items.find(request.workspaceId(), request.itemId())
                     .filter(item -> item.kind().isCapturedWork())

@@ -1,29 +1,20 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.MeasurementVerification;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageAttempt;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -34,9 +25,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 
 class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -49,16 +37,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
     private ReviewRuntimeQuery runtime;
 
     @Autowired
-    private AgentRuns agentRuns;
-
-    @Autowired
-    private ReviewRuntimeRepository repository;
-
-    @Autowired
     private RunModelUsage modelUsage;
-
-    @Autowired
-    private PlatformTransactionManager transactions;
 
     @Test
     void shouldReadOnlyRequestedTenantReviewsAndKeepAllCanonicalSourceAttempts() {
@@ -364,135 +343,6 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(modelUsage.reviewUsage(workspace.getId(), Set.of())).isEmpty();
         assertThat(runtime.usageByReview(workspace.getId(), Set.of(UUID.randomUUID())))
                 .isEmpty();
-    }
-
-    @Test
-    void shouldCountACallOnceThatCommitsBetweenTheReadsOfTheClaimsAndOfTheLedger() {
-        var workspace = workspace("usage-between-reads");
-        var review = UUID.randomUUID();
-        review(workspace, review);
-        var job = claimedReview(workspace, review);
-        assertThat(runtime.usage(workspace.getId(), review).attempts())
-                .as("a claim without a call is an attempt that cost nothing")
-                .containsExactly(attempt(job, 0, 0, 0, 0));
-
-        var usage = usageWhen(workspace, review, () -> ledger.saveAndFlush(reviewCall(workspace, review, job, 0)));
-
-        assertThat(usage.attempts()).containsExactly(attempt(job, 0, 1, 10, 5));
-        assertThat(runtime.usage(workspace.getId(), review)).isEqualTo(usage);
-    }
-
-    @Test
-    void shouldKeepAReplacedClaimWithoutCallsWhenTheNewClaimCallsBetweenTheReads() {
-        var workspace = workspace("claim-between-reads");
-        var review = UUID.randomUUID();
-        review(workspace, review);
-        var job = claimedReview(workspace, review);
-
-        var usage = usageWhen(workspace, review, () -> {
-            // A run takes its next claim only after a requeue.
-            jdbc.update(
-                    "UPDATE agent_run SET state = 'QUEUED', leased_until = NULL"
-                            + " WHERE id = (SELECT run_id FROM review_job WHERE id = ?)",
-                    job);
-            jdbc.update(
-                    "UPDATE agent_run SET state = 'LEASED', lease_epoch = lease_epoch + 1,"
-                            + " leased_until = now() + interval '10 minutes'"
-                            + " WHERE id = (SELECT run_id FROM review_job WHERE id = ?)",
-                    job);
-            ledger.saveAndFlush(reviewCall(workspace, review, job, 1));
-        });
-
-        assertThat(usage.attempts())
-                .as("the claim that was current at the first read, and the measured one that replaced it")
-                .containsExactly(attempt(job, 0, 0, 0, 0), attempt(job, 1, 1, 10, 5));
-        assertThat(usage.calls()).isEqualTo(1);
-        assertThat(usage.costUsd()).isEqualByComparingTo(BigDecimal.ZERO);
-        assertThat(runtime.usage(workspace.getId(), review).attempts())
-                .as("the next read knows only the current claim")
-                .containsExactly(attempt(job, 1, 1, 10, 5));
-    }
-
-    @Test
-    void shouldNotShowTheStartedReviewOfAnotherWorkspace() {
-        var workspace = workspace("claims-own");
-        var other = workspace("claims-other");
-        var review = UUID.randomUUID();
-        review(other, review);
-        var job = claimedReview(other, review);
-
-        assertThat(runtime.usageByReview(workspace.getId(), Set.of(review))).isEmpty();
-        assertThat(runtime.usage(other.getId(), review).attempts()).containsExactly(attempt(job, 0, 0, 0, 0));
-    }
-
-    /** The review's usage, read in one transaction, when {@code write} commits after the claims are read and before the ledger. */
-    private ReviewUsageSnapshot usageWhen(Workspace workspace, UUID review, Runnable write) {
-        var writer = new TransactionTemplate(transactions);
-        writer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        // The write follows the read of the claims, so an adapter that reads the ledger first misses it.
-        var claimsBeforeTheWrite = mock(AgentRuns.class);
-        when(claimsBeforeTheWrite.facts(eq(workspace.getId()), anyCollection())).thenAnswer(call -> {
-            var claims = agentRuns.facts(workspace.getId(), call.<Collection<UUID>>getArgument(1));
-            writer.executeWithoutResult(status -> write.run());
-            return claims;
-        });
-        var adapter = new ReviewRuntimeQueryAdapter(
-                mock(RunStatistics.class),
-                mock(ReviewJobRepository.class),
-                repository,
-                claimsBeforeTheWrite,
-                modelUsage,
-                mock(ReviewTimingFactsQuery.class));
-        var reader = new TransactionTemplate(transactions);
-        reader.setReadOnly(true);
-        return Objects.requireNonNull(reader.execute(status -> adapter.usage(workspace.getId(), review)));
-    }
-
-    /** A job whose run is at its first claim. */
-    private UUID claimedReview(Workspace workspace, UUID review) {
-        var job = UUID.randomUUID();
-        jdbc.update("""
-            WITH run AS (
-              INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch,
-                  leased_until, available_at, created_at, started_at)
-              VALUES (gen_random_uuid(), ?, 'REVIEW', 'BATCH', ?, 'LEASED', 0, 1,
-                  now() + interval '10 minutes', now(), now(), now())
-              RETURNING id)
-            INSERT INTO review_job(id, review_id, workspace_id, run_id, attempt, submitted_at, status, started_at, trace_id,
-                input, config_snapshot)
-            SELECT ?, ?, ?, run.id, 0, now(), 'RUNNING', now(), 'trace', '{}', '{}' FROM run
-            """, workspace.getId(), "review:" + review, job, review, workspace.getId());
-        return job;
-    }
-
-    private static LlmUsageEvent reviewCall(Workspace workspace, UUID review, UUID job, int attempt) {
-        return event(
-                workspace,
-                review,
-                job,
-                UsageSourceType.REVIEW_JOB,
-                attempt,
-                1,
-                10,
-                5,
-                0,
-                BigDecimal.ZERO,
-                UsagePricingState.NO_CHARGE);
-    }
-
-    private static ReviewUsageAttempt attempt(UUID job, int attempt, long calls, long input, long output) {
-        return new ReviewUsageAttempt(
-                job,
-                attempt,
-                calls,
-                input,
-                output,
-                0,
-                0,
-                0,
-                new BigDecimal("0.000000"),
-                UsagePricingState.NO_CHARGE,
-                false);
     }
 
     private void review(Workspace workspace, UUID id) {

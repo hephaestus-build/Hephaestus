@@ -32,6 +32,9 @@ public interface PeopleRegistry {
      */
     boolean tryHoldUnerased(long accountId);
 
+    /** Whether an erasure is deleting the account or has deleted it, without a lock. It never goes back. */
+    boolean isErasing(long accountId);
+
     /** The identity's account, created unclaimed if it has none, or the reason it takes none now. */
     HumanAccount ensureHuman(PersonIdentity identity, String displayName);
 

@@ -64,13 +64,14 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * An erased person is linked to no issue or pull request again (#6188): no assignee, requested reviewer, merger, review
- * thread resolver or item event actor. The writers check first, the database triggers refuse a link that a row is
+ * thread resolver, item event actor or person of an item. The writers check first, the database triggers refuse a link that a row is
  * inserted or updated with, and the restricted-identity sweep removes a link that raced the erasure.
  */
 class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
@@ -878,6 +879,133 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         assertThat(count("issue", "merged_by_id", other))
                 .as("the other person stays the merger")
                 .isEqualTo(1L);
+    }
+
+    /** The person only reviewed the pull request of another person, and two workspaces imported it. */
+    @Test
+    void shouldTakeTheErasedReviewerOutOfEveryImportOfAnotherPersonsPullRequest() {
+        long erased = user(ERASED_ID);
+        long other = user(OTHER_ID);
+        long pullRequest = 960_005L;
+        List<Long> imports = List.of(960_101L, 960_201L);
+        seedImportsOfAReview(pullRequest, other, erased, imports);
+        refreshItems(imports);
+        assertThat(peopleOf(imports))
+                .as("the author and the reviewer stand on both imports")
+                .containsExactly(other + " AUTHOR", other + " AUTHOR", erased + " REVIEWED", erased + " REVIEWED");
+
+        restrict(ERASED_ID);
+        sweep.repairAll();
+
+        assertThat(count("item_person", "user_id", erased)).isZero();
+        assertThat(count("pull_request_review", "author_id", erased)).isZero();
+        refreshItems(imports);
+        assertThat(peopleOf(imports))
+                .as("both imports stay listed with their author, and a refresh does not bring the person back")
+                .containsExactly(other + " AUTHOR", other + " AUTHOR");
+    }
+
+    private void refreshItems(List<Long> items) {
+        jdbc.query("SELECT item_refresh(CAST(? AS bigint[]))", row -> {}, new SqlArrayValue("bigint", items.toArray()));
+    }
+
+    private List<@Nullable String> peopleOf(List<Long> items) {
+        return jdbc.queryForList(
+                "SELECT user_id || ' ' || role FROM item_person WHERE item_id = ANY (CAST(? AS bigint[])) ORDER BY role, item_id",
+                String.class,
+                new SqlArrayValue("bigint", items.toArray()));
+    }
+
+    /** One import of the repository and of its pull request for each item, each in a workspace of its own. */
+    private void seedImportsOfAReview(long pullRequest, long author, long reviewer, List<Long> items) {
+        long provider = Objects.requireNonNull(gitHub.getId());
+        long source = Objects.requireNonNull(repository.getId());
+        transactions.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            var rows = new SchemaRowSeeder(jdbc);
+            rows.insert(
+                    "issue",
+                    Map.ofEntries(
+                            Map.entry("id", pullRequest),
+                            Map.entry("issue_type", "PULL_REQUEST"),
+                            Map.entry("state", "OPEN"),
+                            Map.entry("number", 5),
+                            Map.entry("title", "Another person's pull request"),
+                            Map.entry("native_id", pullRequest),
+                            Map.entry("provider_id", provider),
+                            Map.entry("repository_id", source),
+                            Map.entry("author_id", author)));
+            rows.insert(
+                    "pull_request_review",
+                    Map.of(
+                            "id",
+                            pullRequest,
+                            "native_id",
+                            pullRequest,
+                            "provider_id",
+                            provider,
+                            "pull_request_id",
+                            pullRequest,
+                            "state",
+                            "APPROVED",
+                            "author_id",
+                            reviewer,
+                            "submitted_at",
+                            Timestamp.from(CREATED)));
+            for (long item : items) {
+                // The number of the item also stands for its workspace and its connection.
+                rows.insert(
+                        "connection",
+                        Map.of(
+                                "id",
+                                item,
+                                "workspace_id",
+                                item,
+                                "kind",
+                                "GITHUB",
+                                "state",
+                                "PENDING",
+                                "server_url",
+                                "https://github.com",
+                                "origin",
+                                "https://github.com",
+                                "config",
+                                "{\"mode\":\"GITHUB_APP\"}"));
+                rows.insert(
+                        "item",
+                        Map.of(
+                                "id",
+                                item + 1,
+                                "workspace_id",
+                                item,
+                                "kind",
+                                "scm.repository",
+                                "source_id",
+                                source,
+                                "connection_id",
+                                item,
+                                "source_tool",
+                                "GITHUB"));
+                rows.insert(
+                        "item",
+                        Map.of(
+                                "id",
+                                item,
+                                "workspace_id",
+                                item,
+                                "kind",
+                                "scm.pull_request",
+                                "source_id",
+                                pullRequest,
+                                "connection_id",
+                                item,
+                                "source_tool",
+                                "GITHUB",
+                                "parent_id",
+                                item + 1));
+                refreshItems(List.of(item + 1));
+            }
+        });
     }
 
     /** One row per link table for each person, under the replica role so foreign keys are not checked. */

@@ -10,7 +10,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /** The types of work of all tools: the key that addresses and answers carry, and the stored kind behind it. */
@@ -37,13 +36,12 @@ class WorkTypes {
     WorkTypes(IntegrationManifestRegistry manifests) {
         for (var tool : manifests.registeredKinds()) {
             var manifest = manifests.manifestFor(tool).orElseThrow();
-            Stream.concat(manifest.reviewContribution().observes().stream(), manifest.submittedKinds().stream())
+            manifest.workTypes().stream()
                     // A repository, a file and a review are parts of work, and no list has them as items.
-                    .filter(kind -> !kind.isRepositoryWork() || STORED.contains(kind))
-                    .distinct()
-                    .forEach(kind -> {
-                        var type = new Type(tool, kind);
-                        var key = manifest.workType(kind);
+                    .filter(declared -> !declared.kind().isRepositoryWork() || STORED.contains(declared.kind()))
+                    .forEach(declared -> {
+                        var type = new Type(tool, declared.kind());
+                        var key = declared.key(tool);
                         if (byKey.putIfAbsent(key, type) != null)
                             throw new IllegalStateException("Two kinds of work have the type " + key);
                         keys.put(type.code(), key);

@@ -1,5 +1,5 @@
-import type { WorkOption } from "@/api/types.gen";
 import { ITEM_KIND, workKindChoices, workKindFilterLabel } from "@/lib/item-kinds";
+import type { WorkOption } from "@/lib/work-options";
 
 /** A review of past work and a schedule select work with events. */
 export function reviewTargets(options: readonly WorkOption[]) {

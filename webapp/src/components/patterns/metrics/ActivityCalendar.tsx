@@ -24,32 +24,23 @@ export interface CalendarDay {
 	count: number;
 }
 
-export interface CalendarMark {
-	key: string;
-	/** The UTC day it happened on. */
-	day: Date;
-	/** What it is: "v0.95.0". */
-	label: string;
-}
-
 export interface ActivityCalendarProps {
 	/** The days with a count. A day that is left out counts zero. */
 	days: readonly CalendarDay[];
+	/**
+	 * What each week counts, from the Monday week of the start of `span`, also a week with nothing.
+	 * It is a number of its own and not the sum of its days: one piece of work that was active on
+	 * two days counts in both days and once in their week.
+	 */
+	weeks: readonly number[];
 	/** The time the calendar covers. Days outside it are not drawn. */
 	span: DateSpan;
 	/** What a day counts: `{ one: "contribution", many: "contributions" }`. */
 	noun: { one: string; many: string };
-	/** Events that stand over their week, such as releases. */
-	marks?: readonly CalendarMark[];
-	/** What a mark is, in the plural: "releases". */
-	markNoun?: { one: string; many: string };
 	/** Where a week leads: the items of that week. Takes the Monday the week starts on. */
 	weekLink?: (weekStart: Date) => ReactElement | undefined;
 	className?: string;
 }
-
-const NO_MARKS: readonly CalendarMark[] = [];
-const RELEASE = { one: "release", many: "releases" };
 
 function weekLabel(week: number): string {
 	return formatUtcDayRange(new Date(week), new Date(week + millisecondsInWeek - 1));
@@ -77,8 +68,8 @@ function weekStartOf(time: number): number {
 }
 
 /**
- * A span of up to a year as weeks across and weekdays down: when a place is busy, when it rests,
- * and what happened around a release. The five steps are quartiles of the days that have a count,
+ * A span of up to a year as weeks across and weekdays down: when a place is busy and when it
+ * rests. The five steps are quartiles of the days that have a count,
  * so one extraordinary day does not turn every other day pale.
  *
  * Use it for a place or for the reader's own work. Days of another person read as a record of
@@ -90,10 +81,9 @@ function weekStartOf(time: number): number {
  */
 export function ActivityCalendar({
 	days,
+	weeks: weekCounts,
 	span,
 	noun,
-	marks = NO_MARKS,
-	markNoun = RELEASE,
 	weekLink,
 	className,
 }: ActivityCalendarProps) {
@@ -111,16 +101,7 @@ export function ActivityCalendar({
 		count <= 0 ? 0 : 1 + bounds.filter((threshold) => count > threshold).length;
 	const inSpan = (time: number) =>
 		time >= span.from.getTime() - millisecondsInDay + 1 && time < span.to.getTime();
-	const weekTotal = (week: number) => {
-		let total = 0;
-		for (let weekday = 0; weekday < 7; weekday += 1) {
-			const time = week + weekday * millisecondsInDay;
-			total += inSpan(time) ? (counts.get(time) ?? 0) : 0;
-		}
-		return total;
-	};
-	const marksOf = (week: number) =>
-		marks.filter(({ day }) => day.getTime() >= week && day.getTime() < week + millisecondsInWeek);
+	const weekTotal = (week: number) => weekCounts[(week - first) / millisecondsInWeek] ?? 0;
 	const words = (count: number) => `${formatNumber(count)} ${count === 1 ? noun.one : noun.many}`;
 	// The facts under the picture, counted over the weeks that the picture draws and no other.
 	const factsOf = (drawn: readonly number[]) => {
@@ -159,7 +140,7 @@ export function ActivityCalendar({
 			<div className="flex gap-2">
 				{/* Out of the flow, so the cells alone give the picture its height. */}
 				<div aria-hidden className="relative w-7 shrink-0 text-xs text-muted-foreground">
-					<div className="absolute inset-0 grid grid-rows-7 gap-0.5 pt-9">
+					<div className="absolute inset-0 grid grid-rows-7 gap-0.5 pt-5">
 						{WEEKDAYS.map((weekday, index) => (
 							<span key={index} className="flex min-h-0 items-center leading-none">
 								{weekday}
@@ -194,27 +175,6 @@ export function ActivityCalendar({
 									{formatUtcShortMonth(new Date(week + 6 * millisecondsInDay))}
 								</span>
 							) : null;
-						})}
-					</div>
-					<div aria-hidden className={cn(GRID, "h-3 items-end")} style={columns}>
-						{weeks.map((week, index) => {
-							const here = marksOf(week);
-							return here.length === 0 ? null : (
-								<span
-									key={week}
-									title={
-										here.length === 1
-											? here[0]?.label
-											: `${formatNumber(here.length)} ${markNoun.many}: ${here.map(({ label }) => label).join(", ")}`
-									}
-									className={cn(
-										AT,
-										"mx-auto size-1.5 rotate-45 bg-foreground",
-										index < cut && WIDE_ONLY,
-									)}
-									style={{ "--week": index + 1, "--recent-week": Math.max(1, index + 1 - cut) }}
-								/>
-							);
 						})}
 					</div>
 					<div aria-hidden className={cn(GRID, "grid-flow-col grid-rows-7")} style={columns}>
@@ -257,12 +217,6 @@ export function ActivityCalendar({
 						<span key={level} className={cn("size-2.5 rounded-xs", level)} />
 					))}
 					More
-					{marks.length > 0 && (
-						<>
-							<span className="ms-3 size-1.5 rotate-45 bg-foreground" />
-							<span className="ms-1">{capitalised(markNoun.one)}</span>
-						</>
-					)}
 				</span>
 			</figcaption>
 			<Collapsible>
@@ -273,30 +227,18 @@ export function ActivityCalendar({
 							<TableRow variant="static">
 								<TableHead>Week (UTC)</TableHead>
 								<TableHead numeric>{capitalised(noun.many)}</TableHead>
-								{marks.length > 0 && <TableHead>{capitalised(markNoun.many)}</TableHead>}
 							</TableRow>
 						</TableHeader>
 						<TableBody>
 							{[...weeks]
 								.reverse()
-								.filter((week) => weekTotal(week) > 0 || marksOf(week).length > 0)
+								.filter((week) => weekTotal(week) > 0)
 								.map((week) => (
 									<TableRow key={week} variant="static">
 										<TableCell>
-											<InlineLink
-												render={weekTotal(week) > 0 ? weekLink?.(new Date(week)) : undefined}
-											>
-												{weekLabel(week)}
-											</InlineLink>
+											<InlineLink render={weekLink?.(new Date(week))}>{weekLabel(week)}</InlineLink>
 										</TableCell>
 										<TableCell numeric>{formatNumber(weekTotal(week))}</TableCell>
-										{marks.length > 0 && (
-											<TableCell>
-												{marksOf(week)
-													.map(({ label }) => label)
-													.join(", ")}
-											</TableCell>
-										)}
 									</TableRow>
 								))}
 						</TableBody>

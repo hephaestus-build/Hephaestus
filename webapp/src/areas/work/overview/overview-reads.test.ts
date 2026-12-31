@@ -11,8 +11,7 @@ import {
 	measuresOf,
 	newcomersOf,
 	overviewFromReads,
-	requestMeasuresOf,
-	yearsOf,
+	codeMeasuresOf,
 } from "./overview-reads";
 
 const day = (date: string) => new Date(`${date}T00:00:00Z`);
@@ -125,15 +124,30 @@ describe("overviewFromReads", () => {
 			coverage: undefined,
 			newcomers: undefined,
 			openWork: undefined,
+			flows: undefined,
 			measures: undefined,
 			years: undefined,
 		});
 	});
 });
 
-const requestWords = (provider: string) => (provider === "GITLAB" ? "Merge requests" : undefined);
+const GITLAB_WORDS = new Map([
+	["scm.pull_request", { label: "Merge requests", states: ["OPEN", "MERGED"] }],
+	["scm.pull_request_review", { label: "Approvals", states: ["APPROVED"] }],
+	["scm.issue", { label: "Issues", states: ["OPEN", "CLOSED"] }],
+]);
+const gitLabWords = (provider: string, kind: string) =>
+	provider === "GITLAB" ? GITLAB_WORDS.get(kind) : undefined;
 
-describe("requestMeasuresOf", () => {
+const GITHUB_REVIEWS = new Map([
+	[
+		"scm.pull_request_review",
+		{ label: "Reviews", states: ["APPROVED", "CHANGES_REQUESTED", "COMMENTED", "PENDING"] },
+	],
+]);
+const gitHubReviews = (_: string, kind: string) => GITHUB_REVIEWS.get(kind);
+
+describe("codeMeasuresOf", () => {
 	const people = {
 		...activityPeople(storyWorld()),
 		from: day("2026-12-01"),
@@ -146,59 +160,59 @@ describe("requestMeasuresOf", () => {
 					actions: [
 						{ kind: "PULL_REQUEST_OPENED" as const, count: 3 },
 						{ kind: "PULL_REQUEST_MERGED" as const, count: 1 },
+						{ kind: "REVIEW_APPROVED" as const, count: 4 },
+						{ kind: "REVIEW_COMMENTED" as const, count: 6 },
 					],
 				},
-				{ start: day("2026-12-03"), actions: [{ kind: "PULL_REQUEST_OPENED" as const, count: 2 }] },
+				{
+					start: day("2026-12-03"),
+					actions: [
+						{ kind: "PULL_REQUEST_OPENED" as const, count: 2 },
+						{ kind: "ISSUE_CLOSED" as const, count: 7 },
+						{ kind: "ISSUE_OPENED" as const, count: 9 },
+					],
+				},
 			],
 		},
 	};
-	it("counts the requests opened and merged per day in the tool's word, with every day of the period", () => {
-		const measures = requestMeasuresOf([{ provider: "GITLAB", people }], requestWords);
+	it("starts with the requests merged, then the reviews and the issues closed, in the tool's words", () => {
+		const measures = codeMeasuresOf([{ provider: "GITLAB", people }], gitLabWords);
+		// GitLab has approvals: a review that only comments is none.
 		expect(measures.map((measure) => [measure.label, measure.total])).toStrictEqual([
-			["Merge requests opened", 5],
 			["Merge requests merged", 1],
+			["Merge requests opened", 5],
+			["Approvals", 4],
+			["Issues closed", 7],
 		]);
-		expect(measures[0]?.buckets.map((bucket) => bucket.count)).toStrictEqual([3, 0, 2]);
+		expect(measures[1]?.buckets.map((bucket) => bucket.count)).toStrictEqual([3, 0, 2]);
 		expect(measures[0]?.query).toBeUndefined();
 	});
 
+	it("counts every decision that the tool has as a state of a review", () => {
+		const measures = codeMeasuresOf([{ provider: "GITHUB", people }], gitHubReviews);
+		expect(measures.map((measure) => [measure.label, measure.total])).toStrictEqual([
+			["Reviews", 10],
+		]);
+	});
+
 	it("adds the sources of one tool into one row", () => {
-		const measures = requestMeasuresOf(
+		const measures = codeMeasuresOf(
 			[
 				{ provider: "GITLAB", people },
 				{ provider: "GITLAB", people },
 			],
-			requestWords,
+			gitLabWords,
 		);
 		expect(measures.map((measure) => [measure.key, measure.total])).toStrictEqual([
-			["GITLAB:PULL_REQUEST_OPENED", 10],
 			["GITLAB:PULL_REQUEST_MERGED", 2],
+			["GITLAB:PULL_REQUEST_OPENED", 10],
+			["GITLAB:REVIEWS", 8],
+			["GITLAB:ISSUE_CLOSED", 14],
 		]);
 	});
 
-	it("has no row for a tool that does not name its requests", () => {
-		expect(requestMeasuresOf([{ provider: "GITHUB", people }], requestWords)).toStrictEqual([]);
-	});
-});
-
-describe("yearsOf", () => {
-	const years = yearsOf(SUMMARY, label);
-
-	it("gives each tool its own calendar and adds the counts of a day within the tool", () => {
-		expect(
-			years.map(({ provider, days }) => [provider, days.map(({ count: n }) => n)]),
-		).toStrictEqual([
-			["GITHUB", [2, 5]],
-			["GITLAB", [4]],
-			["SLACK", [9]],
-		]);
-	});
-
-	it("has no calendar for a tool whose only counts have no name", () => {
-		const unnamed = {
-			current: { ...SUMMARY.current, counts: [count("SLACK", "unnamed", "2026-12-02", 1)] },
-		};
-		expect(yearsOf(unnamed, label)).toStrictEqual([]);
+	it("has no row for a tool that does not name its work", () => {
+		expect(codeMeasuresOf([{ provider: "GITHUB", people }], gitLabWords)).toStrictEqual([]);
 	});
 });
 

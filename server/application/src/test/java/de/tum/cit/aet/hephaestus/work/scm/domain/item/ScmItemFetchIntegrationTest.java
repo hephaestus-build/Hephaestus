@@ -53,7 +53,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpoolFixtures;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
@@ -73,6 +72,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.backfill.GitLabHi
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
@@ -83,6 +83,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAddressRules;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
@@ -112,7 +113,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -128,6 +128,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -189,9 +190,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
-
-    @Autowired
-    private RepositoryMonitorQuery workspaceMonitors;
 
     @Autowired
     private RepositoryRepository repositories;
@@ -331,7 +329,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var preparer =
                 new ReviewRepositoryPreparer(git, pulls, sourceConnections, credentials, repositories, providerLookup);
         // Built on the provider double, so that linked work reads this test's mirror rather than a disabled one.
-        var linked = new LinkedWorkItemContentSource(mapper, pulls, issues, git, preparer, consent, workspaceMonitors);
+        var linked = new LinkedWorkItemContentSource(mapper, pulls, issues, git, preparer, consent);
         var workLookup = new ScmWorkLookup(
                 issues,
                 pulls,
@@ -1069,34 +1067,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotCountAMonitorOfAnotherWorkspace() {
-        mirrorHolds(true);
-        var owner = fixture();
-        var other = fixture();
-        var pullRef = pullRequestItem(owner);
-        var path = other.repository().getNameWithOwner();
-        jdbc.update("UPDATE issue SET body=? WHERE id=?", "Closes " + path + "#12", pullRef.sourceId());
-        var kind = LinkedWorkItemContentSource.KIND;
-        var request = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(kind), "3.4.0", 3);
-        var capture = sources.capture(sources.pin(pullRef, null), request);
-        assertThat(capture.stateFor(kind, Instant.EPOCH))
-                .isInstanceOfSatisfying(
-                        SourceCaptureState.Available.class,
-                        available -> assertThat(available.facts().unreadIssues())
-                                .containsExactly(new UnreadIssue(path + "#12", UnreadIssue.Reason.NO_ACCESS)));
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspaces.findById(owner.workspaceId()).orElseThrow(),
-                path,
-                other.repository().getNativeId()));
-        var connected = sources.capture(sources.pin(pullRef, null), request);
-        assertThat(connected.stateFor(kind, Instant.EPOCH))
-                .isInstanceOfSatisfying(
-                        SourceCaptureState.Available.class,
-                        available -> assertThat(available.facts().unreadIssues())
-                                .containsExactly(new UnreadIssue(path + "#12", UnreadIssue.Reason.NOT_OPENED)));
-    }
-
-    @Test
     void shouldReadLinkedWorkFingerprintsFromTheMirrorWithoutFetchingUntilASyncFillsIt() {
         var mirrored = new AtomicBoolean(false);
         when(git.isRepositoryCloned(any())).thenAnswer(call -> mirrored.get());
@@ -1406,6 +1376,76 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 .execute(status -> reader.fingerprints(pullRef, kinds, null, mapper));
 
         assertThat(read).containsOnlyKeys(LinkedWorkItemContentSource.KIND);
+    }
+
+    @Test
+    void shouldReadTheCommitsAndTheNamedIssuesOfAMergeRequest() {
+        mirrorHolds(true);
+        String address = UUID.randomUUID() + "@example.com";
+        var fixture = fixture();
+        var pullRef = pullRequestItem(fixture);
+        var author = author(pullRef);
+        author.setEmail(address);
+        users.saveAndFlush(author);
+        jdbc.update("UPDATE issue SET body='See #7 and #9' WHERE id=?", pullRef.sourceId());
+        long issue = Objects.requireNonNull(issueItem(fixture).sourceId());
+        doAnswer(call -> {
+                    call.<Consumer<CommitSignature>>getArgument(3)
+                            .accept(new CommitSignature("a".repeat(40), address, address, "Fixes #11"));
+                    return null;
+                })
+                .when(git)
+                .forEachCommitSignature(any(), anyString(), anyString(), any());
+        doAnswer(call -> {
+                    call.<Consumer<CommitDetails>>getArgument(3)
+                            .accept(new CommitDetails(
+                                    "a".repeat(40),
+                                    "Fixes #11",
+                                    null,
+                                    "Ada",
+                                    address,
+                                    Instant.EPOCH,
+                                    "Ada",
+                                    address,
+                                    Instant.EPOCH,
+                                    0,
+                                    0,
+                                    0,
+                                    List.of(),
+                                    List.of("b".repeat(40)),
+                                    "Fixes #11"));
+                    return null;
+                })
+                .when(git)
+                .forEachCommitBetween(any(), anyString(), anyString(), any());
+        var pinned = sources.pin(pullRef, null);
+
+        var mentions = sources.issueMentions(pinned, true).orElseThrow();
+        assertThat(mentions.commits()).isTrue();
+        assertThat(mentions.numbers()).containsExactly(7, 9, 11);
+        assertThat(mentions.occurrences())
+                .extracting(IssueMentions.Occurrence::field)
+                .containsExactly("body", "body");
+        // Issue 7 and merge request 7 are different work on GitLab.
+        long repository = fixture.repository().getId();
+        assertThat(issues.findAllByRepositoryIdAndNumberIn(repository, mentions.numbers(), false))
+                .extracting(Issue::getId)
+                .containsExactly(issue);
+        assertThat(issues.findAllByRepositoryIdAndNumberIn(repository, mentions.numbers(), true))
+                .extracting(Issue::getId)
+                .containsExactlyInAnyOrder(issue, pullRef.sourceId());
+
+        var commits = new ArrayList<String>();
+        assertThat(sources.readCommits(
+                        pinned, commit -> commits.add(commit.path("message").asString())))
+                .isTrue();
+        assertThat(commits).containsExactly("Fixes #11");
+
+        // A person of the commits is not known any more: nobody can tell who must agree.
+        commitsNameTheirAuthor(UUID.randomUUID() + "@example.com");
+        assertThat(sources.readCommits(pinned, commit -> commits.add("another")))
+                .isFalse();
+        assertThat(commits).hasSize(1);
     }
 
     private CaptureRequest diffRequest() {

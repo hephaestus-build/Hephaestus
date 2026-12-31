@@ -29,7 +29,7 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 	const [author, other] = workspace.people;
 	assert.ok(author !== undefined && other !== undefined);
 	const known = mergeRequest.provider;
-	const { provider: team } = await teamAtProvider(workspace, developer);
+	const { id: teamId, provider: team } = await teamAtProvider(workspace, developer);
 	await addProject({
 		id: workspace.projectId,
 		path: workspace.project,
@@ -150,7 +150,10 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 			const theirs = { ...known, id: `9${known.id}`, number: 5 };
 			await send(mergeRequestEvent(workspace, theirs, other, control));
 			await send(memberEvent(team, other));
-			await arrival({ "/practices/items": control, "/teams": colleague.name });
+			await arrival({
+				"/practices/items": control,
+				[`/work/gitlab/groups/subgroup-${teamId}/members`]: colleague.name,
+			});
 			await nobodySees({ ...gone, ...board, again });
 			await nothingStored({ ...words, again });
 		},

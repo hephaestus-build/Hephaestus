@@ -52,7 +52,6 @@ public record WorkspaceOnboardingDTO(
     public record WorkspaceOnboardingLinkDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) long connectionId,
             @NonNull String displayName,
-            @NonNull String providerType,
             @Nullable String registrationId,
             @Nullable String teamName,
             @Schema(requiredMode = RequiredMode.REQUIRED) boolean required,

@@ -35,13 +35,16 @@ public class MembershipRosterService implements MembershipRoster {
         var members = new LinkedHashMap<PersonIdentity, Long>();
         humans.forEach((identity, name) -> people.ensureHuman(identity, name)
                 .account()
-                .filter(accountId -> member(workspaceId, accountId))
+                .filter(accountId -> member(workspace, accountId))
                 .ifPresent(accountId -> members.put(identity, accountId)));
         return members;
     }
 
     /** Whether the account is a current member after it joins: a departed member stays departed. */
-    private boolean member(long workspaceId, long accountId) {
+    private boolean member(Workspace workspace, long accountId) {
+        long workspaceId = workspace.getId();
+        // The list of the connection that sets roles decides alone who stays, as before the person wrote here.
+        boolean holds = !workspace.followsRoster();
         var account = accounts.find(accountId).orElseThrow(() -> new EntityNotFoundException("Account", accountId));
         var existing = memberships
                 .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)
@@ -50,9 +53,13 @@ public class MembershipRosterService implements MembershipRoster {
         var place = existing == null ? null : existing.place();
         if (new MembershipRequest(accountId, place, wish).answer()
                 instanceof MembershipRequest.Change(var after, var _)) {
-            if (existing != null) existing.become(after, clock.instant());
-            // It replaces no row that a concurrent insertion wrote after the read.
-            else memberships.insertIfAbsent(workspaceId, accountId, after.role().name(), false);
+            if (existing != null) {
+                existing.become(after, clock.instant());
+                existing.setJoinedDirectly(holds);
+            } else {
+                // It replaces no row that a concurrent insertion wrote after the read.
+                memberships.insertIfAbsent(workspaceId, accountId, after.role().name(), false, holds);
+            }
         }
         return memberships.isCurrentMember(workspaceId, accountId);
     }

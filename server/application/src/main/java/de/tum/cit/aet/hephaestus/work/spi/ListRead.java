@@ -26,7 +26,9 @@ public sealed interface ListRead<T> {
         RATE_LIMITED,
         /** The tool gave no answer, or refused it, also after the repeats. */
         FAILED,
-        /** An answer that proves nothing: another resource, no stated end, no next cursor or the same one again. */
+        /** The answer does not name the stored resource. Its name can now belong to another one. */
+        OTHER_RESOURCE,
+        /** An answer that proves nothing: no stated end, no next cursor or the same one again. */
         UNREADABLE,
         /** Every page was read, but the tool did not let us read an entry. */
         HIDDEN_ENTRY,

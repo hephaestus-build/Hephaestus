@@ -75,6 +75,14 @@ public class SpringAsyncConfig implements AsyncConfigurer {
         return applicationTaskExecutor();
     }
 
+    /** Questions to a provider that one request asks at the same time and waits for. */
+    @Bean(name = "providerQuestionExecutor")
+    public AsyncTaskExecutor providerQuestionExecutor() {
+        TaskExecutorAdapter executor = new TaskExecutorAdapter(Executors.newVirtualThreadPerTaskExecutor());
+        executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
+        return executor;
+    }
+
     /** Virtual-thread executor for blocking-I/O monitoring tasks. No graceful shutdown — use
      * {@link #applicationTaskExecutor} for DB work. */
     @Bean(name = "monitoringExecutor")

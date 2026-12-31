@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.people;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.RoleSource;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -20,19 +20,60 @@ public record PersonDTO(
 
         @Nullable String avatarUrl,
 
-        @Nullable @Schema(description = "Absent if no current member linked this account")
+        @Nullable
+        @Schema(
+                description =
+                        "The member who linked these accounts. Workspace admins also get it for a person who left."
+                                + " Absent if no member linked them")
         AccountRefDTO member,
+
+        @Nullable @Schema(description = "The person's place in this workspace. Only workspace admins get it")
+        PersonMembershipDTO membership,
+
+        @Nullable @Schema(description = "True if an admin hid this person. Only workspace admins get it")
+        Boolean hidden,
+
+        @NonNull List<PersonAccountDTO> accounts,
 
         @Nullable
         @Schema(
                 description =
-                        "The member's role in this workspace. Only workspace admins get it. Absent without a member")
-        WorkspaceRole workspaceRole,
+                        "Whether this person linked an account in each connected tool. Only they and workspace admins"
+                                + " get it, and only for a current member. Absent if it is not told")
+        List<PersonLinkDTO> links) {
 
-        @NonNull List<PersonAccountDTO> accounts) {
+    PersonDTO withLinks(List<PersonLinkDTO> told) {
+        return new PersonDTO(key, name, avatarUrl, member, membership, hidden, accounts, told);
+    }
 
-    PersonDTO withWorkspaceRole(@Nullable WorkspaceRole role) {
-        return new PersonDTO(key, name, avatarUrl, member, role, accounts);
+    boolean left() {
+        return membership != null && membership.leftAt() != null;
+    }
+
+    boolean isHidden() {
+        return Boolean.TRUE.equals(hidden);
+    }
+
+    public record PersonMembershipDTO(
+            @NonNull WorkspaceRole role,
+
+            @NonNull
+            @Schema(
+                    description =
+                            "PROVIDER while the connected tool decides the role at each sync, PERSON after somebody"
+                                    + " set it here. An owner role is always PERSON")
+            RoleSource roleSource,
+
+            @NonNull Instant joinedAt,
+
+            @Nullable @Schema(description = "When the membership ended; absent for a current member")
+            Instant leftAt) {}
+
+    /** Who says that an account is automated. */
+    public enum AutomatedBy {
+        TOOL,
+        /** An admin of the workspace, who can also take it back. */
+        ADMIN
     }
 
     public record PersonAccountDTO(
@@ -42,20 +83,10 @@ public record PersonDTO(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             boolean automated,
 
-            @NonNull
-            @Schema(description = "Memberships that you can see. An empty list does not say that there are none")
-            List<PersonPlaceDTO> places) {}
-
-    public record PersonPlaceDTO(
-            @NonNull String placeKey,
-
-            @Nullable @Schema(description = "A role code of the place's kind; absent if it is not known")
-            String role,
-
-            PlaceReader.@Nullable MembershipOrigin origin,
-
-            @Nullable @Schema(description = "Key of the place that gives the membership; absent if it is not known")
-            String grantedBy,
-
-            @Nullable Instant expiresAt) {}
+            @Nullable
+            @Schema(
+                    description =
+                            "Who says that the account is automated. Only workspace admins get it. An admin can take"
+                                    + " back only ADMIN")
+            AutomatedBy automatedBy) {}
 }

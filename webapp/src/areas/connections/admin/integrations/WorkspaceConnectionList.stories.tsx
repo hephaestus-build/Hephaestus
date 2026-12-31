@@ -50,6 +50,7 @@ function row(
 			reference,
 			scope: WORDS[kind]?.scope,
 			displayName: setupSource(kind).name,
+			severalConnections: kind === "GITHUB" || kind === "GITLAB",
 			nextAction: "SYNC",
 			managedAtProvider: kind === "GITHUB",
 			credentialsStored: kind !== "GITHUB",

@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { MIN_FOR_MEDIAN } from "@/components/patterns/metrics/age-scale";
-
 import { worldOverview } from "./world-overview";
 import { findPlace } from "./world/world-api";
 import { buildWorld, type WorldItem } from "./world/world-model";
@@ -42,30 +40,28 @@ function numbersOf(placeId: string | undefined) {
 	const ofTool = (tool: string) => {
 		const requests = items.filter((item) => item.tool === tool && isRequest(item));
 		const open = requests.filter((item) => item.state === "OPEN");
-		const lanes = openWork.find((work) => work.provider === tool)?.lanes ?? [];
-		const inLanes = lanes.flatMap((lane) => lane.items.map((item) => item.key));
-		const review = lanes.find((lane) => lane.key === "review")?.items ?? [];
+		const openOfTool = openWork.find((work) => work.provider === tool);
 		// A repository or a project. A team counts the same requests a second time.
 		const rows = tables
 			.filter((table) => table.provider === tool && table.key.endsWith(":scm.repository"))
 			.flatMap((table) => table.rows);
 		const flow = flows.find((entry) => entry.provider === tool);
+		const counts = (overview.measures ?? []).filter((measure) => measure.provider === tool);
 		return {
+			hasRequests: requests.length > 0,
+			counts: counts.map((measure) => measure.label),
 			lanes: {
-				listed: [...inLanes].sort(byText),
-				open: open.map((item) => item.id).sort(byText),
+				counted: sum((openOfTool?.lanes ?? []).map((lane) => lane.count)),
+				total: openOfTool?.total ?? 0,
+				open: open.length,
 			},
 			open: {
 				inTables: sum(rows.map((row) => row.open)),
 				inWorld: open.filter((item) => readablePlaces.has(item.placeId)).length,
 			},
-			reviewRequested: {
-				inTables: sum(rows.map((row) => row.reviewRequested)),
-				inLane: review.filter((item) => readablePlaces.has(itemById.get(item.key)?.placeId ?? ""))
-					.length,
-			},
 			merged: {
-				inFlow: flow?.merged.count ?? 0,
+				inFlow: flow?.steps.find((step) => step.key === "merge")?.count ?? 0,
+				inCounts: counts.find((measure) => measure.label.endsWith(" merged"))?.total ?? 0,
 				inWorld: requests.filter(
 					(item) =>
 						item.state === "MERGED" &&
@@ -77,7 +73,6 @@ function numbersOf(placeId: string | undefined) {
 			steps: (flow?.steps ?? []).map((step) => ({
 				count: step.count,
 				hasTypical: step.typical !== undefined,
-				enough: step.count >= MIN_FOR_MEDIAN,
 			})),
 			reviewing: (overview.reviewing ?? [])
 				.filter((entry) => entry.provider === tool)
@@ -103,7 +98,8 @@ describe.each([
 
 	it("puts each open request of a tool into one lane", () => {
 		for (const { lanes } of numbers.tools) {
-			expect(lanes.listed).toStrictEqual(lanes.open);
+			expect(lanes.counted).toBe(lanes.open);
+			expect(lanes.total).toBe(lanes.open);
 		}
 	});
 
@@ -113,16 +109,21 @@ describe.each([
 		}
 	});
 
-	it("counts in the tables the requests of the lane Review requested", () => {
-		for (const { reviewRequested } of numbers.tools) {
-			expect(reviewRequested.inTables).toBe(reviewRequested.inLane);
-		}
-	});
-
 	it("counts the merged requests of the period", () => {
 		for (const { merged } of numbers.tools) {
 			expect(merged.inFlow).toBe(merged.inWorld);
+			expect(merged.inCounts).toBe(merged.inWorld);
 		}
+	});
+
+	it("starts the counts of a code tool with its requests that merged, then its reviews", () => {
+		const tools = numbers.tools.filter((tool) => tool.hasRequests);
+		expect(tools.map(({ counts }) => counts.slice(0, 2))).toStrictEqual(
+			[
+				["Pull requests merged", "Reviews"],
+				["Merge requests merged", "Approvals"],
+			].slice(0, tools.length),
+		);
 	});
 
 	it("counts for the code reviews of each tool the requests that its flow counts as merged", () => {
@@ -137,9 +138,11 @@ describe.each([
 		).toBe(true);
 	});
 
-	it("gives a step a typical time from five requests on, and counts no more than merged", () => {
+	it("gives a step a typical time when a request has it, and counts no more than merged", () => {
 		for (const { steps, merged } of numbers.tools) {
-			expect(steps.map((step) => step.hasTypical)).toStrictEqual(steps.map((step) => step.enough));
+			expect(steps.map((step) => step.hasTypical)).toStrictEqual(
+				steps.map((step) => step.count > 0),
+			);
 			expect(steps.every((step) => step.count <= merged.inFlow)).toBe(true);
 		}
 	});
@@ -149,5 +152,60 @@ describe.each([
 		for (const table of numbers.tables) {
 			expect(table.rows).toBe(table.total);
 		}
+	});
+});
+
+/** What one person did in GitHub in the period, counted here from the world, beside what the overview says. */
+function ownNumbers(personId: number) {
+	const own = worldOverview(world, { personId });
+	const workspace = new Map(
+		worldOverview(world).measures?.map((measure) => [measure.key, measure.total]),
+	);
+	const { from, to } = need(own.period.span, "span of the period");
+	const inPeriod = (at: Date | undefined) => at !== undefined && at >= from && at <= to;
+	const counted = (label: string) =>
+		own.measures?.find((measure) => measure.provider === "GITHUB" && measure.label === label)
+			?.total;
+	return {
+		blocks: Object.keys(own).sort(byText),
+		reviews: {
+			inCounts: counted("Reviews"),
+			inWorld: world.events.filter(
+				(event) =>
+					event.actorId === personId &&
+					event.kind.startsWith("REVIEW_") &&
+					itemById.get(event.itemId)?.tool === "GITHUB" &&
+					inPeriod(event.at),
+			).length,
+		},
+		merged: {
+			inCounts: counted("Pull requests merged"),
+			inWorld: world.items.filter(
+				(item) =>
+					item.tool === "GITHUB" &&
+					isRequest(item) &&
+					item.authorId === personId &&
+					item.state === "MERGED" &&
+					inPeriod(item.closedAt),
+			).length,
+		},
+		moreThanTheWorkspace: (own.measures ?? []).filter(
+			(measure) => measure.total > (workspace.get(measure.key) ?? 0),
+		),
+	};
+}
+
+describe("the overview of one person", () => {
+	const numbers = ownNumbers(world.viewer.personId);
+
+	it("counts what the person did, and nothing of another person", () => {
+		expect(numbers.reviews.inCounts).toBe(numbers.reviews.inWorld);
+		expect(numbers.merged.inCounts).toBe(numbers.merged.inWorld);
+		expect(numbers.reviews.inWorld + numbers.merged.inWorld).toBeGreaterThan(0);
+		expect(numbers.moreThanTheWorkspace).toStrictEqual([]);
+	});
+
+	it("has the counts and the calendars, and no block that is not a person's", () => {
+		expect(numbers.blocks).toStrictEqual(["measures", "period", "years"]);
 	});
 });

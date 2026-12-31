@@ -4,7 +4,6 @@ activity_automation
 activity_event
 agent_action
 agent_run
-agent_sandbox
 client_session
 client_sign_in_handoff
 config_audit_event
@@ -74,6 +73,4 @@ workspace_llm_model
 workspace_model_assignment
 workspace_namespace_erasure_connection
 workspace_onboarding_settings
-workspace_team_label_filter
-workspace_team_repository_settings
 workspace_team_settings
