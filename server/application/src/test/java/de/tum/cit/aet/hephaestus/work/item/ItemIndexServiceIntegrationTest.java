@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -223,6 +224,47 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 .extracting(Item::getRemovedAt)
                 .isEqualTo(removedAt);
     }
+
+    @Test
+    void shouldReachTheConnectionsOfOneWorkspaceOnlyWhenTheTransactionIsBoundToIt() {
+        long workspace = workspace();
+        long foreign = workspace();
+        var own = imported(workspace, "scm.repository", 1L);
+        var other = imported(foreign, "scm.repository", 1L);
+        var jdbc = new JdbcTemplate(dataSource);
+        String read = "SELECT item_id FROM item_connection WHERE item_id IN (?,?)";
+        // A job of the instance reads one stored source again for the items of every workspace.
+        assertThat(jdbc.queryForList(read, Long.class, own.itemId(), other.itemId()))
+                .containsExactlyInAnyOrder(own.itemId(), other.itemId());
+
+        var end = Timestamp.from(Instant.now());
+        long connection = WorkspaceTestFixtures.sourceId(foreign);
+        for (var change : List.of(
+                new Change("SELECT item_connect(?,?,?)", foreign, other.itemId(), connection),
+                new Change("SELECT item_disconnect(?,?,?,?)", foreign, other.itemId(), connection, end),
+                new Change("SELECT item_end(?,?,?)", foreign, other.itemId(), end),
+                new Change("SELECT item_restore(?,?)", foreign, other.itemId()))) {
+            transactions.executeWithoutResult(status -> {
+                status.setRollbackOnly();
+                jdbc.queryForObject(
+                        "SELECT set_config('hephaestus.owner_workspace',?,true)",
+                        String.class,
+                        Long.toString(workspace));
+                assertThat(jdbc.queryForList(read, Long.class, own.itemId(), other.itemId()))
+                        .containsExactly(own.itemId());
+                assertThatThrownBy(() -> jdbc.queryForObject(change.sql(), Boolean.class, change.arguments()))
+                        .rootCause()
+                        .isInstanceOfSatisfying(
+                                SQLException.class,
+                                failure -> assertThat(failure.getSQLState())
+                                        .as(change.sql())
+                                        .isEqualTo("42501"));
+            });
+        }
+        assertThat(writer.find(foreign, other.itemId()).orElseThrow().removed()).isFalse();
+    }
+
+    private record Change(String sql, Object... arguments) {}
 
     private ItemRef imported(long workspace, String kind, long source) {
         return writer.importRoot(
