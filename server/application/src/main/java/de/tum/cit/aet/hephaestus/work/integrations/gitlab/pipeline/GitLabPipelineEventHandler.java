@@ -83,7 +83,9 @@ public class GitLabPipelineEventHandler extends GitLabEventHandling<GitLabPipeli
         var state = pipeline.status();
         var sha = pipeline.sha();
         var target = transactionTemplate.execute(status -> {
-            var context = contextResolver.resolve(project.pathWithNamespace(), state, "pipeline");
+            var context = contextResolver
+                    .contextFor(project.pathWithNamespace(), state, "pipeline")
+                    .orElse(null);
             if (context == null) return null;
             return contextResolver
                     .capture(context)

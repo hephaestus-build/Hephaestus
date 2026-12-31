@@ -88,7 +88,9 @@ public class GitLabMilestoneEventHandler extends GitLabEventHandling<GitLabMiles
                 event.objectAttributes().iid(),
                 action);
 
-        ProcessingContext context = contextResolver.resolve(projectPath, action.getValue(), "milestone");
+        ProcessingContext context = contextResolver
+                .contextFor(projectPath, action.getValue(), "milestone")
+                .orElse(null);
         if (context == null) {
             return;
         }

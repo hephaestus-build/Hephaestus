@@ -86,7 +86,9 @@ public class GitLabIssueEventHandler extends GitLabEventHandling<GitLabIssueEven
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
         GitLabEventAction action = event.actionType();
 
-        ProcessingContext context = contextResolver.resolve(projectPath, action.getValue(), "issue");
+        ProcessingContext context = contextResolver
+                .contextFor(projectPath, action.getValue(), "issue")
+                .orElse(null);
         if (context == null) {
             return;
         }

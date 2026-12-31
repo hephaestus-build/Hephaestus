@@ -2,8 +2,11 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -99,4 +102,50 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
             @Param("nativeId") long nativeId,
             @Param("projectId") long projectId,
             @Param("iid") int iid);
+
+    /** What the deletion sweep compares with a complete list. A deleted row whose number has a new owner is left out. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem(
+                m.iid, m.nativeId, m.deletedAt, FALSE)
+            FROM MergeRequest m WHERE m.project.id = :projectId AND (m.deletedAt IS NULL OR NOT EXISTS (
+                SELECT 1 FROM MergeRequest owner
+                WHERE owner.project.id = :projectId AND owner.iid = m.iid AND owner.deletedAt IS NULL))
+            """)
+    List<StoredItem> findStored(@Param("projectId") long projectId);
+
+    /** The rows of {@link #findStored} with what GitLab is asked for a proof of the deletion. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue(
+                m.id, m.nativeId, m.iid, author.nativeId, CAST(NULL AS String), m.lastSyncAt)
+            FROM MergeRequest m LEFT JOIN m.author author
+            WHERE m.project.id = :projectId AND (m.deletedAt IS NULL OR NOT EXISTS (
+                SELECT 1 FROM MergeRequest owner
+                WHERE owner.project.id = :projectId AND owner.iid = m.iid AND owner.deletedAt IS NULL))
+            """)
+    List<StoredIssue> findToProve(@Param("projectId") long projectId);
+
+    /** The rows that a complete list does not name. The order keeps two sweeps from waiting for each other. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT m FROM MergeRequest m
+            WHERE m.project.id = :projectId AND m.iid IN :iids AND m.deletedAt IS NULL ORDER BY m.id
+            """)
+    List<MergeRequest> lockLive(@Param("projectId") long projectId, @Param("iids") Collection<Integer> iids);
+
+    /**
+     * The hidden rows that a complete list names. A row that something hid after {@code before} is left out, and so is
+     * a row whose number has a new owner.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT m FROM MergeRequest m
+            WHERE m.project.id = :projectId AND m.nativeId IN :nativeIds AND m.deletedAt <= :before
+                AND NOT EXISTS (SELECT 1 FROM MergeRequest owner
+                    WHERE owner.project.id = :projectId AND owner.iid = m.iid AND owner.deletedAt IS NULL)
+            ORDER BY m.id
+            """)
+    List<MergeRequest> lockHiddenBefore(
+            @Param("projectId") long projectId,
+            @Param("nativeIds") Collection<Long> nativeIds,
+            @Param("before") Instant before);
 }

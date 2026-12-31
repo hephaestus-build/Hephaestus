@@ -124,7 +124,9 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
                 noteableType,
                 note.id(),
                 action);
-        ProcessingContext context = contextResolver.resolve(projectPath, action.getValue(), "note");
+        ProcessingContext context = contextResolver
+                .contextFor(projectPath, action.getValue(), "note")
+                .orElse(null);
         if (context == null) return;
         var parent = parents.resolve(event, context);
         if (parent == null) return;

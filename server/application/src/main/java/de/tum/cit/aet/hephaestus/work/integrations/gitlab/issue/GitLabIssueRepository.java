@@ -2,7 +2,10 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -88,4 +91,55 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
 
     /** The issues that GitLab names by their ids. The caller keeps only those that it may show. */
     List<GitLabIssue> findByProviderIdAndNativeIdIn(long providerId, Collection<Long> nativeIds);
+
+    /** What the deletion sweep compares with a complete list. A deleted row whose number has a new owner is left out. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem(
+                i.iid, i.nativeId, i.deletedAt, i.confidential)
+            FROM GitLabIssue i WHERE i.project.id = :projectId AND (i.deletedAt IS NULL OR NOT EXISTS (
+                SELECT 1 FROM GitLabIssue owner
+                WHERE owner.project.id = :projectId AND owner.iid = i.iid AND owner.deletedAt IS NULL))
+            """)
+    List<StoredItem> findStored(@Param("projectId") long projectId);
+
+    /** The rows of {@link #findStored} with what GitLab is asked for a proof of the deletion. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue(
+                i.id, i.nativeId, i.iid, author.nativeId, i.type, i.lastSyncAt)
+            FROM GitLabIssue i LEFT JOIN i.author author
+            WHERE i.project.id = :projectId AND (i.deletedAt IS NULL OR NOT EXISTS (
+                SELECT 1 FROM GitLabIssue owner
+                WHERE owner.project.id = :projectId AND owner.iid = i.iid AND owner.deletedAt IS NULL))
+            """)
+    List<StoredIssue> findToProve(@Param("projectId") long projectId);
+
+    /** The rows that a complete list does not name. The order keeps two sweeps from waiting for each other. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT i FROM GitLabIssue i
+            WHERE i.project.id = :projectId AND i.iid IN :iids AND i.deletedAt IS NULL ORDER BY i.id
+            """)
+    List<GitLabIssue> lockLive(@Param("projectId") long projectId, @Param("iids") Collection<Integer> iids);
+
+    /**
+     * The hidden rows that a complete list names. A row that something hid after {@code before} is left out, and so is
+     * a row whose number has a new owner.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT i FROM GitLabIssue i
+            WHERE i.project.id = :projectId AND i.nativeId IN :nativeIds AND i.deletedAt <= :before AND i.confidential = FALSE
+                AND NOT EXISTS (SELECT 1 FROM GitLabIssue owner
+                    WHERE owner.project.id = :projectId AND owner.iid = i.iid AND owner.deletedAt IS NULL)
+            ORDER BY i.id
+            """)
+    List<GitLabIssue> lockHiddenBefore(
+            @Param("projectId") long projectId,
+            @Param("nativeIds") Collection<Long> nativeIds,
+            @Param("before") Instant before);
+
+    /** Before an issue is erased. Its children stay. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE GitLabIssue i SET i.parentIssue = NULL WHERE i.parentIssue.id = :parentId")
+    int releaseChildren(@Param("parentId") long parentId);
 }

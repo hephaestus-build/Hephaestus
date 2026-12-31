@@ -228,7 +228,9 @@ public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMe
                 event.objectAttributes().iid(),
                 action);
 
-        ProcessingContext resolved = contextResolver.resolve(projectPath, action.getValue(), "merge request");
+        ProcessingContext resolved = contextResolver
+                .contextFor(projectPath, action.getValue(), "merge request")
+                .orElse(null);
         if (resolved == null) {
             return null;
         }

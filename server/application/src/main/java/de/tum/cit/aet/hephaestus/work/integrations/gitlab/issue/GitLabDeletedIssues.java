@@ -2,20 +2,27 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.DiscussionRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ApprovalRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItem;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProof;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ProvenDeletions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,14 +33,17 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /** Erases the issues and merge requests that GitLab says do not exist. */
 @Component
+@Slf4j
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 @RequiredArgsConstructor
 public class GitLabDeletedIssues {
@@ -45,7 +55,12 @@ public class GitLabDeletedIssues {
 
     private final GitLabCalls gitlab;
     private final GitLabSyncProperties properties;
-    private final DeletedIssues deletedIssues;
+    private final GitLabIssueRepository issues;
+    private final MergeRequestRepository mergeRequests;
+    private final ApprovalRepository approvals;
+    private final DiscussionRepository discussions;
+    private final GitLabDeletedItems deletedItems;
+    private final ApplicationEventPublisher events;
     private final GitLabProjectAdmission admission;
     private final GitLabOrganizationLinkService organizationLinks;
     private final Clock clock;
@@ -54,27 +69,29 @@ public class GitLabDeletedIssues {
      * @param read of the complete list
      * @param listed every number in the list
      */
-    public ProvenDeletions eraseIssues(
-            ProjectRead read, Repository repository, Set<Integer> listed, BooleanSupplier stops) {
-        return erase(
-                read,
-                repository,
-                DeletedItemKind.ISSUE,
-                deletedIssues.findIssues(repository.getId(), listed, answers(read, repository, Kind.ISSUE), stops));
+    public ProvenDeletions eraseIssues(ProjectRead read, Project project, Set<Integer> listed, BooleanSupplier stops) {
+        var found = DeletedIssues.find(
+                project.getId(),
+                issues.findToProve(project.getId()),
+                listed,
+                answers(read, project, GitLabDeletedItem.Kind.ISSUE),
+                stops);
+        return erase(read, project, GitLabDeletedItem.Kind.ISSUE, found);
     }
 
     /** As {@link #eraseIssues}, for the merge requests with their reviews and comments. */
     public ProvenDeletions eraseMergeRequests(
-            ProjectRead read, Repository repository, Set<Integer> listed, BooleanSupplier stops) {
-        return erase(
-                read,
-                repository,
-                DeletedItemKind.MERGE_REQUEST,
-                deletedIssues.findPullRequests(
-                        repository.getId(), listed, answers(read, repository, Kind.MERGE_REQUEST), stops));
+            ProjectRead read, Project project, Set<Integer> listed, BooleanSupplier stops) {
+        var found = DeletedIssues.find(
+                project.getId(),
+                mergeRequests.findToProve(project.getId()),
+                listed,
+                answers(read, project, GitLabDeletedItem.Kind.MERGE_REQUEST),
+                stops);
+        return erase(read, project, GitLabDeletedItem.Kind.MERGE_REQUEST, found);
     }
 
-    private Answers answers(ProjectRead read, Repository repository, Kind kind) {
+    private Answers answers(ProjectRead read, Project project, GitLabDeletedItem.Kind kind) {
         var access = gitlab.ofWorkspace(
                 read.connection().workspaceId(), read.connection().fencingToken());
         return new Answers(
@@ -82,23 +99,60 @@ public class GitLabDeletedIssues {
                 access.graphQl(properties.graphqlTimeout()),
                 properties.graphqlTimeout(),
                 read.nativeId(),
-                repository.getNameWithOwner(),
-                kind,
+                project.getPathWithNamespace(),
+                kind == GitLabDeletedItem.Kind.ISSUE ? Kind.ISSUE : Kind.MERGE_REQUEST,
                 clock.instant().minus(REPLICA_LAG));
     }
 
     private ProvenDeletions erase(
-            ProjectRead read, Repository repository, DeletedItemKind kind, ProvenDeletions found) {
+            ProjectRead read, Project project, GitLabDeletedItem.Kind kind, ProvenDeletions found) {
         long workspaceId = read.connection().workspaceId();
         if (found.issues().isEmpty()) return found;
         boolean erased = admission
                 .write(read, () -> {
-                    if (!organizationLinks.mayWriteRepository(workspaceId, repository)) return null;
-                    deletedIssues.erase(workspaceId, repository, IdentityProviderType.GITLAB, kind, found);
+                    if (!organizationLinks.mayWriteRepository(workspaceId, project)) return null;
+                    eraseAll(ProcessingContext.forSync(workspaceId, project).event(), project, kind, found);
                     return true;
                 })
                 .isPresent();
         return erased ? found : new ProvenDeletions(List.of(), false);
+    }
+
+    /** Remembers the ids first, so that no later delivery stores one of the items again. */
+    private void eraseAll(EventContext context, Project project, GitLabDeletedItem.Kind kind, ProvenDeletions found) {
+        deletedItems.add(
+                project.getId(),
+                kind,
+                found.issues().stream().map(StoredIssue::nativeId).toList());
+        // Two workspaces can erase the same items at once, so both take them in one order.
+        found.issues().stream().map(StoredIssue::id).sorted().forEach(id -> {
+            if (kind == GitLabDeletedItem.Kind.ISSUE) eraseIssue(id, context);
+            else eraseMergeRequest(id, context);
+        });
+        log.info(
+                "Erased items that no longer exist: projectId={}, count={}",
+                project.getId(),
+                found.issues().size());
+    }
+
+    // The listeners read the row as it was, so it goes after them. The database removes what belongs to the row.
+
+    private void eraseIssue(long id, EventContext context) {
+        if (!issues.existsById(id)) return;
+        events.publishEvent(new ScmDomainEvent.IssueDeleted(id, context));
+        issues.releaseChildren(id);
+        issues.deleteById(id);
+    }
+
+    private void eraseMergeRequest(long id, EventContext context) {
+        if (!mergeRequests.existsById(id)) return;
+        events.publishEvent(new ScmDomainEvent.PullRequestDeleted(id, context));
+        Stream.concat(
+                        approvals.findByMergeRequest_Id(id).stream().map(Approval::getId),
+                        discussions.findIds(id).stream())
+                .sorted()
+                .forEach(review -> events.publishEvent(new ScmDomainEvent.ReviewDeleted(review, id, context)));
+        mergeRequests.deleteById(id);
     }
 
     @RequiredArgsConstructor
