@@ -26,7 +26,7 @@ export const productAreas = [
 		id: "work",
 		name: "Work",
 		task: "Explore contributions and project activity.",
-		example: "overview-WorkspaceActivityPage",
+		example: "WorkPage",
 		link: "Work",
 	},
 	{

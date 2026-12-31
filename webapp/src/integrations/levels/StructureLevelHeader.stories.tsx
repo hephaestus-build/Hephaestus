@@ -11,13 +11,13 @@ import { expectNoPanelOverflow } from "@/stories/reflow";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
 import { GitHubIcon, GitLabIcon } from "@/stories/tool-marks";
 
-import { placeLevel } from "./level-kinds";
+import { structureLevel } from "./level-kinds";
 import { LevelActions, type LevelActionsProps } from "./LevelActions";
-import type { PlaceIdentity } from "./place-header-parts";
-import { PlaceLevelHeader } from "./PlaceLevelHeader";
+import type { StructureIdentity } from "./structure-header-parts";
+import { StructureLevelHeader } from "./StructureLevelHeader";
 import { WorkLevelLink } from "./WorkLevelLink";
 
-const TEAM = placeLevel("gh:a@ingest");
+const TEAM = structureLevel("github.team.ingest");
 const GITHUB = { name: "GitHub", mark: GitHubIcon };
 
 const showOnly = fn();
@@ -27,14 +27,14 @@ const PLACE_ACTIONS = {
 } satisfies LevelActionsProps;
 
 /** The team that a lead looks at before the weekly meeting. */
-const INGEST: PlaceIdentity = {
-	place: { name: "ingest", icon: UsersRoundIcon, mark: GitHubIcon },
+const INGEST: StructureIdentity = {
+	structure: { name: "ingest", icon: UsersRoundIcon, mark: GitHubIcon },
 	kind: "Team",
 	parents: [
 		{
-			key: "gh:a",
+			key: "github.organization.tidewater",
 			name: "tidewater-project",
-			link: <WorkLevelLink level={placeLevel("gh:a")} />,
+			link: <WorkLevelLink level={structureLevel("github.organization.tidewater")} />,
 		},
 	],
 	people: 6,
@@ -43,7 +43,7 @@ const INGEST: PlaceIdentity = {
 };
 
 const meta = preview.meta({
-	component: PlaceLevelHeader,
+	component: StructureLevelHeader,
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
@@ -58,7 +58,7 @@ const meta = preview.meta({
 	},
 	argTypes: {
 		path: { control: false },
-		place: { control: false },
+		structure: { control: false },
 		parents: { control: false },
 		state: { control: false },
 		actions: { control: false },
@@ -69,7 +69,7 @@ const meta = preview.meta({
 		<InLevelStack entry={TEAM} path={args.path}>
 			{(level) => (
 				<>
-					<PlaceLevelHeader {...args} {...level} />
+					<StructureLevelHeader {...args} {...level} />
 					<DrawerBody />
 				</>
 			)}
@@ -94,7 +94,7 @@ export const Default = meta.story({
 		// The last crumb is the tool's word: a team.
 		await expect(panel.getByRole("list", { name: "Path" })).toHaveTextContent(/Work.*Team/u);
 		await expect(panel.getByText("6 people")).toBeVisible();
-		// A place is not a person, so the page tools read its name.
+		// A team is not a person, so the page tools read its name.
 		await expect(name.closest("[data-agent-hidden]")).toBeNull();
 	},
 });
@@ -102,7 +102,7 @@ export const Default = meta.story({
 /** A project five groups deep in GitLab, archived and private, with a name that wraps. */
 export const DeepNesting = meta.story({
 	args: {
-		place: {
+		structure: {
 			name: "tide-gauge-readings-of-the-northern-archipelago-and-harbour-closures-winter-term-2026",
 			icon: FolderGit2Icon,
 			mark: GitLabIcon,
@@ -112,7 +112,11 @@ export const DeepNesting = meta.story({
 			(name, depth, all) => ({
 				key: all.slice(0, depth + 1).join("/"),
 				name,
-				link: <WorkLevelLink level={placeLevel(`gl:${all.slice(0, depth + 1).join("/")}`)} />,
+				link: (
+					<WorkLevelLink
+						level={structureLevel(`gitlab.group.${all.slice(0, depth + 1).join("/")}`)}
+					/>
+				),
 			}),
 		),
 		state: (
