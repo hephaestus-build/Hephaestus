@@ -13,12 +13,10 @@ public final class ScmDomainEvent {
                     PullRequestEvent,
                     PullRequestDeleted,
                     CommentEvent,
-                    CommentAuthorCorrected,
                     ReviewEvent,
                     ReviewDeleted,
                     ReviewCommentCreated,
                     ReviewCommentDeleted,
-                    ReviewCommentAuthorCorrected,
                     ReviewThreadEvent,
                     CommitCreated {}
 
@@ -142,13 +140,6 @@ public final class ScmDomainEvent {
             @Nullable String providerCommentId,
             EventContext context) implements CommentEvent {}
 
-    /**
-     * A stored comment's author changed to the person who wrote it, or to nobody when that person's data was erased.
-     * Whom the mirror named before keeps no credit for it.
-     */
-    public record CommentAuthorCorrected(
-            Long commentId, @Nullable Long authorId, EventContext context) implements Event, ContextualEvent {}
-
     public sealed interface ReviewEvent extends Event, ContextualEvent
             permits ReviewSubmitted, ReviewEdited, ReviewDismissed {
         ScmEventPayload.ReviewData review();
@@ -185,10 +176,6 @@ public final class ScmDomainEvent {
     public record ReviewCommentDeleted(
             Long commentId, Long pullRequestId, @Nullable String providerCommentId, EventContext context)
             implements Event, ContextualEvent {}
-
-    /** {@link CommentAuthorCorrected} for a review comment. */
-    public record ReviewCommentAuthorCorrected(
-            Long commentId, @Nullable Long authorId, EventContext context) implements Event, ContextualEvent {}
 
     public sealed interface ReviewThreadEvent extends Event, ContextualEvent
             permits ReviewThreadResolved, ReviewThreadUnresolved {

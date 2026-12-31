@@ -251,7 +251,6 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
 
     private void publish(
             Note note, NoteData data, boolean created, Set<String> changed, EventContext context, CommentRead read) {
-        long noteId = note.getId();
         GitLabWork parent = note.getWork();
         User author = note.getAuthor();
         if (created) {
@@ -263,12 +262,6 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
             if (author != null && parent instanceof MergeRequest mergeRequest)
                 recoverCommand(note, author, mergeRequest, data, context, read);
             return;
-        }
-        if (author != null && changed.contains("author")) {
-            events.publishEvent(
-                    note.isOnChanges()
-                            ? new ScmDomainEvent.ReviewCommentAuthorCorrected(noteId, author.getId(), context)
-                            : new ScmDomainEvent.CommentAuthorCorrected(noteId, author.getId(), context));
         }
         if (!note.isOnChanges() && !changed.isEmpty())
             events.publishEvent(
@@ -355,14 +348,10 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
         if (notes.withhold(note.getId()) == 0) return;
         // The session must hold no words that a later flush could write.
         Objects.requireNonNull(entityManager).refresh(note);
-        GitLabWork parent = note.getWork();
-        events.publishEvent(
-                note.isOnChanges()
-                        ? new ScmDomainEvent.ReviewCommentAuthorCorrected(note.getId(), null, context)
-                        : new ScmDomainEvent.CommentAuthorCorrected(note.getId(), null, context));
         Discussion discussion = note.getDiscussion();
         if (note.isOnChanges() && discussion != null && startsDiscussion(note, discussion))
-            events.publishEvent(new ScmDomainEvent.ReviewDeleted(discussion.getId(), parent.getId(), context));
+            events.publishEvent(new ScmDomainEvent.ReviewDeleted(
+                    discussion.getId(), note.getWork().getId(), context));
         log.debug("Withheld note of an erased author: noteId={}", note.getId());
     }
 }

@@ -191,7 +191,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
         write.get(20, TimeUnit.SECONDS);
 
         assertWithheld();
-        assertThat(events.inRepository(ScmDomainEvent.ReviewCommentAuthorCorrected.class, project.getId()))
+        assertThat(events.inRepository(ScmDomainEvent.ReviewDeleted.class, project.getId()))
                 .isEmpty();
     }
 
