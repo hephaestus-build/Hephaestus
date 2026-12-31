@@ -324,7 +324,7 @@ The manifest has this structure:
       "refs": {"workspaceId": 3, "connectionId": 17},
       "idMarks": {
         "account": 64, "connection": 18, "consent_decision": 40, "item": 920, "login_provider": 3,
-        "repository": 310, "repository_to_monitor": 12, "slack_message": 5120, "workspace": 5
+        "slack_message": 5120, "tool_row": 88310, "workspace": 5
       }
     },
     {
@@ -534,8 +534,10 @@ The patch does not start the workflow runtime. It stays stopped from the mainten
 Before it replays a fact, the recovery moves each ID sequence past every ID that the journal recorded.
 These are the IDs that the facts name and the `idMarks` of each fact.
 A new row thus never takes an ID that the journal recorded.
-The sequences are those of `account`, `workspace`, `connection`, `repository`, `repository_to_monitor`, `item`, `slack.message`, `consent_decision` and `login_provider`.
+The sequences are those of `account`, `workspace`, `connection`, `item`, `slack.message`, `consent_decision` and `login_provider`, and `tool_row`.
 In `idMarks`, the sequence of `slack.message` keeps the key `slack_message`.
+The rows of GitLab and GitHub take their IDs from `tool_row`.
+A fact from an earlier release can have the marks `repository` and `repository_to_monitor`. Keep these names in the manifest: the recovery counts both for `tool_row`.
 
 The recovery also keeps the next 1,000 IDs of each sequence free.
 Rows that were written after the last fact or after the backup can have these IDs.

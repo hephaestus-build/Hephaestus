@@ -103,8 +103,9 @@ GRANT USAGE ON SCHEMA public TO hephaestus_backup_reporter;
 -- here. A table or sequence on which it already holds a right keeps exactly the rights that the migration gave.
 -- A table whose rights name nobody but its owner was closed by the migration, so it stays closed.
 -- An object that hephaestus_owner owns already keeps its rights: only a migration changes them.
--- Slack and Outline keep their tables in schemas of their own. The migration that creates such a schema also gives
--- the application role USAGE on it and sets its default privileges, so this file only moves what is there.
+-- Slack, Outline, GitLab and GitHub keep their tables in schemas of their own. The migration that creates such a
+-- schema also gives the application role USAGE on it and sets its default privileges, so this file only moves what is
+-- there.
 DO $$
 DECLARE
     statement text;
@@ -112,21 +113,21 @@ DECLARE
     statements text[] := ARRAY(
         SELECT format('ALTER SCHEMA %I OWNER TO hephaestus_owner', n.nspname)
         FROM pg_namespace n
-        WHERE n.nspname IN ('partman', 'slack', 'outline') AND n.nspowner <> 'hephaestus_owner'::regrole
+        WHERE n.nspname IN ('partman', 'slack', 'outline', 'gitlab', 'github') AND n.nspowner <> 'hephaestus_owner'::regrole
         UNION ALL
         SELECT format('ALTER %s %s OWNER TO hephaestus_owner',
                       CASE c.relkind WHEN 'v' THEN 'VIEW' WHEN 'm' THEN 'MATERIALIZED VIEW' WHEN 'S' THEN 'SEQUENCE'
                                      WHEN 'f' THEN 'FOREIGN TABLE' ELSE 'TABLE' END,
                       c.oid::regclass)
         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname IN ('public', 'partman', 'slack', 'outline') AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+        WHERE n.nspname IN ('public', 'partman', 'slack', 'outline', 'gitlab', 'github') AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
           AND c.relowner <> 'hephaestus_owner'::regrole
           AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid
                           AND (d.deptype = 'e' OR (c.relkind = 'S' AND d.deptype IN ('a', 'i') AND d.refobjsubid > 0)))
         UNION ALL
         SELECT format('ALTER ROUTINE %s OWNER TO hephaestus_owner', p.oid::regprocedure)
         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-        WHERE n.nspname IN ('public', 'partman', 'slack', 'outline') AND p.proowner <> 'hephaestus_owner'::regrole
+        WHERE n.nspname IN ('public', 'partman', 'slack', 'outline', 'gitlab', 'github') AND p.proowner <> 'hephaestus_owner'::regrole
           AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid
                           AND d.deptype = 'e')
     ) || ARRAY(
@@ -134,7 +135,7 @@ DECLARE
                                      ELSE 'GRANT SELECT, INSERT, UPDATE, DELETE ON %s TO hephaestus_app' END,
                       c.oid::regclass)
         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname IN ('public', 'slack', 'outline') AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+        WHERE n.nspname IN ('public', 'slack', 'outline', 'gitlab', 'github') AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
           AND c.relowner <> 'hephaestus_owner'::regrole
           AND NOT EXISTS (SELECT FROM aclexplode(c.relacl) a WHERE a.grantee = 'hephaestus_app'::regrole)
           AND (c.relacl IS NULL OR EXISTS (SELECT FROM aclexplode(c.relacl) a WHERE a.grantee <> c.relowner))

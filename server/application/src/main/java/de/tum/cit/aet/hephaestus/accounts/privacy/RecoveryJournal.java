@@ -68,7 +68,7 @@ class RecoveryJournal {
      * Moves each ID sequence that a fact can name past every ID that the journal recorded: the IDs that the facts name
      * and the marks that the journal wrote with them. The restore undid those rows, but the journal still holds their
      * IDs, so a new row must never take one. Each sequence moves to the highest of these IDs, its restored value and
-     * its table's highest ID, plus {@link #ID_MARGIN}. It only moves forward. A restart moves it once more by the
+     * the highest ID of its tables, plus {@link #ID_MARGIN}. It only moves forward. A restart moves it once more by the
      * margin, which skips IDs and repeats none.
      */
     void reserveIds(List<Replay> declared, Map<JournalIdSequence, Long> marks) {
@@ -79,10 +79,7 @@ class RecoveryJournal {
         }
         for (var sequence : JournalIdSequence.values()) {
             jdbc.queryForObject(
-                    """
-                    SELECT setval('%1$s', GREATEST(?, (SELECT last_value FROM %1$s),
-                        (SELECT COALESCE(max(id), 0) FROM %2$s)) + ?)
-                    """.formatted(sequence.sequence(), sequence.relation()),
+                    "SELECT setval('%s', GREATEST(?, %s) + ?)".formatted(sequence.sequence(), sequence.highest()),
                     Long.class,
                     highest.getOrDefault(sequence, 0L),
                     ID_MARGIN);

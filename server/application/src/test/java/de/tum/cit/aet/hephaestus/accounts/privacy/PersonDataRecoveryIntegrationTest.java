@@ -412,7 +412,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A runtime role that cannot move an ID sequence stops the recovery before its first fact. The monitor sequence
+     * A runtime role that cannot move an ID sequence stops the recovery before its first fact. The shared sequence of the tools
      * stands for every sequence that a fact can name: the application role keeps its use of the sequence meanwhile.
      */
     @Test
@@ -423,13 +423,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                  {"kind":"ACCOUNT_SUSPENDED","refs":{"accountId":%d}}]}
                 """.formatted(blocked));
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        owner.execute("REVOKE UPDATE ON SEQUENCE public.repository_to_monitor_id_seq FROM "
-                + PostgreSQLTestContainer.APP_USER);
+        owner.execute("REVOKE UPDATE ON SEQUENCE public.tool_row_id_seq FROM " + PostgreSQLTestContainer.APP_USER);
         try {
             assertBlocked(manifest);
         } finally {
-            owner.execute("GRANT UPDATE ON SEQUENCE public.repository_to_monitor_id_seq TO "
-                    + PostgreSQLTestContainer.APP_USER);
+            owner.execute("GRANT UPDATE ON SEQUENCE public.tool_row_id_seq TO " + PostgreSQLTestContainer.APP_USER);
         }
 
         assertThat(output).contains("ID_SEQUENCES").doesNotContain("ERASURE_INCOMPLETE");
