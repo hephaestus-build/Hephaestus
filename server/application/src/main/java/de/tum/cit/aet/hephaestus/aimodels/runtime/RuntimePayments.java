@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageCallState;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStopQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -62,6 +63,7 @@ public class RuntimePayments {
     private final LlmModelResolver resolver;
     private final LlmAdmissionService admission;
     private final ModelCallOutcomes outcomes;
+    private final EmergencyStopQuery emergencyStop;
     private final JsonMapper json;
 
     /** @param workspace {@code null} for a report draft, whose {@code run} is the id of the report */
@@ -100,6 +102,11 @@ public class RuntimePayments {
 
     private static void check(boolean valid, String reason) {
         if (!valid) throw new IllegalArgumentException(reason);
+    }
+
+    /** Each model call of the runtime is reserved and sent through here. A settlement stays allowed: it stores a cost. */
+    private void requireRunning() {
+        check(!emergencyStop.isStopped(), "paused");
     }
 
     private @Nullable LlmUsageEvent existing(Attempt attempt, int number) {
@@ -148,6 +155,7 @@ public class RuntimePayments {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public JsonNode reserve(Attempt attempt, ModelRoute route, Question question) {
+        requireRunning();
         long workspace = Objects.requireNonNull(attempt.workspace());
         int input = question.input();
         var request = request(attempt, question.version(), question.role(), input);
@@ -235,6 +243,7 @@ public class RuntimePayments {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<JsonNode> reserveForInstance(Attempt attempt, long modelId, Draft draft, BooleanSupplier admitted) {
+        requireRunning();
         check(attempt.workspace() == null && attempt.review() == null, "denied");
         int input = draft.input();
         var request = request(attempt, draft.role(), draft.role(), input);
@@ -288,6 +297,7 @@ public class RuntimePayments {
     /** Permits the request once, while the instance still offers the model that the reservation froze. */
     @Transactional(propagation = Propagation.MANDATORY)
     public JsonNode dispatchForInstance(Attempt attempt, long modelId, String lease) {
+        requireRunning();
         var row = leased(attempt, lease);
         if (row.getDispatchedAt() != null || row.getCallState() != UsageCallState.OPEN) return reconcile();
         InstanceModel model = resolver.resolveInstanceModel(modelId);
@@ -346,6 +356,7 @@ public class RuntimePayments {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public JsonNode dispatch(Attempt attempt, ModelRoute route, String lease) {
+        requireRunning();
         var row = leased(attempt, lease);
         if (row.getDispatchedAt() != null || row.getCallState() != UsageCallState.OPEN) return reconcile();
         var snapshot = Objects.requireNonNull(row.getRuntimeAttempt()).required("frozen");

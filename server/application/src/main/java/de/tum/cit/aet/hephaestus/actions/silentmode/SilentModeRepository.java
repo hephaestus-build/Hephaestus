@@ -68,4 +68,29 @@ interface SilentModeRepository extends Repository<SilentMode, Long> {
             ON CONFLICT (id) DO UPDATE SET engaged = TRUE, revision = gen_random_uuid()
             """, nativeQuery = true)
     void renewRevision();
+
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.actions.silentmode.EmergencyStopState(
+                s.stoppedAt, s.releasedAt, s.revision)
+            FROM SilentMode s WHERE s.id = 1
+            """)
+    Optional<EmergencyStopState> findStop();
+
+    /** A missing row is stored with silent mode on, as it reads. Returns 0 when the instance is stopped already. */
+    @Modifying
+    @Query(value = """
+            INSERT INTO silent_mode (id, stopped_at) VALUES (1, :at)
+            ON CONFLICT (id) DO UPDATE SET stopped_at = EXCLUDED.stopped_at, released_at = NULL,
+                revision = gen_random_uuid()
+            WHERE silent_mode.stopped_at IS NULL OR silent_mode.released_at IS NOT NULL
+            """, nativeQuery = true)
+    int stop(@Param("at") Instant at);
+
+    /** Returns 0 when another change came first. */
+    @Modifying
+    @Query(value = """
+            UPDATE silent_mode SET released_at = :at, revision = gen_random_uuid()
+            WHERE id = 1 AND revision = :expected AND stopped_at IS NOT NULL AND released_at IS NULL
+            """, nativeQuery = true)
+    int release(@Param("expected") @Nullable UUID expected, @Param("at") Instant at);
 }

@@ -19,7 +19,7 @@ public enum ActionStopReason {
     SUPERSEDED,
     /** The workspace is not active: suspended, purged or gone. A later resume does not send it. */
     WORKSPACE_INACTIVE,
-    /** Silent Mode held it back. */
+    /** Silent mode or an emergency stop held it back. */
     SILENCED,
     /** Every attempt failed before a write could start. */
     ATTEMPTS_EXHAUSTED,

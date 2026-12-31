@@ -20,6 +20,7 @@ Each switch stops one kind of work:
 | Switch | What it stops | What continues |
 | --- | --- | --- |
 | Silent mode, in **Instance administration → Instance settings** | New writes to GitHub, GitLab and Slack, and all email. This includes comments, edits, approvals, reactions, Hephaestus replies, their retries, GitLab token rotation, and the revocation of a GitLab token after a disconnect. | Reviews, model calls, sync, feedback in the web app, sign-in, webhook registration and GitHub redelivery |
+| Emergency stop, in **Instance administration → Instance settings** | Everything that silent mode stops, and also reviews, conversations and their model calls. A review that runs ends. | Sync, provider deliveries, sign-in and the web app |
 | A budget of $0, or a connection turned off | Model calls that the budget pays for or that go through the connection, also the calls of running reviews | Sync, provider writes, and other budgets and connections |
 | `config.slack.enabled: false` | Slack deliveries, conversations in Slack, channel reading and Slack messages | GitHub, GitLab and Outline |
 | `server.stopped: true` | The server and the workflow runtime: the API, provider deliveries, reviews, conversations and every write | The web app and PostgreSQL |
@@ -59,29 +60,38 @@ The server also refuses the next model call of a review that already runs.
 4. To stop the reviews of a workspace, a workspace admin turns off **Review settings → Automated review → Start practice reviews**.
    No new review starts. A running review ends before its next source read or model call.
 
-To stop all model calls, stop the reviews and conversations, as the next section describes.
+To stop all model calls, use the emergency stop, as the next section describes.
 
 ## Stop reviews and conversations
 
-Reviews and conversations need a model.
-No single switch stops both and keeps the server running.
-There are two ways to stop them:
+The emergency stop ends reviews and conversations and keeps the server running.
+It does not change silent mode.
 
-- Turn off each provider, as the steps below describe.
-  This stops new model calls. A call that already runs can finish.
-  Sync, provider deliveries, writes of feedback that is already prepared, and the web app continue.
-- [Stop the server](#stop-the-server) with `server.stopped: true`.
-  This also stops the API, sign-in, sync, provider deliveries and every write.
-  Only the web app and PostgreSQL keep running, and the web app cannot load data.
+1. Open **Instance administration → Instance settings**.
+2. Select **Stop everything…**.
+3. Select **Stop everything**.
 
-To turn off each provider:
+   The **Emergency stop** card shows **On**.
+
+While the stop is on:
+
+- No review starts, and no new model call starts. A model call that already runs can finish.
+- A running review ends within seconds. It keeps the results that it has. Its other practices get no result.
+- A review that waits stays in the queue.
+- Nothing goes out to GitHub, GitLab, Slack or email.
+- The mentor says that Hephaestus is paused, without a model call.
+
+A script can start the stop with `PATCH /api/admin/settings/emergency-stop` and the body `{"stopped":true}`.
+[Call the API](./instance-admin#call-the-api) gives the access token.
+
+If only one provider causes the harm, turn off that provider:
 
 1. Open **Instance administration → AI models**.
 2. For each provider, turn off **Active** and select **Turn off provider**.
 3. If a workspace uses its own provider, ask its admin to turn off that provider.
    The switch is on the AI models page of the workspace.
 
-If you cannot turn off each provider, stop the server.
+If the emergency stop does not help, [stop the server](#stop-the-server).
 To stop only Slack, set `config.slack.enabled: false` and run `helm upgrade`.
 
 ## Stop the server
@@ -143,13 +153,14 @@ Record the action in your incident record.
 
 1. Open **Instance administration → Instance settings**.
    The **Silent mode** card shows **On**.
-2. If you set a budget of $0, open **Instance administration → AI usage**.
+2. If you used the emergency stop, check that the **Emergency stop** card shows **On**.
+3. If you set a budget of $0, open **Instance administration → AI usage**.
    The row of the workspace shows **Paused**.
-3. If you turned off providers, open **Instance administration → AI models**.
+4. If you turned off providers, open **Instance administration → AI models**.
    Each provider shows that it is off.
-4. If you stopped the server, run `kubectl --namespace <release namespace> get deployment <release>-server`.
+5. If you stopped the server, run `kubectl --namespace <release namespace> get deployment <release>-server`.
    The Deployment shows `0/0` ready replicas.
-5. If you ended every session, sign in again.
+6. If you ended every session, sign in again.
    The web app asks for a new sign-in.
 
 ## Undo
@@ -164,9 +175,16 @@ Record the action in your incident record.
    Feedback that was withheld while silent mode was on stays withheld.
    [Product reports](./product-feedback) that waited then go to GitHub.
 
-6. Restore the budgets, provider caps, connections and review settings that you changed.
-7. In your site values, restore `config.slack.enabled` and `server.stopped`.
-8. Run `helm upgrade` with your site values.
+6. To end an emergency stop, select **End the stop…** on the **Emergency stop** card, and then **End the stop**.
+
+   Hephaestus can ask you to sign in again or to confirm your passkey. Then repeat this step.
+   Reviews that waited start, if they still pass their checks.
+   A review that the stop ended does not start again. A new event or a new request can start another review.
+   Feedback that the stop held back stays withheld.
+
+7. Restore the budgets, provider caps, connections and review settings that you changed.
+8. In your site values, restore `config.slack.enabled` and `server.stopped`.
+9. Run `helm upgrade` with your site values.
 
 After you restore the affected workspace's delivery controls, a new eligible review follows its [feedback mode](/user/practice-reviews#feedback-mode).
 

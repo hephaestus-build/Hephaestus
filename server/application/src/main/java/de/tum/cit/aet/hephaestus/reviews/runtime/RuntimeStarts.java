@@ -5,15 +5,19 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStopQuery;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
@@ -47,6 +51,8 @@ class RuntimeStarts {
     private final RuntimeClient client;
     private final RunOutcomes outcomes;
     private final KnownWork known;
+    private final ReviewTermination termination;
+    private final EmergencyStopQuery emergencyStop;
     private final Clock clock;
     private final JsonMapper json;
 
@@ -55,6 +61,9 @@ class RuntimeStarts {
     @WorkspaceAgnostic("Finds the workspaces with a review to start; each run is read and started in its own")
     public void dispatch() {
         for (long workspace : reviews.unfinishedReviewWorkspaces()) {
+            // A stop that began and ended between two passes still ends what ran.
+            emergencyStop.endedUntil().ifPresent(until -> stopRunning(workspace, until));
+            if (emergencyStop.isStopped()) continue;
             for (var run : transactions.writeOfWorkspace(
                     workspace, () -> runs.pending(workspace, clock.instant().minusSeconds(60)))) {
                 try {
@@ -65,6 +74,24 @@ class RuntimeStarts {
                             run,
                             unavailable.getClass().getSimpleName());
                 }
+            }
+        }
+    }
+
+    private void stopRunning(long workspace, Instant until) {
+        for (var review : transactions.writeOfWorkspace(workspace, () -> reviews.runningSince(workspace, until))) {
+            try {
+                transactions.writeOfWorkspace(workspace, () -> {
+                    termination.stopRunning(workspace, review);
+                    return true;
+                });
+            } catch (RuntimeException failed) {
+                log.atWarn()
+                        .addKeyValue("event.name", "review.emergency_stop.pending")
+                        .addKeyValue(StructuredLogKeys.WORKSPACE_ID, workspace)
+                        .addKeyValue(StructuredLogKeys.REVIEW_ID, review)
+                        .addKeyValue("error.type", failed.getClass().getName())
+                        .log("A running review could not be stopped yet");
             }
         }
     }
@@ -80,7 +107,9 @@ class RuntimeStarts {
         // Commit the rotation before capture. A failed or paused batch must give the next batch a turn.
         if (!transactions.writeOfWorkspace(
                 workspace,
-                () -> transactions.maintenanceBarrierLifted() && runs.rotate(workspace, run, clock.instant()) == 1))
+                () -> transactions.maintenanceBarrierLifted()
+                        && !emergencyStop.isStopped()
+                        && runs.rotate(workspace, run, clock.instant()) == 1))
             return;
         Optional<Request> proposed;
         try {
@@ -141,7 +170,7 @@ class RuntimeStarts {
         Optional<JsonNode> body;
         try {
             body = authority.held(workspace, run, held -> {
-                if (!transactions.maintenanceBarrierLifted()) return Optional.empty();
+                if (!transactions.maintenanceBarrierLifted() || emergencyStop.isStopped()) return Optional.empty();
                 held.active();
                 var review = held.review();
                 require(

@@ -190,7 +190,10 @@ export class Host {
 		for (let i = 0; ; i += 1) {
 			const result = await this.step.do(`${op}-${stable}-${i}`, policy, async () => {
 				try {
-					return JSON.stringify(await this.request(op, stable, body));
+					const answer = await this.request(op, stable, body);
+					// The emergency stop ends this run from outside, with its own reason. An end from here would
+					// give the open practices another one.
+					return !answer.ok && answer.reason === "paused" ? null : JSON.stringify(answer);
 				} catch {
 					return null;
 				}

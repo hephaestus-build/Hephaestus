@@ -67,6 +67,7 @@ Instance metadata endpoints under `/admin`, all gated by `hasAuthority('app_admi
 | `GET /admin/llm/usage` (`adminGetLlmUsageReport`) | Cross-workspace monthly LLM usage and budget report, split by purse (shared models vs each workspace's own provider). |
 | `PUT /admin/workspaces/{workspaceSlug}/llm/budget` (`adminUpdateWorkspaceLlmBudget`) | Choose a workspace's monthly budget for **shared-model** spend: an amount in `monthlyBudgetUsd`, or no limit with `{"unlimited": true}`. A null amount alone gets 422 `budget-choice-required`. There is no `DELETE` mapping. It returns 405. The workspace's cap on its own provider is a different endpoint under `/workspaces/**`, set by the workspace's own admin. |
 | `GET`/`PATCH /admin/settings/silent-mode` (`adminGetSilentMode`, `adminUpdateSilentMode`) | Read or change the instance-wide outbound delivery brake. Delivery keeps it in the table `silent_mode`. Without a row, silent mode is on. Releasing requires `If-Match` with the ETag returned by `GET`, so a stale browser cannot release a newer incident response. It also needs a recent sign-in. Engaging needs neither. Where instance administration needs a passkey, engaging accepts a check inside `adminMaxAge`, and releasing needs a new one. A change to another setting leaves the silent mode ETag unchanged. |
+| `GET`/`PATCH /admin/settings/emergency-stop` (`adminGetEmergencyStop`, `adminUpdateEmergencyStop`) | Read, start or end the emergency stop. It has its own times in the row of `silent_mode`. Without a row, the instance is not stopped. The preconditions, the sign-in and the passkey follow silent mode: only the end of the stop needs them. Audited as `EMERGENCY_STOP_CHANGED`. |
 | `GET`/`PUT /admin/settings/public-address` (`adminGetPublicAddress`, `adminConfirmPublicAddress`) | Read or confirm the public address that the database belongs to. Connections keeps one revision for the address and the hold. A change to silent mode leaves this revision unchanged. `PUT` names the configured address, needs the last `ETag` in `If-Match` and a recent sign-in, and ends a hold. Audited as `PUBLIC_ADDRESS_CONFIRMED`. |
 | `POST /admin/settings/public-address/hold` (`adminHoldProviderChanges`) | Stop changes to webhooks and tokens at the providers until the next confirmation. Needs a recent sign-in. Audited as `PROVIDER_CHANGES_HELD`. |
 
@@ -75,6 +76,18 @@ Instance metadata endpoints under `/admin`, all gated by `hasAuthority('app_admi
 [Instance administration](/admin/instance-admin#silent-mode) owns operator behavior and recovery.
 `GET /admin/settings/silent-mode` returns an ETag, and each change gives a new one. `PATCH` requires `If-Match`
 when releasing the brake. Provider gateways enforce it independently from result persistence.
+
+## Emergency stop
+
+`EmergencyStopQuery` is the read port. Three places ask it:
+
+- `RuntimePayments` refuses to reserve or send a model call with `paused`. It still stores the cost of a sent one.
+- `RuntimeStarts` ends the running reviews with `CANCELLED_BY_ADMIN` and starts none.
+- `ActionExecutor` and `InstanceEgressGuard` withhold the sends.
+
+`endedUntil()` keeps the time of the last release.
+Thus, a stop that is shorter than one pass of the scheduler still ends the reviews that ran, and an older send stays withheld.
+An engine that crashes or restarts ends no review: `RuntimeStarts` asks it for the state of the run again.
 
 ## Recent sign-in gate
 

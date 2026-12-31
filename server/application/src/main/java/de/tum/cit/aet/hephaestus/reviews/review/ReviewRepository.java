@@ -159,6 +159,13 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         long getCouldNotDetermine();
     }
 
+    /** The reviews of the runtime that run and started up to {@code until}. */
+    @Query(value = """
+        SELECT id FROM review WHERE workspace_id = :workspaceId AND kind IN ('ITEM','TRIAL') AND status = 'RUNNING'
+        AND COALESCE(CAST(checks ->> 'startedAt' AS timestamptz), '-infinity') <= :until ORDER BY id
+        """, nativeQuery = true)
+    List<UUID> runningSince(@Param("workspaceId") long workspaceId, @Param("until") Instant until);
+
     @WorkspaceAgnostic("Route unfinished reviews to their workspace before reading protected assignments")
     @Query(value = """
         SELECT DISTINCT workspace_id FROM review WHERE kind IN ('ITEM','TRIAL')

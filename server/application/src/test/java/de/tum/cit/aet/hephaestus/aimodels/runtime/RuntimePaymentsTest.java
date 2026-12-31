@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageCallState;
+import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -97,6 +98,7 @@ class RuntimePaymentsTest {
     private final LlmModelRepository catalog = mock(LlmModelRepository.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final ModelCallOutcomes outcomes = new ModelCallOutcomes(connections, catalog, meters);
+    private final EmergencyStops stop = new EmergencyStops();
     private final RuntimePayments payments = new RuntimePayments(
             ledger,
             usage,
@@ -107,6 +109,7 @@ class RuntimePaymentsTest {
             mock(LlmModelResolver.class),
             mock(LlmAdmissionService.class),
             outcomes,
+            stop,
             mapper);
     private final RuntimePayments.Attempt attempt =
             new RuntimePayments.Attempt(4L, UUID.randomUUID(), UUID.randomUUID(), "call", 1, "digest");
@@ -299,6 +302,34 @@ class RuntimePaymentsTest {
         payments.settle(attempt, receipt, "measured");
         payments.settle(attempt, receipt, "measured");
         verify(pools).learned(8L, 5, 0);
+    }
+
+    @Test
+    void shouldGrantAndSendNoCallWhileTheInstanceIsStoppedAndStillStoreTheCostOfASentOne() {
+        var row = grant();
+        var lease = row.getId().toString();
+        var question = new RuntimePayments.Question("1", "judge", 50, true, true, null);
+        stop.stop();
+
+        assertThatThrownBy(() -> payments.reserve(attempt, route, question)).hasMessage("paused");
+        assertThatThrownBy(() -> payments.dispatch(attempt, route, lease)).hasMessage("paused");
+        assertThat(row.getDispatchedAt()).as("a call that never left").isNull();
+
+        row.setDispatchedAt(Instant.EPOCH);
+        when(usage.complete(eq(row.getId()), eq(4L), any())).thenReturn(true);
+        var receipt = mapper.createObjectNode().put("lease", lease).put("end", "usable");
+        receipt.putObject("response").put("id", "call").put("digest", "actual");
+        receipt.putObject("usage")
+                .put("input", 9)
+                .put("cached", 2)
+                .put("output", 3)
+                .put("elapsedMs", 16);
+        payments.settle(attempt, receipt, "measured");
+        verify(usage).complete(eq(row.getId()), eq(4L), any());
+
+        stop.release();
+        assertThat(payments.reserve(attempt, route, question).path("lease").asString())
+                .isEqualTo(lease);
     }
 
     @Test

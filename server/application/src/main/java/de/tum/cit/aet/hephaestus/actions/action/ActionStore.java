@@ -547,6 +547,12 @@ class ActionStore {
                 row.getReadbackRef());
     }
 
+    /** Whether the action was recorded up to {@code time}. */
+    @Transactional(readOnly = true)
+    boolean recordedBy(UUID id, Instant time) {
+        return actions.existsByIdAndCreatedAtLessThanEqual(id, time);
+    }
+
     private Claim claim(AgentActionRepository.ClaimRow row) {
         return new Claim(
                 row.getId(),

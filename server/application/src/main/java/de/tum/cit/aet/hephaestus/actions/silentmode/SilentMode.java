@@ -37,6 +37,14 @@ class SilentMode {
     @Column(name = "changed_by_account_id")
     private @Nullable Long changedByAccountId;
 
+    /** When an admin stopped the instance last. The emergency stop has its own state here: it never changes silent mode. */
+    @Column(name = "stopped_at")
+    private @Nullable Instant stoppedAt;
+
+    /** When an admin ended that stop; null while it is on. */
+    @Column(name = "released_at")
+    private @Nullable Instant releasedAt;
+
     /** A new random value at each change, so each change gives a new tag. */
     @Column(name = "revision", nullable = false)
     @ColumnDefault("gen_random_uuid()")

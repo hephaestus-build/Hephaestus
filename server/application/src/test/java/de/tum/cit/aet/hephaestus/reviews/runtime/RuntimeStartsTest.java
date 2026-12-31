@@ -11,8 +11,10 @@ import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import java.time.Clock;
 import java.time.Instant;
@@ -48,6 +50,8 @@ class RuntimeStartsTest {
                 client,
                 outcomes,
                 mock(KnownWork.class),
+                mock(ReviewTermination.class),
+                EmergencyStops.NEVER,
                 Clock.systemUTC(),
                 json);
         var review = Review.builder().workspaceId(7).id(UUID.randomUUID()).build();

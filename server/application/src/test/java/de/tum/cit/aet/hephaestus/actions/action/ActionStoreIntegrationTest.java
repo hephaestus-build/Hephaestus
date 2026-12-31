@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.actions.action.thread.ThreadMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.adapter.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStopQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -104,7 +105,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 context.getBean(ObjectMapper.class),
                 context.getBean(Workspaces.class),
                 context.getBean(ActionKinds.class),
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(),
+                context.getBean(EmergencyStopQuery.class));
     }
 
     @Test

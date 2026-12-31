@@ -1026,4 +1026,6 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
            AND (workspace_id IN (:workspaceIds) OR workspace_id IS NULL)
         """, nativeQuery = true)
     List<EvaluationWork.Row> findEvaluationWork(@Param("workspaceIds") List<Long> workspaceIds);
+
+    boolean existsByIdAndCreatedAtLessThanEqual(UUID id, Instant time);
 }

@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelCo
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStopQuery;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -219,7 +220,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private ActionExecutor executor() {
         return new ActionExecutor(
-                store, mapper, context.getBean(Workspaces.class), adapters(), new SimpleMeterRegistry());
+                store, mapper, context.getBean(Workspaces.class), adapters(), new SimpleMeterRegistry(), context.getBean(EmergencyStopQuery.class));
     }
 
     /** Raises the barrier as a restore does, and sets aside the live rows that earlier tests left. */

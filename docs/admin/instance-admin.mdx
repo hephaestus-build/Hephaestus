@@ -316,6 +316,12 @@ After a deployment with silent mode on, follow [Prove silence, then turn off sil
    If your account must verify with a passkey, turning silent mode off needs a verification from the last 5 minutes.
    Turning it on accepts a verification from the last 6 hours, or from the time in [`adminMaxAge`](./passkeys).
 
+## Emergency stop
+
+The emergency stop ends running reviews and stops new reviews, conversations, model calls and sends.
+It is apart from silent mode, and neither changes the other.
+[Stop reviews and conversations](./contain-an-incident#stop-reviews-and-conversations) has the steps and the effects.
+
 ## Public address
 
 The database keeps the public address that its webhooks and tokens at GitHub, GitLab, Slack and Outline belong to.

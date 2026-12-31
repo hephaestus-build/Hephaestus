@@ -258,7 +258,7 @@ final class DeclaredActionAdapter implements ActionAdapter {
             case NOT_CONFIGURED -> "The tool is not set up for the action.";
             case WITHDRAWN, SUPERSEDED -> "The action was no longer allowed or wanted.";
             case WORKSPACE_INACTIVE -> "The workspace is not active.";
-            case SILENCED -> "Silent Mode held the action back.";
+            case SILENCED -> "Silent Mode or an emergency stop held the action back.";
             case ATTEMPTS_EXHAUSTED -> "The tool did not take the action in any attempt.";
             case EXPIRED, RESTORE_HELD -> "The action was no longer timely.";
             case ABSENT -> "The action is not in the tool.";

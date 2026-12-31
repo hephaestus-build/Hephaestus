@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +27,17 @@ class OutboundEgressGuardTest extends BaseUnitTest {
     @Test
     void shouldRefuseDeliveryWhenTheRestoreBarrierIsUp() {
         assertRefused(EgressGuards.of(() -> false, () -> true));
+    }
+
+    @Test
+    void shouldRefuseDeliveryOnlyWhileTheEmergencyStopIsOn() {
+        var stop = new EmergencyStops();
+        var guard = EgressGuards.of(stop);
+
+        stop.stop();
+        assertRefused(guard);
+        stop.release();
+        assertThat(guard.deliveryAllowed("test")).isTrue();
     }
 
     @Test

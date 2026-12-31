@@ -109,7 +109,7 @@ public class SilentModeService implements SilentModeQuery {
      * Share-locks the acting admin's account before the row of silent mode, the order in which an erasure takes them,
      * and refuses the change unless the account is still active.
      */
-    private void lockActingAdmin(long actor) {
+    void lockActingAdmin(long actor) {
         if (!accounts.holdActiveAccount(actor)) {
             throw new AccessDeniedException("The acting account is no longer active");
         }

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.actions.adapter.ReviewCommandReplyAdapter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -30,12 +31,14 @@ import tools.jackson.databind.json.JsonMapper;
 class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
     private static final long WORKSPACE = 42;
     private static final ActionResult WITHHELD = new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);
+    private static final ActionResult SILENCED = new ActionResult.Cancelled(ActionStopReason.SILENCED);
     private static final ActionResult WAITS = new ActionResult.Defer(ActionExecutor.UNTIL_RESUME);
 
     private static final ActionResult PAUSED = new ActionResult.ToolPaused(ActionExecutor.UNTIL_RESUME);
 
     private final ActionStore store = mock(ActionStore.class);
     private final Workspaces workspaces = WorkspaceSummaryFixtures.active(WORKSPACE);
+    private final EmergencyStops stop = new EmergencyStops();
     private final AtomicBoolean executed = new AtomicBoolean();
     private final AtomicBoolean toolPaused = new AtomicBoolean();
 
@@ -213,6 +216,33 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
         assertThat(executed).isFalse();
     }
 
+    @Test
+    void shouldSendNothingThatWasRecordedUpToTheEndOfAnEmergencyStop() {
+        when(store.recordedBy(any(), any())).thenReturn(true);
+        stop.stop();
+        assertThat(run(InactiveWorkspace.WITHHELD, false, this::write)).isEqualTo(SILENCED);
+        assertThat(run(InactiveWorkspace.WAITS, false, this::write)).isEqualTo(WAITS);
+        assertThat(run(InactiveWorkspace.WITHHELD, true, this::write))
+                .as("a write that may have started is read back after the stop")
+                .isEqualTo(WAITS);
+
+        stop.release();
+        assertThat(run(InactiveWorkspace.WITHHELD, false, this::write))
+                .as("the end of the stop does not send it")
+                .isEqualTo(SILENCED);
+        assertThat(executed).isFalse();
+        assertThat(run(InactiveWorkspace.WAITS, false, this::write)).isEqualTo(new ActionResult.Done(null));
+    }
+
+    @Test
+    void shouldSendWhatIsRecordedAfterTheEndOfAnEmergencyStop() {
+        when(store.recordedBy(any(), any())).thenReturn(false);
+        stop.stop();
+        stop.release();
+
+        assertThat(run(InactiveWorkspace.WITHHELD, false, this::write)).isEqualTo(new ActionResult.Done(null));
+    }
+
     private ActionResult write(ActionAttempt attempt) {
         if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
         executed.set(true);
@@ -281,7 +311,8 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
                 JsonMapper.builder().build(),
                 workspaces,
                 ActionTestSupport.adapters(execute),
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(),
+                stop);
         return executor.run(
                 new ActionStore.Claim(
                         UUID.randomUUID(),

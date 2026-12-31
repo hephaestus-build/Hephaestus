@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelJoinActions;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStopQuery;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -98,7 +99,8 @@ public final class ActionTestSupport {
                 context.getBean(ObjectMapper.class),
                 context.getBean(Workspaces.class),
                 adapters(context, replacement),
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(),
+                context.getBean(EmergencyStopQuery.class));
     }
 
     /** Uses the real restore checks and store with one test-owned provider adapter, including its end callback. */

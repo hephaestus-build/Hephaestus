@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.Throttle
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.SQLTimeoutException;
@@ -176,7 +177,8 @@ class ActionExecutorTest extends BaseUnitTest {
                 JsonMapper.builder().build(),
                 WorkspaceSummaryFixtures.active(42L),
                 adapters(attempt -> new ActionResult.Done(null)),
-                meters);
+                meters,
+                EmergencyStops.NEVER);
 
         assertThat(meters.get(CoreMetrics.ACTION_ENDED).tag("kind", "EMAIL").counters())
                 .as("no series for an end that no alert reads")
@@ -427,6 +429,7 @@ class ActionExecutorTest extends BaseUnitTest {
                 WorkspaceSummaryFixtures.active(42L),
                 adapters(execute),
                 new SimpleMeterRegistry(),
+                EmergencyStops.NEVER,
                 lease);
     }
 

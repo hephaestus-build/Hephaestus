@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.actions.action;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStopQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
@@ -96,6 +97,7 @@ public class ActionExecutor implements SmartLifecycle {
     private final ActionStore store;
     private final ObjectMapper mapper;
     private final Workspaces workspaces;
+    private final EmergencyStopQuery emergencyStop;
     private final Map<ActionKind, ActionAdapter> adapters = new HashMap<>();
     private final MeterRegistry meters;
     private final ActionOwners owners;
@@ -112,8 +114,13 @@ public class ActionExecutor implements SmartLifecycle {
 
     @Autowired
     public ActionExecutor(
-            ActionStore store, ObjectMapper mapper, Workspaces workspaces, ActionKinds kinds, MeterRegistry meters) {
-        this(store, mapper, workspaces, List.copyOf(kinds.adapters()), meters, LEASE);
+            ActionStore store,
+            ObjectMapper mapper,
+            Workspaces workspaces,
+            ActionKinds kinds,
+            MeterRegistry meters,
+            EmergencyStopQuery emergencyStop) {
+        this(store, mapper, workspaces, List.copyOf(kinds.adapters()), meters, emergencyStop, LEASE);
     }
 
     ActionExecutor(
@@ -121,8 +128,9 @@ public class ActionExecutor implements SmartLifecycle {
             ObjectMapper mapper,
             Workspaces workspaces,
             List<ActionAdapter> adapters,
-            MeterRegistry meters) {
-        this(store, mapper, workspaces, adapters, meters, LEASE);
+            MeterRegistry meters,
+            EmergencyStopQuery emergencyStop) {
+        this(store, mapper, workspaces, adapters, meters, emergencyStop, LEASE);
     }
 
     /** @param lease how long a claim holds its action, and so the longest an attempt holds its slot */
@@ -132,8 +140,10 @@ public class ActionExecutor implements SmartLifecycle {
             Workspaces workspaces,
             List<ActionAdapter> adapters,
             MeterRegistry meters,
+            EmergencyStopQuery emergencyStop,
             Duration lease) {
         this.lease = lease;
+        this.emergencyStop = emergencyStop;
         this.store = store;
         this.mapper = mapper;
         this.workspaces = workspaces;
@@ -451,7 +461,7 @@ public class ActionExecutor implements SmartLifecycle {
     }
 
     /**
-     * The result of an action that its workspace or the provider of its tool stops now; null when it may run. The
+     * The result of an action that the instance, its workspace or the provider of its tool stops now; null when it may run. The
      * workspace decides first, so an admin's pause withholds an action also while the provider pauses the tool.
      *
      * @param mayHaveWritten a write of the action may have reached the provider, and no readback settled it
@@ -459,6 +469,16 @@ public class ActionExecutor implements SmartLifecycle {
     private @Nullable ActionResult stopped(
             ActionStore.Claim claim, ActionAdapter adapter, JsonNode payload, boolean mayHaveWritten) {
         Long workspace = claim.workspaceId();
+        var ended = emergencyStop.endedUntil();
+        // What an adapter withholds from an inactive workspace, the emergency stop withholds too, and its end does not
+        // send it. What waits for a resume, such as the removal of a copy, waits for the end of the stop.
+        if (ended.isPresent() && store.recordedBy(claim.id(), ended.get())) {
+            var rule = adapter.whileInactive(claim.idempotencyKey(), payload);
+            if (rule == InactiveWorkspace.WITHHELD && !mayHaveWritten)
+                return new ActionResult.Cancelled(ActionStopReason.SILENCED);
+            if (rule != InactiveWorkspace.ADAPTER_DECIDES && emergencyStop.isStopped())
+                return new ActionResult.Defer(UNTIL_RESUME);
+        }
         if (workspace != null
                 && workspaces.find(workspace).filter(WorkspaceFacts::active).isEmpty()) {
             switch (adapter.whileInactive(claim.idempotencyKey(), payload)) {

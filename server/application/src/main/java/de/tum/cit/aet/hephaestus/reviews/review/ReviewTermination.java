@@ -81,12 +81,27 @@ public class ReviewTermination {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean cancel(long workspaceId, UUID reviewId) {
+        return cancel(
+                reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow(), ReviewStopReason.CANCELLED);
+    }
+
+    /**
+     * Ends a review that the emergency stop meets while it runs. Its results stay. Nothing carries its other practices,
+     * so the end of the stop does not start it again. A review that waits is not ended.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void stopRunning(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
+        if (review.getStatus() == ReviewStatus.RUNNING) cancel(review, ReviewStopReason.CANCELLED_BY_ADMIN);
+    }
+
+    private boolean cancel(Review review, ReviewStopReason reason) {
         if (review.getStatus().isTerminal()) return false;
         if (!review.requestCancel()) return true;
-        events.publishEvent(new ReviewCancellationRequested(reviewId, workspaceId, ReviewStopReason.CANCELLED));
-        if (!readinessEdge.hasOpenRun(workspaceId, reviewId))
-            closure.close(review, ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED, clock.instant());
+        long workspaceId = review.getWorkspaceId();
+        events.publishEvent(new ReviewCancellationRequested(review.getId(), workspaceId, reason));
+        if (!readinessEdge.hasOpenRun(workspaceId, review.getId()))
+            closure.close(review, ReviewStatus.CANCELLED, reason, clock.instant());
         return true;
     }
 

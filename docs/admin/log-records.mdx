@@ -215,6 +215,8 @@ Each record has an `event.name`.
 | `event.name` | Emitted when | Fields |
 | --- | --- | --- |
 | `practice_review.ended` | A review reaches its terminal status | `review.id`, `review.status`, `review.reason` |
+| `instance.emergency_stop.changed` | An admin starts or ends the emergency stop. It is a warning | `instance.stopped`, `account.id` |
+| `review.emergency_stop.pending` | The emergency stop could not end a running review. The next pass tries again after 2 seconds. It is a warning | `workspace.id`, `review.id`, `error.type` |
 | `feedback.package.not_sent` | A writer stops before it sends a package or confirms that it discarded the drafts | `integration.kind`, `workspace.id`, `item.id`, `feedback.reason` |
 | `feedback.copy.settled` | Feedback reaches a destination's final state | `feedback.id`, `review.id`, `feedback.destination`, `feedback.state`, `feedback.reason` |
 | `conversation.turn.ended` | An attempt of a conversation turn ends | `turn.id`, `turn.attempt`, `turn.outcome`, `turn.surface` (`app`, `slack`, `system`) |
