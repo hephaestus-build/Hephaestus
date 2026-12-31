@@ -62,7 +62,7 @@ class WorkItemRowRepository {
     private static final String MERGED = "i.status='merged'";
     // The checks belong to the code: a reader without the files does not learn their result. Only a failure is read
     // here: while a run waits for an approval, a stored failure still holds, and no list calls the checks passed.
-    private static final String CHECKS = "(CASE WHEN readable.files=1 THEN i.checks END)";
+    private static final String CHECKS = "(CASE WHEN " + ReadableItems.FILES + " THEN i.checks END)";
     /** Failed checks come before everything that open work can wait for, except its author. */
     private static final String STATUS = "(CASE WHEN i.status IN ('review','merge','open') AND " + CHECKS
             + "='FAILURE' THEN 'failed' WHEN i.status='no_reply' THEN 'open' ELSE i.status END)";
@@ -680,7 +680,6 @@ class WorkItemRowRepository {
             values.put("workspaceId", reader.workspaceId());
             var grants = ReadableItems.Grants.of(reader.grants());
             numbers.putAll(grants.numbers());
-            words.putAll(grants.words());
             if (period) {
                 values.put("from", Objects.requireNonNull(filter.from()));
                 values.put("to", Objects.requireNonNull(filter.to()));
@@ -809,22 +808,23 @@ class WorkItemRowRepository {
                     + " JOIN item root ON root.workspace_id=:workspaceId AND root.listed"
                     + " AND root.source_id=readable.repository_id"
                     + " AND root.kind='" + ScmItemEvents.REPOSITORY.value() + "'"
+                    + " JOIN LATERAL (VALUES ('" + ScmItemEvents.ISSUE.value() + "',readable.issues),(" + PULL
+                    + ",readable.changes)) AS granted(kind,level) ON granted.level>0"
                     + " WHERE (CAST(:types AS text[]) IS NULL"
-                    + " OR (root.source_tool||':'||readable.kind)=ANY(CAST(:types AS text[])))"
+                    + " OR (root.source_tool||':'||granted.kind)=ANY(CAST(:types AS text[])))"
                     + " AND (CAST(:places AS text[]) IS NULL OR " + PLACE + "=ANY(CAST(:places AS text[])))"
                     + " AND (CAST(:teams AS bigint[]) IS NULL OR " + OF_TEAMS.formatted("teams")
                     + " OR " + OF_TEAMS.formatted("groups") + ")"
-                    + " AND (NOT :changes OR readable.kind=" + PULL + ")"
+                    + " AND (NOT :onlyChanges OR granted.kind=" + PULL + ")"
                     // Without the files it is not known that the checks failed, so that is not zero.
-                    + " AND (NOT :checks OR readable.files=1)";
+                    + " AND (NOT :checks OR granted.level=2)";
             var asked = session.createNativeQuery(sql, Long.class)
                     .setParameter("workspaceId", values.get("workspaceId"))
-                    .setParameter("changes", changes)
+                    .setParameter("onlyChanges", changes)
                     .setParameter("checks", query.all("status").equals(List.of("failed")))
                     .setParameter("types", words.get("types"), String[].class)
-                    .setParameter("places", words.get("places"), String[].class)
-                    .setParameter("kinds", words.get("kinds"), String[].class);
-            for (var name : List.of("repositories", "files", "teams", "groups"))
+                    .setParameter("places", words.get("places"), String[].class);
+            for (var name : List.of("repositories", "issues", "changes", "teams", "groups"))
                 asked.setParameter(name, numbers.get(name), Long[].class);
             return asked.getSingleResult() > 0;
         }
