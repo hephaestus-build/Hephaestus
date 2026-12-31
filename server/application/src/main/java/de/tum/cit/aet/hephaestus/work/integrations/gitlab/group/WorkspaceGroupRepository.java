@@ -56,4 +56,16 @@ public interface WorkspaceGroupRepository extends JpaRepository<WorkspaceGroup, 
             SELECT group_id FROM released ORDER BY group_id
             """)
     List<Long> release(@Param("workspaceId") long workspaceId, @Param("connectionId") @Nullable Long connectionId);
+
+    /** Deletes what the workspace set for a group that lies neither at nor below a group that it holds. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            WITH RECURSIVE reached AS (
+                SELECT held.group_id AS id FROM gitlab.workspace_group held WHERE held.workspace_id = :workspaceId
+                UNION
+                SELECT g.id FROM gitlab."group" g JOIN reached r ON g.parent_group_id = r.id)
+            DELETE FROM gitlab.workspace_group_settings s
+            WHERE s.workspace_id = :workspaceId AND NOT EXISTS (SELECT FROM reached r WHERE r.id = s.group_id)
+            """, nativeQuery = true)
+    int deleteUnreachedSettings(@Param("workspaceId") long workspaceId);
 }
