@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -45,6 +46,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -594,6 +597,58 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         // Only a merge request has stages, and this reader may read none: that is not zero.
         assertThat(asList(as(workspace, account, "/counts?by=stage").get("groups")))
                 .isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldOpenAnIssueOnlyForAReaderOfItsRepository(IdentityProviderType type) {
+        boolean gitLab = type == IdentityProviderType.GITLAB;
+        provider = gitLab ? ensureGitLabProvider() : ensureGitHubProvider();
+        User reader =
+                userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "issue-reader", provider));
+        Workspace workspace = createWorkspace("work-issue", "Work issue", "work-issue", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        Repository repository = repository();
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        listed(workspace, repository, reader);
+        if (gitLab) access(repository, "PRIVATE", "PRIVATE", "PRIVATE");
+        long account = signedIn(reader);
+        var at = Instant.parse("2026-12-22T09:00:00Z");
+        var issue = new Issue();
+        issue.setNativeId(nativeIds.incrementAndGet());
+        issue.setProviderId(repository.getProviderId());
+        issue.setRepository(repository);
+        issue.setAuthor(reader);
+        issue.setNumber(2);
+        issue.setTitle("A question");
+        issue.setState(Issue.State.CLOSED);
+        issue.setCreatedAt(at);
+        issue.setUpdatedAt(at);
+        issue.setClosedAt(at);
+        long stored = Objects.requireNonNull(issues.saveAndFlush(issue).getId());
+        long space = Objects.requireNonNull(workspace.getId());
+        var root = index.importRoot(
+                new ItemRegistration(space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.getId()), null),
+                WorkspaceTestFixtures.sourceId(space));
+        String id = Long.toString(index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, stored, root.itemId()))
+                .itemId());
+
+        assertThat(as(workspace, account, "/items/" + id))
+                .hasEntrySatisfying("item", item -> assertThat(asMap(item)).containsEntry("id", id))
+                .hasEntrySatisfying(
+                        gitLab ? "gitlab" : "github",
+                        detail -> assertThat(detail).isNotNull());
+
+        listed(workspace, repository);
+        http.get()
+                .uri(WORK + "/items/" + id, workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
     }
 
     @Test
