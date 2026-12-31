@@ -66,7 +66,7 @@ export function LiveReviewContent({
 	const { state, review, stoppable } = live;
 	const selected = state.status === "ready" ? selectionAt(state.review, place ?? kept) : undefined;
 	const select = (next?: Selection) => {
-		const target = { step: undefined, part: undefined, ...selectionAddress(next) };
+		const target = { step: undefined, ...selectionAddress(next) };
 		(onPlaceChange ?? keep)(target);
 	};
 	const check =

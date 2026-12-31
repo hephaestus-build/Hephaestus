@@ -359,8 +359,6 @@ export function liveReview({ review, feeds, results, costs }: LiveReviewInput) {
 		tokens: runs.reduce((sum, run) => sum + (run.tokens ?? 0), 0),
 		runs,
 		checks,
-		partsLabel: "Parts of the work",
-		parts: [],
 	};
 	return { data, histories };
 }
@@ -399,9 +397,6 @@ export function selectionAddress(selected: Selection | undefined) {
 		case "step": {
 			return { step: `${selected.run}/${selected.id}` };
 		}
-		case "part": {
-			return { part: selected.id };
-		}
 		case undefined: {
 			return {};
 		}
@@ -409,10 +404,10 @@ export function selectionAddress(selected: Selection | undefined) {
 }
 
 export function selectionAt(
-	review: Pick<LiveReviewData, "runs" | "checks" | "parts">,
-	address: { step?: string; part?: string },
+	review: Pick<LiveReviewData, "runs" | "checks">,
+	address: { step?: string },
 ): Selection | undefined {
-	const { step: value, part } = address;
+	const { step: value } = address;
 	if (value !== undefined) {
 		if (review.checks.some((check) => check.id === value)) {
 			return { kind: "check", id: value };
@@ -424,7 +419,5 @@ export function selectionAt(
 				: { kind: "step", run: run.id, id: value.slice(run.id.length + 1) };
 		}
 	}
-	return part !== undefined && review.parts.some((item) => item.id === part)
-		? { kind: "part", id: part }
-		: undefined;
+	return undefined;
 }
