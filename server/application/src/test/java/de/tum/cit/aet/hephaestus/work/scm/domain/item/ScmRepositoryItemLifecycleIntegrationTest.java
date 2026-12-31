@@ -470,7 +470,10 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                         Long.class,
                         issue))
                 .containsExactly(first.getConnectionId());
-        assertThatThrownBy(() -> access.authorize(space, first.getConnectionId(), repository))
+        assertThatThrownBy(() -> access.authorize(
+                        space,
+                        first.getConnectionId(),
+                        stored.repository(repository.getId()).orElseThrow()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         denied -> assertThat(denied.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
