@@ -151,9 +151,9 @@ function withdrawLongCommits(evidence: Read[]) {
 	if (!apart) {
 		return { apart, note: "" };
 	}
-	for (const [index, read] of evidence.entries()) {
-		if (read.receipt.scope === "commits") {
-			evidence[index] = { receipt: read.receipt, pages: [] };
+	for (const [index, part] of evidence.entries()) {
+		if (part.receipt.scope === "commits") {
+			evidence[index] = { receipt: part.receipt, pages: [] };
 		}
 	}
 	return {
