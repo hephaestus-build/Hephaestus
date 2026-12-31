@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -644,6 +645,67 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         return asList(page.get("content")).stream()
                 .map(row -> String.valueOf(asMap(row).get("id")))
                 .toList();
+    }
+
+    /** An old or stopped listing proves nothing: the reader can have lost the access since. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldShowWorkOnlyWhileTheLastCompleteListingOfItsReadersIsRecent(IdentityProviderType type) {
+        boolean gitHub = type == IdentityProviderType.GITHUB;
+        provider = gitHub ? ensureGitHubProvider() : ensureGitLabProvider();
+        User reader = userRepository.save(
+                TestUserFactory.createUser(nativeIds.incrementAndGet(), "listing-reader", provider));
+        Workspace workspace = createWorkspace("work-listing", "Listing", "work-listing", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        Place place = repository();
+        connect(workspace, place);
+        if (!gitHub) access(place, "PRIVATE", "PRIVATE", "PRIVATE");
+        String shown = pull(workspace, place, reader, 1, "Listed", "2026-12-22T09:00:00Z", Map.of());
+        long account = signedIn(reader);
+
+        listed(workspace, place, reader);
+        assertShown(workspace, account, shown);
+        WorkspaceTestFixtures.stoppedListing(jdbc, place.id());
+        assertShown(workspace, account);
+        listed(workspace, place, reader);
+        assertShown(workspace, account, shown);
+        WorkspaceTestFixtures.listReaders(jdbc, List.of(place.id()), Duration.ofHours(49));
+        assertShown(workspace, account);
+    }
+
+    private void assertShown(Workspace workspace, long account, String... items) {
+        String period = "from=2026-12-21&to=2026-12-28";
+        assertThat(listedIds(asMap(as(workspace, account, "/overview?" + period).get("items"))))
+                .containsExactly(items);
+        String type =
+                provider.getType() == IdentityProviderType.GITHUB ? "github.pull_request" : "gitlab.merge_request";
+        assertThat(listedIds(as(workspace, account, "/items?type=" + type))).containsExactly(items);
+        assertThat(asList(as(workspace, account, "/counts?by=type&type=" + type).get("groups")))
+                .hasSize(items.length);
+    }
+
+    @Test
+    void shouldRefuseWorkToAnonymousReadersAndToPeopleOutsideTheWorkspace() {
+        persistUser("testuser");
+        Workspace workspace = createWorkspace(
+                "work-outside", "Outside", "work-outside", AccountType.ORG, persistUser("work-outside-owner"));
+        String period = "from=2026-12-21&to=2026-12-28";
+        for (String path : List.of(
+                "/overview?" + period,
+                "/items?type=github.pull_request",
+                "/items/1",
+                "/counts?type=github.pull_request",
+                "/durations?measure=merge&" + period)) {
+            get(workspace, path).expectStatus().isNotFound().expectBody(Void.class);
+            http.get()
+                    .uri(WORK + path, Objects.requireNonNull(workspace.getWorkspaceSlug()))
+                    .exchange()
+                    .expectStatus()
+                    .value(status -> assertThat(status).as(path).isIn(401, 403))
+                    .expectBody(Void.class);
+        }
     }
 
     private List<String> ids(Workspace workspace) {
