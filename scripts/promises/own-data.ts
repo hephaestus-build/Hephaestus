@@ -46,7 +46,11 @@ export async function nothingStored(texts: Readonly<Record<string, string>>): Pr
 			const { length } = await stored(texts);
 			return length === 0 ? true : undefined;
 		});
-	} catch {
+	} catch (error) {
+		// Only the end of the wait says that a text is left. A search that failed says nothing about the texts.
+		if (!(error instanceof assert.AssertionError)) {
+			throw error;
+		}
 		assert.deepEqual(await stored(texts), []);
 	}
 }

@@ -12,26 +12,33 @@ const STATE = process.env.HEPHAESTUS_E2E_RUNTIME_STATE;
 const textOf = (value: unknown): string =>
 	value instanceof Uint8Array ? Buffer.from(value).toString("latin1") : String(value);
 
-function* rowsOf(file: string): Generator<{ table: string; text: string }> {
-	let store;
+type Row = { table: string; text: string };
+
+/** The rows of a session, or none if an erasure removes its file before or while it is read. */
+function rowsOf(file: string): Row[] {
 	try {
-		store = new DatabaseSync(file, { readOnly: true, readBigInts: true });
+		return read(file);
 	} catch (error) {
-		// An erasure removes the file.
 		if (existsSync(file)) {
 			throw error;
 		}
-		return;
+		return [];
 	}
+}
+
+function read(file: string): Row[] {
+	const store = new DatabaseSync(file, { readOnly: true, readBigInts: true });
 	try {
-		for (const { name } of store
+		return store
 			.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
-			.all()) {
-			const table = String(name);
-			for (const row of store.prepare(`SELECT * FROM "${table}"`).iterate()) {
-				yield { table, text: Object.values(row).map(textOf).join("\n") };
-			}
-		}
+			.all()
+			.flatMap(({ name }) => {
+				const table = String(name);
+				return store
+					.prepare(`SELECT * FROM "${table}"`)
+					.all()
+					.map((row) => ({ table, text: Object.values(row).map(textOf).join("\n") }));
+			});
 	} finally {
 		store.close();
 	}

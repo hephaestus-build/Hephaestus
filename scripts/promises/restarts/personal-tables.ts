@@ -49,7 +49,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"git_commit",
 		"gitlab.approval",
 		"gitlab.discussion",
-		"gitlab.group_member",
+		"gitlab.issue",
 		"gitlab.issue_assignee",
 		"gitlab.merge_request_assignee",
 		"gitlab.milestone",

@@ -78,7 +78,13 @@ async function isGone(person: Traces, account: string): Promise<void> {
 	await eventually("the end of the removal", async () => {
 		const { length } = await left(person, account);
 		return length === 0 ? true : undefined;
-	}).catch(async () => assert.deepEqual(await left(person, account), []));
+	}).catch(async (error: unknown) => {
+		// Only the end of the wait says that something is left. A search that failed says nothing about it.
+		if (!(error instanceof assert.AssertionError)) {
+			throw error;
+		}
+		assert.deepEqual(await left(person, account), []);
+	});
 }
 
 /** The texts that have a place. */
