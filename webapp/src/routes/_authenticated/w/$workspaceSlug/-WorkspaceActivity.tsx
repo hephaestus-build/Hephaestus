@@ -123,8 +123,8 @@ const OVERVIEW_LINKS = {
 	listLink: (query: string) => <WorkLevelLink level={listLevel(query)} />,
 	placeLink: (key: string) => <WorkLevelLink level={placeLevel(key)} />,
 	personLink: (key: string) => <WorkLevelLink level={personLevel(key)} />,
-	itemLink: (id: string, at?: string) => (
-		<WorkLevelLink level={itemLevel(id)} levelSearch={{ at }} />
+	itemLink: (id: string, at?: string, type?: string) => (
+		<WorkLevelLink level={itemLevel(id, type)} levelSearch={{ at }} />
 	),
 	chartLink: (chart: OverviewBlock, provider?: string) => (
 		<WorkLevelLink level={listLevel(chartLevelId({ chart, provider, query: {} }))} />

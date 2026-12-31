@@ -51,7 +51,7 @@ export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 					link: <Link {...groupLink(workspaceSlug, search, group)} />,
 				}))}
 				state={state}
-				itemLink={(id) => <WorkLevelLink level={itemLevel(id)} />}
+				itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}
 			/>
 		)
 	);

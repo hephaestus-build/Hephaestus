@@ -12,7 +12,7 @@ import type { ItemLinks, NativeWorkProps, WorkReason } from "@/integrations/defi
 import { ItemReference, useRefScope } from "@/integrations/items/ItemReference";
 import { describeRef, richDetails } from "@/integrations/items/ladder";
 import { type ReferencedWork, useWorkReference } from "@/integrations/items/work-reference";
-import { useArtwork } from "@/integrations/registry";
+import { typeOfReference, useArtwork } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import { capitalise, hasText } from "@/lib/text";
 
@@ -76,10 +76,11 @@ function Summary({
 	// Removed or disconnected work, and a name that two items in view share, do not open.
 	const { active, href } = describeRef(reference, "placed", scope);
 	const id = active ? (itemId ?? listed?.id ?? activity?.itemId ?? reference.itemId) : undefined;
-	const given = hasText(id) ? itemLink?.(id) : undefined;
+	const type = typeOfReference(reference);
+	const given = hasText(id) ? itemLink?.(id, type) : undefined;
 	let link = given;
 	if (!link && hasText(id) && workspace !== undefined) {
-		link = <WorkLink itemId={id} />;
+		link = <WorkLink itemId={id} itemType={type} />;
 	} else if (!link && hasText(href)) {
 		// Outside a workspace there is no page for the work here, so the row opens it in its tool.
 		link = <InlineLink href={href} external revealArrowOnIntent tone="inherit" />;

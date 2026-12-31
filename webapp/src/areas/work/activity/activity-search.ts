@@ -7,7 +7,7 @@ import {
 	detailStackSchema,
 } from "@/components/patterns/details/drawer/detail-stack";
 import type { Arrival } from "@/integrations/items/ArrivalTarget";
-import { parseWorkLevels, type WorkLevel } from "@/integrations/levels/level-kinds";
+import { itemOfLevel, parseWorkLevels, type WorkLevel } from "@/integrations/levels/level-kinds";
 import { pageViewSchema } from "@/lib/commands/page-view";
 import { toDayParam } from "@/lib/date-range-search";
 import { multiValue } from "@/lib/search-params";
@@ -49,7 +49,7 @@ export function workStack<TKind extends WorkStackKind>(
 			return false;
 		}
 		if (kind === "item") {
-			return WORK_ITEM_ID.test(id);
+			return WORK_ITEM_ID.test(itemOfLevel(id).id);
 		}
 		if (kind === "activity") {
 			return isActivityCategory(id) && (!opensPeople || context.person !== undefined);
