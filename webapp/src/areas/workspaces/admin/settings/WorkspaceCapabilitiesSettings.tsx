@@ -58,20 +58,7 @@ export function WorkspaceCapabilitiesSettings({
 							.
 						</div>
 						<div>
-							Hide nonmembers in{" "}
-							<InlineLink
-								tone="prose"
-								render={
-									<Link
-										to="/w/$workspaceSlug/work"
-										params={{ workspaceSlug }}
-										search={{ view: "workspace" }}
-									/>
-								}
-							>
-								Work
-							</InlineLink>
-							. Show them again in{" "}
+							Show hidden nonmembers again in{" "}
 							<InlineLink
 								tone="prose"
 								render={

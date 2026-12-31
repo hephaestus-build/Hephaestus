@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateKind;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
@@ -43,6 +42,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.LookupPresence;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;

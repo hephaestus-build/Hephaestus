@@ -112,8 +112,7 @@ public class DeclaredActions {
      * where the integration does, so it runs in no transaction.
      */
     public List<Offer> offered(Target target, IntegrationKind tool, Account as) {
-        List<Stored> earlier = rows.onItem(
-                target.workspaceId(), target.connectionId(), target.kind().value(), target.item());
+        List<Stored> earlier = rows.onItem(target.workspaceId(), target.connectionId(), target.kind(), target.item());
         List<Offer> offers = new ArrayList<>();
         for (var declared : catalog.of(tool)) {
             ActionDeclaration declaration = declared.declaration();
@@ -159,8 +158,7 @@ public class DeclaredActions {
         String name = proposal.name().value();
         var existing = rows.lock(target.workspaceId(), proposal.key()).orElse(null);
         if (existing != null) {
-            return existing.sameAs(
-                            tool, name, target.connectionId(), target.kind().value(), target.item())
+            return existing.sameAs(tool, name, target.connectionId(), target.kind(), target.item())
                     ? new Proposed.Accepted(proposal.key(), existing.outcome)
                     : new Proposed.Refused("The key names another action.");
         }
@@ -200,7 +198,7 @@ public class DeclaredActions {
                                             .size()
                                     == 1)
                             .filter(stored -> stored.connectionId() == target.connectionId()
-                                    && stored.itemKind().equals(target.kind().value())
+                                    && stored.itemKind().equals(target.kind())
                                     && stored.item().equals(target.item()))
                             .orElse(null);
                     if (earlier == null || earlier.nativeId() == null)
@@ -220,7 +218,7 @@ public class DeclaredActions {
                 tool,
                 name,
                 target.connectionId(),
-                target.kind().value(),
+                target.kind(),
                 target.item(),
                 targetKey,
                 now));
@@ -228,7 +226,7 @@ public class DeclaredActions {
                 proposal.key(),
                 tool,
                 target.connectionId(),
-                target.kind().value(),
+                target.kind(),
                 target.item(),
                 proposal.as(),
                 proposal.personAccountId(),
@@ -260,13 +258,7 @@ public class DeclaredActions {
     /** Every proposed action on one work, oldest first, also those whose action this release no longer declares. */
     @Transactional(readOnly = true)
     public List<ProposedAction> on(Target target) {
-        return rows
-                .onItem(
-                        target.workspaceId(),
-                        target.connectionId(),
-                        target.kind().value(),
-                        target.item())
-                .stream()
+        return rows.onItem(target.workspaceId(), target.connectionId(), target.kind(), target.item()).stream()
                 .map(DeclaredActions::view)
                 .toList();
     }
@@ -375,7 +367,7 @@ public class DeclaredActions {
 
     /** The lane of every action on one work: they reach the tool in the order of their proposals. */
     private static String lane(Target target) {
-        return lane(target.connectionId(), target.kind().value(), target.item());
+        return lane(target.connectionId(), target.kind(), target.item());
     }
 
     private static String lane(long connectionId, String itemKind, String item) {

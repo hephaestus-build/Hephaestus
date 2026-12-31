@@ -1,23 +1,21 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.label;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.dto.GitLabLabelDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -52,21 +50,13 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository gitProviderRepository;
 
-    @Autowired
-    private SharedEventRecorder eventListener;
-
     private Repository testRepository;
     private Workspace testWorkspace;
 
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        eventListener.clear();
         setupTestData();
-    }
-
-    private ProcessingContext testContext() {
-        return ProcessingContext.forSync(testWorkspace.getId(), testRepository, IdentityProviderType.GITLAB);
     }
 
     @Nested
@@ -82,7 +72,7 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
                     "2026-01-15T10:00:00Z",
                     "2026-01-15T10:00:00Z");
 
-            Label result = labelProcessor.process(dto, testRepository, testContext());
+            Label result = labelProcessor.process(dto, testRepository);
 
             assertThat(result).isNotNull();
             assertThat(result.getName()).isEqualTo("bug");
@@ -92,16 +82,13 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getUpdatedAt()).isNotNull();
             assertThat(result.getLastSyncAt()).isNotNull();
             assertThat(result.getNativeId()).isNegative(); // deterministic ID
-
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelCreated.class, testRepository.getId()))
-                    .hasSize(1);
         }
 
         @Test
         void shouldMapTitleToName() {
             GitLabLabelDTO dto = new GitLabLabelDTO(null, "enhancement", "#428BCA", null, null, null);
 
-            Label result = labelProcessor.process(dto, testRepository, testContext());
+            Label result = labelProcessor.process(dto, testRepository);
 
             assertThat(result).isNotNull();
             assertThat(result.getName()).isEqualTo("enhancement");
@@ -111,19 +98,16 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
         void shouldUpdateExistingLabel() {
             // Create
             GitLabLabelDTO createDto = new GitLabLabelDTO(null, "bug", "#FF0000", "Old description", null, null);
-            labelProcessor.process(createDto, testRepository, testContext());
-            eventListener.clear();
+            labelProcessor.process(createDto, testRepository);
 
             // Update
             GitLabLabelDTO updateDto = new GitLabLabelDTO(null, "bug", "#00FF00", "New description", null, null);
-            Label result = labelProcessor.process(updateDto, testRepository, testContext());
+            Label result = labelProcessor.process(updateDto, testRepository);
 
             assertThat(result).isNotNull();
             assertThat(result.getColor()).isEqualTo("#00FF00");
             assertThat(result.getDescription()).isEqualTo("New description");
 
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelUpdated.class, testRepository.getId()))
-                    .hasSize(1);
             assertThat(labelRepository.findAllByRepository_Id(testRepository.getId()))
                     .hasSize(1);
         }
@@ -133,8 +117,8 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
         void shouldBeIdempotent() {
             GitLabLabelDTO dto = new GitLabLabelDTO(null, "bug", "#FF0000", null, null, null);
 
-            labelProcessor.process(dto, testRepository, testContext());
-            labelProcessor.process(dto, testRepository, testContext());
+            labelProcessor.process(dto, testRepository);
+            labelProcessor.process(dto, testRepository);
 
             assertThat(labelRepository.findAllByRepository_Id(testRepository.getId()))
                     .hasSize(1);
@@ -144,7 +128,7 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
         void shouldHandleNullDescription() {
             GitLabLabelDTO dto = new GitLabLabelDTO(null, "no-desc", "#CCCCCC", null, null, null);
 
-            Label result = labelProcessor.process(dto, testRepository, testContext());
+            Label result = labelProcessor.process(dto, testRepository);
 
             assertThat(result).isNotNull();
             assertThat(result.getDescription()).isNull();
@@ -152,14 +136,14 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldReturnNullForNullDto() {
-            Label result = labelProcessor.process(null, testRepository, testContext());
+            Label result = labelProcessor.process(null, testRepository);
             assertThat(result).isNull();
         }
 
         @Test
         void shouldReturnNullForBlankTitle() {
             GitLabLabelDTO dto = new GitLabLabelDTO(null, "  ", "#FF0000", null, null, null);
-            Label result = labelProcessor.process(dto, testRepository, testContext());
+            Label result = labelProcessor.process(dto, testRepository);
             assertThat(result).isNull();
         }
 
@@ -171,8 +155,8 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
             GitLabLabelDTO groupLabel =
                     new GitLabLabelDTO("gid://gitlab/GroupLabel/999", "shared", "#FF0000", null, null, null);
 
-            labelProcessor.process(projectLabel, testRepository, testContext());
-            labelProcessor.process(groupLabel, testRepository, testContext());
+            labelProcessor.process(projectLabel, testRepository);
+            labelProcessor.process(groupLabel, testRepository);
 
             assertThat(labelRepository.findAllByRepository_Id(testRepository.getId()))
                     .hasSize(1);
@@ -183,31 +167,26 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
     class DeleteMethod {
 
         @Test
-        @DisplayName("deletes label and publishes event")
+        @DisplayName("deletes label")
         void shouldDeleteLabel() {
             GitLabLabelDTO dto = new GitLabLabelDTO(null, "to-delete", "#FF0000", null, null, null);
-            Label label = labelProcessor.process(dto, testRepository, testContext());
-            eventListener.clear();
+            Label label = labelProcessor.process(dto, testRepository);
 
             assertNotNull(label);
-            labelProcessor.delete(label.getId(), testContext());
+            labelProcessor.delete(label.getId());
 
             assertThat(labelRepository.findById(label.getId())).isEmpty();
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelDeleted.class, testRepository.getId()))
-                    .hasSize(1);
         }
 
         @Test
         void shouldHandleNullId() {
-            labelProcessor.delete(null, testContext());
+            labelProcessor.delete(null);
             // No exception thrown
         }
 
         @Test
         void shouldHandleNonExistentLabel() {
-            labelProcessor.delete(-999L, testContext());
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelDeleted.class, testRepository.getId()))
-                    .isEmpty();
+            assertThatCode(() -> labelProcessor.delete(-999L)).doesNotThrowAnyException();
         }
     }
 
@@ -239,7 +218,6 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
         testRepository.setProviderId(Objects.requireNonNull(provider.getId()));
         testRepository = repositoryRepository.save(testRepository);

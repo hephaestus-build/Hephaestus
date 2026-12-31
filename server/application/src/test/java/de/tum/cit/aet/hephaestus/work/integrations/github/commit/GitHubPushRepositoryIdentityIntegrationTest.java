@@ -134,7 +134,6 @@ class GitHubPushRepositoryIdentityIntegrationTest extends BaseIntegrationTest {
         repository.setHtmlUrl(provider.getServerUrl() + "/" + path);
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repository.setDefaultBranch("main");
-        repository.setPushedAt(Instant.parse("2026-10-01T09:00:00Z"));
         assertThat(repository.getId()).isNull();
         var saved = repositories.saveAndFlush(repository);
         assertThat(saved.getId()).isPositive();

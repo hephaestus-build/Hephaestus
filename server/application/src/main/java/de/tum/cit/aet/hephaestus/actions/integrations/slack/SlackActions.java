@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Proof;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Whose;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionName;
 import de.tum.cit.aet.hephaestus.actions.declared.ToolActions;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -24,10 +23,10 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class SlackActions implements ToolActions {
-    private static final ItemKind THREAD = new ItemKind("chat.thread");
+    private static final String THREAD = "chat.thread";
 
     /** A channel is a place and no work, so no descriptor registers this kind. */
-    private static final ItemKind CHANNEL = new ItemKind("chat.channel");
+    private static final String CHANNEL = "chat.channel";
 
     @Override
     public IntegrationKind tool() {

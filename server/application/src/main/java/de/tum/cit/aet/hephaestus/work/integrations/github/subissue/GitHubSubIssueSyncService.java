@@ -33,8 +33,9 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncMetadata;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
 import java.util.List;
@@ -165,7 +166,6 @@ public class GitHubSubIssueSyncService {
         if (parent == null) return;
         if (isStoredChildCount(parent, parent.getSubIssuesTotal(), parent.getSubIssuesCompleted())) return;
         parent.setSubIssuesCompleted(null);
-        parent.setSubIssuesPercentCompleted(null);
         issueRepository.save(parent);
     }
 
@@ -186,7 +186,6 @@ public class GitHubSubIssueSyncService {
                 || !Objects.equals(parent.getSubIssuesCompleted(), completed);
         parent.setSubIssuesTotal(total);
         parent.setSubIssuesCompleted(completed);
-        parent.setSubIssuesPercentCompleted(summary == null ? null : summary.percentCompleted());
         issueRepository.save(parent);
         return changed;
     }
@@ -281,7 +280,7 @@ public class GitHubSubIssueSyncService {
 
         if (completeRepos == targets.size() && !Thread.currentThread().isInterrupted()) {
             syncTargetProvider.updateScopeSyncTimestamp(
-                    scopeId, grant.connection(), SyncTargetProvider.SyncType.SUB_ISSUES, Instant.now());
+                    scopeId, grant.connection(), WorkspaceSyncStates.Part.SUB_ISSUES, Instant.now());
         }
 
         log.info(
@@ -553,9 +552,7 @@ public class GitHubSubIssueSyncService {
             return;
         }
 
-        if (updateParentSummary(
-                issue,
-                new SubIssuesSummaryDTO(summary.getTotal(), summary.getCompleted(), summary.getPercentCompleted()))) {
+        if (updateParentSummary(issue, new SubIssuesSummaryDTO(summary.getTotal(), summary.getCompleted()))) {
             publishProgress(issue, syncContext(issue, scopeId));
         }
 

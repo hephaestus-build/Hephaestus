@@ -4,12 +4,7 @@ import type { OwnActivitySource } from "@/api/types.gen";
 import { previousPeriod, type ActivityPeriod } from "@/areas/work/activity/activity-period";
 
 import { overviewOf, tallyOf } from "@/areas/work/activity/activity-tally";
-import {
-	ActivityGroups,
-	NativeTrends,
-	type GroupState,
-	type SummaryState,
-} from "@/areas/work/activity/ActivityGroups";
+import { ActivityGroups, type GroupState } from "@/areas/work/activity/ActivityGroups";
 
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -18,14 +13,7 @@ import { QueryErrorAlert, type ReadRetry } from "@/components/patterns/status/Qu
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import type { ActivityOverviewState } from "@/areas/work/activity/activity-buckets";
-import { TabsContent } from "@/components/ui/tabs";
-
-import type { PersonalActivityView } from "@/areas/work/activity/activity-search";
 import { ActivityTiles } from "@/areas/work/activity/ActivityTiles";
-import { ActivityViews } from "@/areas/work/activity/ActivityViews";
-import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
-import { LazyNeedsYou, LazyOpenWork } from "@/areas/work/activity/LazyActivityLists";
-import type { OpenWorkReviewNow, OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
 
 import { ActivityPeriodPicker } from "@/areas/work/activity/ActivityPeriodPicker";
 import { ActivityPeriodSection } from "@/areas/work/activity/ActivityPeriodSection";
@@ -46,23 +34,14 @@ export type ActivityAccount =
 	| { status: "none"; settingsLink?: ReactElement }
 	| { status: "ready" };
 
-/** The page starts with what waits for the reader, the charts and the table. The other views are the lists at their own address. */
-export type YourWorkView = "overview" | PersonalActivityView;
-
 export interface ActivityPageProps extends OverviewLinks {
-	view: YourWorkView;
-	onViewChange: (view: PersonalActivityView) => void;
 	toolFilter?: ReactNode;
 	itemsOnly?: boolean;
 	groups?: GroupState<OwnActivitySource>;
-	summary?: SummaryState;
 	account: ActivityAccount;
 	period: ActivityPeriod;
 	onPeriodChange: (period: ActivityPeriod) => void;
-	openWork: OpenWorkState;
 	overview: ActivityOverviewState;
-	timeline: ActivityWorkLogState;
-	reviewNow?: OpenWorkReviewNow;
 	notice?: ReactElement;
 	headingId?: string;
 	/** The charts of the page. A chart that no read gives is not drawn. */
@@ -75,20 +54,17 @@ export interface ActivityPageProps extends OverviewLinks {
 	table?: ReactNode;
 }
 
-interface OwnTrendsProps extends Pick<ActivityPageProps, "groups" | "overview" | "period"> {
-	level: 2 | 3;
-	/** The overview counts the requests in its cards and in "Activity". */
-	hideRequests?: boolean;
-}
+type OwnTrendsProps = Pick<ActivityPageProps, "groups" | "overview" | "period">;
 
-function OwnTrends({ groups, overview, period, level, hideRequests }: OwnTrendsProps) {
+/** The page counts the requests in its cards and in "Activity", so the trends leave them out. */
+function OwnTrends({ groups, overview, period }: OwnTrendsProps) {
 	if (!groups) {
 		return (
 			<>
 				<ActivityPeriodSection period={period}>
-					<ActivityTiles state={overview} hideRequests={hideRequests} />
+					<ActivityTiles state={overview} hideRequests />
 				</ActivityPeriodSection>
-				<ActivityRepositories level={level} repositories={memberRepositoryState(overview)} />
+				<ActivityRepositories level={3} repositories={memberRepositoryState(overview)} />
 			</>
 		);
 	}
@@ -111,7 +87,7 @@ function OwnTrends({ groups, overview, period, level, hideRequests }: OwnTrendsP
 				};
 				return (
 					<div className="space-y-6">
-						<ActivityTiles state={state} hideRequests={hideRequests} />
+						<ActivityTiles state={state} hideRequests />
 						<ActivityRepositories level={3} repositories={memberRepositoryState(state)} />
 					</div>
 				);
@@ -121,19 +97,13 @@ function OwnTrends({ groups, overview, period, level, hideRequests }: OwnTrendsP
 }
 
 export function ActivityPage({
-	view: requestedView,
-	onViewChange,
 	toolFilter,
 	itemsOnly = false,
 	groups,
-	summary,
 	account,
 	period,
 	onPeriodChange,
-	openWork,
 	overview,
-	timeline,
-	reviewNow,
 	notice,
 	headingId,
 	charts,
@@ -176,98 +146,38 @@ export function ActivityPage({
 			</PageLayout>
 		);
 	}
-	if (requestedView === "overview") {
-		return (
-			<WorkFrame
-				title={PAGE_LABELS.activity}
-				headingId={headingId}
-				filters={toolFilter}
-				period={
-					<ActivityPeriodPicker
-						period={period}
-						onPeriodChange={onPeriodChange}
-						updating={overview.status === "ready" && overview.stale}
-					/>
-				}
-				summary={notice}
-			>
-				<div className="space-y-8">
-					{attention}
-					<div className="space-y-3">
-						{chartsError && (
-							<QueryErrorAlert title="We could not load all charts" {...chartsError} />
-						)}
-						<WorkOverview
-							state={{ status: "ready", overview: charts }}
-							trends={
-								itemsOnly ? undefined : (
-									<Section size="md" level={3} title="Trends">
-										<OwnTrends
-											groups={groups}
-											overview={overview}
-											period={period}
-											level={3}
-											hideRequests
-										/>
-									</Section>
-								)
-							}
-							{...links}
-						/>
-					</div>
-					{table}
-				</div>
-			</WorkFrame>
-		);
-	}
-	const viewer = openWork.status === "ready" ? openWork.openWork.viewerId : undefined;
-	const userId = overview.status === "ready" ? overview.overview.userId : viewer;
-	const view = itemsOnly && requestedView !== "trends" ? "timeline" : requestedView;
 	return (
-		<PageLayout>
-			{header}
-			{notice}
-			{!itemsOnly && view === "timeline" && <LazyNeedsYou state={openWork} groups={groups} />}
-			<ActivityViews
-				view={view}
-				onViewChange={onViewChange}
-				itemsOnly={itemsOnly}
-				subject={{ people: "you", userId }}
-				timeline={timeline}
-				filters={toolFilter}
-				period={period}
-				onPeriodChange={onPeriodChange}
-				updating={
-					view === "trends"
-						? overview.status === "ready" && overview.stale
-						: timeline.status === "ready" && timeline.stale
-				}
-			>
-				<TabsContent value="trends">
-					<div className="space-y-8">
-						{!itemsOnly && (
-							<OwnTrends groups={groups} overview={overview} period={period} level={2} />
-						)}
-						{summary && <NativeTrends state={summary} period={period} />}
-					</div>
-				</TabsContent>
-				<TabsContent value="open">
-					<div className="space-y-8">
-						{groups ? (
-							<ActivityGroups state={groups}>
-								{(group) => (
-									<LazyOpenWork
-										state={{ status: "ready", openWork: group.openWork }}
-										reviewNow={reviewNow}
-									/>
-								)}
-							</ActivityGroups>
-						) : (
-							<LazyOpenWork state={openWork} reviewNow={reviewNow} />
-						)}
-					</div>
-				</TabsContent>
-			</ActivityViews>
-		</PageLayout>
+		<WorkFrame
+			title={PAGE_LABELS.activity}
+			headingId={headingId}
+			filters={toolFilter}
+			period={
+				<ActivityPeriodPicker
+					period={period}
+					onPeriodChange={onPeriodChange}
+					updating={overview.status === "ready" && overview.stale}
+				/>
+			}
+			summary={notice}
+		>
+			<div className="space-y-8">
+				{attention}
+				<div className="space-y-3">
+					{chartsError && <QueryErrorAlert title="We could not load all charts" {...chartsError} />}
+					<WorkOverview
+						state={{ status: "ready", overview: charts }}
+						trends={
+							itemsOnly ? undefined : (
+								<Section size="md" level={3} title="Trends">
+									<OwnTrends groups={groups} overview={overview} period={period} />
+								</Section>
+							)
+						}
+						{...links}
+					/>
+				</div>
+				{table}
+			</div>
+		</WorkFrame>
 	);
 }

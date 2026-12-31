@@ -719,7 +719,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void recordActivity(long workspaceId, long connectionId) {
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(
-                        status -> connectionActivity.upsertActivity(connectionId, workspaceId, Instant.now(), "push"));
+                        status -> connectionActivity.upsertActivity(connectionId, workspaceId, Instant.now()));
     }
 
     private UUID queueEmail(@Nullable Long workspaceId, long accountId) {

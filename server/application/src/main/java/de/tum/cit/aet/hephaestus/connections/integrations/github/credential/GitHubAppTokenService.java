@@ -7,9 +7,6 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
 import com.github.benmanes.caffeine.cache.Ticker;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
@@ -42,7 +39,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @Service
 @Slf4j
 @EgressExempt(EgressExemption.OAUTH_CONTROL_PLANE)
-public class GitHubAppTokenService implements CapabilityImplementation, GitHubApp, InstallationTokens {
+public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
 
     private static final int INSTALLATIONS_PAGE_SIZE = 100;
 
@@ -83,16 +80,6 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
                 .ticker(ticker)
                 .buildAsync();
         this.installTokenCache = installTokens.synchronous();
-    }
-
-    @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.GITHUB;
-    }
-
-    @Override
-    public Capability capability() {
-        return Capability.TOKEN_REFRESH;
     }
 
     /**

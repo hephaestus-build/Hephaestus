@@ -40,11 +40,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncPass;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
@@ -394,23 +394,13 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
             lenient().when(targets.findSyncTargetById(TARGET_ID)).thenAnswer(invocation -> Optional.of(target()));
             when(targets.getSyncTargetsForScope(SCOPE_ID, IntegrationKind.GITLAB))
                     .thenAnswer(invocation -> List.of(target()));
-            if (kind == Kind.ISSUE) {
-                lenient()
-                        .doAnswer(invocation -> {
-                            updateCheckpoint(invocation.getArgument(1), invocation.getArgument(2));
-                            return null;
-                        })
-                        .when(targets)
-                        .updateIssueBackfillState(eq(TARGET_ID), any(), any(), any());
-            } else {
-                lenient()
-                        .doAnswer(invocation -> {
-                            updateCheckpoint(invocation.getArgument(1), invocation.getArgument(2));
-                            return null;
-                        })
-                        .when(targets)
-                        .updatePullRequestBackfillState(eq(TARGET_ID), any(), any(), any());
-            }
+            lenient()
+                    .doAnswer(invocation -> {
+                        updateCheckpoint(invocation.getArgument(2), invocation.getArgument(3));
+                        return null;
+                    })
+                    .when(targets)
+                    .updateBackfillState(eq(TARGET_ID), eq(kind.cursorKind), any(), any(), any());
             lenient()
                     .doAnswer(invocation -> {
                         cursor = invocation.getArgument(2);

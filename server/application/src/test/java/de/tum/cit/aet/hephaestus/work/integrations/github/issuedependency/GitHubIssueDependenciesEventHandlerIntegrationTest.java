@@ -91,7 +91,6 @@ class GitHubIssueDependenciesEventHandlerIntegrationTest extends BaseIntegration
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository.setOrganization(organization);
         repository = repositoryRepository.save(repository);
 

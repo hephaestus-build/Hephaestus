@@ -64,4 +64,10 @@ class IntegrationKindTest extends BaseUnitTest {
     void shouldRefuseEveryOtherIntegrationAsSourceControl(IntegrationKind kind) {
         assertThatThrownBy(kind::scmProviderType).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void shouldKeepANameToShowForAToolThatIsNoAccountProvider() {
+        assertThat(IntegrationKind.fromName("QUILLROOM").displayName()).isEqualTo("Quillroom");
+        assertThat(IntegrationKind.fromName("SLACK").displayName()).isEqualTo("Slack");
+    }
 }

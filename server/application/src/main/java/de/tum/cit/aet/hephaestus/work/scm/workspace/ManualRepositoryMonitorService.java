@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -33,14 +34,16 @@ public class ManualRepositoryMonitorService {
     private final TransactionTemplate transactionTemplate;
     private final WorkspaceScopeFilter scopeFilter;
 
-    public RepositoryToMonitor add(SyncedWorkspace workspace, long connectionId, String nameWithOwner) {
+    /** @param expectedNativeId the repository that must be at the path, or null for any */
+    public RepositoryToMonitor add(
+            SyncedWorkspace workspace, long connectionId, String nameWithOwner, @Nullable Long expectedNativeId) {
         String slug = workspace.slug();
 
         Long workspaceId = workspace.id();
         ActiveConnection source = sources.findForRequests(workspaceId, connectionId)
                 .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
         if (IntegrationKind.GITLAB.equals(source.kind())) {
-            return gitLab.add(workspace, source, nameWithOwner);
+            return gitLab.add(workspace, source, nameWithOwner, expectedNativeId);
         }
 
         if (scopeFilter.refusesNew(nameWithOwner, null, source)) {
@@ -55,7 +58,8 @@ public class ManualRepositoryMonitorService {
         if (monitors.monitorsPath(workspaceId, source.connectionId(), nameWithOwner)) {
             throw new RepositoryAlreadyMonitoredException(nameWithOwner);
         }
-        RepositoryIdentity reported = grants.confirmWithOwnCredential(source.fencingToken(), workspace, nameWithOwner);
+        RepositoryIdentity reported =
+                grants.confirmWithOwnCredential(source.fencingToken(), workspace, nameWithOwner, expectedNativeId);
         RepositoryToMonitor monitor = transactionTemplate.execute(status -> {
             // Disconnect and credential changes take this same lock; decide from the configuration they committed.
             var current = grants.lockAnsweringConnection(workspaceId, source.fencingToken());
