@@ -511,6 +511,17 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .isEqualTo(result.getId().toString())
                         .jsonPath("$.reviewFailure")
                         .doesNotExist();
+                if (!operational)
+                    webTestClient
+                            .get()
+                            .uri(
+                                    "/workspaces/{slug}/my-reviews/{review}",
+                                    workspace.getWorkspaceSlug(),
+                                    result.getReviewId())
+                            .headers(TestAuthUtils.withCurrentUser())
+                            .exchange()
+                            .expectStatus()
+                            .isOk();
                 for (var read : List.of(
                         "/items?type=github.pull_request",
                         "/items?type=github.pull_request&of=activity&from=2026-01-01&to=2026-01-31",

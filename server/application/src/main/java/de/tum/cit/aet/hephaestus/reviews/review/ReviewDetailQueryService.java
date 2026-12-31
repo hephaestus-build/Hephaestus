@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService.Reader;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService.Route;
@@ -7,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageAttemptDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -16,32 +18,42 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageSnapshot;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /** One review in full, with what its reader sees of it while it runs. */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class ReviewDetailQueryService {
     private final ReviewLiveQueryService live;
     private final ReviewSummaryQueryService summaries;
     private final ReviewRuntimeQuery runtime;
     private final ReviewReferences references;
     private final RunSummaries runs;
-
-    public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
-        var state = live.require(new Reader(Route.STAFF, ws, id, null, accountId));
-        return detail(ws, summaries.require(ws, id), state, accountId);
-    }
+    private final ReviewRequestTransactions transactions;
 
     /** The live read can precede a change in content availability. */
-    private ReviewDetailDTO detail(long ws, Review review, ReviewLiveDTO state, long accountId) {
-        var id = review.getId();
-        var s = summaries.summary(review);
+    private record Read(
+            ReviewLiveDTO state,
+            Review review,
+            ReviewSummaryDTO summary,
+            @Nullable ReviewUsageSnapshot usage,
+            @Nullable AccountRefDTO requester) {}
+
+    /** The runs are read in a transaction of their own. This one ends first, so that a page holds one connection. */
+    public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
+        var read = transactions.read(() -> {
+            var state = live.require(new Reader(Route.STAFF, ws, id, null, accountId));
+            var review = summaries.require(ws, id);
+            return new Read(
+                    state, review, summaries.summary(review), runtime.usage(ws, id), references.requester(review));
+        });
+        var review = read.review();
+        var state = read.state();
+        var usage = read.usage();
+        var s = read.summary();
         boolean shown = s.contentState() == ReviewContentState.SHOWN;
-        var usage = runtime.usage(ws, id);
         var execution = shown ? runs.summary(review, accountId) : new RunSummaries.Summary(List.of(), List.of());
         return new ReviewDetailDTO(
                 s.id(),
@@ -55,7 +67,7 @@ public class ReviewDetailQueryService {
                 s.completedAt(),
                 s.sealedAt(),
                 s.startedBy(),
-                references.requester(review),
+                read.requester(),
                 s.batchId(),
                 s.orderedAt(),
                 s.stopReason(),
