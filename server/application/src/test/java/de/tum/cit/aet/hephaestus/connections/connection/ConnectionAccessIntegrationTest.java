@@ -96,7 +96,6 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     WORKSPACE + "/repositories",
                     "?connectionId=1&nameWithOwner=acme/repository",
                     null),
-            read(WORKSPACE + "/users"),
             new Operation(HttpMethod.GET, WORKSPACE + "/repositories/stopped", "?connectionId=1", null),
             new Operation(
                     HttpMethod.DELETE,

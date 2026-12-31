@@ -569,7 +569,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         @Test
         @WithMentorUser
-        void memberRosterExposesOnlyOwnWorkspaceTeams() {
+        void shouldNameOnlyTheTeamsOfTheWorkspaceAmongTheMembershipsOfAPerson() {
             Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
             Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
             Team ownTeam = seedTeam("own-team", 900_400L, own);
@@ -579,18 +579,14 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
             webTestClient
                     .get()
-                    .uri("/workspaces/{slug}/users", workspaceA.getWorkspaceSlug())
+                    .uri("/workspaces/{slug}/work/github/memberships?person=me", workspaceA.getWorkspaceSlug())
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
                     .isOk()
                     .expectBody()
-                    .jsonPath("$[?(@.login=='mentor')].teams[?(@.id == %d && @.reference.title=='own-team')]"
-                            .formatted(ownTeam.getId()))
-                    .exists()
-                    .jsonPath("$..teams[?(@.id == %d || @.reference.title=='foreign-team')]"
-                            .formatted(foreignTeam.getId()))
-                    .doesNotExist();
+                    .jsonPath("$[*].teams[*].id")
+                    .isEqualTo(ownTeam.getId().toString());
         }
 
         @Test
