@@ -6,12 +6,18 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
@@ -19,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Recheck;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +47,8 @@ class MentorOperationsTest {
     private final MentorAuthorization authorization = mock(MentorAuthorization.class);
     private final Removals removals = mock(Removals.class);
     private final SessionRecordRepository sessions = mock(SessionRecordRepository.class);
+    private final PrivacyJournal journal = mock(PrivacyJournal.class);
+    private final ExportSources exports = mock(ExportSources.class);
     private final MentorOperations operations = new MentorOperations(
             absorption,
             runtime,
@@ -48,6 +57,8 @@ class MentorOperationsTest {
             new TransactionTemplate(mock(PlatformTransactionManager.class)),
             mock(ConversationAdmission.class),
             sessions,
+            journal,
+            exports,
             mock(OwnerScope.class),
             Clock.systemUTC(),
             json);
@@ -79,6 +90,76 @@ class MentorOperationsTest {
         assertThat(edit(null).position()).isEqualTo(4);
         verify(runtime).post(eq("event"), eq(11L), eq("session:mentor:11/7"), eq("account:7"), eq("key"), any());
         verify(sessions, never()).record(any(), anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldStoreTheFactOfADeletionBeforeTheWordsGoAndEndTheReadyExportAfter() {
+        when(authorization.holdMember(7, 11)).thenReturn(Recheck.CURRENT);
+        operations.submit(
+                11,
+                7,
+                "key",
+                AT,
+                operations
+                        .input("mark")
+                        .put("conversation", "main")
+                        .put("message", "m-1")
+                        .put("op", "erase"));
+        var order = inOrder(journal, runtime, exports);
+        order.verify(journal)
+                .record(
+                        PrivacyJournalKind.CONVERSATION_DELETED,
+                        Map.of(
+                                "workspaceId",
+                                11L,
+                                "accountId",
+                                7L,
+                                "through",
+                                AT,
+                                "conversation",
+                                new NativeId("main"),
+                                "message",
+                                new NativeId("m-1")));
+        order.verify(runtime).post(eq("event"), eq(11L), any(), any(), any(), any());
+        order.verify(exports).changed(7);
+
+        operations.submit(
+                11,
+                7,
+                "all",
+                AT,
+                operations.input("conversation").put("id", "main").put("op", "erase"));
+        verify(journal)
+                .record(
+                        PrivacyJournalKind.CONVERSATION_DELETED,
+                        Map.of(
+                                "workspaceId",
+                                11L,
+                                "accountId",
+                                7L,
+                                "through",
+                                AT,
+                                "conversation",
+                                new NativeId("main")));
+    }
+
+    @Test
+    void shouldStoreNoFactOfAVoteAndEndTheExportAfterAnEdit() {
+        when(authorization.holdMember(7, 11)).thenReturn(Recheck.CURRENT);
+        operations.submit(
+                11,
+                7,
+                "key",
+                AT,
+                operations
+                        .input("mark")
+                        .put("conversation", "main")
+                        .put("message", "m-1")
+                        .put("op", "up"));
+        verify(exports, never()).changed(anyLong());
+        edit("New words");
+        verify(exports).changed(7);
+        verifyNoInteractions(journal);
     }
 
     @Test

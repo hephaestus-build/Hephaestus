@@ -82,6 +82,7 @@ export const envelope = z.strictObject({
 		z.strictObject({ kind: z.literal("rename"), subject: id, now: id }),
 		z.strictObject({ kind: z.literal("forget"), connection: id }),
 		z.strictObject({ kind: z.literal("unsaid"), surface: surface.options[1], nativeId: id }),
+		z.strictObject({ kind: z.literal("deleted"), conversation: id, message: id.optional() }),
 		z.strictObject({ kind: z.literal("uncopy"), from: at, to: at }),
 	]),
 }) satisfies z.ZodType<Envelope>;

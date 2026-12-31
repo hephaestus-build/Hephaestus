@@ -95,6 +95,8 @@ final class PrivacyJournalReferences {
             "policy",
             "collectionId",
             "channelId",
+            "conversation",
+            "message",
             "rowKey",
             "value",
             "slackTeamId",
@@ -246,8 +248,8 @@ final class PrivacyJournalReferences {
             case SLACK_REPLIES_SETTLED -> Set.of("accountId");
             // A withdrawal names the member. An edit names the author and the first revision to keep.
             case ENTRY_DELETED -> Set.of("accountId", "beforeRevision");
-            // An operator who writes the fact from the log events has no ids.
-            case CONVERSATION_DELETED -> Set.of("entryIds");
+            // A fact of an earlier release names entries, and has no conversation.
+            case CONVERSATION_DELETED -> Set.of("entryIds", "conversation", "message");
             // The records that the deleted one took in when two accounts of the person became one.
             case RECORD_DELETED -> Set.of("joinedIds");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
@@ -360,7 +362,14 @@ final class PrivacyJournalReferences {
             case "endedBy" -> "PERSON".equals(value) || "ADMIN".equals(value) || "PROVIDER".equals(value);
             case "endScope" -> "WORKSPACE".equals(value) || "TEAM_PROJECT".equals(value);
             case "policy" -> "export".equals(value) || "inbound".equals(value);
-            case "collectionId", "channelId", "rowKey", "value", "slackTeamId", "slackUserId" ->
+            case "collectionId",
+                    "channelId",
+                    "conversation",
+                    "message",
+                    "rowKey",
+                    "value",
+                    "slackTeamId",
+                    "slackUserId" ->
                 value instanceof String id && NATIVE_ID.matcher(id).matches();
             case "workspaceId",
                     "accountId",

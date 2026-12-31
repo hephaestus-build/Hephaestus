@@ -1,7 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
@@ -11,6 +15,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -43,6 +50,8 @@ public class MentorOperations {
     private final TransactionTemplate transactions;
     private final ConversationAdmission admission;
     private final SessionRecordRepository sessions;
+    private final PrivacyJournal journal;
+    private final ExportSources exports;
     private final OwnerScope owners;
     private final Clock clock;
     private final ObjectMapper json;
@@ -168,9 +177,33 @@ public class MentorOperations {
         var body = envelope(address(workspace, account), "person", Long.toString(account), key, at, input);
         boolean withdraws = input.required("kind").asString().equals("edited")
                 && input.required("text").isNull();
+        recordDeletion(workspace, account, at, input);
         var value =
                 withdraws ? withdraw(workspace, account, key, body) : request(workspace, account, "event", key, body);
+        // An export that is being built holds the fence of its sources, so this waits for it and ends it too.
+        if (input.required("kind").asString().equals("edited") || deletes(input))
+            transactions.executeWithoutResult(status -> exports.changed(account));
         return json.treeToValue(value, MentorPositionDTO.class);
+    }
+
+    private static boolean deletes(ObjectNode input) {
+        return Set.of("mark", "conversation").contains(input.required("kind").asString())
+                && input.required("op").asString().equals("erase");
+    }
+
+    /**
+     * The words are outside the database, so the fact is stored before they go. A fact without its deletion does no
+     * harm: the person asked for it.
+     */
+    private void recordDeletion(long workspace, long account, Instant at, ObjectNode input) {
+        if (!deletes(input)) return;
+        Map<String, Object> refs = new HashMap<>(Map.of("workspaceId", workspace, "accountId", account, "through", at));
+        boolean one = input.required("kind").asString().equals("mark");
+        refs.put(
+                "conversation",
+                new NativeId(input.required(one ? "conversation" : "id").asString()));
+        if (one) refs.put("message", new NativeId(input.required("message").asString()));
+        transactions.executeWithoutResult(status -> journal.record(PrivacyJournalKind.CONVERSATION_DELETED, refs));
     }
 
     /**

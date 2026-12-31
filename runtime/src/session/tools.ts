@@ -12,7 +12,7 @@ import { id } from "#src/schema.ts";
 import type { Together } from "#src/together/contract.ts";
 import type { Source } from "#src/together/forms.ts";
 import { unsaid } from "#src/together/protocol.ts";
-import { internalIds, unsaidText } from "#src/together/render.ts";
+import { internalIds, quote, unsaidText } from "#src/together/render.ts";
 import { togetherTools, type Seat } from "#src/together/tools.ts";
 import { sha } from "#src/transport.ts";
 
@@ -285,6 +285,20 @@ const catalog = z.strictObject({
 	),
 });
 
+const taken = z.looseObject({
+	ok: z.literal(true),
+	evidence: z.array(z.looseObject({ entry: z.string(), text: z.string() })),
+});
+// The plan entries that a turn took and can tell. A reply ends the turn, so none is told yet.
+function untold(turn: Turn) {
+	return turn.calls.flatMap(({ op, result }) => {
+		const answer = op === "take" ? taken.safeParse(result) : undefined;
+		return answer?.success === true
+			? answer.data.evidence.map((one) => `- ${one.entry}: ${quote(one.text)}`)
+			: [];
+	});
+}
+
 // The tools that every kind of session has.
 export function shared(desk: Desk) {
 	const { storage, journal, java } = desk;
@@ -301,6 +315,14 @@ export function shared(desk: Desk) {
 				const open = await unsaidNow(desk, api.callId);
 				if (open.length > 0) {
 					return report(unsaidText(open));
+				}
+				// A turn that runs again after a stop can find nothing new, because it holds the news itself.
+				const held = turn.holds === true ? [] : untold(turn);
+				if (held.length > 0) {
+					storage.transactionSync(() => journal.save({ ...turn, holds: true }));
+					return report(
+						`Not ended. You took these and have not told them:\n${held.join("\n")}\nTell them with reply. To tell none of them now, call end again: they stay in the plan.`,
+					);
 				}
 				storage.transactionSync(() => journal.finish(turn, { state: "quiet", reason }));
 				return report("The turn ended.", true);
