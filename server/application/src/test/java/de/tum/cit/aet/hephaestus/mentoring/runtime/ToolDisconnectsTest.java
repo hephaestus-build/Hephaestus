@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -34,6 +35,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -41,6 +43,7 @@ import java.util.stream.LongStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -59,6 +62,7 @@ class ToolDisconnectsTest {
     private final ExportSources exports = mock(ExportSources.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final SessionWords words = mock(SessionWords.class);
+    private final MentorAbsorption absorption = mock(MentorAbsorption.class);
     private final CopyEnds copies = new CopyEnds(
             new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
             sessions,
@@ -75,7 +79,8 @@ class ToolDisconnectsTest {
             events::add,
             Clock.fixed(at, ZoneOffset.UTC),
             copies,
-            words);
+            words,
+            absorption);
     private final MarkedSessions marks = new MarkedSessions(sessions);
 
     private ForgetTool stored() {
@@ -101,12 +106,60 @@ class ToolDisconnectsTest {
                                     ? "{\"ok\":false,\"reason\":\"gone\"}"
                                     : "{\"ok\":true,\"value\":{\"position\":1}}");
                 });
-        disconnects.forget(stored());
+        var event = stored();
+        // The Mentor of 7 could have been told before the history came, so the event stays open for one more run.
+        assertThatThrownBy(() -> disconnects.forget(event)).isInstanceOf(ResponseStatusException.class);
         assertThat(asked).containsExactly("session:mentor:11/8", "session:mentor:11/7");
+        disconnects.forget(event);
+        assertThat(asked).hasSize(3).last().isEqualTo("session:mentor:11/7");
         assertThat(bodies.getLast().required("to").asString()).isEqualTo("mentor:11/7");
         assertThat(bodies.getLast().required("at").asString()).isEqualTo(at.toString());
         assertThat(bodies.getLast().required("body"))
                 .isEqualTo(json.readTree("{\"kind\":\"forget\",\"connection\":\"T\"}"));
+    }
+
+    /** The Mentor of 7 is told, and then the history of 8 moves to it. The row of 8 is gone when its turn comes. */
+    @Test
+    void shouldTellAMentorAgainThatTookInAHistoryAfterItWasTold() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        when(sessions.findAddresses(11))
+                .thenReturn(List.of("mentor:11/7", "mentor:11/8"))
+                .thenReturn(List.of("mentor:11/7"));
+        when(sessions.findByWorkspaceIdAndAddress(11, "mentor:11/8")).thenReturn(Optional.empty());
+        var asked = new ArrayList<String>();
+        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
+                .thenAnswer(call -> {
+                    asked.add(call.getArgument(2));
+                    return TAKEN;
+                });
+        var event = new PersonWorkErased(UUID.randomUUID(), 11, Instant.EPOCH);
+
+        assertThatThrownBy(() -> disconnects.forget(event)).isInstanceOf(ResponseStatusException.class);
+        disconnects.forget(event);
+
+        assertThat(asked).containsExactly("session:mentor:11/7", "session:mentor:11/7");
+    }
+
+    @Test
+    void shouldNotTellAMentorWhileAHistoryIsOnItsWayToIt() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/7", "work:4"));
+        doThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE))
+                .when(absorption)
+                .check(11, 7);
+        var asked = new ArrayList<String>();
+        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
+                .thenAnswer(call -> {
+                    asked.add(call.getArgument(2));
+                    return TAKEN;
+                });
+
+        assertThatThrownBy(() -> disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, Instant.EPOCH)))
+                .isInstanceOf(ResponseStatusException.class);
+
+        assertThat(asked).containsExactly("session:work:4");
     }
 
     @Test

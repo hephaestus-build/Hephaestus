@@ -69,7 +69,8 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
                 mock(ApplicationEventPublisher.class),
                 clock,
                 new CopyEnds(requests.runtime(), sessions, owners, exports, transactions, clock),
-                mock(SessionWords.class));
+                mock(SessionWords.class),
+                mock(MentorAbsorption.class));
     }
 
     @Override
