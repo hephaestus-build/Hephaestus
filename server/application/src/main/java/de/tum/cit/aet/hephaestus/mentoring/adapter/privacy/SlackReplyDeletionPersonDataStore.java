@@ -20,8 +20,9 @@ import tools.jackson.databind.JsonNode;
  * Hephaestus answer in the person's own DMs (#5842). The erasure takes them when it is admitted, and adds each reply
  * that Slack confirmed since. The erasure step of this store waits until Slack answered every delete, and an
  * administrator resolves a reply that Hephaestus could not delete. It holds no table: the rows stay in their own
- * stores, and the request keeps each delete's outcome. With Slack off on this server, it freezes nothing, and the
- * replies stay the administrator's.
+ * stores, and the request keeps each delete's outcome. With Slack off on this server, it freezes no reply to delete, and
+ * the replies stay the administrator's. It still freezes the line of the answers that Slack did not confirm: an answer
+ * whose send never ended is in no other store.
  */
 final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store {
     private final ExternalFeedbackPersonDataStore copies;
@@ -47,7 +48,7 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store
 
     @Override
     public PersonDataSelection select(PersonScope person) {
-        if (deletion.getIfAvailable() == null) return new PersonDataSelection(List.of());
+        boolean deletes = deletion.getIfAvailable() != null;
         // Read pending writes before receipts. A send that ends between these reads has a receipt.
         var account = person.accountId();
         var pending = account == null
@@ -60,7 +61,7 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store
                 .flatMap(List::stream)
                 .toList();
         return new PersonDataSelection(SlackReplyDeletion.grouped(messages).stream()
-                .filter(answer -> SlackReplyDeletion.namesMessage(answer.locator())
+                .filter(answer -> (deletes && SlackReplyDeletion.namesMessage(answer.locator()))
                         || SlackReplyDeletion.listsUnconfirmed(answer.locator()))
                 .map(reply -> new PersonDataSelection.RowKey(
                         Map.of("workspace_id", Long.toString(reply.workspaceId()), "locator", reply.locator())))

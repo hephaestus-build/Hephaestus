@@ -124,7 +124,7 @@ final class ListedCopies {
                 .toList();
     }
 
-    /** The lines of unconfirmed answers that the reply store froze. It selects none while Slack is off on this server. */
+    /** The lines of unconfirmed answers that the reply store froze. */
     private static Set<ExternalDelivery> frozenLines(Map<String, PersonDataSelection> selected) {
         var replies = selected.get(SlackReplyDeletion.STORE);
         if (replies == null) return Set.of();
