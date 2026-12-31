@@ -17,6 +17,7 @@ import jakarta.persistence.LockModeType;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -66,6 +67,10 @@ class CalibrationSessions {
             if (!workflow.equals(row.getWorkflowKey()) || !saved.equals(row.getCaseId())) throw denied();
             return true;
         });
+    }
+
+    Optional<UUID> savedCase(long ws, long account, UUID id) {
+        return held(ws, account, id, true, row -> Optional.ofNullable(row.getCaseId()));
     }
 
     CalibrationSessionViewDTO open(long ws, long account, CalibrationDTO.OpenDTO input) {

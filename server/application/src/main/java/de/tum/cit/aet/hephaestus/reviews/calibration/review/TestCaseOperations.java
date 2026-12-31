@@ -162,6 +162,7 @@ public class TestCaseOperations {
         calibration.authorize(ws, account, body, true);
         // Access to the saved work is checked at each open, also for a write.
         trials.pin(ws, account, id);
+        calibration.requireOpen(ws, id);
         long versionId = Long.parseLong(body.practiceVersion());
         var version = practices.versions(ws, Set.of(versionId)).get(versionId);
         if (version == null) throw unknownVersion();
@@ -227,12 +228,21 @@ public class TestCaseOperations {
             for (var report : history.newest(ws, account, open, body.workflow(), List.of(active)))
                 baseline.put(tested(report), report);
         var refused = new ArrayList<CalibrationDTO.TestRefusalDTO>();
+        var readable = calibration.openable(ws, open);
         for (var id : open) {
             var wanted = stored.getOrDefault(id, List.of()).stream()
                     .map(e -> e.key().practiceId())
                     .collect(Collectors.toSet());
             for (var practice : current.values()) {
                 if (!wanted.contains(practice.practiceId())) continue;
+                if (!readable.contains(id)) {
+                    refused.add(new CalibrationDTO.TestRefusalDTO(
+                            id,
+                            practice.practiceSlug(),
+                            body.version(),
+                            "The test did not start because you can't open this work right now."));
+                    continue;
+                }
                 var practiceVersion = Long.toString(practice.id());
                 var versions = new ArrayList<String>();
                 versions.add(body.version());
@@ -311,6 +321,13 @@ public class TestCaseOperations {
         if (comparing) wanted.add(active);
         var tests = new HashMap<Tested, Report>();
         for (var report : history.newest(ws, account, open, workflow, wanted)) tests.put(tested(report), report);
+        // Who cannot open the work now reads the outcomes without the summaries. A running test has none to withhold.
+        var readable = calibration.openable(
+                ws,
+                tests.values().stream()
+                        .filter(test -> !test.summaries().isEmpty())
+                        .map(Report::caseId)
+                        .collect(Collectors.toSet()));
         var rows = new ArrayList<CalibrationDTO.TestRowDTO>();
         for (var id : open) {
             var ofCase = stored.getOrDefault(id, List.of());
@@ -335,8 +352,8 @@ public class TestCaseOperations {
                             practiceVersion,
                             target.about(),
                             expectation == null ? null : shown(expectation, decided, account),
-                            side(before, target),
-                            side(after, target),
+                            side(before, target, readable.contains(id)),
+                            side(after, target, readable.contains(id)),
                             TestReading.of(
                                     expected,
                                     comparing,
@@ -348,14 +365,15 @@ public class TestCaseOperations {
         return new TestReportDTO(workflow, version, active, rows, refused);
     }
 
-    private static CalibrationDTO.@Nullable TestSideDTO side(@Nullable Report report, TestTargets.Target target) {
+    private static CalibrationDTO.@Nullable TestSideDTO side(
+            @Nullable Report report, TestTargets.Target target, boolean opens) {
         if (report == null) return null;
         return new CalibrationDTO.TestSideDTO(
                 report.review(),
                 report.run(),
                 report.state(),
                 target.outcome(report),
-                target.summary(report),
+                opens ? target.summary(report) : null,
                 report.limits(),
                 report.cost(),
                 report.createdAt());
