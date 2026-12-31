@@ -42,7 +42,7 @@ public final class SlackConsentBlocks {
     /** What a channel is told before anyone but the people who posted in a thread can read it. */
     private static final List<String> READERS = List.of(
             "Members of this Hephaestus workspace can now read this channel’s threads even if they never posted in them. "
-                    + "They must link their account from this Slack workspace.",
+                    + "They must link their account from this Slack workspace and must not have opted out.",
             "Hephaestus shows a thread only if Slack confirms the reader can open this channel. It checks every time, "
                     + "including for admins. Guests and anyone reading a private channel must be channel members.",
             "Hephaestus stores channel messages and replies. It may use them in reviews and answers for those readers. "
@@ -73,7 +73,9 @@ public final class SlackConsentBlocks {
         return "To opt out, " + how + " or open App Home. Hephaestus deletes the messages it collected from you across "
                 + "all monitored channels in this workspace. It also deletes review results and feedback about you based "
                 + "on those messages. People with access to the thread can still read other people’s replies in "
-                + "Hephaestus, including any quotes from your messages. Nothing changes in Slack.";
+                + "Hephaestus. Those replies, review results about other people, and answers can still quote your "
+                + "messages. While you are opted out, you cannot read Slack threads in Hephaestus. Nothing changes in "
+                + "Slack.";
     }
 
     private static final String WITH_BUTTON = "use the button below";

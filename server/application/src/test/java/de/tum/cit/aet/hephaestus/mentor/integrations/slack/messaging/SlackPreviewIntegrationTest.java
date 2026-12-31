@@ -355,7 +355,17 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         assertThat(entry.counts()).isEqualTo(Map.of("CREATED", 1, "REPLIED", 22));
         var daily = new SourceActivityReader.Query(ws, fixture.account(), query.range(), false, null, null, 1, true);
         assertThat(activity.activity(daily).getFirst().dailyCounts().values()).containsExactlyInAnyOrder(1, 22);
+        // The author of the replies linked their account and is in the told channel, so they read the thread too.
+        long author = link(ws, team, "U2");
+        when(slack.standing(fixture.grant(), "U2")).thenReturn(SlackMessageService.Standing.MEMBER);
+        when(slack.memberPageOnce(fixture.grant(), "C1", null, 200))
+                .thenReturn(new SlackMessageService.MemberPage(List.of("U1", "U2"), null));
+        var channel = channels.findByWorkspaceIdAndSlackChannelId(ws, "C1").orElseThrow();
+        channel.setReadersNoticeAt(Instant.now());
+        channels.saveAndFlush(channel);
+        assertThat(references.preview(ws, author, fixture.page())).hasSize(1);
         consent.decide(ws, team, "U2", true, Instant.now());
+        assertThat(references.preview(ws, author, fixture.page())).isEmpty();
         assertThat(activity.activity(daily)).isEmpty();
         assertThat(activity.activity(query)).isEmpty();
         assertThat(references.preview(ws, fixture.account(), fixture.page())).isEmpty();
@@ -370,6 +380,26 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
                 .extracting(SlackMessage::getAuthorSlackUserId)
                 .containsExactly("U1", "U1");
         assertThat(references.preview(ws, fixture.account(), fixture.page())).hasSize(1);
+        // Who opted out reads no Slack thread in Hephaestus, also not one that the others still read.
+        assertThat(references.preview(ws, author, fixture.page())).isEmpty();
+    }
+
+    /** A new member of the workspace who linked this Slack user. */
+    private long link(long ws, String team, String user) {
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
+                .orElseThrow();
+        var person = accounts.saveAndFlush(new Account("Slack reader " + UUID.randomUUID()));
+        var identity = new Identity();
+        identity.setAccount(person);
+        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setProviderUserKey(user);
+        identity.setProviderTeamId(team);
+        identity.setLinkedVia(Identity.LinkedVia.ROSTER);
+        identities.saveAndFlush(identity);
+        long account = Objects.requireNonNull(person.getId());
+        memberships.createMembership(workspaces.findById(ws).orElseThrow(), account, Membership.WorkspaceRole.MEMBER);
+        return account;
     }
 
     private record Fixture(long workspace, long account, MessageGrant grant, List<ItemRef> page) {}
