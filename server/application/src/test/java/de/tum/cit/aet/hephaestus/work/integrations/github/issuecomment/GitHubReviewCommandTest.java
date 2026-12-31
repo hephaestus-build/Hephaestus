@@ -104,10 +104,7 @@ class GitHubReviewCommandTest extends BaseUnitTest {
                         PULL_REQUEST_ID,
                         231938035L,
                         3477004001L,
-                        "HephaestusTest/TestRepository",
-                        1,
-                        2956850041L,
-                        null));
+                        "HephaestusTest/TestRepository#1"));
     }
 
     @Test

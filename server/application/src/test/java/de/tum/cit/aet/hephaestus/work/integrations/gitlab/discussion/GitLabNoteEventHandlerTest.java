@@ -353,10 +353,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                             77L,
                             90001L,
                             4406174L,
-                            PROJECT_PATH,
-                            2,
-                            334047L,
-                            "abc123def456"));
+                            "gid://gitlab/MergeRequest/334047 gid://gitlab/Discussion/abc123def456"));
         }
 
         @Test

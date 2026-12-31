@@ -29,6 +29,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,6 +49,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 public class GitLabNoteProcessor extends BaseGitLabProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitLabNoteProcessor.class);
+
+    private static final Pattern DISCUSSION = Pattern.compile("gid://gitlab/Discussion/[0-9a-f]+");
 
     private final NoteRepository notes;
     private final DiscussionRepository discussions;
@@ -285,7 +288,6 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
                 || author.getNativeId() == null
                 || !read.canRecover(
                         data.nativeId(), data.body(), data.createdAt(), data.updatedAt(), parent.getHeadSha())) return;
-        Project project = parent.getProject();
         events.publishEvent(new SyncedReviewCommand(
                 IntegrationKind.GITLAB,
                 context.scopeId(),
@@ -294,12 +296,16 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
                 parent.getProviderId(),
                 author.getNativeId(),
                 note.getNativeId(),
-                project.getNativeId(),
-                project.getPathWithNamespace(),
-                parent.getIid(),
-                parent.getNativeId(),
-                data.discussionId(),
+                parent.getProject().getNativeId(),
+                replyAddress(parent, data.discussionId()),
                 data.createdAt()));
+    }
+
+    /** Where an answer to a note goes: the merge request and the discussion, or null when GitLab names no discussion. */
+    static @Nullable String replyAddress(MergeRequest mergeRequest, @Nullable String discussionId) {
+        return discussionId == null || !DISCUSSION.matcher(discussionId).matches()
+                ? null
+                : "gid://gitlab/MergeRequest/" + mergeRequest.getNativeId() + " " + discussionId;
     }
 
     /**

@@ -163,9 +163,14 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
                 note.authorId(),
                 BaseGitLabProcessor.parseGitLabTimestamp(note.createdAt()),
                 BaseGitLabProcessor.parseGitLabTimestamp(note.updatedAt()),
-                note.discussionId() == null ? null : "gid://gitlab/Discussion/" + note.discussionId(),
+                discussion(note),
                 NotePosition.delivered(note.position()),
                 reviewedCommit);
+    }
+
+    /** The discussion's global id: a webhook names it without its type. */
+    private static @Nullable String discussion(NoteAttributes note) {
+        return note.discussionId() == null ? null : "gid://gitlab/Discussion/" + note.discussionId();
     }
 
     /**
@@ -240,9 +245,6 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
                 mergeRequest.getId(),
                 user.id(),
                 note.id(),
-                projectPath,
-                mergeRequest.getIid(),
-                mergeRequest.getNativeId(),
-                note.discussionId()));
+                GitLabNoteProcessor.replyAddress(mergeRequest, discussion(note))));
     }
 }

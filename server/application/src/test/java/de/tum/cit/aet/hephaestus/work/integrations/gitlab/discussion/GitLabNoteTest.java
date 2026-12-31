@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -43,6 +44,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent.ReviewCommentAut
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent.ReviewCommentCreated;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent.ReviewDeleted;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent.ReviewSubmitted;
+import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -552,6 +554,47 @@ class GitLabNoteTest extends BaseUnitTest {
                 .singleElement()
                 .extracting(ReviewSubmitted::repeated)
                 .isEqualTo(true);
+    }
+
+    /** The answer goes into the discussion of the command. Without one there is no place for it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAskForTheReviewWithTheDiscussionAsTheReplyAddressWhenASyncFindsACommand(boolean inDiscussion) {
+        var mergeRequest = mergeRequest(101L, 334_047L);
+        mergeRequest.setHeadSha("head");
+        when(users.findOrCreateUser(any(GitLabUserLookup.class), anyLong())).thenReturn(person(200L, AUTHOR));
+        Instant at = Instant.parse("2026-01-31T18:03:37Z");
+
+        processor.storeRead(
+                new NoteData(
+                        NOTE_ID,
+                        "/hephaestus review",
+                        "https://gitlab.lrz.de/note",
+                        AUTHOR,
+                        at,
+                        at,
+                        inDiscussion ? DISCUSSION : null,
+                        null,
+                        null),
+                mergeRequest,
+                new GitLabUserLookup("gid://gitlab/User/" + AUTHOR, "author", "Author", null, null, null, false),
+                true,
+                ProcessingContext.forSync(SCOPE_ID, project).event(),
+                new CommentRead("head", true, 8L));
+
+        assertThat(events)
+                .filteredOn(SyncedReviewCommand.class::isInstance)
+                .containsExactly(new SyncedReviewCommand(
+                        IntegrationKind.GITLAB,
+                        SCOPE_ID,
+                        8L,
+                        101L,
+                        PROVIDER_ID,
+                        AUTHOR,
+                        NOTE_ID,
+                        PROJECT_NATIVE_ID,
+                        inDiscussion ? "gid://gitlab/MergeRequest/334047 " + DISCUSSION : null,
+                        at));
     }
 
     private GitLabNoteProcessor.@Nullable Result deliver(On on, long actor, @Nullable Long author) {
