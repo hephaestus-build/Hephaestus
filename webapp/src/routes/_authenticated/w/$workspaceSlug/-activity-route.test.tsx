@@ -222,6 +222,24 @@ const ONE_TYPE = {
 /** The table of the counts, as it stands now: a new answer draws it again. */
 const activityTable = () => within(screen.getByRole("table", { name: "Activity" }));
 
+/** A row as the server sends it: the state stands on the reference, a draft in the status. */
+const gitLabRow = (id: number, state: string, status?: string) => ({
+	id: `work:${id}`,
+	type: "gitlab.merge_request",
+	reference: exampleWireReference({
+		provider: "GITLAB",
+		host: "gitlab.test",
+		sourceKey: "18",
+		kind: "scm.pull_request",
+		id: String(id),
+		title: `Merge request ${id}`,
+		nativeLabel: `!${id}`,
+		state: { code: state, name: state },
+	}),
+	status,
+	people: [],
+});
+
 describe("Your activity", () => {
 	let reads: URL[] = [];
 	const record = (request: Request) => {
@@ -696,6 +714,44 @@ describe("Your activity", () => {
 		waiting.getByText("Pull request 71");
 		expect(waiting.getAllByText("Pull request 70")).toHaveLength(1);
 		expect(waiting.queryByText("Requested from Platform")).toBeNull();
+	});
+
+	it("draws the waiting work of GitLab as GitLab does, each with its reason", async () => {
+		twoCodeTools();
+		server.use(
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json({
+					...workspaceListItem("acme"),
+					hasScmIdentity: true,
+					ownActivitySources: ["18"],
+				}),
+			),
+		);
+		server.use(
+			serveAttention({
+				reviews: [gitLabRow(1, "OPEN", "draft")],
+				returned: [gitLabRow(2, "OPEN"), gitLabRow(3, "MERGED")],
+				approved: [gitLabRow(4, "CLOSED")],
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=yours&tool=gitlab");
+		const waiting = within(
+			await screen.findByRole("region", { name: "Needs your attention" }, ROUTE_RENDER_WAIT),
+		);
+		await waiting.findByRole("img", { name: "Merge request · Draft" }, ROUTE_RENDER_WAIT);
+		expect(
+			waiting
+				.getAllByRole("listitem")
+				.map((row) => [
+					within(row).getByRole("link").textContent,
+					within(row).getByRole("img").getAttribute("aria-label"),
+				]),
+		).toStrictEqual([
+			["Merge request 1", "Merge request · Draft"],
+			["Merge request 2", "Merge request · Open"],
+			["Merge request 3", "Merge request · Merged"],
+			["Merge request 4", "Merge request · Closed"],
+		]);
 	});
 
 	/** The reader's work in pages of these rows. A page without rows does not load. */
