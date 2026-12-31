@@ -62,6 +62,10 @@ public class StoredWorkReader {
         return ids.isEmpty() ? List.of() : all(repositories, tool -> tool.repositories(ids));
     }
 
+    public Optional<Long> repositoryId(long providerId, long nativeId) {
+        return one(repositories, tool -> tool.repositoryId(providerId, nativeId));
+    }
+
     /** As {@link ToolStoredRepositories#monitors}. */
     public boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available) {
         return repositories.stream()

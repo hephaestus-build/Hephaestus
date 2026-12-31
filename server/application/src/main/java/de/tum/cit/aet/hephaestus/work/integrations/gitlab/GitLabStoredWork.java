@@ -93,6 +93,11 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     @Override
+    public Optional<Long> repositoryId(long providerId, long nativeId) {
+        return projects.findByProviderIdAndNativeId(providerId, nativeId).map(Project::getId);
+    }
+
+    @Override
     public boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available) {
         return available
                 ? connected.existsAvailable(workspaceId, connectionId, repositoryId)

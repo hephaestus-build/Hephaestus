@@ -108,6 +108,11 @@ public class SharedToolStoredWork implements ToolStoredWork, ToolStoredRepositor
     }
 
     @Override
+    public Optional<Long> repositoryId(long providerId, long nativeId) {
+        return repositories.findByNativeIdAndProviderId(nativeId, providerId).map(Repository::getId);
+    }
+
+    @Override
     public boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available) {
         return available
                 ? repositories.isMonitoredOnConnection(workspaceId, connectionId, repositoryId)

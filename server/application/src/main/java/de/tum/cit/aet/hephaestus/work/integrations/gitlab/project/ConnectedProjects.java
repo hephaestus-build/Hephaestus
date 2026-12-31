@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ConnectedProjects implements ToolRepositories {
     private final ConnectedProjectRepository connected;
+    private final ProjectRepository projects;
     private final RepositorySourceLocks locks;
     private final IdentityProviderLookup providers;
 
@@ -139,6 +140,19 @@ public class ConnectedProjects implements ToolRepositories {
                         ? connected.findAllByWorkspaceId(workspaceId)
                         : connected.findAllByWorkspaceIdAndConnectionId(workspaceId, connectionId));
         connected.flush();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean claimForDeletion(long repositoryId) {
+        return projects.claimForDeletion(repositoryId).isPresent();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void delete(long repositoryId) {
+        projects.findById(repositoryId).ifPresent(projects::delete);
+        projects.flush();
     }
 
     @Override

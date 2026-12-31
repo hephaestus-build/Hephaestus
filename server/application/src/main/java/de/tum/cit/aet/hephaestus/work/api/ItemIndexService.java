@@ -157,6 +157,13 @@ public class ItemIndexService {
                 : repository.findWorkspaceIdsHoldingSources(kind, sourceIds.toArray(Long[]::new));
     }
 
+    /** Whether any workspace has a live item of exactly this source. */
+    @WorkspaceAgnostic("A stored source outlives one workspace while another workspace still indexes it")
+    @Transactional(readOnly = true)
+    public boolean isIndexed(String kind, long sourceId) {
+        return repository.isIndexed(kind, sourceId);
+    }
+
     /** Workspaces with an item of one of these kinds and sources, also a removed one. */
     @WorkspaceAgnostic(
             "A person's erasure finds the workspaces of the person's sources; their source ids bound the read")

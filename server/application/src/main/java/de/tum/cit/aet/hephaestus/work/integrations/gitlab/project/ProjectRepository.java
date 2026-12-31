@@ -33,6 +33,10 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 
     Optional<Project> findByProviderIdAndPathWithNamespaceIgnoreCase(long providerId, String pathWithNamespace);
 
+    /** The lock of a deletion; it fails at once when another transaction uses the row. */
+    @Query(value = "SELECT p.id FROM gitlab.project p WHERE p.id = :id FOR UPDATE NOWAIT", nativeQuery = true)
+    Optional<Long> claimForDeletion(@Param("id") long id);
+
     @Transactional
     @Modifying
     @Query("UPDATE Project p SET p.lastSyncAt = :lastSyncAt WHERE p.id = :id")

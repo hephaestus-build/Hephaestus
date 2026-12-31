@@ -141,6 +141,13 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             """, nativeQuery = true)
     List<Long> findWorkspaceIdsHoldingSources(@Param("kind") String kind, @Param("sourceIds") Long[] sourceIds);
 
+    @WorkspaceAgnostic("A stored source outlives one workspace while another workspace still indexes it")
+    @Query(
+            value = "SELECT EXISTS (SELECT 1 FROM item i WHERE i.kind = :kind AND i.source_id = :sourceId"
+                    + " AND i.removed_at IS NULL)",
+            nativeQuery = true)
+    boolean isIndexed(@Param("kind") String kind, @Param("sourceId") long sourceId);
+
     @WorkspaceAgnostic(
             "A person's erasure finds the workspaces of the person's sources; their source ids bound the read")
     @Query(

@@ -27,7 +27,7 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
 
     /** The notes on the changes of a merge request, oldest first. */
     @Query("""
-            SELECT n FROM Note n LEFT JOIN FETCH n.author LEFT JOIN FETCH n.discussion
+            SELECT n FROM Note n LEFT JOIN FETCH n.author LEFT JOIN FETCH n.discussion d LEFT JOIN FETCH d.resolvedBy
             WHERE n.mergeRequest.id = :mergeRequestId AND (n.newPath IS NOT NULL OR n.oldPath IS NOT NULL)
             ORDER BY n.createdAt, n.nativeId
             """)
@@ -78,12 +78,6 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
             WHERE (n.issue.id = :workId OR n.mergeRequest.id = :workId) AND n.newPath IS NULL AND n.oldPath IS NULL
             """)
     List<Note> findOnWork(@Param("workId") long workId);
-
-    @Query("""
-            SELECT n FROM Note n LEFT JOIN FETCH n.author LEFT JOIN FETCH n.discussion d LEFT JOIN FETCH d.resolvedBy
-            WHERE n.mergeRequest.id = :mergeRequestId AND (n.newPath IS NOT NULL OR n.oldPath IS NOT NULL)
-            """)
-    List<Note> findOnChanges(@Param("mergeRequestId") long mergeRequestId);
 
     /**
      * The first note of a discussion on the changes. It stands for a review unless the author of the merge request wrote

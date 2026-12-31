@@ -1,14 +1,17 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryAboutToBeDeletedEvent;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.util.Collection;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Workspaces share the row of a mirrored repository, and the last one that stops using it deletes it. In one
@@ -20,9 +23,11 @@ import org.springframework.stereotype.Component;
 public class UnusedRepositories {
     private static final Logger log = LoggerFactory.getLogger(UnusedRepositories.class);
 
-    private final RepositoryRepository repositories;
     private final RepositoryMonitors monitors;
-    private final ApplicationEventPublisher events;
+    private final ItemIndexService items;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     /**
      * Two workspaces that stop using a repository at the same time each still see the other's use, and neither deletes
@@ -33,34 +38,44 @@ public class UnusedRepositories {
      * nothing that the holder still needs. Nothing but a removal takes this lock, so a provider event never waits for
      * it.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public void lockForRemoval(Collection<Long> repositoryIds) {
-        repositoryIds.stream().distinct().sorted().forEach(repositories::acquireRemovalLock);
+        repositoryIds.stream().distinct().sorted().forEach(this::lock);
+    }
+
+    private void lock(long repositoryId) {
+        entityManager
+                .createNativeQuery("SELECT count(pg_advisory_xact_lock(hashtextextended("
+                        + "'repository-removal:' || CAST(:repositoryId AS text), 0)))")
+                .setParameter("repositoryId", repositoryId)
+                .getSingleResult();
     }
 
     /**
      * Deletes the repository if no workspace monitors it or keeps it indexed. A stopped GitLab project stays indexed
      * until its work is removed. A row of the same name on another provider is neither deleted nor counted.
+     *
+     * @return whether the repository is gone
      */
-    public void deleteIfUnused(long repositoryId) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean deleteIfUnused(long repositoryId) {
         long monitorCount = monitors.countForRepository(repositoryId);
         if (monitorCount > 0) {
             log.debug(
                     "Skipped repository deletion: reason=stillMonitored, repositoryId={}, monitorCount={}",
                     repositoryId,
                     monitorCount);
-            return;
+            return false;
         }
-        if (repositories.acquireDeletionClaim(repositoryId).isEmpty()) return;
+        if (!monitors.claimForDeletion(repositoryId)) return true;
         // A publisher can claim the source between the fast check and our deletion claim.
-        if (monitors.countForRepository(repositoryId) > 0) return;
-        if (repositories.isIndexedByAnyWorkspace(repositoryId)) {
+        if (monitors.countForRepository(repositoryId) > 0) return false;
+        if (items.isIndexed(ScmItemEvents.REPOSITORY.value(), repositoryId)) {
             log.debug("Skipped repository deletion: reason=stillIndexed, repositoryId={}", repositoryId);
-            return;
+            return false;
         }
-        repositories.findById(repositoryId).ifPresent(repository -> {
-            events.publishEvent(new RepositoryAboutToBeDeletedEvent(repositoryId));
-            repositories.delete(repository);
-            log.debug("Deleted orphaned repository: repositoryId={}", repositoryId);
-        });
+        monitors.delete(repositoryId);
+        log.debug("Deleted orphaned repository: repositoryId={}", repositoryId);
+        return true;
     }
 }

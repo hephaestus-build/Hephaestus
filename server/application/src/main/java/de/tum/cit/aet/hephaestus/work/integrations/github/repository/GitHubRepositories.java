@@ -146,6 +146,19 @@ class GitHubRepositories implements ToolRepositories {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean claimForDeletion(long repositoryId) {
+        return repositories.acquireDeletionClaim(repositoryId).isPresent();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void delete(long repositoryId) {
+        repositories.findById(repositoryId).ifPresent(repositories::delete);
+        repositories.flush();
+    }
+
+    @Override
     public List<Reach> reachedBySeveral(long workspaceId) {
         return monitors.findShared(workspaceId).stream()
                 .map(row -> new Reach(
