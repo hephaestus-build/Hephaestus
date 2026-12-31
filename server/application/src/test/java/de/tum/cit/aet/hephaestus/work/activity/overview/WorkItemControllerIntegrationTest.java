@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -528,10 +529,125 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(asList(body(workspace, opened + "&by=person").get("groups"))).isEmpty();
     }
 
-    private List<String> ids(Workspace workspace) {
-        return asList(body(workspace, "/items?tool=github").get("content")).stream()
+    /** Both connections read the same server. Each lets the reader open a different part of it. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldCountEachPieceOfWorkOnceInTheOverviewOfTwoConnections(IdentityProviderType type) {
+        boolean gitHub = type == IdentityProviderType.GITHUB;
+        provider = gitHub ? ensureGitHubProvider() : ensureGitLabProvider();
+        var people = Stream.of("grants-reader", "grants-peer", "grants-quiet")
+                .map(login ->
+                        userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), login, provider)))
+                .toList();
+        User reader = people.get(0);
+        User peer = people.get(1);
+        User quiet = people.get(2);
+        Workspace workspace = createWorkspace("work-grants", "Work grants", "work-grants", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        long space = Objects.requireNonNull(workspace.getId());
+        long one = WorkspaceTestFixtures.sourceId(space);
+        Place first = repository();
+        Place shared = repository();
+        for (Place place : List.of(first, shared)) connect(workspace, place);
+        String opened = "2026-12-22T09:00:00Z";
+        String inFirst = pull(workspace, first, reader, 1, "First", opened, Map.of());
+        String inShared = pull(workspace, shared, reader, 2, "Shared", opened, Map.of());
+
+        var connection = gitHub
+                ? new Connection(space, IntegrationKind.GITHUB, new GitHubAppConfig(space + 700_000, null))
+                : new Connection(space, IntegrationKind.GITLAB, new GitLabConfig(provider.getServerUrl(), 43L, null));
+        ConnectionFixtures.confirmRoot(
+                connection, new Connection.Root(gitHub ? 7_232L : 43L, AccountType.ORG, "readers", null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        long two = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+        Place second = repository();
+        Place closed = repository();
+        for (Place place : List.of(shared, second, closed)) StoredWorkFixtures.connect(jdbc, space, two, place);
+        index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, shared.id(), null), two);
+        String inSecond = pull(workspace, second, reader, 3, "Second", opened, Map.of());
+        String unreadable = pull(workspace, closed, reader, 4, "Unreadable", opened, Map.of());
+        for (Place place : List.of(first, shared)) listed(workspace, one, place, reader);
+        for (Place place : List.of(shared, second)) listed(workspace, two, place, reader);
+        listed(workspace, two, closed);
+        if (!gitHub)
+            for (Place place : List.of(first, shared, second, closed)) access(place, "PRIVATE", "PRIVATE", "PRIVATE");
+
+        String commented = "2026-12-23T09:00:00Z";
+        var comments = List.of(
+                Map.entry(inFirst, quiet),
+                Map.entry(inShared, peer),
+                Map.entry(inShared, peer),
+                Map.entry(inShared, quiet),
+                Map.entry(unreadable, peer));
+        for (var comment : comments) {
+            if (gitHub)
+                codeComment(
+                        comment.getKey(),
+                        review(comment.getKey(), comment.getValue(), "COMMENTED", null, commented),
+                        null,
+                        comment.getValue(),
+                        commented);
+            else note(comment.getKey(), comment.getValue(), commented);
+        }
+        var membership = ensureMembership(workspace, quiet, WorkspaceRole.MEMBER);
+        long account = signedIn(reader);
+
+        overviewCounts(workspace, account, "PULL_REQUEST_OPENED", inFirst, inShared, inSecond);
+        overviewCounts(workspace, account, "CODE_COMMENTED", inFirst, inShared);
+
+        membership.setHidden(true);
+        workspaceMembershipRepository.saveAndFlush(membership);
+        overviewCounts(workspace, account, "PULL_REQUEST_OPENED", inFirst, inShared, inSecond);
+        overviewCounts(workspace, account, "CODE_COMMENTED", inShared);
+
+        // Only the second connection still admits the reader to the shared work, and then none does.
+        listed(workspace, one, shared);
+        overviewCounts(workspace, account, "PULL_REQUEST_OPENED", inFirst, inShared, inSecond);
+        overviewCounts(workspace, account, "CODE_COMMENTED", inShared);
+        listed(workspace, two, shared);
+        overviewCounts(workspace, account, "PULL_REQUEST_OPENED", inFirst, inSecond);
+        overviewCounts(workspace, account, "CODE_COMMENTED");
+    }
+
+    /** The number, its days, its list, and the open work and the rows beside it are of exactly these items. */
+    private void overviewCounts(Workspace workspace, long account, String activity, String... items) {
+        var overview = as(workspace, account, "/overview?from=2026-12-21&to=2026-12-28");
+        var tool = asMap(asList(overview.get("tools")).getFirst());
+        var count = asList(tool.get("counts")).stream()
+                .map(WorkItemControllerIntegrationTest::asMap)
+                .filter(row -> activity.equals(row.get("activity")))
+                .findFirst()
+                .orElseThrow();
+        assertThat(count).as(activity).containsEntry("total", items.length);
+        // All acts of one kind are of one day here.
+        assertThat(asList(count.get("buckets")).stream()
+                        .mapToInt(day ->
+                                ((Number) Objects.requireNonNull(asMap(day).get("count"))).intValue())
+                        .sum())
+                .as(activity)
+                .isEqualTo(items.length);
+        assertThat(listedIds(as(workspace, account, "/items?size=50&" + count.get("query"))))
+                .as(activity)
+                .containsExactlyInAnyOrder(items);
+        if (!activity.equals("PULL_REQUEST_OPENED")) return;
+        assertThat(listedIds(asMap(overview.get("items")))).containsExactlyInAnyOrder(items);
+        assertThat(asList(tool.get("open")).stream()
+                        .map(WorkItemControllerIntegrationTest::asMap)
+                        .filter(row -> !String.valueOf(row.get("type")).endsWith(".issue")))
+                .singleElement()
+                .satisfies(row -> assertThat(row).containsEntry("total", items.length));
+    }
+
+    private static List<String> listedIds(Map<String, Object> page) {
+        return asList(page.get("content")).stream()
                 .map(row -> String.valueOf(asMap(row).get("id")))
                 .toList();
+    }
+
+    private List<String> ids(Workspace workspace) {
+        return listedIds(body(workspace, "/items?tool=github"));
     }
 
     @Test
@@ -582,19 +698,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(asList(as(workspace, account, reviewed).get("content")))
                 .singleElement()
                 .satisfies(row -> assertThat(asMap(row)).containsEntry("lastEventKind", "REVIEW_APPROVED"));
-        jdbc.update(
-                """
-                WITH thread AS (INSERT INTO gitlab.discussion(provider_id,merge_request_id)
-                    SELECT w.provider_id,w.id FROM item i JOIN gitlab.merge_request w ON w.id=i.source_id WHERE i.id=? RETURNING *)
-                INSERT INTO gitlab.note(provider_id,native_id,merge_request_id,discussion_id,author_id,body,new_path,new_line,
-                    created_at,updated_at)
-                SELECT provider_id,?,merge_request_id,id,?,'Name this value.','src/App.java',1,?,? FROM thread
-                """,
-                Long.parseLong(change),
-                nativeIds.incrementAndGet(),
-                peer.getId(),
-                time("2026-12-24T09:00:00Z"),
-                time("2026-12-24T09:00:00Z"));
+        note(change, peer, "2026-12-24T09:00:00Z");
         assertThat(asList(as(workspace, account, reviewed).get("content")))
                 .singleElement()
                 .satisfies(row -> assertThat(asMap(row)).containsEntry("lastEventKind", "CODE_COMMENTED"));
@@ -1266,6 +1370,17 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 time(at),
                 time(at),
                 thread));
+    }
+
+    /** Stores a note on the code of the merge request, in a thread of its own. */
+    private void note(String item, User author, String at) {
+        jdbc.update("""
+                WITH thread AS (INSERT INTO gitlab.discussion(provider_id,merge_request_id)
+                    SELECT w.provider_id,w.id FROM item i JOIN gitlab.merge_request w ON w.id=i.source_id WHERE i.id=? RETURNING *)
+                INSERT INTO gitlab.note(provider_id,native_id,merge_request_id,discussion_id,author_id,body,new_path,new_line,
+                    created_at,updated_at)
+                SELECT provider_id,?,merge_request_id,id,?,'Name this value.','src/App.java',1,?,? FROM thread
+                """, Long.parseLong(item), nativeIds.incrementAndGet(), author.getId(), time(at), time(at));
     }
 
     private void access(Place project, String issues, String changes, String files) {
