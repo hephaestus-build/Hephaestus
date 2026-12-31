@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { test } from "node:test";
-import { Host, type Env } from "#src/transport.ts";
+import { Host, within, type Env } from "#src/transport.ts";
 
 void test("a check waits for its run as long as an engine needs to stop", async (t) => {
 	// The chart gives the engine 320 seconds to stop, and the check asks once a second.
@@ -31,4 +32,14 @@ void test("a check waits for its run as long as an engine needs to stop", async 
 	);
 	await host.active();
 	assert.equal(left, 0);
+});
+
+void test("work ends at its time limit", async () => {
+	await assert.rejects(
+		within(1, async (signal) => {
+			await once(signal, "abort");
+			signal.throwIfAborted();
+		}),
+		{ name: "AbortError" },
+	);
 });

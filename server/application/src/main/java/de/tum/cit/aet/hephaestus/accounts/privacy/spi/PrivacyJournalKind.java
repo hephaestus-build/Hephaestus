@@ -30,7 +30,12 @@ public enum PrivacyJournalKind {
     /** A developer deleted their whole conversation in a workspace, at {@code through}; the fact lists what it erased. */
     CONVERSATION_DELETED("workspaceId", "accountId", "through"),
     SLACK_CHANNEL_ERASED("workspaceId", "channelId"),
-    SLACK_MESSAGE_CHANGED("workspaceId", "messageId", "change"),
+    /**
+     * The author edited or deleted a message in Slack. A stored message of a channel is named by {@code messageId}. A
+     * message to Hephaestus is held by the session of its author, so its place in Slack names it, and {@code through} is
+     * the time of the change.
+     */
+    SLACK_MESSAGE_CHANGED("workspaceId", "change"),
     SLACK_PARTICIPANT_WITHDRAWN("workspaceId", "slackTeamId", "scope", "decidedAt"),
     REPOSITORY_REMOVED("workspaceId"),
     RECORD_DELETED("recordId"),
