@@ -153,8 +153,6 @@ public class DisconnectErasureCheck {
             deletedRows().forEach((table, rows) -> {
                 if (rows > deletedBefore.getOrDefault(table, 0L)) lost.add(table);
             });
-            // It holds only the ids of the items to bring up to date, and each transaction empties it at its commit.
-            lost.remove("item_stale");
             var named = tables.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
             assertThat(named)
                     .as("a table that lost data belongs to a declared category")

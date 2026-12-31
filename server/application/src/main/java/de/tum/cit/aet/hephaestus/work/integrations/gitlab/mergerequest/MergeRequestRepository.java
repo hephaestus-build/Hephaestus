@@ -62,6 +62,8 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
      * severe one. A whole read writes only if the gap is the one that it saw before it began, so it does not clear what
      * a webhook recorded meanwhile.
      */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             UPDATE MergeRequest m SET m.discussionsReadWhole = :whole,
@@ -78,6 +80,8 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
             @Param("seen") @Nullable UnstoredNotes seen);
 
     /** A webhook can report a gap. Only a whole read can clear it. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             UPDATE MergeRequest m SET m.discussionsUnstoredNotes = :unstored

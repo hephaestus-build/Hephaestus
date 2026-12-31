@@ -62,6 +62,8 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
      * Records GitLab's count after the last page of notes, with the notes that have no row. The count and the gap must
      * be the ones that the read saw before it began, so it does not overwrite what a webhook recorded meanwhile.
      */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             UPDATE GitLabIssue i SET i.userNotesCount = :count, i.discussionsUnstoredNotes = :unstored,
@@ -77,6 +79,8 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
             @Param("seen") @Nullable UnstoredNotes seen);
 
     /** A webhook can report a gap. Only a whole read can clear it. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             UPDATE GitLabIssue i SET i.discussionsUnstoredNotes = :unstored
