@@ -35,6 +35,20 @@ final class SlackMembership {
         return new RestClientResponseException("Slack membership lookup failed", status, "", null, null, null);
     }
 
+    /** A person of this team who is no full member only because Slack limits them to some channels. */
+    static boolean guest(JsonNode response, String teamId) {
+        var user = response.path("user");
+        return teamId.equals(user.path("team_id").asString(""))
+                && (BooleanNode.TRUE.equals(user.path("is_restricted"))
+                        || BooleanNode.TRUE.equals(user.path("is_ultra_restricted")))
+                && REQUIRED_NON_MEMBER_FLAGS.stream()
+                        .allMatch(flag -> user.path(flag).isBoolean())
+                && BooleanNode.FALSE.equals(user.path("is_bot"))
+                && BooleanNode.FALSE.equals(user.path("is_app_user"))
+                && OPTIONAL_NON_MEMBER_FLAGS.stream()
+                        .allMatch(flag -> !user.has(flag) || BooleanNode.FALSE.equals(user.path(flag)));
+    }
+
     static MembershipStatus status(JsonNode response, String teamId, String subject) {
         if (BooleanNode.FALSE.equals(response.path("ok"))) {
             String error = response.path("error").asString("");

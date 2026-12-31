@@ -100,6 +100,7 @@ function ToolTrends({ people, period }: Pick<WorkspaceActivityPageProps, "people
 			<WorkspaceTrends
 				people={people.status === "ready" ? { ...people, refreshFailure: undefined } : people}
 				period={period}
+				hideRequests
 			/>
 		</div>
 	);
@@ -227,6 +228,7 @@ export function WorkspaceActivityPage({
 													<WorkspaceTrends
 														people={{ status: "ready", people: group.people, stale: false }}
 														period={period}
+														hideRequests
 													/>
 												)}
 											</ActivityGroups>

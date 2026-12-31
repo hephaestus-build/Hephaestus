@@ -185,7 +185,7 @@ public class ItemIndexService {
 
     private ItemRef register(ItemRegistration registration, @Nullable Long connectionId, @Nullable String sourceTool) {
         Long parentId = registration.parentId();
-        repository.insertIfAbsent(registration, connectionId, sourceTool, clock.instant());
+        boolean added = repository.insertIfAbsent(registration, connectionId, sourceTool, clock.instant()) == 1;
         Item item = repository
                 .findOnConnection(
                         registration.workspaceId(), registration.kind().value(), registration.sourceId(), connectionId)
@@ -195,6 +195,7 @@ public class ItemIndexService {
                 || !item.getKind().equals(registration.kind())
                 || !Objects.equals(item.getParentId(), parentId))
             throw new IllegalArgumentException("Item identity and parent are immutable");
+        if (added) repository.refresh(registration.workspaceId(), item.getId());
         return ref(item);
     }
 
@@ -218,10 +219,20 @@ public class ItemIndexService {
     }
 
     public boolean remove(long workspaceId, long itemId, Instant at) {
-        boolean removed = repository.remove(workspaceId, itemId, at) == 1;
+        boolean removed = repository.remove(workspaceId, itemId, at);
         // A removed item keeps its occasions' audit facts, not the words and people they retained.
         if (removed) events.forgetEvidence(workspaceId, itemId);
         return removed;
+    }
+
+    /**
+     * Brings the items of these sources up to date in each workspace: what lists show of them, and their people. A tool
+     * calls it after each change of its stored work, in the same transaction and before {@link #lock}.
+     */
+    @WorkspaceAgnostic("One stored source has an item in each workspace that imports it, and each shows the same words")
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void refresh(ItemKind kind, Collection<Long> sourceIds) {
+        if (!sourceIds.isEmpty()) repository.refreshSources(kind.value(), sourceIds.toArray(Long[]::new));
     }
 
     /** Keeps the source's ID in its tool with the item, for {@link #idsOfNativeSource} once the source row is gone. */
@@ -236,7 +247,7 @@ public class ItemIndexService {
     }
 
     public boolean restore(long workspaceId, long itemId) {
-        return repository.restore(workspaceId, itemId) == 1;
+        return repository.restore(workspaceId, itemId);
     }
 
     public static ItemRef ref(Item item) {

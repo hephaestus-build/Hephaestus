@@ -9,7 +9,8 @@ import {
 import { nativeState } from "@/integrations/figma/components/states";
 import { glyph, type SymbolName } from "@/integrations/figma/foundations/glyphs";
 import { boardPart } from "./board-part";
-import { adapter as integration, activityNouns } from "./integration";
+import { tool } from "./tool";
+import { activityNouns } from "./vocabulary";
 
 const activities = new Map<string, NativeActivity>([
 	[
@@ -83,7 +84,7 @@ export const adapter = {
 			},
 		};
 	},
-	...integration,
+	...tool,
 	activity: (kind: string) => activities.get(kind),
 	...nativeViews(async () => import("@/integrations/figma/items/board/Preview")),
 

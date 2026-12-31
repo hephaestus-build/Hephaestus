@@ -285,6 +285,38 @@ public abstract class BaseGitLabProcessor {
         return false;
     }
 
+    /** Replaces the labels of an item with those a sync read. Null means that the list is unknown, so it stays. */
+    protected boolean updateSyncLabels(
+            @Nullable List<SyncLabelData> labels, Collection<Label> currentLabels, Repository repository) {
+        if (labels == null) return false;
+        Set<Label> newLabels = new HashSet<>();
+        for (SyncLabelData data : labels) {
+            Label label = findOrCreateLabel(data.title(), data.color(), repository);
+            if (label != null) newLabels.add(label);
+        }
+        if (new HashSet<>(currentLabels).equals(newLabels)) return false;
+        currentLabels.clear();
+        currentLabels.addAll(newLabels);
+        return true;
+    }
+
+    /** Replaces the assignees of an item with those a sync read. Null means that the list is unknown, so it stays. */
+    protected boolean updateSyncAssignees(
+            @Nullable List<GitLabUserLookup> assignees, Set<User> currentAssignees, Long providerId) {
+        if (assignees == null) return false;
+        Set<User> newAssignees = new HashSet<>();
+        for (GitLabUserLookup assignee : assignees) {
+            // An erased person is assigned to nothing again (#6188).
+            if (isErased(assignee, providerId)) continue;
+            User user = findOrCreateUser(assignee, providerId);
+            if (user != null) newAssignees.add(user);
+        }
+        if (currentAssignees.equals(newAssignees)) return false;
+        currentAssignees.clear();
+        currentAssignees.addAll(newAssignees);
+        return true;
+    }
+
     // Timestamp Parsing
 
     /**

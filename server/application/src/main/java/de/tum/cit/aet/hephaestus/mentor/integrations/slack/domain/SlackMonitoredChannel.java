@@ -93,6 +93,53 @@ public class SlackMonitoredChannel {
     @Column(name = "consent_announced_at")
     private @Nullable Instant consentAnnouncedAt;
 
+    /**
+     * When the channel was told that everyone who can open it can read its threads here. Until then a thread is open only
+     * to a person who wrote in it, and nobody reads the members of the channel.
+     */
+    @Column(name = "readers_notice_at")
+    private @Nullable Instant readersNoticeAt;
+
+    /** The admin's request, a {@link SlackChannelConsentEvent}, whose post of that notice is not settled yet. */
+    @Column(name = "readers_notice_request_id")
+    private @Nullable Long readersNoticeRequestId;
+
+    /** The last post of that notice was not confirmed. */
+    @Column(name = "readers_notice_failed", nullable = false)
+    @ColumnDefault("false")
+    private boolean readersNoticeFailed;
+
+    /** A channel that is set up again is told again. */
+    public void forgetReadersNotice() {
+        readersNoticeAt = null;
+        readersNoticeRequestId = null;
+        readersNoticeFailed = false;
+    }
+
+    /** Why a paused channel is paused; empty for a pause from before this was recorded. */
+    public enum PauseReason {
+        ADMIN,
+        ARCHIVED,
+        APP_REMOVED,
+        NOT_FOUND
+    }
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "pause_reason", length = 16)
+    private @Nullable PauseReason pauseReason;
+
+    /** When Hephaestus learned that the channel is archived in Slack, also while it is paused for another reason. */
+    @Column(name = "archived_at")
+    private @Nullable Instant archivedAt;
+
+    /** The members that are stored are from this read. Empty: nobody read them in this state of the channel, so none show. */
+    @Column(name = "members_read_at")
+    private @Nullable Instant membersReadAt;
+
+    /** The last time someone left. A read of the members that started before it is out of date. */
+    @Column(name = "member_left_at")
+    private @Nullable Instant memberLeftAt;
+
     /** Start of the current monitoring period; completed reconciliation windows do not advance it. */
     @Column(name = "ingest_after")
     private @Nullable Instant ingestAfter;

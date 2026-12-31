@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlCl
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreview.RefusedReviewRetry;
@@ -127,7 +128,11 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 mock(GitLabApprovalClient.class),
                 projectAdmission,
-                progress);
+                progress,
+                new GitLabListReader(
+                        graphQlClientProvider,
+                        new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
+                        new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO)));
         lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
@@ -513,6 +518,45 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         service.syncMergeRequests(SCOPE_ID, repository(), null);
 
         assertThat(syncedReviewers()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "labels, GetMergeRequestLabels, ProjectLabel",
+        "assignees, GetMergeRequestAssignees, User",
+        "approvedBy, GetMergeRequestApprovals, User"
+    })
+    void shouldLeaveTheStoredListWhenALaterPageOfItCannotBeRead(String list, String document, String type) {
+        Map<String, @Nullable Object> item = mergeRequest(3);
+        item.put(list, page(type, 1, "a"));
+        scriptedResponses.add(response(nullable(List.of(item))));
+        List<Map<String, Object>> later =
+                List.of(Map.of("id", Objects.requireNonNull(item.get("id")), list, page(type, 2, "b")));
+        assertVendorCouldReturn(GITLAB, document, "project.mergeRequests.nodes", later);
+        scriptedResponses.add(response(later));
+
+        service.syncMergeRequests(SCOPE_ID, repository(), null);
+
+        var synced = synced().getFirst();
+        assertThat(
+                        switch (list) {
+                            case "labels" -> synced.syncLabels();
+                            case "assignees" -> synced.syncAssignees();
+                            default -> synced.syncApprovers();
+                        })
+                .isNull();
+        verify(requestSpec).variable("after", "b");
+    }
+
+    /** A page with one entry of a longer list, whose next page starts at {@code endCursor}. */
+    private static Map<String, Object> page(String type, int id, String endCursor) {
+        return Map.of(
+                "count",
+                3,
+                "pageInfo",
+                Map.of("hasNextPage", true, "endCursor", endCursor),
+                "nodes",
+                List.of(Map.of("id", "gid://gitlab/" + type + "/" + id)));
     }
 
     @Test
@@ -994,7 +1038,8 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
     /** One follow-up page of merge request !3's reviewers. */
     private static ClientGraphQlResponse reviewerPage(Map<String, Object> reviewers) {
-        List<Map<String, Object>> nodes = List.of(Map.of("reviewers", reviewers));
+        List<Map<String, Object>> nodes =
+                List.of(Map.of("id", "gid://gitlab/MergeRequest/3003", "reviewers", reviewers));
         assertVendorCouldReturn(GITLAB, REVIEWER_PAGES, "project.mergeRequests.nodes", nodes);
         return response(nodes);
     }

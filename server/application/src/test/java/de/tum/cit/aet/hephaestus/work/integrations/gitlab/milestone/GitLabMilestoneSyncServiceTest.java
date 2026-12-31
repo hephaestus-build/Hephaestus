@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
@@ -81,11 +82,12 @@ class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
         stored.setNumber(1);
         lenient().when(milestones.findAllByRepository_Id(7L)).thenReturn(List.of(stored));
         service = new GitLabMilestoneSyncService(
-                clients,
-                new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
+                new GitLabListReader(
+                        clients,
+                        new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
+                        new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO)),
                 processor,
                 milestones,
-                new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 admission,
                 organizationLinkService);
     }
@@ -103,6 +105,8 @@ class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
                 // More pages follow a page without entries.
                 "{\"id\":\"gid://gitlab/Project/4001\",\"milestones\":{\"nodes\":[],\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"next\"}}}",
                 "{\"id\":\"gid://gitlab/Project/4001\",\"milestones\":{\"nodes\":[null],\"pageInfo\":{\"hasNextPage\":false}}}",
+                // The milestone has no title.
+                "{\"id\":\"gid://gitlab/Project/4001\",\"milestones\":{\"nodes\":[{\"id\":\"gid://gitlab/Milestone/31\",\"iid\":\"1\"}],\"pageInfo\":{\"hasNextPage\":false}}}",
             })
     void shouldKeepTheStoredMilestonesWhenTheAnswerIsNotAWholePageOfTheProject(String project) {
         answer(project);

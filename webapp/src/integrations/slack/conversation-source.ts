@@ -1,10 +1,10 @@
 import type { ConversationTool } from "@/integrations/items/conversation";
-import { adapter } from "./integration";
+import { tool } from "./tool";
 
 export const conversation = {
-	documents: { SLACK_CONVERSATIONS: `${adapter.name} threads you took part in` },
+	documents: { SLACK_CONVERSATIONS: `${tool.name} threads you took part in` },
 	messages: {
-		provider: adapter.provider,
+		provider: tool.provider,
 		deleteMessage:
 			"Your message stays in Slack. Hephaestus removes its Slack reply only if it’s less than 24 hours old.",
 		deleteConversation:

@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 
 import type { OpenWork, WorkItem as OpenWorkItem } from "@/api/types.gen";
 import { groupOpenWork } from "@/areas/work/activity/open-work-groups";
-import { byProvider, workType } from "@/integrations/registry";
+import { workType } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import type { PanelState } from "@/lib/panel-state";
 
@@ -37,7 +37,7 @@ function rowOf(work: OpenWorkItem): WorkItem | undefined {
 }
 
 /**
- * The work that waits for the reader, each row with the reason in the words of its tool. It notes
+ * The work that waits for the reader, each row with the reason that its tool then draws. It notes
  * each item in `listed`, so that the groups by type hold the rest.
  */
 function attentionOf(openWork: OpenWork, listed: Set<number>): WorkItem[] {
@@ -52,7 +52,7 @@ function attentionOf(openWork: OpenWork, listed: Set<number>): WorkItem[] {
 			);
 			rows.push({
 				...row,
-				reason: byProvider.get(row.tool)?.reviewSections?.requests,
+				reason: "requests",
 				reviewRequestedAt: request?.requestedAt,
 			});
 		}
@@ -61,11 +61,7 @@ function attentionOf(openWork: OpenWork, listed: Set<number>): WorkItem[] {
 		const row = rowOf(work);
 		if (row) {
 			listed.add(work.id);
-			const sections = byProvider.get(row.tool)?.reviewSections;
-			rows.push({
-				...row,
-				reason: work.checks === "FAILURE" ? sections?.failed : sections?.changes,
-			});
+			rows.push({ ...row, reason: work.checks === "FAILURE" ? "failed" : "changes" });
 		}
 	}
 	return rows;

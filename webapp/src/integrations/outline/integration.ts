@@ -1,13 +1,9 @@
-import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
+import type { LibraryAdapter } from "@/integrations/define-integration";
 import { columns } from "@/integrations/items/work-columns";
 import { contents } from "./components/passages";
 import { people } from "./people";
 import { tool } from "./tool";
-
-export const activityNouns = {
-	PUBLISHED: { one: "document publication", many: "document publications" },
-	REVISED: { one: "revision", many: "revisions" },
-};
+import { activityNouns } from "./vocabulary";
 
 export const adapter = {
 	...tool,
@@ -31,8 +27,4 @@ export const adapter = {
 	hideState: (kind, code) => kind === "docs.document" && code === "ACTIVE",
 	scopeKind: "docs.collection",
 	places: "Collections",
-	artwork: async (): Promise<Artwork> => {
-		const { adapter: artwork } = await import("./artwork");
-		return artwork;
-	},
 } satisfies LibraryAdapter;

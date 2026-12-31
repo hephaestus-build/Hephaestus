@@ -3,7 +3,7 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
 
-import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
+import type { RepositoryInfo, TeamInfo } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -18,7 +18,6 @@ const hephaestusRepo: RepositoryInfo = {
 		title: "org/hephaestus",
 		url: "https://github.com/org/hephaestus",
 	}),
-	hiddenFromContributions: false,
 };
 
 const webAppRepo: RepositoryInfo = {
@@ -30,7 +29,6 @@ const webAppRepo: RepositoryInfo = {
 		title: "org/web-app",
 		url: "https://github.com/org/web-app",
 	}),
-	hiddenFromContributions: false,
 };
 
 const serverRepo: RepositoryInfo = {
@@ -42,36 +40,6 @@ const serverRepo: RepositoryInfo = {
 		title: "org/server",
 		url: "https://github.com/org/server",
 	}),
-	hiddenFromContributions: false,
-};
-
-const bugLabel: LabelInfo = {
-	id: 101,
-	reference: exampleReference({ provider: "GITHUB", kind: "scm.label", id: "101", title: "bug" }),
-	color: "d73a4a",
-	repository: hephaestusRepo,
-};
-const helpWantedLabel: LabelInfo = {
-	id: 103,
-	reference: exampleReference({
-		provider: "GITHUB",
-		kind: "scm.label",
-		id: "103",
-		title: "help wanted",
-	}),
-	color: "008672",
-	repository: hephaestusRepo,
-};
-const goodFirstIssueLabel: LabelInfo = {
-	id: 104,
-	reference: exampleReference({
-		provider: "GITHUB",
-		kind: "scm.label",
-		id: "104",
-		title: "good first issue",
-	}),
-	color: "7057ff",
-	repository: serverRepo,
 };
 
 const teams: TeamInfo[] = [
@@ -91,7 +59,6 @@ const teams: TeamInfo[] = [
 		slug: "team-1",
 		hidden: false,
 		repositories: [hephaestusRepo, webAppRepo],
-		labels: [bugLabel, helpWantedLabel],
 		members: [
 			{
 				id: 1,
@@ -136,7 +103,6 @@ const teams: TeamInfo[] = [
 		hidden: false,
 		parentId: 1,
 		repositories: [serverRepo],
-		labels: [goodFirstIssueLabel],
 		members: [
 			{
 				id: 3,
@@ -169,7 +135,6 @@ const teams: TeamInfo[] = [
 		hidden: true,
 		parentId: 1,
 		repositories: [webAppRepo],
-		labels: [],
 		members: [],
 	}),
 ];
@@ -201,24 +166,19 @@ const meta = preview.meta({
 		state: { status: "ready" },
 		teams,
 		onHideTeam: fn(),
-		onToggleRepositoryVisibility: fn(),
-		onAddLabelToTeam: fn(),
-		onRemoveLabelFromTeam: fn(),
 		search: "",
 		onSearchChange: fn(),
 	},
 });
 
 /**
- * The page says what it decides: what counts in workspace activity, not what gets reviewed. A hidden
+ * The page says what it decides: what appears in workspace activity, not what gets reviewed. A hidden
  * team is shown again from the same place.
  */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
-			canvas.getByText(
-				"Choose which teams, groups, repositories and projects count in workspace activity. Use labels to limit which issues and code changes count.",
-			),
+			canvas.getByText("Choose which teams and groups appear in workspace activity."),
 		).toBeVisible();
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Show QA · GitHub in workspace activity" }),
@@ -285,7 +245,7 @@ export const RefreshFailed = meta.story({
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.getByRole("heading", { name: /Frontend/u })).toBeVisible();
 		await expect(
-			canvas.getByRole("button", { name: "Configure labels for org/hephaestus · GitHub" }),
+			canvas.getByRole("button", { name: "Hide Frontend · GitHub from workspace activity" }),
 		).toBeEnabled();
 	},
 });
@@ -316,11 +276,9 @@ export const SameNameOnDifferentServers = meta.story({
 					noun: { one: "group", many: "groups" },
 				}),
 				members: [],
-				labels: [],
 				repositories: [
 					{
 						id: i + 1,
-						hiddenFromContributions: false,
 						reference: exampleReference({
 							provider: "GITLAB",
 							kind: "scm.repository",
@@ -336,9 +294,9 @@ export const SameNameOnDifferentServers = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(
 			canvas.getByRole("button", {
-				name: /^Hide platform\/web .*git\.example\.org from contributions/u,
+				name: /^Hide Platform .*git\.example\.org from workspace activity/u,
 			}),
 		);
-		await expect(args.onToggleRepositoryVisibility).toHaveBeenCalledWith(2, 2, true);
+		await expect(args.onHideTeam).toHaveBeenCalledWith(2, true);
 	},
 });

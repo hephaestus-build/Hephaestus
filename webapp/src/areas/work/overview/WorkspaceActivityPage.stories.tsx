@@ -20,6 +20,7 @@ import {
 	TEAMS,
 	WORKSPACE_WORK_LOG,
 } from "@/stories/activity-story-data";
+import { trendBlocks } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import { merge, pull } from "@/stories/integrations/examples";
 import { settledPopup } from "@/stories/overlay";
@@ -266,18 +267,20 @@ export const Default = meta.story({
 
 /**
  * The same page with every chart open. The trends of each code tool stand under the name of that
- * tool, in its own words.
+ * tool. The cards and "Activity" count the requests, so the trends have no block of them.
  */
 export const AllCharts = meta.story({
 	args: FIVE_TOOLS,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
 		const trends = within(await canvas.findByRole("region", { name: "Trends" }));
-		const first = within(trends.getByRole("region", { name: "GitHub" }));
-		await expect(first.getAllByText("Pull requests").length).toBeGreaterThan(0);
-		const second = within(trends.getByRole("region", { name: "GitLab" }));
-		await expect(second.getAllByText("Merge requests").length).toBeGreaterThan(0);
-		await expect(second.queryByText("Pull requests")).toBeNull();
+		for (const tool of ["GitHub", "GitLab"]) {
+			await expect(trendBlocks(trends.getByRole("region", { name: tool }))).toEqual([
+				"Reviews",
+				"Comments",
+				"Issues",
+			]);
+		}
 		const activity = within(canvas.getByRole("table", { name: "Activity" }));
 		await expect(activity.getByRole("columnheader", { name: "Last 30 days" })).toBeVisible();
 		await expect(activity.getByRole("columnheader", { name: "Previous 30 days" })).toBeVisible();
@@ -313,9 +316,9 @@ export const OneToolAllCharts = meta.story({
 	args: OneTool.input.args,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
-		const trends = within(await canvas.findByRole("region", { name: "Trends" }));
-		await expect(trends.getByText(TOOL_NAMES[0] ?? "")).toBeVisible();
-		await expect(trends.getAllByText("Pull requests").length).toBeGreaterThan(0);
+		const trends = await canvas.findByRole("region", { name: "Trends" });
+		await expect(within(trends).getByText(TOOL_NAMES[0] ?? "")).toBeVisible();
+		await expect(trendBlocks(trends)).toEqual(["Reviews", "Comments", "Issues"]);
 	},
 });
 

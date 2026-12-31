@@ -15,7 +15,7 @@ import {
 	SPARSE_OVERVIEW,
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
-import { drawnCharts } from "@/stories/charts";
+import { drawnCharts, trendBlocks } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -85,6 +85,15 @@ export const Default = meta.story({
 		await expect(
 			canvas.getByRole("figure", { name: /^18 reviews issued\. Busiest week/u }),
 		).toBeVisible();
+	},
+});
+
+/** A page that counts the requests elsewhere: the tiles stay, and the trend under them has no block of requests. */
+export const WithoutRequests = meta.story({
+	args: { hideRequests: true },
+	play: async ({ canvas, canvasElement }) => {
+		await expect(canvas.getByRole("link", { name: /^Work/u })).toBeVisible();
+		await expect(trendBlocks(canvasElement)).toEqual(["Reviews", "Comments", "Issues"]);
 	},
 });
 

@@ -23,6 +23,7 @@ import {
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
 import { atlasReaderId, atlasWeek, atlasPage } from "@/stories/atlas-activity";
+import { trendBlocks } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import {
 	NO_CODE_SUMMARY,
@@ -37,6 +38,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
 import { overviewWorld, worldOverview } from "@/stories/world-overview";
+import { selectPerson } from "@/stories/world/world-api";
 
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
 import { periodLabel } from "@/areas/work/activity/activity-period";
@@ -67,15 +69,12 @@ const readyTimeline = (items = WORK_LOG) => ({
 });
 
 /** The standard workspace page width (`PageLayout`), shared with Workspace activity. */
-// Yours draws the counts of each tool and its calendar. The other blocks of the overview need
-// reads that Yours does not make. The story world counts no single reader, so these are the
-// counts of its workspace.
-const WORLD_OVERVIEW = worldOverview(overviewWorld());
-const FIVE_TOOLS = {
-	period: WORLD_OVERVIEW.period,
-	measures: WORLD_OVERVIEW.measures,
-	years: WORLD_OVERVIEW.years,
-};
+// The reader of the story world: the counts of each tool and its calendar are what this one
+// person did, and the open work is this person's. Yours makes no read for another block.
+const WORLD = overviewWorld();
+const READER = WORLD.viewer.personId;
+const OWN_COUNTS = worldOverview(WORLD, { personId: READER });
+const OWN_OPEN_WORK = selectPerson(WORLD, READER).openWork;
 const STANDARD_PAGE_WIDTH = "1152px";
 
 function pageMaxWidth(heading: HTMLElement): string | undefined {
@@ -514,17 +513,18 @@ export const FailedTools = meta.story({
 });
 
 /**
- * The page at its own address in a workspace with all five tools: what waits for the reader as a
- * list of its own, each row as its tool draws it, then one card per tool in the order of the
- * registry, then the rest of the open work by type.
+ * The page at its own address for the reader of the story world, in a workspace with all five
+ * tools: what waits for the reader as a list of its own, each row as its tool draws it, then one
+ * card per tool where the reader did something, in the order of the registry, then the rest of
+ * the reader's open work by type.
  */
 export const Overview = meta.story({
 	args: {
 		view: "overview",
 		period: { kind: "preset", preset: "30d" },
 		toolFilter: <ActivityToolFilter choices={worldSources} onChange={fn()} />,
-		charts: FIVE_TOOLS,
-		table: openWorkTableState({ status: "ready", openWork: [OPEN_WORK] }),
+		charts: OWN_COUNTS,
+		table: openWorkTableState({ status: "ready", openWork: [OWN_OPEN_WORK] }),
 	},
 	play: async ({ canvas, canvasElement }) => {
 		// The head of the page is the one of the route: "Work" with the switch on "Yours".
@@ -537,13 +537,17 @@ export const Overview = meta.story({
 		);
 		// A list of the tools' own rows, not a table. Each row says why it waits, in the words of its tool.
 		await expect(within(waiting).queryByRole("table")).toBeNull();
-		await expect(within(waiting).getAllByRole("listitem")).toHaveLength(4);
+		await expect(within(waiting).getAllByRole("listitem")).toHaveLength(2);
 		// The row of a tool loads with the tool.
 		const [reason] = await within(waiting).findAllByText("Review requested");
 		await expect(reason).toBeVisible();
+		// The list is in the order of what waits, not of time: a row has no time of the list.
+		await expect(within(waiting).queryByText("Last change")).toBeNull();
 		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
+		// The cards are the reader's own counts: only the tools where the reader did something.
 		const cards = toolCardNames(canvasElement);
-		await expect(cards.length).toBeGreaterThan(3);
+		await expect(cards[0]).toBe(TOOL_NAMES[0]);
+		await expect(cards.length).toBeGreaterThan(1);
 		await expect(cards).toEqual(TOOL_NAMES.filter((name) => cards.includes(name)));
 		// The table holds the rest, one group per type in the words of the tool.
 		const table = within(canvas.getByRole("table", { name: "Work" }));
@@ -652,6 +656,22 @@ export const OverviewCut = meta.story({
 		await expect(
 			canvas.getByText("Only the most recently updated work is included."),
 		).toBeVisible();
+	},
+});
+
+/**
+ * Every chart open. The card and "Activity" count the reader's requests, so the trends have no
+ * block of them.
+ */
+export const OverviewAllCharts = meta.story({
+	args: Overview.input.args,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
+		await expect(trendBlocks(await canvas.findByRole("region", { name: "Trends" }))).toEqual([
+			"Reviews",
+			"Comments",
+			"Issues",
+		]);
 	},
 });
 

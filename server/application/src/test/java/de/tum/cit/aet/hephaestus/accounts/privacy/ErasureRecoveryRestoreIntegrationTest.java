@@ -3656,8 +3656,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         static Backup of(JdbcTemplate jdbc, long workspaceId) {
             var generated = jdbc.queryForList("""
-                    SELECT table_name || '.' || column_name FROM information_schema.columns
-                     WHERE table_schema = current_schema() AND is_generated = 'ALWAYS'
+                    SELECT CASE table_schema WHEN 'public' THEN '' ELSE table_schema || '.' END || table_name || '.' || column_name
+                      FROM information_schema.columns WHERE is_generated = 'ALWAYS'
                     """, String.class).stream()
                     .map(Objects::requireNonNull)
                     .collect(Collectors.toUnmodifiableSet());

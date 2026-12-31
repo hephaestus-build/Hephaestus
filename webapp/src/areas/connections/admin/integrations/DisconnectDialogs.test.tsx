@@ -52,7 +52,6 @@ const pages: {
 		page: (target, onDisconnect) => (
 			<WorkspaceSlackConnectionSettings
 				state="connected"
-				reference={target.reference}
 				scopeCheck={{ status: "ready", missingScopes: [] }}
 				onReconnect={vi.fn()}
 				reconnectPending={false}

@@ -195,6 +195,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		.map((row) => asRecord(row, "person"))
 		.find((row) => row.member != null && asRecord(row.member, "member").id === ids.accountId);
 	assert.ok(person, "the developer is in the workspace directory");
+	const [linked] = asArray(person.accounts, "accounts");
 	const [visiblePlace] = asArray(await owner.json("GET", `${place}/places`), "visible places");
 
 	await owner.json("PUT", `${place}/practices/${ids.practiceSlug}/group`, {
@@ -241,6 +242,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	});
 	const values: Values = {
 		account: ids.accountId,
+		accountKey: asString(asRecord(linked, "account").key, "account key"),
 		batch: idOf(batch),
 		boardKey: board.key,
 		boardPractice,
@@ -264,7 +266,6 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		group: idOf(group, "slug"),
 		item: ids.itemId,
 		job: idOf(job),
-		label: atProvider.labelId,
 		login: ids.login,
 		milestone,
 		model: idOf(model),
@@ -281,7 +282,6 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		comparisonId: idOf(comparison, "comparisonId"),
 		problem: ids.problemId,
 		project: workspace.project,
-		repository: atProvider.repositoryId,
 		repositoryItem: workspace.repositoryId,
 		result: ids.resultId,
 		review: ids.reviewId,

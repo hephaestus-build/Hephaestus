@@ -42,6 +42,10 @@ const pending: SlackMonitoredChannel = {
 	}),
 	consentState: "PENDING",
 	consentAnnouncedAt: null,
+	pauseReason: null,
+	archived: false,
+	readersNotice: "NOT_POSTED",
+	readersNoticeAt: null,
 	createdAt: daysBefore(3),
 };
 
@@ -57,6 +61,10 @@ const active: SlackMonitoredChannel = {
 	}),
 	consentState: "ACTIVE",
 	consentAnnouncedAt: daysBefore(2),
+	pauseReason: null,
+	archived: false,
+	readersNotice: "NOT_POSTED",
+	readersNoticeAt: null,
 	createdAt: daysBefore(5),
 };
 
@@ -72,6 +80,10 @@ const paused: SlackMonitoredChannel = {
 	}),
 	consentState: "PAUSED",
 	consentAnnouncedAt: daysBefore(4),
+	pauseReason: null,
+	archived: false,
+	readersNotice: "NOT_POSTED",
+	readersNoticeAt: null,
 	createdAt: daysBefore(6),
 };
 
@@ -87,6 +99,10 @@ const revoked: SlackMonitoredChannel = {
 	}),
 	consentState: "REVOKED",
 	consentAnnouncedAt: daysBefore(9),
+	pauseReason: null,
+	archived: false,
+	readersNotice: "NOT_POSTED",
+	readersNoticeAt: null,
 	createdAt: daysBefore(10),
 };
 
@@ -102,6 +118,10 @@ const activating: SlackMonitoredChannel = {
 	}),
 	consentState: "ACTIVATING",
 	consentAnnouncedAt: null,
+	pauseReason: null,
+	archived: false,
+	readersNotice: "NOT_POSTED",
+	readersNoticeAt: null,
 	createdAt: daysBefore(1),
 };
 
@@ -117,6 +137,10 @@ const failed: SlackMonitoredChannel = {
 	}),
 	consentState: "FAILED",
 	consentAnnouncedAt: null,
+	pauseReason: null,
+	archived: false,
+	readersNotice: "NOT_POSTED",
+	readersNoticeAt: null,
 	createdAt: daysBefore(1),
 };
 
@@ -232,6 +256,10 @@ export const NoChannelName = meta.story({
 				}),
 				consentState: "ACTIVE",
 				consentAnnouncedAt: daysBefore(1),
+				pauseReason: null,
+				archived: false,
+				readersNotice: "NOT_POSTED",
+				readersNoticeAt: null,
 				createdAt: daysBefore(2),
 			},
 		],

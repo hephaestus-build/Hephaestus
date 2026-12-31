@@ -3,7 +3,23 @@ package de.tum.cit.aet.hephaestus.work.people;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
+import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
+import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -27,14 +43,18 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -60,6 +80,24 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private TeamMembershipRepository teamMemberships;
+
+    @Autowired
+    private AuthEventRepository authEvents;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionLifecycle lifecycle;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private LoginProviderRepository loginProviders;
+
+    @Autowired
+    private SystemSecrets secrets;
 
     @Autowired
     private PeopleService people;
@@ -114,7 +152,327 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactlyInAnyOrder(root(), key(team), key(readable));
 
         assertThat(keys(read("/places", TestAuthUtils.withCurrentUser()), "$[*].key"))
-                .contains(root(), key(team), key(secret));
+                .contains(root(), key(team))
+                .doesNotContain(key(secret));
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldShowASecretTeamOnlyToItsMembersAndToOwnersOfTheOrganization() {
+        var admin = userRepository.findAll().stream()
+                .filter(user -> "admin".equals(user.getLogin()))
+                .findFirst()
+                .orElseThrow();
+        var colleague = member("colleague");
+        teamMemberships.save(new TeamMembership(secret, colleague, TeamMembership.Role.MEMBER));
+        assertThat(keys(read("/places", as(colleague)), "$[*].key")).contains(key(secret));
+
+        for (var role : List.of("MEMBER", "ADMIN")) {
+            organizationMemberships.upsertMembership(
+                    organization.getId(),
+                    admin.getId(),
+                    OrganizationMemberRole.valueOf(role),
+                    new OrganizationMembershipRepository.Grant(role, null, null, null));
+            boolean owner = role.equals("ADMIN");
+            var listed = keys(read("/places", TestAuthUtils.withCurrentUser()), "$[*].key");
+            var colleagues = places(read(person(colleague), TestAuthUtils.withCurrentUser()));
+            assertThat(listed.contains(key(secret))).as(role).isEqualTo(owner);
+            assertThat(colleagues.contains(key(secret))).as(role).isEqualTo(owner);
+        }
+
+        jdbc.update("UPDATE organization_membership SET native_role = NULL WHERE user_id = ?", admin.getId());
+        assertThat(keys(read("/places", TestAuthUtils.withCurrentUser()), "$[*].key"))
+                .as("a role that the tool did not say opens nothing")
+                .doesNotContain(key(secret));
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldHideAPersonFromTheMembersUntilAnAdminShowsThemAgain() {
+        var visitor = persistUser("visitor");
+        openIssue(readable, visitor, 1);
+        var admin = TestAuthUtils.withCurrentUser();
+
+        for (String key : List.of(memberKey(member("colleague")), "github.account." + visitor.getId())) {
+            String path = "/people/" + key;
+            assertThat(keys(read("/people", as(reader)), "$.content[*].key")).contains(key);
+
+            for (int repeat = 0; repeat < 2; repeat++) change(HttpMethod.PATCH, path, "{\"hidden\":true}", admin, 204);
+            refused(path, as(reader), 404);
+            assertThat(keys(read("/people?hidden=true", as(reader)), "$.content[*].key"))
+                    .isEmpty();
+            assertThat(keys(read("/people?hidden=true", admin), "$.content[*].key"))
+                    .containsExactly(key);
+            assertThat(keys(read("/people", admin), "$.content[*].key")).contains(key);
+
+            change(HttpMethod.PATCH, path, "{\"hidden\":false}", admin, 204);
+            assertThat(read(path, as(reader))).doesNotContain("\"hidden\"");
+            assertThat(keys(read("/people?hidden=true", admin), "$.content[*].key"))
+                    .isEmpty();
+        }
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldMarkAnAccountAsAutomatedAndTakeOnlyThatMarkBack() {
+        var script = persistUser("script");
+        var bot = persistUser("bot");
+        openIssue(readable, script, 1);
+        openIssue(readable, bot, 2);
+        jdbc.update("UPDATE \"user\" SET type = 'BOT' WHERE id = ?", bot.getId());
+        var admin = TestAuthUtils.withCurrentUser();
+        String key = "github.account." + script.getId();
+        String path = "/people/" + key + "/accounts/" + key;
+
+        for (int repeat = 0; repeat < 2; repeat++) change(HttpMethod.PATCH, path, "{\"automated\":true}", admin, 204);
+        String marked = read("/people/" + key, admin);
+        assertThat(keys(marked, "$.accounts[*].automatedBy")).containsExactly("ADMIN");
+        assertThat(read("/people/" + key, as(reader))).doesNotContain("automatedBy");
+
+        change(HttpMethod.PATCH, path, "{\"automated\":false}", admin, 204);
+        assertThat(keys(read("/people?automated=true", admin), "$.content[*].key"))
+                .doesNotContain(key);
+
+        String told = "github.account." + bot.getId();
+        assertThat(keys(read("/people/" + told, admin), "$.accounts[*].automatedBy"))
+                .containsExactly("TOOL");
+        change(HttpMethod.PATCH, "/people/" + told + "/accounts/" + told, "{\"automated\":false}", admin, 409);
+        change(HttpMethod.PATCH, "/people/" + key + "/accounts/" + told, "{\"automated\":true}", admin, 404);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldTakeAMarkAndAHideBackWhenTwoConnectionsShareOneServer() {
+        ConnectionFixtures.connect(
+                lifecycle,
+                connections.saveAndFlush(new Connection(
+                        workspace.getId(),
+                        IntegrationKind.GITHUB,
+                        new GitHubAppConfig(
+                                workspace.getId() + 1_000_000,
+                                ensureGitHubProvider().getServerUrl()))));
+        var visitor = persistUser("visitor");
+        openIssue(readable, visitor, 1);
+        var admin = TestAuthUtils.withCurrentUser();
+        String key = "github.account." + visitor.getId();
+        String account = "/people/" + key + "/accounts/" + key;
+
+        change(HttpMethod.PATCH, account, "{\"automated\":true}", admin, 204);
+        assertThat(keys(read("/people/" + key, admin), "$.accounts[*].automatedBy"))
+                .containsExactly("ADMIN");
+        change(HttpMethod.PATCH, account, "{\"automated\":false}", admin, 204);
+        assertThat(read("/people/" + key, admin)).doesNotContain("automatedBy");
+
+        change(HttpMethod.PATCH, "/people/" + key, "{\"hidden\":true}", admin, 204);
+        assertThat(keys(read("/people?hidden=true", admin), "$.content[*].key")).containsExactly(key);
+        change(HttpMethod.PATCH, "/people/" + key, "{\"hidden\":false}", admin, 204);
+        assertThat(keys(read("/people", as(reader)), "$.content[*].key")).contains(key);
+
+        assertThat(keys(read("/people/me", as(reader)), "$.accounts[*].key"))
+                .containsExactly("github.account." + reader.getId());
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRemoveAMemberAndBringThemBackWithARole() {
+        var admin = TestAuthUtils.withCurrentUser();
+        String membership = person(reader) + "/membership";
+
+        for (int repeat = 0; repeat < 2; repeat++)
+            change(HttpMethod.PUT, membership, "{\"role\":\"ADMIN\"}", admin, 204);
+        assertThat(membership(reader)).containsEntry("role", "ADMIN").containsEntry("roleSource", "PERSON");
+        change(HttpMethod.DELETE, membership + "/role", null, admin, 204);
+        assertThat(membership(reader)).containsEntry("role", "ADMIN").containsEntry("roleSource", "PROVIDER");
+
+        change(HttpMethod.DELETE, membership, null, admin, 204);
+        change(HttpMethod.GET, "/people", null, as(reader), 404);
+        assertThat(membership(reader)).containsKey("leftAt");
+        assertThat(keys(read("/people", admin), "$.content[*].key")).doesNotContain(memberKey(reader));
+        assertThat(keys(read("/people?left=true", admin), "$.content[*].key")).containsExactly(memberKey(reader));
+
+        change(HttpMethod.PUT, membership, "{\"role\":\"MEMBER\"}", admin, 204);
+        assertThat(membership(reader)).containsEntry("role", "MEMBER").doesNotContainKey("leftAt");
+        assertThat(keys(read("/people", as(reader)), "$.content[*].key")).contains(memberKey(reader));
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRefuseEveryChangeByAMemberAndOfSomebodyWhomTheAdminDoesNotFind() {
+        var visitor = persistUser("visitor");
+        openIssue(readable, visitor, 1);
+        var elsewhere = createWorkspace("elsewhere", "Elsewhere", "elsewhere", AccountType.ORG, persistUser("else"));
+        var foreign = persistUser("foreign");
+        ensureMembership(elsewhere, foreign, WorkspaceRole.MEMBER);
+        var erased = member("erased");
+        String erasedKey = memberKey(erased);
+        jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", accountId(erased));
+        var admin = TestAuthUtils.withCurrentUser();
+
+        for (String key : List.of(memberKey(foreign), erasedKey, "member.0", "nobody")) {
+            refused("/people/" + key, admin, 404);
+            eachChange(key, admin, 404);
+        }
+        eachChange(memberKey(reader), as(reader), 403);
+        // An account that no member linked has no membership to change.
+        String outsider = "/people/github.account." + visitor.getId() + "/membership";
+        change(HttpMethod.PUT, outsider, "{\"role\":\"MEMBER\"}", admin, 404);
+        change(HttpMethod.DELETE, outsider, null, admin, 404);
+        change(HttpMethod.PUT, person(reader) + "/membership", "{\"role\":\"CHIEF\"}", admin, 400);
+        change(HttpMethod.PUT, person(reader) + "/membership", "{}", admin, 400);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldLeaveOwnersToOwnersWhoSignedInRecentlyAndKeepTheLastOne() {
+        long owner = ownerOf(workspace);
+        String owners = "/people/member." + owner + "/membership";
+        var admin = TestAuthUtils.withCurrentUser();
+        Consumer<HttpHeaders> asOwner = headers -> headers.setBearerAuth("mock-jwt-member-" + owner);
+
+        change(HttpMethod.PUT, person(reader) + "/membership", "{\"role\":\"OWNER\"}", admin, 403);
+        change(HttpMethod.PUT, owners, "{\"role\":\"MEMBER\"}", admin, 403);
+        change(HttpMethod.DELETE, owners, null, admin, 403);
+        change(HttpMethod.DELETE, owners + "/role", null, asOwner, 409);
+        change(HttpMethod.DELETE, owners, null, asOwner, 409);
+        assertThat(workspaceMembershipRepository.findStandingRole(workspace.getId(), owner))
+                .contains(WorkspaceRole.OWNER);
+
+        Consumer<HttpHeaders> longAgo = headers -> headers.setBearerAuth("mock-jwt-stale-member-" + owner);
+        change(HttpMethod.PUT, person(reader) + "/membership", "{\"role\":\"OWNER\"}", longAgo, 403);
+        change(HttpMethod.PUT, person(reader) + "/membership", "{\"role\":\"OWNER\"}", asOwner, 204);
+        assertThat(membership(reader)).containsEntry("role", "OWNER");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldGiveAnInstanceAdminOutsideTheWorkspaceItsMembersWithoutPlacesOrWork() {
+        var visitor = persistUser("visitor");
+        openIssue(readable, visitor, 1);
+        teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
+        long instanceAdmin =
+                Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
+        Consumer<HttpHeaders> outside = headers -> headers.setBearerAuth("mock-jwt-admin-" + instanceAdmin);
+
+        String people = read("/people", outside);
+        assertThat(keys(people, "$.content[*].key"))
+                .contains(memberKey(reader))
+                .allSatisfy(key -> assertThat(key).startsWith("member."));
+        assertThat(keys(people, role(memberKey(reader)))).containsExactly("MEMBER");
+        assertThat(keys(people, "$.content[*].accounts[*].places[*]")).isEmpty();
+        refused("/people?place=" + key(team), outside, 404);
+
+        change(HttpMethod.PUT, person(reader) + "/membership", "{\"role\":\"ADMIN\"}", outside, 204);
+        assertThat(membership(reader)).containsEntry("role", "ADMIN");
+
+        refused("/places", outside, 404);
+        refused("/places/" + key(team), outside, 404);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldGiveAnInstanceAdminOutsideTheWorkspaceTheWordsOfEachToolAndNoWordOnWhatIsConnected() {
+        long instanceAdmin =
+                Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
+        Consumer<HttpHeaders> outside = headers -> headers.setBearerAuth("mock-jwt-admin-" + instanceAdmin);
+        long stranger = Objects.requireNonNull(persistAccount("Stranger").getId());
+        refused("/tools", headers -> headers.setBearerAuth("mock-jwt-user-sub-" + stranger), 404);
+
+        String tools = read("/tools", outside);
+        assertThat(keys(tools, "$[*].key")).containsSubsequence("GITHUB", "GITLAB");
+        assertThat(keys(tools, "$[?(@.key=='GITHUB')].placeKinds[*].code")).contains("TEAM", "REPOSITORY");
+        assertThat(keys(tools, "$[*].connected")).isEmpty();
+        assertThat(keys(tools, "$[*].workKinds[*]")).isEmpty();
+        assertThat(elevations(instanceAdmin)).isOne();
+
+        jdbc.update("UPDATE workspace SET admin_passkey_required = TRUE WHERE id = ?", workspace.getId());
+        refused("/tools", outside, 403);
+
+        workspace = createWorkspace("bare", "Bare", "bare", AccountType.ORG, persistUser("bare-owner"));
+        assertThat(read("/tools", outside)).isEqualTo(tools);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldTellAPersonAndTheAdminsWhichConnectedAccountsAreLinked() {
+        connectActivitySource(workspace, ensureGitLabProvider());
+        connectActivitySource(workspace, secondGitLab());
+        connectSlack();
+        var colleague = member("colleague");
+        link(colleague, IdentityProviderType.SLACK, "https://slack.com", "T-ONE");
+        signInProvider("gitlab-com", "GITLAB", "https://gitlab.com");
+
+        String mine = read("/people/me", as(reader));
+        assertThat(keys("[" + mine + "]", "$[*].key")).containsExactly(memberKey(reader));
+        assertThat(links(mine))
+                .containsExactly(
+                        "GITHUB github.com null linked null",
+                        "GITLAB gitlab.com null missing gitlab-com",
+                        "GITLAB gitlab.example.org null missing null",
+                        "SLACK slack.com T-ONE/Team one missing null");
+        assertThat(links(read(person(reader), as(reader)))).isEqualTo(links(mine));
+        assertThat(read(person(colleague), as(reader))).doesNotContain("links");
+
+        assertThat(links(read(person(colleague), TestAuthUtils.withCurrentUser())))
+                .as("an admin cannot link an account for somebody else")
+                .containsExactly(
+                        "GITHUB github.com null linked null",
+                        "GITLAB gitlab.com null missing null",
+                        "GITLAB gitlab.example.org null missing null",
+                        "SLACK slack.com T-ONE/Team one linked null");
+
+        long instanceAdmin =
+                Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
+        Consumer<HttpHeaders> outside = headers -> headers.setBearerAuth("mock-jwt-admin-" + instanceAdmin);
+        assertThat(read(person(colleague), outside)).doesNotContain("links", "gitlab", "T-ONE");
+        refused("/people/me", outside, 404);
+        refused("/people?unlinked=SLACK", outside, 400);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldListForAdminsWhoHasNotLinkedAnAccountOnEachServerOfATool() {
+        connectSlack();
+        var linked = member("linked");
+        var left = member("left");
+        var stranger = persistUser("visitor");
+        openIssue(readable, stranger, 1);
+        link(linked, IdentityProviderType.SLACK, "https://slack.com", "T-ONE");
+        change(HttpMethod.DELETE, person(left) + "/membership", null, TestAuthUtils.withCurrentUser(), 204);
+
+        assertThat(keys(read("/people?unlinked=slack", TestAuthUtils.withCurrentUser()), "$.content[*].key"))
+                .contains(memberKey(reader))
+                .doesNotContain(memberKey(linked), memberKey(left), "github.account." + stranger.getId())
+                .doesNotHaveDuplicates();
+        assertThat(keys(read("/people?unlinked=GITHUB", TestAuthUtils.withCurrentUser()), "$.content[*].key"))
+                .isEmpty();
+        assertThat(keys(read("/people?unlinked=GITLAB", TestAuthUtils.withCurrentUser()), "$.content[*].key"))
+                .as("nobody misses an account of a tool that is not connected")
+                .isEmpty();
+
+        connectActivitySource(workspace, ensureGitLabProvider());
+        link(linked, IdentityProviderType.GITLAB, "https://gitlab.com", "");
+        assertThat(keys(read("/people?unlinked=GITLAB", TestAuthUtils.withCurrentUser()), "$.content[*].key"))
+                .contains(memberKey(reader))
+                .doesNotContain(memberKey(linked));
+        connectActivitySource(workspace, secondGitLab());
+        assertThat(keys(read("/people?unlinked=GITLAB", TestAuthUtils.withCurrentUser()), "$.content[*].key"))
+                .as("an account on one server does not stand for the other server")
+                .contains(memberKey(reader), memberKey(linked));
+
+        refused("/people?unlinked=SLACK", as(reader), 400);
+        refused("/people?unlinked=jira", TestAuthUtils.withCurrentUser(), 400);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldGiveAHiddenMemberTheirOwnPageWithoutTellingThem() {
+        change(HttpMethod.PATCH, person(reader), "{\"hidden\":true}", TestAuthUtils.withCurrentUser(), 204);
+
+        String mine = read("/people/me", as(reader));
+        assertThat(keys("[" + mine + "]", "$[*].key")).containsExactly(memberKey(reader));
+        assertThat(keys(mine, "$.accounts[*].key")).containsExactly("github.account." + reader.getId());
+        assertThat(links(mine)).containsExactly("GITHUB github.com null linked null");
+        assertThat(mine).doesNotContain("hidden", "membership");
     }
 
     @Test
@@ -132,7 +490,26 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         refused("/places/" + key(restricted), as(reader), 404);
         refused("/places/github.repository.0", as(reader), 404);
         refused("/places?parent=" + key(secret), as(reader), 404);
-        refused("/places?followed=true", as(reader), 400);
+        refused("/people?tool=jira", as(reader), 400);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldWidenByARepeatedFilterAndNarrowByAnotherOne() {
+        var second = team("design", Team.Privacy.VISIBLE);
+        var designer = member("designer");
+        teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
+        teamMemberships.save(new TeamMembership(second, reader, TeamMembership.Role.MEMBER));
+        teamMemberships.save(new TeamMembership(second, designer, TeamMembership.Role.MEMBER));
+
+        String both = "/people?place=" + key(team) + "&place=" + key(second);
+        assertThat(keys(read(both, as(reader)), "$.content[*].key"))
+                .containsExactlyInAnyOrder(memberKey(reader), memberKey(designer));
+        assertThat(keys(read(both + "&tool=gitlab&tool=github", as(reader)), "$.content[*].key"))
+                .containsExactlyInAnyOrder(memberKey(reader), memberKey(designer));
+        assertThat(keys(read(both + "&tool=gitlab", as(reader)), "$.content[*].key"))
+                .isEmpty();
+        refused(both + "&place=" + key(secret), as(reader), 404);
     }
 
     @Test
@@ -272,14 +649,14 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String admins = read("/people", TestAuthUtils.withCurrentUser());
 
         assertThat(keys(admins, role(memberKey(reader)))).containsExactly("MEMBER");
-        assertThat(keys(admins, "$.content[*].workspaceRole")).contains("ADMIN");
+        assertThat(keys(admins, "$.content[*].membership.role")).contains("ADMIN");
         assertThat(keys(admins, "$.content[*].key")).contains("github.account." + visitor.getId());
         assertThat(keys(admins, role("github.account." + visitor.getId()))).isEmpty();
-        assertThat(keys("[" + read(person(reader), TestAuthUtils.withCurrentUser()) + "]", "$[*].workspaceRole"))
+        assertThat(keys("[" + read(person(reader), TestAuthUtils.withCurrentUser()) + "]", "$[*].membership.role"))
                 .containsExactly("MEMBER");
 
-        assertThat(read("/people", as(reader))).doesNotContain("workspaceRole");
-        assertThat(read(person(reader), as(reader))).doesNotContain("workspaceRole");
+        assertThat(read("/people", as(reader))).doesNotContain("\"membership\"");
+        assertThat(read(person(reader), as(reader))).doesNotContain("\"membership\"");
     }
 
     @Test
@@ -301,7 +678,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(all).hasSizeGreaterThan(4);
         assertThat(paged).containsExactlyElementsOf(all);
-        for (String malformed : List.of("cursor=%21", "size=0", "size=101")) {
+        for (String malformed : List.of("cursor=%21", "size=0", "size=51")) {
             refused("/people?" + malformed, as(reader), 400);
         }
     }
@@ -330,12 +707,93 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectBody(Void.class);
     }
 
+    private void change(HttpMethod method, String path, @Nullable String body, Consumer<HttpHeaders> who, int status) {
+        var request = webTestClient
+                .method(method)
+                .uri("/workspaces/" + workspace.getWorkspaceSlug() + path)
+                .headers(who);
+        if (body != null) request.contentType(MediaType.APPLICATION_JSON).bodyValue(body);
+        assertThat(request.exchange()
+                        .expectBody(Void.class)
+                        .returnResult()
+                        .getStatus()
+                        .value())
+                .as("%s %s %s", method, path, body)
+                .isEqualTo(status);
+    }
+
+    private void eachChange(String key, Consumer<HttpHeaders> who, int status) {
+        String path = "/people/" + key;
+        change(HttpMethod.PATCH, path, "{\"hidden\":true}", who, status);
+        change(HttpMethod.PATCH, path + "/accounts/github.account.1", "{\"automated\":true}", who, status);
+        change(HttpMethod.PUT, path + "/membership", "{\"role\":\"ADMIN\"}", who, status);
+        change(HttpMethod.DELETE, path + "/membership/role", null, who, status);
+        change(HttpMethod.DELETE, path + "/membership", null, who, status);
+    }
+
+    private Map<String, Object> membership(User user) {
+        return JsonPath.read(read(person(user), TestAuthUtils.withCurrentUser()), "$.membership");
+    }
+
+    private long elevations(long account) {
+        return authEvents.findByAccountSince(account, Instant.EPOCH).stream()
+                .filter(event -> event.getEventType() == AuthEvent.EventType.WORKSPACE_ELEVATION)
+                .count();
+    }
+
+    private static List<String> links(String person) {
+        List<Map<String, Object>> links = JsonPath.read(person, "$.links[*]");
+        return links.stream()
+                .map(link -> link.get("tool") + " " + link.get("server") + " " + link.get("team")
+                        + (link.containsKey("name") ? "/" + link.get("name") : "")
+                        + (Boolean.TRUE.equals(link.get("linked")) ? " linked " : " missing ") + link.get("signIn"))
+                .toList();
+    }
+
+    private void connectSlack() {
+        ConnectionFixtures.connect(
+                lifecycle,
+                connections.saveAndFlush(new Connection(
+                        workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-ONE", "Team one", null))));
+    }
+
+    private IdentityProvider secondGitLab() {
+        return gitProviderRepository
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.example.org")
+                .orElseGet(() -> gitProviderRepository.save(
+                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.org")));
+    }
+
+    private void link(User user, IdentityProviderType type, String server, String team) {
+        var provider = gitProviderRepository
+                .findByTypeAndServerUrl(type, server)
+                .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(type, server)));
+        var link = new Identity();
+        link.setAccount(accountRepository.findById(accountId(user)).orElseThrow());
+        link.setProviderId(Objects.requireNonNull(provider.getId()));
+        link.setProviderUserKey("U-" + user.getId());
+        link.setProviderTeamId(team);
+        identities.save(link);
+    }
+
+    private void signInProvider(String registrationId, String type, String server) {
+        var provider = new LoginProvider();
+        provider.setRegistrationId(registrationId);
+        provider.setType(LoginProvider.ProviderType.valueOf(type));
+        provider.setDisplayName(registrationId);
+        provider.setBaseUrl(server);
+        provider.setClientId("test-client-id");
+        provider.replaceClientSecret("test-client-secret", secrets);
+        provider.setScopes("read_user");
+        loginProviders.save(provider);
+    }
+
     private static List<String> keys(String body, String path) {
         return JsonPath.read(body, path);
     }
 
     private static String role(String person) {
-        return "$.content[?(@.key=='" + person + "')].workspaceRole";
+        return "$.content[?(@.key=='" + person + "')].membership.role";
     }
 
     private static List<String> places(String person) {

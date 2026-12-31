@@ -489,6 +489,13 @@ erDiagram
         VARCHAR(32) history_gap_ts
         BIGINT connection_id FK,UK
         BIGINT details_generation "NOT NULL"
+        TIMESTAMPTZ readers_notice_at
+        BIGINT readers_notice_request_id
+        BOOLEAN readers_notice_failed "NOT NULL"
+        TIMESTAMPTZ members_read_at
+        TIMESTAMPTZ member_left_at
+        VARCHAR(16) pause_reason
+        TIMESTAMPTZ archived_at
     }
 
     SlackParticipantConsent {
@@ -525,6 +532,7 @@ erDiagram
         VARCHAR(32) last_reviewed_ts
         VARCHAR(32) slack_team_id FK,UK
         BIGINT connection_id FK,UK
+        BOOLEAN has_unstored_reply
     }
 
     TextSource {

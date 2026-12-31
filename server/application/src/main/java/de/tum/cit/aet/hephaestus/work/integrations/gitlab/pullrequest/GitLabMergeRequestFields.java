@@ -214,18 +214,6 @@ final class GitLabMergeRequestFields {
         return mapped;
     }
 
-    /** Reads a {@link GitLabMergeRequestProcessor.SyncUserData} from a user node. */
-    static GitLabMergeRequestProcessor.SyncUserData user(Map<String, Object> userMap) {
-        return new GitLabMergeRequestProcessor.SyncUserData(
-                (String) userMap.get("id"),
-                (String) userMap.get("username"),
-                (String) userMap.get("name"),
-                (String) userMap.get("avatarUrl"),
-                (String) userMap.get("webUrl"),
-                (String) userMap.get("publicEmail"),
-                GitLabUserLookup.botOf(userMap));
-    }
-
     /**
      * Reads a reviewer node with GitLab's state for them. {@code mergeRequestInteraction} is null for a reviewer
      * who can no longer access the merge request.
@@ -237,6 +225,7 @@ final class GitLabMergeRequestFields {
     static GitLabMergeRequestProcessor.SyncReviewerData reviewer(Map<String, Object> reviewerMap) {
         Map<String, Object> interaction = (Map<String, Object>) reviewerMap.get("mergeRequestInteraction");
         return new GitLabMergeRequestProcessor.SyncReviewerData(
-                user(reviewerMap), interaction == null ? null : (String) interaction.get("reviewState"));
+                GitLabUserLookup.from(reviewerMap),
+                interaction == null ? null : (String) interaction.get("reviewState"));
     }
 }

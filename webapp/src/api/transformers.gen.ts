@@ -2,7 +2,6 @@
 
 import type {
 	AcceptPracticeReleaseResponse,
-	AddLabelToTeamResponse,
 	AdminCheckReleaseResponse,
 	AdminCompleteLlmModelPriceResponse,
 	AdminConfirmPublicAddressResponse,
@@ -101,6 +100,7 @@ import type {
 	GetLlmUsageReportResponse,
 	GetMentoringPlanResponse,
 	GetMentoringPlanVersionResponse,
+	GetMyPersonResponse,
 	GetMyReviewCallResponse,
 	GetMyReviewResponse,
 	GetOpenWorkResponse,
@@ -215,6 +215,7 @@ import type {
 	MovePracticeResponse,
 	NoCopyCard,
 	PostedCard,
+	PostSlackReadersNoticeResponse,
 	PracticePageCopyOnly,
 	PracticePageFeedback,
 	PreviewMentoringPlanResponse,
@@ -226,7 +227,6 @@ import type {
 	RegisterOutlineCollectionResponse,
 	RegisterSlackChannelResponse,
 	RemovalCard,
-	RemoveLabelFromTeamResponse,
 	RemoveMentoringPlanContactResponse,
 	RemoveResultMarkResponse,
 	ReorderPracticeGroupsResponse,
@@ -1467,20 +1467,6 @@ export const getOwnActivityResponseTransformer = async (
 	return data;
 };
 
-const labelInfoSchemaResponseTransformer = (data: any) => {
-	if (data.repository) {
-		data.repository = repositoryInfoSchemaResponseTransformer(data.repository);
-	}
-	return data;
-};
-
-const repositoryInfoSchemaResponseTransformer = (data: any) => {
-	if (data.labels) {
-		data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
-	}
-	return data;
-};
-
 const teamRefSchemaResponseTransformer = (data: any) => {
 	if (data.requestedAt) {
 		data.requestedAt = new Date(data.requestedAt);
@@ -1498,9 +1484,6 @@ const reviewerSchemaResponseTransformer = (data: any) => {
 const workItemSchemaResponseTransformer = (data: any) => {
 	if (data.createdAt) {
 		data.createdAt = new Date(data.createdAt);
-	}
-	if (data.repository) {
-		data.repository = repositoryInfoSchemaResponseTransformer(data.repository);
 	}
 	if (data.requestedTeams) {
 		data.requestedTeams = data.requestedTeams.map((item: any) =>
@@ -3669,8 +3652,19 @@ const personAccountSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const personMembershipSchemaResponseTransformer = (data: any) => {
+	data.joinedAt = new Date(data.joinedAt);
+	if (data.leftAt) {
+		data.leftAt = new Date(data.leftAt);
+	}
+	return data;
+};
+
 const personSchemaResponseTransformer = (data: any) => {
 	data.accounts = data.accounts.map((item: any) => personAccountSchemaResponseTransformer(item));
+	if (data.membership) {
+		data.membership = personMembershipSchemaResponseTransformer(data.membership);
+	}
 	return data;
 };
 
@@ -3681,6 +3675,11 @@ const cursorPageDtoPersonSchemaResponseTransformer = (data: any) => {
 
 export const listPeopleResponseTransformer = async (data: any): Promise<ListPeopleResponse> => {
 	data = cursorPageDtoPersonSchemaResponseTransformer(data);
+	return data;
+};
+
+export const getMyPersonResponseTransformer = async (data: any): Promise<GetMyPersonResponse> => {
+	data = personSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -6119,6 +6118,9 @@ const slackMonitoredChannelSchemaResponseTransformer = (data: any) => {
 		data.consentAnnouncedAt = new Date(data.consentAnnouncedAt);
 	}
 	data.createdAt = new Date(data.createdAt);
+	if (data.readersNoticeAt) {
+		data.readersNoticeAt = new Date(data.readersNoticeAt);
+	}
 	return data;
 };
 
@@ -6145,6 +6147,13 @@ export const listSlackOptOutsResponseTransformer = async (
 	data: any,
 ): Promise<ListSlackOptOutsResponse> => {
 	data = data.map((item: any) => slackOptOutSchemaResponseTransformer(item));
+	return data;
+};
+
+export const postSlackReadersNoticeResponseTransformer = async (
+	data: any,
+): Promise<PostSlackReadersNoticeResponse> => {
+	data = data.map((item: any) => slackMonitoredChannelSchemaResponseTransformer(item));
 	return data;
 };
 
@@ -6201,32 +6210,14 @@ export const scheduleErasureResponseTransformer = async (
 };
 
 const teamInfoSchemaResponseTransformer = (data: any) => {
-	data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
 	if (data.lastSyncAt) {
 		data.lastSyncAt = new Date(data.lastSyncAt);
 	}
-	data.repositories = data.repositories.map((item: any) =>
-		repositoryInfoSchemaResponseTransformer(item),
-	);
 	return data;
 };
 
 export const getAllTeamsResponseTransformer = async (data: any): Promise<GetAllTeamsResponse> => {
 	data = data.map((item: any) => teamInfoSchemaResponseTransformer(item));
-	return data;
-};
-
-export const removeLabelFromTeamResponseTransformer = async (
-	data: any,
-): Promise<RemoveLabelFromTeamResponse> => {
-	data = teamInfoSchemaResponseTransformer(data);
-	return data;
-};
-
-export const addLabelToTeamResponseTransformer = async (
-	data: any,
-): Promise<AddLabelToTeamResponse> => {
-	data = teamInfoSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -6241,9 +6232,6 @@ const sourceOccurrenceSchemaResponseTransformer = (data: any) => {
 const sourceActivitySchemaResponseTransformer = (data: any) => {
 	if (data.author) {
 		data.author = visibleReferenceSchemaResponseTransformer(data.author);
-	}
-	if (data.labels) {
-		data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
 	}
 	if (data.lastEditor) {
 		data.lastEditor = visibleReferenceSchemaResponseTransformer(data.lastEditor);
@@ -6484,7 +6472,6 @@ const gitHubDetailSchemaResponseTransformer = (data: any) => {
 		data.commits = workCommitsSchemaResponseTransformer(data.commits);
 	}
 	data.discussions = workDiscussionsSchemaResponseTransformer(data.discussions);
-	data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
 	if (data.merge) {
 		data.merge = gitHubMergeSchemaResponseTransformer(data.merge);
 	}
@@ -6513,7 +6500,6 @@ const gitLabDetailSchemaResponseTransformer = (data: any) => {
 		data.commits = workCommitsSchemaResponseTransformer(data.commits);
 	}
 	data.discussions = workDiscussionsSchemaResponseTransformer(data.discussions);
-	data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
 	if (data.merge) {
 		data.merge = gitLabMergeSchemaResponseTransformer(data.merge);
 	}

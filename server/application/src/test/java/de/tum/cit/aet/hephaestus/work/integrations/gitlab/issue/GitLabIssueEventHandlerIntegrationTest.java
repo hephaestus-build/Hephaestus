@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.dto.GitLabIssueEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
@@ -665,7 +666,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                     null,
                     0,
                     labels.stream()
-                            .map(name -> new GitLabIssueProcessor.SyncLabelData(null, name, FIXTURE_LABEL_COLOR))
+                            .map(name -> new SyncLabelData(null, name, FIXTURE_LABEL_COLOR))
                             .toList(),
                     List.of(),
                     null,

@@ -214,6 +214,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/practices/feedback/on-work",
                     "A board has no provider address, and the database refuses feedback of a board review. The route"
                             + " returns no bodies."),
+            Map.entry(W + "/places/{placeKey}", "One place of a tool that the reader sees; no review content."),
             Map.entry(W + "/practices/releases/{slug}", "A practice release's definition; no review content."),
             Map.entry(
                     W + "/practices/review-context",
@@ -328,6 +329,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
             Map.entry(W + "/members/{accountId}", "One account’s workspace membership and role."),
             Map.entry(W + "/people", "Workspace members and linked accounts."),
+            Map.entry(W + "/people/me", "The reader’s own accounts and visible memberships."),
             Map.entry(W + "/people/{personKey}", "One person’s accounts and visible memberships."),
             Map.entry(W + "/places", "Places visible to the reader in each tool."),
             Map.entry(W + "/places/{placeKey}", "One place that the reader can see."),

@@ -8,6 +8,7 @@ import { inputsOf, OPERATIONS, type Input, type Operation } from "./api-descript
 const KIND: Readonly<Record<string, string>> = {
 	accountId: "account",
 	accountIds: "account",
+	accountKey: "accountKey",
 	caseId: "caseRef",
 	conversation: "conversation",
 	actorId: "owner",
@@ -24,7 +25,6 @@ const KIND: Readonly<Record<string, string>> = {
 	itemId: "item",
 	itemUrl: "address",
 	jobId: "job",
-	labelId: "label",
 	login: "login",
 	milestone: "milestone",
 	nameWithOwner: "project",
@@ -41,7 +41,6 @@ const KIND: Readonly<Record<string, string>> = {
 	practiceVersion: "practiceVersion",
 	problemId: "problem",
 	repo: "project",
-	repositoryId: "repository",
 	repositoryItemId: "repositoryItem",
 	requiredConnectionIds: "connection",
 	resultId: "result",
@@ -62,7 +61,7 @@ const KIND: Readonly<Record<string, string>> = {
 /** The kinds below a part of the API, where the same name means another thing. The first entry that fits counts. */
 const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = [
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
-	[/^\/teams\//u, { id: "teamAtProvider", teamId: "teamAtProvider" }],
+	[/^\/teams\//u, { id: "teamAtProvider" }],
 	[/^\/connections$/u, { connectionId: "reconnect" }],
 	[/^\/connections\//u, { id: "connection" }],
 	[/^\/conversations\//u, { id: "conversation" }],
@@ -190,6 +189,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"status",
 		"tool",
 		"type",
+		"unlinked",
 	],
 	"A place in a list or a period.": ["cursor", "month", "at", "from", "to", "olderThan"],
 	"The caller's own key for the request.": ["Idempotency-Key", "requestId", "requestKey"],
@@ -254,7 +254,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"GET /work/outline/{itemId}/comparison from",
 		"GET /work/outline/{itemId}/comparison to",
 	],
-	"No test connects a Slack channel yet.": ["slackChannelId"],
+	"No test connects a Slack channel yet.": ["slackChannelId", "slackChannelIds"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",
 	],

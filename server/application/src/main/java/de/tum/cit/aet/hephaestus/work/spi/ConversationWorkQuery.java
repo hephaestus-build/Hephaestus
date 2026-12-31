@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Workspace-scoped work summaries supplied by the connected domain adapter. Each read covers only the workspace's
- * connected instance, repositories the workspace monitors and no team hides from contributions, and work that is not
+ * connected instance, repositories the workspace monitors, and work that is not
  * tombstoned. Other people's work comes only from repositories that the account is confirmed to read. The account's own
  * work needs no confirmation.
  */

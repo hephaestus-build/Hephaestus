@@ -1497,4 +1497,43 @@ WHERE ip.id = p.provider_id AND ip.type = 'GITHUB'
             <stop>Restore the verified database backup from before the repository connection migration.</stop>
         </rollback>
     </changeSet>
+    <changeSet id="1798560698824-34" author="hephaestus">
+        <comment>readers_notice_at: when the channel was told that its members can read stored threads. Empty until an admin posts that notice. readers_notice_request_id: the request whose post is not confirmed yet. has_unstored_reply: empty means unknown. pause_reason: empty for a pause from before this column.</comment>
+        <sql>
+ALTER TABLE public.slack_thread ADD COLUMN has_unstored_reply boolean;
+ALTER TABLE public.slack_monitored_channel
+    ADD COLUMN readers_notice_at timestamp(6) with time zone,
+    ADD COLUMN readers_notice_request_id bigint,
+    ADD COLUMN readers_notice_failed boolean DEFAULT false NOT NULL,
+    ADD COLUMN members_read_at timestamp(6) with time zone,
+    ADD COLUMN member_left_at timestamp(6) with time zone,
+    ADD COLUMN pause_reason character varying(16)
+        CONSTRAINT ck_slack_monitored_channel_pause_reason
+            CHECK (pause_reason IN ('ADMIN', 'ARCHIVED', 'APP_REMOVED', 'NOT_FOUND')),
+    ADD COLUMN archived_at timestamp(6) with time zone;
+        </sql>
+        <rollback><sql>
+ALTER TABLE public.slack_monitored_channel
+    DROP COLUMN readers_notice_at,
+    DROP COLUMN readers_notice_request_id,
+    DROP COLUMN readers_notice_failed,
+    DROP COLUMN members_read_at,
+    DROP COLUMN member_left_at,
+    DROP COLUMN pause_reason,
+    DROP COLUMN archived_at;
+ALTER TABLE public.slack_thread DROP COLUMN has_unstored_reply;
+        </sql></rollback>
+    </changeSet>
+
+    <changeSet author="hephaestus" id="1798560698824-46">
+        <comment>A team no longer chooses which repositories and labels count for it. The stored choices go with their tables.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+DROP TABLE IF EXISTS public.workspace_team_label_filter;
+DROP TABLE IF EXISTS public.workspace_team_repository_settings;
+        </sql>
+        <rollback>
+            <stop>Restore the verified database backup from before the repository connection migration.</stop>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

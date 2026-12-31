@@ -78,7 +78,6 @@ export const hephaestusRepo = {
 		path: "hephaestus-build/Hephaestus",
 		url: "https://github.com/hephaestus-build/Hephaestus",
 	}),
-	hiddenFromContributions: false,
 } satisfies RepositoryInfo;
 
 export const artemisRepo = {
@@ -91,7 +90,6 @@ export const artemisRepo = {
 		path: "hephaestus-build/Artemis",
 		url: "https://github.com/hephaestus-build/Artemis",
 	}),
-	hiddenFromContributions: false,
 } satisfies RepositoryInfo;
 
 const reviewer = (person: UserInfo, state: Reviewer["state"]): Reviewer => ({
@@ -402,7 +400,6 @@ export const pipelinesProject = {
 		path: "aet/pipelines",
 		url: projectUrl,
 	}),
-	hiddenFromContributions: false,
 } satisfies RepositoryInfo;
 
 export function gitLabUser(person: UserInfo): UserInfo {

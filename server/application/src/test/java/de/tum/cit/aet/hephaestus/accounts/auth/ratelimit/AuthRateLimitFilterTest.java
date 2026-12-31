@@ -121,6 +121,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         assertThat(charged)
                 .containsExactlyInAnyOrderEntriesOf(Map.ofEntries(
                         Map.entry("getPasskeySignInOptions", "passkey-sign-in"),
+                        Map.entry("disconnectConnection", "provider-call"),
                         Map.entry("signInWithPasskey", "passkey-sign-in"),
                         Map.entry("registerPasskey", "passkey"),
                         Map.entry("updatePasskeyProtection", "passkey"),
@@ -206,8 +207,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("listMyReviewCalls", "work-read"),
                         Map.entry("getMyReviewCall", "work-read"),
                         Map.entry("getReviewTrace", "work-read"),
-                        Map.entry("listReviewCalls", "work-read"),
-                        Map.entry("getReviewCall", "work-read"),
                         Map.entry("getActivityPersonWork", "work-read"),
                         Map.entry("getActivityPersonWorkList", "work-read"),
                         Map.entry("getActivityWork", "work-read"),
@@ -223,6 +222,11 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("getOutlineComparison", "provider-call"),
                         Map.entry("getSourceActivitySummary", "provider-call"),
                         Map.entry("getOwnResult", "provider-call"),
+                        Map.entry("listPracticeCases", "provider-call"),
+                        Map.entry("getPracticeComparison", "provider-call"),
+                        Map.entry("getPracticeTrial", "provider-call"),
+                        Map.entry("listReviewCalls", "provider-call"),
+                        Map.entry("getReviewCall", "provider-call"),
                         Map.entry("addRepositoryToMonitor", "provider-call"),
                         Map.entry("adminCheckRelease", "provider-call"),
                         Map.entry("adminCreateLoginProvider", "provider-call"),

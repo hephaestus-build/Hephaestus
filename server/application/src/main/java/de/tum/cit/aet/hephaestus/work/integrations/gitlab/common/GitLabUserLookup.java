@@ -31,6 +31,18 @@ public record GitLabUserLookup(
         return new GitLabUserLookup(globalId, username, name, avatarUrl, webUrl, null, bot);
     }
 
+    /** The user object {@code user} of a GraphQL answer, as {@code GitLabUserFields} selects it. */
+    public static GitLabUserLookup from(Map<String, Object> user) {
+        return new GitLabUserLookup(
+                (String) user.get("id"),
+                (String) user.get("username"),
+                (String) user.get("name"),
+                (String) user.get("avatarUrl"),
+                (String) user.get("webUrl"),
+                (String) user.get("publicEmail"),
+                botOf(user));
+    }
+
     /** GitLab's {@code bot} flag in a user object of a response, or {@code null} when absent or unreadable. */
     public static @Nullable Boolean botOf(@Nullable Map<?, ?> user) {
         return (user != null && user.get("bot") instanceof Boolean bot) ? bot : null;
