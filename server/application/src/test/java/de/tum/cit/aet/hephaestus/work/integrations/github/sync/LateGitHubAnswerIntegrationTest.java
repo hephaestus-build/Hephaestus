@@ -59,30 +59,33 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIss
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.GitHubLabelProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.GitHubLabelSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.GitHubOrganizationProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.GitHubOrganizationSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubClosingIssueClient;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestPages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.GitHubTeamProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.GitHubTeamSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
@@ -199,10 +202,18 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
                 context.getBean(GitHubPullRequestProcessor.class),
                 timelineRecorder,
                 new GitHubClosingIssueClient(reads),
-                mock(GitHubPullRequestReviewSyncService.class),
-                mock(GitHubPullRequestReviewCommentSyncService.class),
-                context.getBean(GitHubIssueCommentProcessor.class),
-                mock(GitHubIssueCommentSyncService.class),
+                new GitHubPullRequestPages(
+                        context.getBean(GitHubPullRequestProcessor.class),
+                        timelineRecorder,
+                        new GitHubClosingIssueClient(reads),
+                        context.getBean(GitHubIssueCommentProcessor.class),
+                        mock(GitHubIssueCommentSyncService.class),
+                        mock(GitHubPullRequestReviewProcessor.class),
+                        mock(GitHubPullRequestReviewSyncService.class),
+                        mock(GitHubPullRequestReviewCommentSyncService.class),
+                        pullRequests,
+                        sourceWrites,
+                        context.getBean(GitHubExceptionClassifier.class)),
                 sourceWrites,
                 properties,
                 context.getBean(SyncSchedulerProperties.class),
@@ -257,7 +268,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         answerLabelsAfter(() -> {});
 
         assertThat(labelSync().syncLabelsForRepository(workspaceId, repositoryId()))
-                .isOne();
+                .isEqualTo(SyncResult.completed(1));
 
         assertThat(labels.findAllByRepository_Id(repositoryId()))
                 .extracting(Label::getName)
@@ -282,14 +293,14 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(empty);
         var syncLabels = labelSync();
         assertThat(syncLabels.syncLabelsForRepository(workspaceId, repositoryId()))
-                .isOne();
+                .isEqualTo(SyncResult.completed(1));
         assertThatThrownBy(() -> syncLabels.syncLabelsForRepository(workspaceId, repositoryId()))
                 .isInstanceOf(ConnectionEndedException.class);
         assertThat(labels.findAllByRepository_Id(repositoryId()))
                 .extracting(Label::getName)
                 .containsExactly("old");
         assertThat(syncLabels.syncLabelsForRepository(workspaceId, repositoryId()))
-                .isZero();
+                .isEqualTo(SyncResult.completed(0));
         assertThat(labels.findAllByRepository_Id(repositoryId())).isEmpty();
         verify(content, times(3)).read(any(), eq("GetRepositoryLabels"), any(), any());
     }

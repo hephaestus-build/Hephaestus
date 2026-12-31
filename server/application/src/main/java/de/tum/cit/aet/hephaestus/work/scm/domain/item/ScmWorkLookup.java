@@ -5,14 +5,13 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.ErasedGitLabReviews;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -35,10 +34,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ScmWorkLookup {
-    private final IssueRepository issues;
-    private final PullRequestRepository pullRequests;
-    private final PullRequestReviewRepository reviews;
-    private final ErasedGitLabReviews erased;
+    private final StoredWorkReader stored;
     private final List<ScmDiscussionSource> discussions;
     private final MeterRegistry meters;
 
@@ -73,44 +69,56 @@ public class ScmWorkLookup {
                         read.reason() == null ? "" : ", reason=" + read.reason());
     }
 
-    Optional<Issue> find(ItemKind kind, long sourceId) {
-        if (kind.equals(ScmItemEvents.PULL_REQUEST))
-            return pullRequests.findByIdWithAuthorAndRepository(sourceId).map(Issue.class::cast);
-        if (kind.equals(ScmItemEvents.ISSUE)) return issues.findByIdWithAuthorAndRepository(sourceId);
-        return Optional.empty();
+    /** The discussion of {@code work} when a new read can complete what is stored of it. */
+    Optional<ScmDiscussionSource.Target> missingDiscussion(Work work) {
+        return stored.discussion(work.work().id())
+                .filter(StoredDiscussion::readNow)
+                .map(_ -> ScmDiscussionSource.Target.of(work.work(), work.change() != null));
+    }
+
+    /** The stored reviews among {@code reviewIds}, by id. */
+    Map<Long, StoredReview> reviews(Set<Long> reviewIds) {
+        return stored.reviews(reviewIds).stream().collect(Collectors.toMap(StoredReview::id, Function.identity()));
     }
 
     /**
-     * The stored provider review with {@code sourceId}; refuses as {@link ScmItemService#gone} without one. A GitLab
-     * review without an author refuses the same way: its reviewer was erased, so it is nobody's work any more (#6209).
+     * The work of an item as stored now.
+     *
+     * @param issue the work, when it is an issue
+     * @param change the work, when it is a change
+     * @param review the review of {@code change} that the item is
      */
-    PullRequestReview review(long sourceId) {
-        var review = reviews.findById(sourceId).orElseThrow(ScmItemService::gone);
-        if (review.getAuthor() == null && !erased.among(List.of(sourceId)).isEmpty()) throw ScmItemService.gone();
-        return review;
+    record Work(
+            StoredWork work,
+            @Nullable StoredIssue issue,
+            @Nullable StoredChange change,
+            @Nullable StoredReview review) {
+        StoredChange requireChange() {
+            return Objects.requireNonNull(change, "The work is no change");
+        }
     }
 
-    /** The stored reviews among {@code reviewIds}, by id, each with its pull request's author. */
-    Map<Long, PullRequestReview> withPullRequestAuthor(Set<Long> reviewIds) {
-        if (reviewIds.isEmpty()) return Map.of();
-        return reviews.findAllByIdWithPullRequestAuthor(reviewIds).stream()
-                .collect(Collectors.toMap(review -> Objects.requireNonNull(review.getId()), Function.identity()));
-    }
-
-    /** Which of {@code reviewIds} are GitLab reviews whose reviewer was erased: nobody's work, so no listing holds them. */
-    Set<Long> unattributable(List<Long> reviewIds) {
-        return erased.among(reviewIds);
-    }
-
-    record Work(Issue work, @Nullable PullRequestReview review) {}
-
-    /** The work as stored now: a review's pull request, or the issue or pull request itself. */
+    /**
+     * The change of a review, or the issue or the change itself. It refuses as {@link ScmItemAccess#gone} work that is not
+     * stored, and a review that is nobody's work any more because its reviewer was erased (#6209).
+     */
     Work current(ItemRef item) {
         long sourceId = Objects.requireNonNull(item.sourceId());
-        if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
-            var review = review(sourceId);
-            return new Work(Objects.requireNonNull(review.getPullRequest()), review);
+        if (item.kind().equals(ScmItemEvents.ISSUE)) {
+            var issue = stored.issue(sourceId).orElseThrow(ScmItemAccess::gone);
+            return new Work(issue.work(), issue, null, null);
         }
-        return new Work(find(item.kind(), sourceId).orElseThrow(ScmItemService::gone), null);
+        StoredReview review = null;
+        if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
+            review = stored.review(sourceId).orElseThrow(ScmItemAccess::gone);
+            sourceId = review.changeId();
+        } else if (!item.kind().equals(ScmItemEvents.PULL_REQUEST)) throw ScmItemAccess.gone();
+        var change = stored.change(sourceId).orElseThrow(ScmItemAccess::gone);
+        return new Work(change.work(), null, change, review);
+    }
+
+    /** The issues that the tool closes with the change. */
+    List<StoredIssue> closedBy(long changeId) {
+        return stored.closedBy(changeId);
     }
 }

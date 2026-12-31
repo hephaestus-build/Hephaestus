@@ -41,11 +41,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSy
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.InstallationRepositoryListing.InstallationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositorySyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ManualRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryExcludedFromWorkspacesException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;

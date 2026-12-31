@@ -51,7 +51,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle.GitHubClosedWorkspaceErasure;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;

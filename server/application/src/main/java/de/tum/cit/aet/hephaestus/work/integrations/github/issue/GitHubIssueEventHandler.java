@@ -10,13 +10,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventActi
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimeline;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubWaitingEvents;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;

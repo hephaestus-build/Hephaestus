@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import java.time.Instant;
@@ -54,10 +54,10 @@ public class GitLabNoteClient {
     Set<Long> listNotes(
             GitLabProjectAdmission.ProjectRead read,
             String projectPath,
-            Issue parent,
+            GitLabWork parent,
             GitLabSyncReports.Cancellation cancellation) {
-        int iid = parent.getNumber();
-        boolean mergeRequest = parent instanceof PullRequest;
+        int iid = parent.getIid();
+        boolean mergeRequest = parent instanceof MergeRequest;
         var handle = cancellation.handle();
         long workspaceId = read.connection().workspaceId();
         Set<Long> ids = new HashSet<>();
@@ -158,16 +158,16 @@ public class GitLabNoteClient {
      * a GitLab replica that is behind answers this read.
      */
     boolean confirmParent(
-            GitLabProjectAdmission.ProjectRead read, Issue parent, GitLabSyncReports.Cancellation cancellation) {
+            GitLabProjectAdmission.ProjectRead read, GitLabWork parent, GitLabSyncReports.Cancellation cancellation) {
         if (cancellation.stopsHere() || Thread.currentThread().isInterrupted()) return false;
         Parent current = gitlab.ofWorkspace(
                         read.connection().workspaceId(), read.connection().fencingToken())
                 .read(
                         properties.graphqlTimeout(),
                         Parent.class,
-                        parent(parent instanceof PullRequest),
+                        parent(parent instanceof MergeRequest),
                         read.nativeId(),
-                        parent.getNumber())
+                        parent.getIid())
                 .getBody();
         if (current == null || current.id() == null) return false;
         return !replaced(read, parent, current.id());
@@ -177,13 +177,13 @@ public class GitLabNoteClient {
         return "/projects/{project}/" + (mergeRequest ? "merge_requests" : "issues") + "/{iid}";
     }
 
-    private boolean replaced(GitLabProjectAdmission.ProjectRead read, Issue parent, long currentId) {
+    private boolean replaced(GitLabProjectAdmission.ProjectRead read, GitLabWork parent, long currentId) {
         return identity.refuses(
-                parent instanceof PullRequest
+                parent instanceof MergeRequest
                         ? GitLabItemIdentity.Path.MERGE_REQUEST_NOTE_SWEEP
                         : GitLabItemIdentity.Path.ISSUE_NOTE_SWEEP,
                 read.repositoryId(),
-                parent.getNumber(),
+                parent.getIid(),
                 parent.getNativeId(),
                 currentId);
     }

@@ -25,6 +25,16 @@ public final class PullRequestChecksRecord {
         return render(head, pull.getHeadCheckState(), pull.getHeadCheckSha(), merge, pull.getHeadCheckRuns());
     }
 
+    /**
+     * For a tool that names no single runs.
+     *
+     * @param stateHead the commit that {@code state} is about
+     */
+    public static ObjectNode current(
+            String head, @Nullable CheckState state, @Nullable String stateHead, @Nullable String merge) {
+        return render(head, state, stateHead, merge, null);
+    }
+
     /** A retained occasion supplies its own status; today's mirror never joins it. */
     public static ObjectNode retained(ObjectNode record) {
         ObjectNode checks = JsonNodeFactory.instance.objectNode();
@@ -63,6 +73,20 @@ public final class PullRequestChecksRecord {
         core.remove(FIELDS);
         core.remove(List.of("head_check_state", "head_check_sha", "head_check_observed_at", "review_decision"));
         return core;
+    }
+
+    /**
+     * The record of the present head from a tool's own row.
+     *
+     * @param stateHead the commit that {@code state} is about
+     */
+    public static ObjectNode current(
+            String head,
+            @Nullable CheckState state,
+            @Nullable String stateHead,
+            @Nullable String merge,
+            @Nullable HeadCheckRuns runs) {
+        return render(head, state, stateHead, merge, runs);
     }
 
     /** The workspace projection receives stored column names rather than an entity. */

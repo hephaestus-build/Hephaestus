@@ -23,30 +23,22 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.dto.GitLabIssueEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItem;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectVisibility;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRouteTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -105,7 +97,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     private static final String FIXTURE_LABEL_NAME = "enhancement";
     private static final String FIXTURE_LABEL_COLOR = "#a2eeef";
 
-    // Repository/org setup
+    // Project/org setup
     private static final String FIXTURE_ORG_LOGIN = "hephaestustest";
     private static final String FIXTURE_REPO_FULL_NAME = "hephaestustest/demo-repository";
 
@@ -116,22 +108,19 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     private GitLabIssueProcessor processor;
 
     @Autowired
-    private DeletedIssues deletedIssues;
+    private GitLabDeletedItems deletedItems;
 
     @Autowired
-    private IssueRepository issueRepository;
+    private GitLabIssueRepository issueRepository;
 
     @Autowired
-    private LabelRepository labelRepository;
+    private GitLabLabelRepository labelRepository;
 
     @Autowired
     private UserRepository userRepository;
 
     @Autowired
-    private OrganizationRepository organizationRepository;
-
-    @Autowired
-    private RepositoryRepository repositoryRepository;
+    private ProjectRepository repositoryRepository;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -155,9 +144,6 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     private SharedEventRecorder eventListener;
 
     @Autowired
-    private IssueTypeRepository issueTypeRepository;
-
-    @Autowired
     private ResultRepository practiceResultRepository;
 
     @Autowired
@@ -175,8 +161,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PeopleRegistry fixturePeople;
 
-    private Organization savedOrg;
-    private Repository savedRepo;
+    private Project savedRepo;
     private Workspace savedWorkspace;
     private IdentityProvider savedProvider;
 
@@ -191,9 +176,9 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheCountUnknownWhenAnIssueWebhookDoesNotCarryIt() throws IOException {
         handleOnRoute(loadPayload("issue.open"));
         var stored = transactionTemplate.execute(status -> issueRepository
-                .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+                .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                 .orElseThrow()
-                .getCommentsCount());
+                .getUserNotesCount());
         assertThat(stored).isNull();
     }
 
@@ -218,14 +203,14 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .extracting(Map.Entry::getKey)
                 .containsExactlyInAnyOrder("id", "native_id", "provider_id", "login", "type");
         assertThat(fixtureJdbc.queryForMap(
-                        "SELECT author_id,title,body,html_url,authored_text_erased FROM issue"
-                                + " WHERE repository_id=? AND number=?",
+                        "SELECT author_id,title,description,web_url,authored_text_erased FROM gitlab.issue"
+                                + " WHERE project_id=? AND iid=?",
                         savedRepo.getId(),
                         ISSUE_IID))
                 .containsEntry("author_id", null)
                 .containsEntry("title", "Erased work")
-                .containsEntry("body", null)
-                .containsEntry("html_url", null)
+                .containsEntry("description", null)
+                .containsEntry("web_url", null)
                 .containsEntry("authored_text_erased", true);
     }
 
@@ -267,8 +252,8 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                     null,
                     null);
 
-            processor.processFromSync(closed, ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
-            processor.processFromSync(closed, ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
+            processor.processFromSync(closed, ProcessingContext.forSync(savedWorkspace.getId(), savedRepo));
+            processor.processFromSync(closed, ProcessingContext.forSync(savedWorkspace.getId(), savedRepo));
 
             // Re-reading a closed issue is no event: its close is reported once.
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueClosed.class, savedRepo.getId()))
@@ -299,7 +284,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                             null,
                             null,
                             null),
-                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
+                    ProcessingContext.forSync(savedWorkspace.getId(), savedRepo));
 
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueClosed.class, savedRepo.getId()))
                     .hasSize(2);
@@ -308,10 +293,10 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldAdvanceTheContentVersionWhenSyncChangesAnOpenIssue() throws Exception {
             handleOnRoute(loadPayload("issue.open"));
-            Issue before = issueRepository
-                    .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+            GitLabIssue before = issueRepository
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                     .orElseThrow();
-            var previousVersion = issueVersions.of(ScmEventPayload.IssueData.from(before));
+            var previousVersion = issueVersions.of(before.getId());
             eventListener.clear();
 
             processor.processFromSync(
@@ -340,15 +325,15 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                             null,
                             null,
                             null),
-                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
+                    ProcessingContext.forSync(savedWorkspace.getId(), savedRepo));
 
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueUpdated.class, savedRepo.getId()))
                     .hasSize(1);
-            Issue after = issueRepository
-                    .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+            GitLabIssue after = issueRepository
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                     .orElseThrow();
             assertThat(after.getTitle()).isEqualTo("Updated title");
-            assertThat(issueVersions.of(ScmEventPayload.IssueData.from(after))).isNotEqualTo(previousVersion);
+            assertThat(issueVersions.of(after.getId())).isNotEqualTo(previousVersion);
         }
 
         @Test
@@ -358,17 +343,17 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             handleOnRoute(event);
 
             transactionTemplate.executeWithoutResult(status -> {
-                Issue issue = issueRepository
-                        .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+                GitLabIssue issue = issueRepository
+                        .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                         .orElseThrow();
 
                 // Core fields
                 assertThat(issue.getNativeId()).isEqualTo(NATIVE_ISSUE_ID);
-                assertThat(issue.getNumber()).isEqualTo(ISSUE_IID);
+                assertThat(issue.getIid()).isEqualTo(ISSUE_IID);
                 assertThat(issue.getTitle()).isEqualTo(FIXTURE_ISSUE_TITLE);
-                assertThat(issue.getBody()).isEqualTo(FIXTURE_ISSUE_BODY);
-                assertThat(issue.getState()).isEqualTo(Issue.State.OPEN);
-                assertThat(issue.getHtmlUrl()).isEqualTo(FIXTURE_ISSUE_HTML_URL);
+                assertThat(issue.getDescription()).isEqualTo(FIXTURE_ISSUE_BODY);
+                assertThat(issue.getState()).isEqualTo(GitLabIssue.State.OPENED);
+                assertThat(issue.getWebUrl()).isEqualTo(FIXTURE_ISSUE_HTML_URL);
 
                 // Provider
                 assertThat(issue.getProviderId()).isEqualTo(savedProvider.getId());
@@ -377,9 +362,9 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                 assertThat(issue.getCreatedAt()).isNotNull();
                 assertThat(issue.getUpdatedAt()).isNotNull();
 
-                // Repository
-                assertThat(issue.getRepository()).isNotNull();
-                assertThat(issue.getRepository().getId()).isEqualTo(savedRepo.getId());
+                // Project
+                assertThat(issue.getProject()).isNotNull();
+                assertThat(issue.getProject().getId()).isEqualTo(savedRepo.getId());
 
                 // Author
                 assertThat(issue.getAuthor()).isNotNull();
@@ -404,11 +389,11 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             // Close
             handleOnRoute(loadPayload("issue.close"));
 
-            Issue issue = issueRepository
-                    .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+            GitLabIssue issue = issueRepository
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                     .orElse(null);
             assertThat(issue).isNotNull();
-            assertThat(issue.getState()).isEqualTo(Issue.State.CLOSED);
+            assertThat(issue.getState()).isEqualTo(GitLabIssue.State.CLOSED);
 
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueClosed.class, savedRepo.getId()))
                     .hasSize(1);
@@ -423,11 +408,11 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             // Reopen
             handleOnRoute(loadPayload("issue.reopen"));
 
-            Issue issue = issueRepository
-                    .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+            GitLabIssue issue = issueRepository
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                     .orElse(null);
             assertThat(issue).isNotNull();
-            assertThat(issue.getState()).isEqualTo(Issue.State.OPEN);
+            assertThat(issue.getState()).isEqualTo(GitLabIssue.State.OPENED);
 
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueReopened.class, savedRepo.getId()))
                     .hasSize(1);
@@ -443,10 +428,10 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             handleOnRoute(loadPayload("issue.close"));
 
             assertThat(issueRepository
-                            .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+                            .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                             .orElseThrow()
                             .getState())
-                    .isEqualTo(Issue.State.OPEN);
+                    .isEqualTo(GitLabIssue.State.OPENED);
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueClosed.class, savedRepo.getId()))
                     .isEmpty();
         }
@@ -460,8 +445,8 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             handleOnRoute(loadPayload("issue.update"));
 
             assertThat(issueRepository.count()).isEqualTo(1);
-            Issue issue = issueRepository
-                    .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+            GitLabIssue issue = issueRepository
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                     .orElse(null);
             assertThat(issue).isNotNull();
         }
@@ -482,8 +467,8 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                     edit.assignees(),
                     edit.changes()));
 
-            Issue issue = issueRepository
-                    .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+            GitLabIssue issue = issueRepository
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                     .orElseThrow();
             var update = eventListener
                     .inRepository(ScmDomainEvent.IssueUpdated.class, savedRepo.getId())
@@ -525,7 +510,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                             .orElseThrow()
                             .getId());
             assertThat(Objects.requireNonNull(issueRepository
-                                    .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+                                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                                     .orElseThrow()
                                     .getAuthor())
                             .getId())
@@ -541,18 +526,18 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         @ParameterizedTest(name = "{0} change")
         @ValueSource(strings = {"content", "relationship"})
         void shouldKeepTheReviewCurrentUntilSyncBringsARealChange(String change) throws Exception {
-            seedIssueType("Issue");
+
             handleOnRoute(loadPayload("issue.open"));
             handleOnRoute(edited(loadPayload("issue.open"), REVIEWED_BODY));
-            Issue reviewed = currentIssue();
-            assertThat(reviewed.getBody()).isEqualTo(REVIEWED_BODY);
+            GitLabIssue reviewed = currentIssue();
+            assertThat(reviewed.getDescription()).isEqualTo(REVIEWED_BODY);
             String reviewedRevision = reviewRevision();
             UUID practiceResultId = recordResult(reviewed);
             eventListener.clear();
 
             processor.processFromSync(
                     sync(REVIEWED_BODY, List.of(FIXTURE_LABEL_NAME)),
-                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
+                    ProcessingContext.forSync(savedWorkspace.getId(), savedRepo));
 
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueUpdated.class, savedRepo.getId()))
                     .isEmpty();
@@ -563,7 +548,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                     change.equals("content")
                             ? sync("Implement the whole flow at once", List.of(FIXTURE_LABEL_NAME))
                             : sync(REVIEWED_BODY, List.of()),
-                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
+                    ProcessingContext.forSync(savedWorkspace.getId(), savedRepo));
 
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueUpdated.class, savedRepo.getId()))
                     .hasSize(1);
@@ -576,16 +561,16 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             handleOnRoute(loadPayload("issue.open"));
             var lateEvent = edited(loadPayload("issue.open"), REVIEWED_BODY);
             var lateRead = sync(REVIEWED_BODY, List.of());
-            var erased = DeletedIssuesFixture.found(currentIssue());
-            long workspaceId = Objects.requireNonNull(savedWorkspace.getId());
-            transactionTemplate.executeWithoutResult(status -> deletedIssues.erase(
-                    workspaceId, savedRepo, IdentityProviderType.GITLAB, DeletedItemKind.ISSUE, erased));
+            transactionTemplate.executeWithoutResult(status -> {
+                deletedItems.add(savedRepo.getId(), GitLabDeletedItem.Kind.ISSUE, List.of(NATIVE_ISSUE_ID));
+                issueRepository.delete(currentIssue());
+            });
 
             handleOnRoute(lateEvent);
             assertThat(storedItems()).isEmpty();
 
-            var written = processor.processFromSync(
-                    lateRead, ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
+            var written =
+                    processor.processFromSync(lateRead, ProcessingContext.forSync(savedWorkspace.getId(), savedRepo));
             assertThat(written).isInstanceOf(GitLabItemWrite.Skipped.class);
             assertThat(storedItems()).isEmpty();
         }
@@ -593,20 +578,8 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         /** GitLab numbers issues and merge requests in two sequences, by ID and by number. */
         @Test
         void shouldStoreAnIssueWhenAnErasedMergeRequestHadItsNumberAndItsId() throws Exception {
-            var mergeRequest = new PullRequest();
-            mergeRequest.setNativeId(NATIVE_ISSUE_ID);
-            mergeRequest.setProviderId(savedRepo.getProviderId());
-            mergeRequest.setRepository(savedRepo);
-            mergeRequest.setNumber(ISSUE_IID);
-            mergeRequest.setTitle("A merge request");
-            mergeRequest.setState(Issue.State.OPEN);
-            mergeRequest.setHtmlUrl(savedRepo.getHtmlUrl() + "/-/merge_requests/" + ISSUE_IID);
-            mergeRequest.setCreatedAt(Instant.parse("2026-01-01T10:00:00Z"));
-            mergeRequest.setUpdatedAt(Instant.parse("2026-01-01T10:00:00Z"));
-            var erased = DeletedIssuesFixture.found(issueRepository.save(mergeRequest));
-            long workspaceId = Objects.requireNonNull(savedWorkspace.getId());
-            transactionTemplate.executeWithoutResult(status -> deletedIssues.erase(
-                    workspaceId, savedRepo, IdentityProviderType.GITLAB, DeletedItemKind.MERGE_REQUEST, erased));
+            transactionTemplate.executeWithoutResult(status -> deletedItems.add(
+                    savedRepo.getId(), GitLabDeletedItem.Kind.MERGE_REQUEST, List.of(NATIVE_ISSUE_ID)));
             assertThat(storedItems()).isEmpty();
 
             handleOnRoute(loadPayload("issue.open"));
@@ -674,27 +647,16 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                     null);
         }
 
-        private void seedIssueType(String name) {
-            IssueType type = new IssueType();
-            type.setNativeId("gid://gitlab/WorkItems::Type/1");
-            type.setName(name);
-            type.setColor(IssueType.Color.GRAY);
-            type.setOrganization(savedOrg);
-            type.setLastSyncAt(Instant.now());
-            issueTypeRepository.save(type);
-        }
-
-        private Issue currentIssue() {
+        private GitLabIssue currentIssue() {
             return issueRepository
-                    .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                     .orElseThrow();
         }
 
         /** The revision the capture fence compares a review against. */
         private String reviewRevision() {
-            return Objects.requireNonNull(transactionTemplate.execute(status -> issueVersions
-                    .of(ScmEventPayload.IssueData.from(currentIssue()))
-                    .value()));
+            return Objects.requireNonNull(transactionTemplate.execute(
+                    status -> issueVersions.of(currentIssue().getId()).value()));
         }
 
         private @Nullable NoLongerHolds lapsed(UUID resultId) {
@@ -702,21 +664,22 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             return resultsNow.lapsed(result.getWorkspaceId(), List.of(result)).get(resultId);
         }
 
-        private UUID recordResult(Issue issue) {
+        private UUID recordResult(GitLabIssue issue) {
             return Objects.requireNonNull(transactionTemplate.execute(status -> {
-                var current = issueRepository
-                        .findByIdWithAuthorAndRepository(issue.getId())
-                        .orElseThrow();
+                var current = issueRepository.findWithProjectById(issue.getId()).orElseThrow();
                 var at = Instant.now();
                 var recorded = new ScmReviewFixtures(
                                 fixtureJdbc, fixtureItems, fixturePeople, transactionTemplate, objectMapper)
                         .result(
                                 savedWorkspace.getId(),
                                 Objects.requireNonNull(savedWorkspace.getMembershipConnectionId()),
-                                current,
-                                issueVersions
-                                        .of(ScmEventPayload.IssueData.from(current))
-                                        .value(),
+                                new ScmReviewFixtures.Work(
+                                        current.getId(),
+                                        current.getProject().getId(),
+                                        Objects.requireNonNull(current.getAuthor()),
+                                        Objects.requireNonNull(current.getTitle()),
+                                        current.getDescription()),
+                                issueVersions.of(current.getId()).value(),
                                 at);
                 fixtureJdbc.update(
                         "UPDATE account SET ai_choice='IN_HOUSE_ONLY',ai_choice_at=? WHERE id=?",
@@ -798,7 +761,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             transactionTemplate.executeWithoutResult(status -> {
                 var label = labelRepository
-                        .findByRepositoryIdAndName(savedRepo.getId(), FIXTURE_LABEL_NAME)
+                        .findByProject_IdAndName(savedRepo.getId(), FIXTURE_LABEL_NAME)
                         .orElseThrow();
                 assertThat(label.getName()).isEqualTo(FIXTURE_LABEL_NAME);
                 assertThat(label.getColor()).isEqualTo(FIXTURE_LABEL_COLOR);
@@ -836,27 +799,27 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldHandleFullLifecycle() throws Exception {
             handleOnRoute(loadPayload("issue.open"));
             assertThat(issueRepository
-                            .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+                            .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                             .orElseThrow()
                             .getState())
-                    .isEqualTo(Issue.State.OPEN);
+                    .isEqualTo(GitLabIssue.State.OPENED);
 
             handleOnRoute(loadPayload("issue.close"));
             assertThat(issueRepository
-                            .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+                            .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                             .orElseThrow()
                             .getState())
-                    .isEqualTo(Issue.State.CLOSED);
+                    .isEqualTo(GitLabIssue.State.CLOSED);
 
             handleOnRoute(loadPayload("issue.reopen"));
             assertThat(issueRepository
-                            .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+                            .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                             .orElseThrow()
                             .getState())
-                    .isEqualTo(Issue.State.OPEN);
+                    .isEqualTo(GitLabIssue.State.OPENED);
 
             handleOnRoute(loadPayload("issue.update"));
-            assertThat(issueRepository.findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID))
+            assertThat(issueRepository.findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID))
                     .isPresent();
 
             assertThat(issueRepository.count()).isEqualTo(1);
@@ -868,8 +831,8 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     void shouldUnassignEveryoneWhenTheHookLeavesTheAssigneesOut() throws Exception {
         handleOnRoute(loadPayload("issue.open"));
         transactionTemplate.executeWithoutResult(status -> {
-            Issue issue = issueRepository
-                    .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+            GitLabIssue issue = issueRepository
+                    .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                     .orElseThrow();
             User assignee = new User();
             assignee.setNativeId(990_101L);
@@ -886,7 +849,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         handleOnRoute(loadPayload("issue.update"));
 
         Boolean assigned = transactionTemplate.execute(status -> !issueRepository
-                .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
+                .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                 .orElseThrow()
                 .getAssignees()
                 .isEmpty());
@@ -905,28 +868,16 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() -> gitProviderRepository.save(
                         new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
 
-        Organization org = new Organization();
-        org.setNativeId(1L);
-        org.setLogin(FIXTURE_ORG_LOGIN);
-        org.setCreatedAt(Instant.now());
-        org.setUpdatedAt(Instant.now());
-        org.setName("HephaestusTest");
-        org.setAvatarUrl("");
-        org.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
-        org.setProviderId(Objects.requireNonNull(savedProvider.getId()));
-        org = organizationRepository.save(org);
-        savedOrg = org;
-
-        Repository repo = new Repository();
+        Project repo = new Project();
         repo.setNativeId(246765L);
         repo.setName("demo-repository");
-        repo.setNameWithOwner(FIXTURE_REPO_FULL_NAME);
-        repo.setHtmlUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
-        repo.setVisibility(Repository.Visibility.PRIVATE);
+        repo.setPathWithNamespace(FIXTURE_REPO_FULL_NAME);
+        repo.setWebUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
+        repo.setVisibility(ProjectVisibility.PRIVATE);
         repo.setDefaultBranch("main");
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setOrganization(org);
+
         repo.setProviderId(Objects.requireNonNull(savedProvider.getId()));
         savedRepo = repositoryRepository.save(repo);
 
@@ -967,6 +918,6 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     /** Every issue and merge request of the test's repository, a hidden one included. */
     private List<@Nullable String> storedItems() {
         return fixtureJdbc.queryForList(
-                "SELECT issue_type FROM issue WHERE repository_id = ?", String.class, savedRepo.getId());
+                "SELECT type FROM gitlab.issue WHERE project_id = ?", String.class, savedRepo.getId());
     }
 }

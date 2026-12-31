@@ -25,8 +25,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositor
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GraphQlConnectionOverflowDetector;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPageInfo;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;

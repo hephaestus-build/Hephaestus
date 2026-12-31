@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -26,18 +27,20 @@ public record GitLabGroupMemberResponse(
     public record GitLabGrantingGroup(@Nullable String id) {}
 
     /**
-     * Everyone the connected group grants access: its own members, those it inherits from its ancestors and the
-     * members of groups invited to it. {@code DESCENDANTS} is excluded: a subgroup member is no member of the group.
-     * These are the relations of REST {@code GET /groups/:id/members/all}, which reads the same {@code
-     * GroupMembersFinder} (GitLab 17.0 to 18.4) and caps an invited group's members at the invitation's access.
+     * Every way into a group: its own members, those it inherits from its ancestors and the members of groups invited to
+     * it. {@code DESCENDANTS} is excluded: a subgroup member is no member of the group. These are the relations of REST
+     * {@code GET /groups/:id/members/all}, which reads the same {@code GroupMembersFinder} (GitLab 17.0 to 18.4) and
+     * caps an invited group's members at the invitation's access.
      */
-    public static final List<String> EFFECTIVE_RELATIONS = List.of("DIRECT", "INHERITED", "SHARED_FROM_GROUPS");
+    public static final List<String> RELATIONS = List.of("DIRECT", "INHERITED", "SHARED_FROM_GROUPS");
 
-    /**
-     * A team's own grants: its group's members and the members of groups invited to it. Not {@code INHERITED}, since
-     * the team hierarchy already carries what a subgroup inherits.
-     */
-    public static final List<String> TEAM_RELATIONS = List.of("DIRECT", "SHARED_FROM_GROUPS");
+    /** What a group gives itself, without what it inherits from its ancestors. */
+    public static final List<String> OWN_RELATIONS = List.of("DIRECT", "SHARED_FROM_GROUPS");
+
+    /** GitLab's id of {@link #group}, or null when GitLab does not name it. */
+    public @Nullable Long grantingGroupId() {
+        return group == null || group.id() == null ? null : GitLabSyncConstants.extractNumericId(group.id());
+    }
 
     /**
      * User data from a group membership node.

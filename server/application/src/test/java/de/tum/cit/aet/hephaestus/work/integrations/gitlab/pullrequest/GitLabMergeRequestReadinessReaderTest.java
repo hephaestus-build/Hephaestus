@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -116,25 +116,25 @@ class GitLabMergeRequestReadinessReaderTest extends BaseUnitTest {
                         "jobs",
                         Map.of("pageInfo", Map.of("hasNextPage", false), "nodes", List.of(job, other))));
         var reported = decode(mr, List.of()).headPipeline();
-        var work = new PullRequest();
-        work.setHeadRefOid(HEAD);
+        var work = new MergeRequest();
+        work.setHeadSha(HEAD);
         var time = Instant.parse("2026-09-30T10:00:00Z");
         assertThat(reported.observeOn(work, time)).isTrue();
         assertThat(GitLabHeadPipeline.NO_PIPELINE.observeOn(work, time.minusSeconds(1)))
                 .isFalse();
-        var details = Objects.requireNonNull(work.getHeadPipelineDetails());
+        var details = Objects.requireNonNull(work.getHeadPipeline());
         assertThat(details.complete()).isFalse();
         assertThat(details.jobs()).singleElement().satisfies(run -> {
             assertThat(run.name()).isEqualTo("Build");
             assertThat(run.stage()).isEqualTo("Compile");
             assertThat(run.finishedAt()).isEqualTo(time.minusSeconds(3600));
         });
-        assertThat(work.getHeadCheckRuns()).isNull();
+        assertThat(work.getHeadPipelineStatus()).isEqualTo("success");
         assertThat(decode(mr, List.of(error("workPipeline", "jobs"))).headPipeline())
                 .isEqualTo(GitLabHeadPipeline.reported("SUCCESS", HEAD));
         assertThat(GitLabHeadPipeline.NO_PIPELINE.observeOn(work, time.plusSeconds(1)))
                 .isTrue();
-        assertThat(work.getHeadPipelineDetails()).isNull();
+        assertThat(work.getHeadPipeline()).isNull();
     }
 
     @Test

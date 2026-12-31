@@ -9,11 +9,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.net.URI;
 import java.time.OffsetDateTime;
@@ -82,11 +82,11 @@ class GitLabCommitSyncServiceTest extends BaseUnitTest {
                 admission);
     }
 
-    private static Repository repository() {
+    private static Project repository() {
         var provider = new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com");
         provider.setId(2L);
-        var repository = new Repository();
-        repository.setNameWithOwner("group/project");
+        var repository = new Project();
+        repository.setPathWithNamespace("group/project");
         repository.setDefaultBranch("main");
         repository.setNativeId(7L);
         repository.setProviderId(Objects.requireNonNull(provider.getId()));

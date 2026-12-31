@@ -177,20 +177,6 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     @Query(value = "SELECT i.id FROM issue i WHERE i.id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Optional<Long> lockById(@Param("id") long id);
 
-    record ReviewRepository(
-            @Nullable Long id,
-            @Nullable Long providerId,
-            @Nullable String path) {}
-
-    /** A removed pull request and a live request without a repository have different capture outcomes. */
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository$ReviewRepository(
-            r.id, r.providerId, r.nameWithOwner)
-        FROM PullRequest p LEFT JOIN p.repository r
-        WHERE p.id = :id AND p.deletedAt IS NULL
-        """)
-    Optional<ReviewRepository> findReviewRepository(@Param("id") long id);
-
     /** Pull request by id with repository eagerly fetched, for passing across transaction boundaries (e.g. logging nameWithOwner). */
     @Query("""
         SELECT p FROM PullRequest p
@@ -221,6 +207,11 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     @Query(
             "SELECT DISTINCT i FROM PullRequest p JOIN p.closingIssues i LEFT JOIN FETCH i.labels WHERE p.id = :id AND i.repository = p.repository ORDER BY i.number")
     List<Issue> findClosingIssuesById(@Param("id") Long id);
+
+    /** Every issue that the pull request closes, also in another repository, with its labels. */
+    @WorkspaceAgnostic("Reads the native SCM mirror rows linked to an indexed pull request after its authorization")
+    @Query("SELECT DISTINCT i FROM PullRequest p JOIN p.closingIssues i LEFT JOIN FETCH i.labels WHERE p.id = :id")
+    List<Issue> findAllClosingIssuesById(@Param("id") long id);
 
     /** How many rows {@link #findClosingIssuesById} would return, without loading them. */
     @Query("SELECT COUNT(i) FROM PullRequest p JOIN p.closingIssues i WHERE p.id = :id AND i.repository = p.repository")

@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubResource.Kind
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubWaitingEvents;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

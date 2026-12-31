@@ -1,27 +1,23 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.common;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.Milestone;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.dto.GitHubMilestoneDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.LabelIdUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUtils;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -119,10 +115,8 @@ public abstract class BaseGitHubProcessor {
 
         // Use atomic insert to prevent race conditions.
         // If another thread inserted first, this returns 0 and we fetch the winner.
-        long nativeId =
-                dto.id() != null ? dto.id() : LabelIdUtils.generateDeterministicId(repository.getId(), dto.name());
         Long providerId = repository.getProviderId();
-        labels.insertIfAbsent(nativeId, providerId, dto.name(), dto.color(), repository.getId());
+        labels.insertIfAbsent(dto.id(), providerId, dto.name(), dto.color(), repository.getId());
 
         // Always fetch by business key — the PK is auto-generated and unknown here.
         return labels.findByRepositoryIdAndName(repository.getId(), dto.name()).orElse(null);
@@ -155,20 +149,12 @@ public abstract class BaseGitHubProcessor {
         // ALWAYS check by unique key (repository_id + number) FIRST - this is the constraint we enforce.
         Optional<Milestone> existingOpt = milestones.findByNumberAndRepositoryId(dto.number(), repository.getId());
 
-        // Fall back to ID lookup if number lookup didn't find it (handles edge cases)
-        if (existingOpt.isEmpty() && dto.id() != null) {
-            existingOpt = milestones.findById(dto.id());
-        }
-
         if (existingOpt.isPresent()) {
             return existingOpt.get();
         }
 
         // Use atomic insert to prevent race conditions.
         // If another thread inserted first, this returns 0 and we fetch the winner.
-        Long milestoneId =
-                dto.id() != null ? dto.id() : generateDeterministicMilestoneId(repository.getId(), dto.number());
-
         String title = dto.title() != null ? dto.title() : "Milestone " + dto.number();
         String htmlUrl = dto.htmlUrl() != null ? dto.htmlUrl() : "";
         String state =
@@ -176,7 +162,7 @@ public abstract class BaseGitHubProcessor {
 
         Long providerId = repository.getProviderId();
         int inserted = milestones.insertIfAbsent(
-                milestoneId,
+                dto.id(),
                 providerId,
                 dto.number(),
                 title,
@@ -203,18 +189,6 @@ public abstract class BaseGitHubProcessor {
         return milestones
                 .findByNumberAndRepositoryId(dto.number(), repository.getId())
                 .orElse(null);
-    }
-
-    /**
-     * Generate a deterministic negative ID for milestones created from GraphQL data.
-     * <p>
-     * Uses bit shifting to combine repo ID and milestone number without collision.
-     * Uses negative values to avoid collision with real GitHub milestone IDs which are
-     * always positive.
-     */
-    private Long generateDeterministicMilestoneId(Long repositoryId, int milestoneNumber) {
-        long combined = (repositoryId << 32) | (milestoneNumber & 0xFFFFFFFFL);
-        return -combined;
     }
 
     /**
@@ -323,14 +297,14 @@ public abstract class BaseGitHubProcessor {
         if (reviewerDtos == null) {
             return false;
         }
-        Map<User, RequestedReviewer.@Nullable ReviewState> reviewers = new HashMap<>();
+        Set<User> reviewers = new HashSet<>();
         for (GitHubUserDTO reviewerDto : reviewerDtos) {
             if (reviewerDto == null || reviewerDto.type() == User.Type.BOT || erased(reviewerDto, providerId)) {
                 continue;
             }
             User reviewer = findOrCreateUser(reviewerDto, providerId);
             if (reviewer != null) {
-                reviewers.put(reviewer, null);
+                reviewers.add(reviewer);
             }
         }
         return pullRequest.replaceRequestedReviewers(reviewers, observedAt);

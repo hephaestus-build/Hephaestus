@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborat
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.ResourceReaderRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class GitHubReaderRemovals {
 
-    private final SyncTargetProvider readers;
+    private final ResourceReaderRepository readers;
     private final RepositoryRepository repositories;
     private final IdentityProviderLookup providers;
     private final RepositoryObservationStore observations;
@@ -31,7 +31,7 @@ public class GitHubReaderRemovals {
             long providerId, @Nullable Long readerNativeId, @Nullable Long repositoryNativeId) {
         if (readerNativeId != null && repositoryNativeId != null) {
             observations.invalidateReaderListings(providerId, List.of(repositoryNativeId), false);
-            readers.recordReaderRemoved(providerId, readerNativeId, List.of(repositoryNativeId));
+            readers.forgetReader(providerId, new Long[] {repositoryNativeId}, readerNativeId);
         }
     }
 
@@ -46,7 +46,8 @@ public class GitHubReaderRemovals {
             List<Long> repositoriesInOrganization =
                     repositories.findNativeIdsByOrganizationLogin(organizationLogin, providerId);
             observations.invalidateReaderListings(providerId, repositoriesInOrganization, true);
-            readers.recordReaderRemoved(providerId, readerNativeId, repositoriesInOrganization);
+            if (!repositoriesInOrganization.isEmpty())
+                readers.forgetReader(providerId, repositoriesInOrganization.toArray(Long[]::new), readerNativeId);
         }
     }
 
@@ -58,7 +59,7 @@ public class GitHubReaderRemovals {
         if (repositoryNativeId != null) {
             providers.findId(IdentityProviderType.GITHUB, "https://github.com").ifPresent(providerId -> {
                 observations.invalidateReaderListings(providerId, List.of(repositoryNativeId), true);
-                readers.recordRepositoryReadersStale(providerId, repositoryNativeId);
+                readers.endListings(providerId, repositoryNativeId);
             });
         }
     }

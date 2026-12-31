@@ -17,15 +17,17 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCa
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectVisibility;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -71,6 +73,9 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     private GitLabProjectAdmission projectAdmission;
 
     @Autowired
+    private ItemIndexService items;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -87,10 +92,10 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private RepositoryRepository repositories;
+    private ProjectRepository repositories;
 
     @Autowired
-    private IssueRepository issues;
+    private GitLabIssueRepository issues;
 
     @Autowired
     private GitLabGraphQlResponseHandler responseHandler;
@@ -118,12 +123,12 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     private GitLabGraphQlClientProvider clients;
 
-    private Repository repository;
-    private Issue parent;
-    private Issue existingChild;
-    private Issue newChild;
-    private Issue unrelatedParent;
-    private Issue unrelatedChild;
+    private Project repository;
+    private GitLabIssue parent;
+    private GitLabIssue existingChild;
+    private GitLabIssue newChild;
+    private GitLabIssue unrelatedParent;
+    private GitLabIssue unrelatedChild;
     private GitLabSubIssueSyncService service;
 
     @BeforeEach
@@ -157,6 +162,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         clients = mock(GitLabGraphQlClientProvider.class);
         when(clients.forScope(eq(scopeId), any())).thenReturn(gitLabClient());
         service = new GitLabSubIssueSyncService(
+                items,
                 issues,
                 repositories,
                 clients,
@@ -172,7 +178,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         parent.setUpdatedAt(Instant.now().minus(Duration.ofDays(30)));
         issues.save(parent);
         service = new GitLabSubIssueSyncService(
-                issues, repositories, clients, responseHandler, projectAdmission, publisher);
+                items, issues, repositories, clients, responseHandler, projectAdmission, publisher);
         answers.add(
                 page(3, false, null, node(1, null, true), node(2, removed ? null : 1), node(3, removed ? null : 1)));
 
@@ -583,12 +589,12 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(result);
     }
 
-    private Optional<Long> parentId(Issue issue) {
+    private Optional<Long> parentId(GitLabIssue issue) {
         var currentEntityManager = Objects.requireNonNull(entityManager);
         return Objects.requireNonNull(transactions.execute(status -> {
             currentEntityManager.clear();
             var stored = issues.findById(issue.getId()).orElseThrow();
-            return Optional.ofNullable(stored.getParentIssue()).map(Issue::getId);
+            return Optional.ofNullable(stored.getParentIssue()).map(GitLabIssue::getId);
         }));
     }
 
@@ -596,25 +602,25 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         assertThat(parentId(unrelatedChild)).contains(unrelatedParent.getId());
     }
 
-    private Repository repository(IdentityProvider provider, long nativeId, String path) {
-        var created = new Repository();
+    private Project repository(IdentityProvider provider, long nativeId, String path) {
+        var created = new Project();
         created.setProviderId(Objects.requireNonNull(provider.getId()));
         created.setNativeId(nativeId);
         created.setName(path.substring(path.lastIndexOf('/') + 1));
-        created.setNameWithOwner(path);
-        created.setHtmlUrl(provider.getServerUrl() + "/" + path);
-        created.setVisibility(Repository.Visibility.PRIVATE);
+        created.setPathWithNamespace(path);
+        created.setWebUrl(provider.getServerUrl() + "/" + path);
+        created.setVisibility(ProjectVisibility.PRIVATE);
         return repositories.save(created);
     }
 
-    private Issue issue(Repository repo, long nativeId, int iid, @Nullable Issue parentIssue) {
-        var created = new Issue();
+    private GitLabIssue issue(Project repo, long nativeId, int iid, @Nullable GitLabIssue parentIssue) {
+        var created = new GitLabIssue();
         created.setProviderId(repo.getProviderId());
         created.setNativeId(nativeId);
-        created.setRepository(repo);
-        created.setNumber(iid);
+        created.setProject(repo);
+        created.setIid(iid);
         created.setTitle("Issue " + iid);
-        created.setState(Issue.State.OPEN);
+        created.setState(GitLabIssue.State.OPENED);
         created.setParentIssue(parentIssue);
         return issues.save(created);
     }

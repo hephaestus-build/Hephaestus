@@ -7,6 +7,13 @@ query GetProjectMembers($fullPath: ID!, $relations: [ProjectMemberRelation!], $f
                 endCursor
             }
             nodes {
+                __typename
+                ... on GroupMember {
+                    group {
+                        id
+                    }
+                }
+                expiresAt
                 user {
                     id
                     username

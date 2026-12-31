@@ -21,9 +21,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcess
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead;
@@ -219,8 +216,7 @@ public class GitHubOrganizationSyncService {
         Long userId = user.getId();
         int stored = role == null
                 ? organizationMembershipRepository.upsertMembershipWithoutRole(organizationId, userId)
-                : organizationMembershipRepository.upsertMembership(
-                        organizationId, userId, mapRole(role), role.name(), null);
+                : organizationMembershipRepository.upsertMembership(organizationId, userId, mapRole(role));
         return stored > 0 ? userId : null;
     }
 

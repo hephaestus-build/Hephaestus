@@ -11,23 +11,22 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Timeout;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewCommentConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewCommentState;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubReviewThreadDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
@@ -199,7 +198,7 @@ public class GitHubPullRequestReviewCommentSyncService {
             Long scopeId) {
         // Create processing context for sync operations to enable activity event creation
         ProcessingContext context =
-                ProcessingContext.forSync(scopeId, pullRequest.requireRepository(), IdentityProviderType.GITHUB);
+                ProcessingContext.forSync(scopeId, pullRequest.getRepository(), IdentityProviderType.GITHUB);
 
         int synced = 0;
         PullRequestReviewComment rootComment = null;
@@ -247,7 +246,7 @@ public class GitHubPullRequestReviewCommentSyncService {
             GitHubReviewThreadDTO threadDto,
             PullRequest pullRequest,
             GHPullRequestReviewComment firstComment) {
-        Long providerId = pullRequest.requireRepository().getProviderId();
+        Long providerId = pullRequest.getRepository().getProviderId();
         return threadRepository
                 .findNativeIdByNodeOrComments(providerId, pullRequest.getId(), threadDto.nodeId(), commentIds, firstId)
                 .flatMap(id -> threadRepository.findByNativeIdAndProviderId(id, providerId))
@@ -255,7 +254,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                 .orElseGet(() -> {
                     PullRequestReviewThread thread = new PullRequestReviewThread();
                     thread.setNativeId(firstId);
-                    thread.setProviderId(pullRequest.requireRepository().getProviderId());
+                    thread.setProviderId(pullRequest.getRepository().getProviderId());
                     thread.setNodeId(threadDto.nodeId());
                     thread.setPullRequest(pullRequest);
                     thread.setPath(threadDto.path());
@@ -442,7 +441,7 @@ public class GitHubPullRequestReviewCommentSyncService {
             return SyncResult.completed(0);
         }
 
-        Repository repository = pullRequest.requireRepository();
+        Repository repository = pullRequest.getRepository();
         if (repository == null) {
             log.warn("Skipped remaining thread sync: reason=prHasNoRepository, prId={}", pullRequest.getId());
             return SyncResult.completed(0);

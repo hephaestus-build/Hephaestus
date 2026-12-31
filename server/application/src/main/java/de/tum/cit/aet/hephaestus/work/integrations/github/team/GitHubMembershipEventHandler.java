@@ -12,13 +12,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubAccessRea
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.dto.GitHubMembershipEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembership;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.Objects;
@@ -210,16 +208,13 @@ public class GitHubMembershipEventHandler extends WorkEventHandling<GitHubMember
     private void storeMembership(Team team, User user, TeamMembership.Role role) {
         var existing = teamMembershipRepository.findByTeam_IdAndUser_Id(team.getId(), user.getId());
         if (existing.isPresent()) {
-            if (existing.get().getRole() != role
-                    || !role.name().equals(existing.get().getNativeRole())) {
-                existing.get().setNativeRole(role.name());
+            if (existing.get().getRole() != role) {
                 existing.get().setRole(role);
                 teamMembershipRepository.save(existing.get());
             }
             return;
         }
         var membership = new TeamMembership(team, user, role);
-        membership.setNativeRole(role.name());
         teamMembershipRepository.save(membership);
         log.info("Created team membership: userId={}, teamName={}", user.getId(), sanitizeForLog(team.getName()));
     }

@@ -157,7 +157,7 @@ public record HeadCheckRuns(
     }
 
     /** Whether {@code other} shows the same runs of the same commit, whenever it was read. */
-    boolean sameRunsAs(@Nullable HeadCheckRuns other) {
+    public boolean sameRunsAs(@Nullable HeadCheckRuns other) {
         return other != null
                 && sha.equals(other.sha)
                 && complete == other.complete

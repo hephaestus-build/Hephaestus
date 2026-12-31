@@ -88,6 +88,15 @@ public class RepositoryMonitors {
         tools.forEach(tool -> tool.clear(workspaceId, connectionId));
     }
 
+    /** @see ToolRepositories#claimForDeletion */
+    public boolean claimForDeletion(long repositoryId) {
+        return tools.stream().anyMatch(tool -> tool.claimForDeletion(repositoryId));
+    }
+
+    public void delete(long repositoryId) {
+        tools.forEach(tool -> tool.delete(repositoryId));
+    }
+
     public List<Reach> reachedBySeveral(long workspaceId) {
         return all(tool -> tool.reachedBySeveral(workspaceId)).toList();
     }

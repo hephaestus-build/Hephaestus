@@ -10,14 +10,13 @@ import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
 import java.time.Duration;
@@ -42,7 +41,6 @@ public class GitHubBackfillRepair {
     private final ActivityLedgerRepair ledger;
     private final RepositorySources repositorySources;
     private final SourceWrites sourceWrites;
-    private final GitHubIssueCommentSyncService comments;
     // Tracks the cooldown for automatic provider probes. Manual repair bypasses it.
     private final Cache<Long, Boolean> inspections = Caffeine.newBuilder()
             .maximumSize(10000)
@@ -59,8 +57,6 @@ public class GitHubBackfillRepair {
         }
         var repo = repository.get();
         if (manual) {
-            // Comment parents before the ledger: the activity read groups a comment by its stored parent.
-            comments.repairCanonicalParents(repo.getId());
             ledger.reconcileRepository(target.scopeId(), repo.getId());
         }
         if (!target.isPullRequestBackfillComplete()) return target;

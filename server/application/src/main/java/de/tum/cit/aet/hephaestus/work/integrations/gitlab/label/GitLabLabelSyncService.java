@@ -5,14 +5,11 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.dto.GitLabLabelDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -39,41 +36,34 @@ public class GitLabLabelSyncService {
 
     private final GitLabListReader lists;
     private final GitLabLabelProcessor labelProcessor;
-    private final LabelRepository labelRepository;
     private final GitLabProjectAdmission admission;
 
     public GitLabLabelSyncService(
-            GitLabListReader lists,
-            GitLabLabelProcessor labelProcessor,
-            LabelRepository labelRepository,
-            GitLabProjectAdmission admission) {
+            GitLabListReader lists, GitLabLabelProcessor labelProcessor, GitLabProjectAdmission admission) {
         this.lists = lists;
         this.labelProcessor = labelProcessor;
-        this.labelRepository = labelRepository;
         this.admission = admission;
     }
 
     /**
-     * Synchronizes all labels for a repository using GraphQL.
+     * Reads all labels that the work of a project can have.
      *
-     * @param scopeId    the workspace/scope ID for authentication
-     * @param repository the repository to sync labels for
+     * @param scopeId the workspace whose connection reads
      * @return sync result with status and count
      */
-    public SyncResult syncLabelsForRepository(Long scopeId, Repository repository) {
+    public SyncResult syncLabels(Long scopeId, Project project) {
         return admission
-                .capture(scopeId, repository)
-                .map(read -> syncLabelsForRepository(scopeId, repository, read))
+                .capture(scopeId, project)
+                .map(read -> syncLabels(scopeId, project, read))
                 .orElseGet(() -> SyncResult.completed(0));
     }
 
-    public SyncResult syncLabelsForRepository(
-            Long scopeId, Repository repository, GitLabProjectAdmission.ProjectRead read) {
-        String projectPath = repository.getNameWithOwner();
+    public SyncResult syncLabels(Long scopeId, Project project, GitLabProjectAdmission.ProjectRead read) {
+        String projectPath = project.getPathWithNamespace();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
 
         var synced = new AtomicInteger();
-        Set<String> syncedNames = new HashSet<>();
+        Set<Long> listed = new HashSet<>();
         Stop stop;
         try {
             stop = lists.eachPage(
@@ -88,8 +78,8 @@ public class GitLabLabelSyncService {
                     () -> admission.renewed(read),
                     (pageRead, page) -> {
                         for (GitLabLabelDTO label : page.entries()) {
-                            syncedNames.add(label.title());
-                            if (labelProcessor.process(label, repository, pageRead) != null) {
+                            listed.add(label.nativeId());
+                            if (labelProcessor.process(label, project, pageRead)) {
                                 synced.incrementAndGet();
                             }
                         }
@@ -100,7 +90,7 @@ public class GitLabLabelSyncService {
             return SyncResult.completed(0);
         }
 
-        int removed = stop == null ? removeStaleLabels(repository.getId(), syncedNames, read) : 0;
+        int removed = stop == null ? labelProcessor.removeUnlisted(project, listed, read) : 0;
         log.info(
                 "Synced labels: scopeId={}, projectPath={}, labelCount={}, removedCount={}, stop={}",
                 scopeId,
@@ -111,21 +101,5 @@ public class GitLabLabelSyncService {
 
         if (!admission.current(read)) return SyncResult.completed(0);
         return GitLabListReader.resultOf(stop, synced.get());
-    }
-
-    private int removeStaleLabels(Long repositoryId, Set<String> syncedNames, GitLabProjectAdmission.ProjectRead read) {
-        List<Label> existingLabels = labelRepository.findAllByRepository_Id(repositoryId);
-        int removedCount = 0;
-        for (Label existingLabel : existingLabels) {
-            if (!syncedNames.contains(existingLabel.getName())) {
-                if (!labelProcessor.delete(existingLabel.getId(), read)) break;
-                removedCount++;
-                log.debug(
-                        "Removed stale label: labelName={}, repoId={}",
-                        sanitizeForLog(existingLabel.getName()),
-                        repositoryId);
-            }
-        }
-        return removedCount;
     }
 }

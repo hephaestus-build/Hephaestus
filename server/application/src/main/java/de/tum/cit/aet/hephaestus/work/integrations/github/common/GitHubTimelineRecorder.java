@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.common;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.WorkActors;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.WorkActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -24,13 +23,15 @@ public class GitHubTimelineRecorder {
     }
 
     @Transactional
-    public void record(Issue work, GitHubTimeline timeline, ProcessingContext context) {
+    public void record(GitHubWork work, GitHubTimeline timeline, ProcessingContext context) {
         long providerId = Objects.requireNonNull(context.providerId());
         for (var act : timeline.acts()) {
             Long by = stored(act.by(), providerId);
             switch (act) {
                 case GitHubTimeline.Closed closed -> {
-                    if (by != null) actors.closed(work.getId(), closed.at(), by);
+                    if (by == null) continue;
+                    if (work.isPullRequest()) actors.closedPullRequest(work.getId(), closed.at(), by);
+                    else actors.closedIssue(work.getId(), closed.at(), by);
                 }
                 case GitHubTimeline.Requested asked -> {
                     Long person = stored(asked.person(), providerId);

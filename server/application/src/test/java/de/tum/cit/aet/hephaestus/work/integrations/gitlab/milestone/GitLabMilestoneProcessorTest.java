@@ -14,7 +14,7 @@ class GitLabMilestoneProcessorTest extends BaseUnitTest {
         String value = "2026-01-01 https://bot:synthetic-secret@git.example.test/";
 
         try (var logs = new LogCapture(GitLabMilestoneProcessor.class)) {
-            assertThat(GitLabMilestoneProcessor.parseDateToInstant(value)).isNull();
+            assertThat(GitLabMilestoneProcessor.startOfDay(value)).isNull();
 
             assertThat(logs.messagesAtLeast(Level.WARN))
                     .containsExactly("Could not parse milestone due date: length=" + value.length());

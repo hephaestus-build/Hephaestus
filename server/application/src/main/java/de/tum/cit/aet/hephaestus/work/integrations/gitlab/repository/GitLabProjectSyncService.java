@@ -15,16 +15,16 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlCl
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabReadTarget;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncException;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectFeatureAccess;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore.Result;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Projects;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
@@ -61,29 +61,26 @@ public class GitLabProjectSyncService {
 
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
-    private final GitLabProjectProcessor projectProcessor;
-    private final GitLabGroupProcessor groupProcessor;
+    private final Projects projects;
     private final GitLabSyncProperties gitLabProperties;
     private final IdentityProviderLookup identityProviders;
     private final GitLabProjectAdmission admission;
     private final GitLabCalls gitlab;
-    private final RepositoryObservationStore observations;
+    private final ProjectObservationStore observations;
 
     public GitLabProjectSyncService(
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
-            GitLabProjectProcessor projectProcessor,
-            GitLabGroupProcessor groupProcessor,
+            Projects projects,
             GitLabSyncProperties gitLabProperties,
             IdentityProviderLookup identityProviders,
             GitLabProjectAdmission admission,
             GitLabCalls gitlab,
-            RepositoryObservationStore observations) {
+            ProjectObservationStore observations) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.admission = admission;
-        this.projectProcessor = projectProcessor;
-        this.groupProcessor = groupProcessor;
+        this.projects = projects;
         this.gitLabProperties = gitLabProperties;
         this.identityProviders = identityProviders;
         this.gitlab = gitlab;
@@ -93,15 +90,14 @@ public class GitLabProjectSyncService {
     /**
      * Syncs a single GitLab project by its full path.
      * <p>
-     * Also syncs the parent group (if present) to ensure the Organization
-     * entity exists before linking it to the Repository.
+     * Also stores the group that holds the project.
      *
      * @param scopeId         the workspace/scope ID for authentication
      * @param serverUrl       the address of the GitLab server, as its provider is registered
      * @param projectFullPath the full path of the project (e.g., {@code org/my-project})
-     * @return the synced Repository entity, or empty if not found or on error
+     * @return the stored project, or empty if not found or on error
      */
-    public Optional<Repository> syncProject(Long scopeId, String serverUrl, @Nullable String projectFullPath) {
+    public Optional<Project> syncProject(Long scopeId, String serverUrl, @Nullable String projectFullPath) {
         if (projectFullPath == null || projectFullPath.isBlank()) {
             log.warn("Skipped project sync: reason=nullOrBlankProjectPath, scopeId={}", scopeId);
             return Optional.empty();
@@ -248,11 +244,11 @@ public class GitLabProjectSyncService {
             @JsonProperty("repository_access_level") @Nullable
             String files) {}
 
-    private static Repository.@Nullable FeatureAccess level(@Nullable String reported) {
+    private static @Nullable ProjectFeatureAccess level(@Nullable String reported) {
         return switch (reported) {
-            case "enabled" -> Repository.FeatureAccess.ENABLED;
-            case "private" -> Repository.FeatureAccess.PRIVATE;
-            case "disabled" -> Repository.FeatureAccess.DISABLED;
+            case "enabled" -> ProjectFeatureAccess.ENABLED;
+            case "private" -> ProjectFeatureAccess.PRIVATE;
+            case "disabled" -> ProjectFeatureAccess.DISABLED;
             case null, default -> null;
         };
     }
@@ -285,27 +281,14 @@ public class GitLabProjectSyncService {
      * Stores {@code project} and its group as the server of {@code providerId} reported them, in the caller's transaction
      * when there is one.
      */
-    public Optional<Repository> persistProject(GitLabProjectResponse project, long providerId, ReadersRead read) {
-        Long organization = null;
-        GitLabGroupResponse groupData = project.group();
-        if (groupData != null) {
-            organization = groupProcessor.processId(groupData, providerId);
-            if (organization == null) {
-                log.warn(
-                        "Skipped project sync: reason=groupProcessingFailed, projectPath={}",
-                        sanitizeForLog(project.fullPath()));
-                return Optional.empty();
-            }
-        }
-        Result result = projectProcessor.processGraphQlResponse(project, organization, providerId, read);
-        Repository repository = result != null && result.applied() ? result.repository() : null;
-        if (repository != null) {
+    public Optional<Project> persistProject(GitLabProjectResponse project, long providerId, ReadersRead read) {
+        Result result = projects.store(project, providerId, read);
+        Project stored = result != null && result.applied() ? result.project() : null;
+        if (stored != null) {
             log.info(
-                    "Synced project: repoId={}, projectPath={}",
-                    repository.getId(),
-                    sanitizeForLog(project.fullPath()));
+                    "Synced project: projectId={}, projectPath={}", stored.getId(), sanitizeForLog(project.fullPath()));
         }
-        return Optional.ofNullable(repository);
+        return Optional.ofNullable(stored);
     }
 
     /**

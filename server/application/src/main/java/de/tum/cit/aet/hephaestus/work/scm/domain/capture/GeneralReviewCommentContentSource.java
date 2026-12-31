@@ -11,10 +11,10 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
@@ -32,7 +32,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -62,17 +61,14 @@ public class GeneralReviewCommentContentSource {
 
     private final ObjectMapper objectMapper;
     private final DeliveredPullRequestCommentLookup deliveredCommentLookup;
-    private final IssueCommentRepository issueCommentRepository;
-    private final PullRequestRepository pullRequestRepository;
+    private final StoredWorkReader stored;
 
     public GeneralReviewCommentContentSource(
             ObjectMapper objectMapper,
-            IssueCommentRepository issueCommentRepository,
-            PullRequestRepository pullRequestRepository,
+            StoredWorkReader stored,
             DeliveredPullRequestCommentLookup deliveredCommentLookup) {
         this.objectMapper = objectMapper;
-        this.issueCommentRepository = issueCommentRepository;
-        this.pullRequestRepository = pullRequestRepository;
+        this.stored = stored;
         this.deliveredCommentLookup = deliveredCommentLookup;
     }
 
@@ -86,20 +82,14 @@ public class GeneralReviewCommentContentSource {
             return CaptureContribution.empty();
         }
         var metadata = request.work();
-        // A missing key is a malformed job; failing loud avoids silently telling the model there
-        // were no comments (as ReviewThreadContentSource does for its own metadata key).
-        Long pullRequestId = metadata.sourceId();
-        if (pullRequestId == null) {
-            throw new ItemCaptureException(
-                    ItemCaptureCode.STORED_RECORD_INVALID,
-                    "Review-comment collection has no pull_request_id: jobId=" + request.jobId());
-        }
-        var pullRequest = pullRequestRepository.findById(pullRequestId).orElse(null);
-        if (pullRequest == null || pullRequest.getDeletedAt() != null) {
+        long changeId = metadata.sourceId();
+        var change = stored.change(changeId).orElse(null);
+        if (change == null || change.work().deletedAt() != null) {
             return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.NOT_FOUND);
         }
-        var limitation = request.discussionLimitation(pullRequest);
-        ObjectNode root = collect(request, pullRequestId, limitation != null);
+        var limitation =
+                stored.discussion(changeId).map(StoredDiscussion::limitation).orElse(null);
+        ObjectNode root = collect(request, changeId, limitation != null);
         List<String> missing = new ArrayList<>();
         if (limitation != null) missing.add(limitation);
         if (LeftOutWords.in(root.path("comments"), "body")) missing.add(LeftOutWords.LIMITATION);
@@ -123,39 +113,35 @@ public class GeneralReviewCommentContentSource {
                 ScmCitableTexts.files(files, this::sourceKindFor, objectMapper));
     }
 
-    private ObjectNode collect(ScmCaptureContext request, long pullRequestId, boolean truncated) {
+    private ObjectNode collect(ScmCaptureContext request, long changeId, boolean truncated) {
         long workspaceId = request.workspaceId();
         try {
             Set<Long> postedComments = deliveredCommentLookup
-                    .findForPullRequest(workspaceId, pullRequestId, ScmItemEvents.PULL_REQUEST)
+                    .findForPullRequest(workspaceId, changeId, ScmItemEvents.PULL_REQUEST)
                     .general();
-            List<IssueComment> comments = new ArrayList<>(
-                    issueCommentRepository.findRecentByIssueIdWithAuthor(pullRequestId, Pageable.unpaged()));
+            List<StoredMessage> comments = new ArrayList<>(stored.messages(changeId));
             comments.removeIf(comment -> {
-                String body = comment == null ? null : comment.getBody();
+                String body = comment.body();
                 return body == null
                         || body.isBlank()
                         || ReviewCommand.matches(body)
-                        || (comment.getNativeId() != null && postedComments.contains(comment.getNativeId()));
+                        || postedComments.contains(comment.nativeId());
             });
             comments.sort(
-                    Comparator.comparing(IssueComment::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())));
+                    Comparator.comparing(StoredMessage::createdAt, Comparator.nullsLast(Comparator.naturalOrder())));
 
             ArrayNode commentArray = objectMapper.createArrayNode();
-            for (IssueComment c : comments) {
+            for (StoredMessage c : comments) {
                 commentArray.add(
-                        request.leftOut(c.getAuthor())
+                        request.leftOut(c.author())
                                 ? toLeftOutComment()
-                                : toComment(c, Objects.requireNonNull(c.getBody())));
+                                : toComment(c, Objects.requireNonNull(c.body())));
             }
             ObjectNode root = objectMapper.createObjectNode();
             root.set("comments", commentArray);
             root.put("truncated", truncated);
             log.debug(
-                    "GeneralReviewComments: prId={} emitted={} truncated={}",
-                    pullRequestId,
-                    commentArray.size(),
-                    truncated);
+                    "GeneralReviewComments: prId={} emitted={} truncated={}", changeId, commentArray.size(), truncated);
             return root;
         } catch (JacksonException e) {
             throw new ItemCaptureException(
@@ -163,27 +149,27 @@ public class GeneralReviewCommentContentSource {
         }
     }
 
-    private ObjectNode toComment(IssueComment c, String body) {
+    private ObjectNode toComment(StoredMessage c, String body) {
         ObjectNode node = objectMapper.createObjectNode();
-        CapturedReferences.include(Kind.ISSUE_COMMENT, c.getNativeId());
-        node.put("nativeId", c.getNativeId());
-        String author = login(c.getAuthor());
+        CapturedReferences.include(Kind.ISSUE_COMMENT, c.nativeId());
+        node.put("nativeId", c.nativeId());
+        String author = login(c.author());
         if (author != null) {
             node.put("author", author);
-            if (isBot(c.getAuthor())) {
+            if (isBot(c.author())) {
                 node.put("bot", true);
             }
         }
-        if (c.getAuthor() != null) {
-            node.put("authorId", c.getAuthor().getNativeId());
+        if (c.author() != null) {
+            node.put("authorId", c.author().getNativeId());
         }
         node.put("body", body);
         if (body.contains(WorkspaceScmProjection.HEPHAESTUS_MARKER)) node.put("quotesHephaestusMarker", true);
-        if (c.getCreatedAt() != null) {
-            node.put("createdAt", c.getCreatedAt().toString());
+        if (c.createdAt() != null) {
+            node.put("createdAt", c.createdAt().toString());
         }
-        if (c.getUpdatedAt() != null) {
-            node.put("updatedAt", c.getUpdatedAt().toString());
+        if (c.updatedAt() != null) {
+            node.put("updatedAt", c.updatedAt().toString());
         }
         return node;
     }

@@ -17,20 +17,21 @@ import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.Beare
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabCommitSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuedependency.GitLabIssueDependencySyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabProjectUsersClient;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabApprovalClient;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.collaborator.GitLabProjectUsersClient;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -62,7 +63,7 @@ class GitLabServerAccessTest extends BaseUnitTest {
         connect(1);
 
         var result = commits(replacedAfterEachAnswer(json(full.toString())))
-                .syncCommitsForRepository(WORKSPACE, repository(), null, mock(ProjectRead.class));
+                .syncCommitsForRepository(WORKSPACE, project(), null, mock(ProjectRead.class));
 
         assertThat(result).isEqualTo(SyncResult.abortedError(100));
         assertThat(requests).containsExactly(pair(1));
@@ -83,7 +84,7 @@ class GitLabServerAccessTest extends BaseUnitTest {
         connect(1);
 
         var result = dependencies(replacedAfterEachAnswer(json("[]")))
-                .syncDependenciesForRepository(WORKSPACE, repository(), mock(ProjectRead.class));
+                .syncDependenciesForRepository(WORKSPACE, project(), mock(ProjectRead.class));
 
         assertThat(result).isEqualTo(SyncResult.abortedError(0));
         assertThat(requests).containsExactly(pair(1));
@@ -114,10 +115,10 @@ class GitLabServerAccessTest extends BaseUnitTest {
         var users = users(gitlab);
         assertThatThrownBy(() -> users.list(WORKSPACE, PROJECT)).isInstanceOf(IllegalStateException.class);
         var commits = commits(gitlab);
-        assertThatThrownBy(() -> commits.syncCommitsForRepository(WORKSPACE, repository(), null, read))
+        assertThatThrownBy(() -> commits.syncCommitsForRepository(WORKSPACE, project(), null, read))
                 .isInstanceOf(IllegalStateException.class);
         var dependencies = dependencies(gitlab);
-        assertThatThrownBy(() -> dependencies.syncDependenciesForRepository(WORKSPACE, repository(), read))
+        assertThatThrownBy(() -> dependencies.syncDependenciesForRepository(WORKSPACE, project(), read))
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(requests).isEmpty();
@@ -166,30 +167,31 @@ class GitLabServerAccessTest extends BaseUnitTest {
     }
 
     private static GitLabIssueDependencySyncService dependencies(GitLabCalls gitlab) {
-        var issues = mock(IssueRepository.class);
-        when(issues.findAllIssuesByRepositoryId(anyLong()))
+        var issues = mock(GitLabIssueRepository.class);
+        when(issues.findLive(anyLong()))
                 .thenReturn(IntStream.of(1, 2)
                         .mapToObj(number -> {
-                            var issue = new Issue();
+                            var issue = new GitLabIssue();
                             issue.setId(1000L + number);
-                            issue.setNumber(number);
+                            issue.setIid(number);
                             return issue;
                         })
                         .toList());
         var admission = mock(GitLabProjectAdmission.class);
         // The project is still in the workspace, so the result tells how the run ended.
         lenient().when(admission.current(any())).thenReturn(true);
-        return new GitLabIssueDependencySyncService(issues, mock(RepositoryRepository.class), gitlab, admission);
+        return new GitLabIssueDependencySyncService(
+                mock(ItemIndexService.class), issues, mock(ProjectRepository.class), gitlab, admission);
     }
 
-    private static Repository repository() {
-        var repository = new Repository();
-        repository.setId(11L);
-        repository.setNameWithOwner("group/project");
-        repository.setDefaultBranch("main");
-        repository.setNativeId(PROJECT);
-        repository.setProviderId(2L);
-        return repository;
+    private static Project project() {
+        var project = new Project();
+        project.setId(11L);
+        project.setPathWithNamespace("group/project");
+        project.setDefaultBranch("main");
+        project.setNativeId(PROJECT);
+        project.setProviderId(2L);
+        return project;
     }
 
     private static ClientResponse json(String body) {

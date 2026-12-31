@@ -14,8 +14,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTestEntities;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
@@ -64,7 +64,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                 .build();
         when(targets.getSyncTargetsForScope(100L, IntegrationKind.GITLAB)).thenReturn(List.of(target));
         when(targets.isRepositoryUnavailable(100L, 7L)).thenReturn(true);
-        var repository = TestEntities.repository(1L, "owner/repo", "main");
+        var repository = GitLabTestEntities.project(1L, "owner/repo", "main");
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
         var service = new GitLabCommitBackfillService(
                 git,
@@ -84,7 +84,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
         GitRepositoryManager git = mock(GitRepositoryManager.class);
         GitLabRepositoryFetch repositoryFetch = mock(GitLabRepositoryFetch.class);
         CommitRepository commits = mock(CommitRepository.class);
-        var repository = TestEntities.repository(1L, "owner/repo", "main");
+        var repository = GitLabTestEntities.project(1L, "owner/repo", "main");
         repository.setProviderId(1L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
         var service = new GitLabCommitBackfillService(
@@ -119,7 +119,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
     void shouldReportFailureWhenTraversalDoesNotFinish() {
         GitRepositoryManager git = mock(GitRepositoryManager.class);
         GitLabRepositoryFetch repositoryFetch = mock(GitLabRepositoryFetch.class);
-        var repository = TestEntities.repository(1L, "owner/repo", "main");
+        var repository = GitLabTestEntities.project(1L, "owner/repo", "main");
         repository.setProviderId(1L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
         var service = new GitLabCommitBackfillService(
@@ -162,7 +162,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
         List<CommitDetails> walked = new ArrayList<>();
         git.forEachMissingCommit(key, shas -> Set.of(), walked::add);
         assertThat(walked).isEmpty();
-        var repository = TestEntities.repository(1L, "owner/repo", "main");
+        var repository = GitLabTestEntities.project(1L, "owner/repo", "main");
         repository.setProviderId(1L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
         var persister = mock(CommitDetailsPersister.class);
@@ -191,12 +191,12 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
                     .call()
                     .name();
         }
-        var repository = TestEntities.repository(1L, "owner/repo", configuredDefaultBranch);
+        var repository = GitLabTestEntities.project(1L, "owner/repo", configuredDefaultBranch);
         repository.setProviderId(1L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
         var persister = mock(CommitDetailsPersister.class);
         List<CommitDetails> captured = new ArrayList<>();
-        when(persister.persist(any(), eq(repository), any(), any())).thenAnswer(invocation -> {
+        when(persister.persist(any(), eq(repository.ref()), any(), any())).thenAnswer(invocation -> {
             captured.add(invocation.getArgument(0));
             return CommitDetailsPersister.Outcome.CAPTURED;
         });
@@ -212,7 +212,7 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
 
     @Test
     void shouldKeepARealMissingLocalRemoteAsABackfillFailure() {
-        var repository = TestEntities.repository(1L, "owner/repo", "main");
+        var repository = GitLabTestEntities.project(1L, "owner/repo", "main");
         repository.setProviderId(1L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
         var persister = mock(CommitDetailsPersister.class);

@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
+import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -561,7 +562,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 (commit, captured, author, committer) ->
                         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42)),
                 null);
-        persister.persist(details, TestEntities.repository(42L, "fixture/repo", "main"), origin, attempt);
+        persister.persist(
+                details, RepositoryRef.of(TestEntities.repository(42L, "fixture/repo", "main")), origin, attempt);
     }
 
     @ParameterizedTest

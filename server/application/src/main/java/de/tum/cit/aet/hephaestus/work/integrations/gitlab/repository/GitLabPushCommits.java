@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableExce
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabRepositoryFetch;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.dto.GitLabPushEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.dto.GitLabPushEventDTO.CommitInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventPreparation;
@@ -23,12 +24,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
@@ -98,21 +97,20 @@ class GitLabPushCommits {
     }
 
     /** Fetches so the mirror is current for practice reviews; commits on other branches are not walked. */
-    void fetchForNonDefaultBranch(
-            GitLabPushEventDTO event, Repository repository, GitLabProjectAdmission.ProjectRead read) {
+    void fetchForNonDefaultBranch(GitLabPushEventDTO event, Project project, GitLabProjectAdmission.ProjectRead read) {
         try {
             long scopeId = read.connection().workspaceId();
             if (!syncTargetProvider.isScopeActiveForSync(scopeId, IntegrationKind.GITLAB)) {
                 return;
             }
             repositoryFetch.fetch(
-                    new RepositoryKey(scopeId, repository.getId()),
-                    repository.getNameWithOwner(),
+                    new RepositoryKey(scopeId, project.getId()),
+                    project.getPathWithNamespace(),
                     read.connection().connectionId());
             log.debug(
                     "Fetched non-default branch push: ref={}, repo={}",
                     sanitizeForLog(event.ref()),
-                    sanitizeForLog(repository.getNameWithOwner()));
+                    sanitizeForLog(project.getPathWithNamespace()));
         } catch (GitOperationException
                 | CredentialUnreadableException
                 | EncryptionException
@@ -120,7 +118,7 @@ class GitLabPushCommits {
                 | IllegalStateException e) {
             log.warn(
                     "Non-default branch fetch failed: repo={}, error={}",
-                    sanitizeForLog(repository.getNameWithOwner()),
+                    sanitizeForLog(project.getPathWithNamespace()),
                     e.getClass().getSimpleName());
         }
     }
@@ -129,39 +127,39 @@ class GitLabPushCommits {
 
     void processCommitsViaLocalGit(
             GitLabPushEventDTO event,
-            Repository repository,
+            Project project,
             Long scopeId,
             GitLabProjectAdmission.ProjectRead read,
             EventSteps attempt) {
-        String repoName = sanitizeForLog(repository.getNameWithOwner());
+        String repoName = sanitizeForLog(project.getPathWithNamespace());
         String beforeSha = event.before();
         String afterSha = event.after();
         if (afterSha == null) {
-            processCommitsViaWebhook(event, repository, true, read, attempt);
+            processCommitsViaWebhook(event, project, true, read, attempt);
             return;
         }
 
-        RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
+        RepositoryKey key = new RepositoryKey(scopeId, project.getId());
         String serverUrl;
         try {
             serverUrl = repositoryFetch.fetch(
-                    key, repository.getNameWithOwner(), read.connection().connectionId());
+                    key, project.getPathWithNamespace(), read.connection().connectionId());
         } catch (GitOperationException
                 | CredentialUnreadableException
                 | EncryptionException
                 | IllegalArgumentException
                 | IllegalStateException e) {
             logGitFailure(repoName, e);
-            processCommitsViaWebhook(event, repository, true, read, attempt);
+            processCommitsViaWebhook(event, project, true, read, attempt);
             return;
         }
 
-        Long providerId = repository.getProviderId();
+        Long providerId = project.getProviderId();
         var origin = new CommitDetailsPersister.Origin(
                 scopeId,
                 DataSource.WEBHOOK,
                 IdentityProviderType.GITLAB,
-                sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, repository.getNameWithOwner(), sha),
+                sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, project.getPathWithNamespace(), sha),
                 email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITLAB));
         int[] failed = {0};
         try {
@@ -169,9 +167,9 @@ class GitLabPushCommits {
                     key,
                     isInitialPush(beforeSha) ? null : beforeSha,
                     afterSha,
-                    shas -> commitRepository.findGitDetailsCapturedShas(repository.getId(), shas),
+                    shas -> commitRepository.findGitDetailsCapturedShas(project.getId(), shas),
                     info -> {
-                        if (capture(info, repository, origin, read, attempt) == Outcome.FAILED) failed[0]++;
+                        if (capture(info, project, origin, read, attempt) == Outcome.FAILED) failed[0]++;
                     });
 
             log.info("Processed push commits via local git: repoName={}, failed={}", repoName, failed[0]);
@@ -179,7 +177,7 @@ class GitLabPushCommits {
             logGitFailure(repoName, e);
             failed[0]++;
         }
-        if (failed[0] > 0) processCommitsViaWebhook(event, repository, true, read, attempt);
+        if (failed[0] > 0) processCommitsViaWebhook(event, project, true, read, attempt);
     }
 
     /**
@@ -189,20 +187,20 @@ class GitLabPushCommits {
      */
     private Outcome capture(
             CommitDetails details,
-            Repository repository,
+            Project project,
             CommitDetailsPersister.Origin origin,
             GitLabProjectAdmission.ProjectRead read,
             EventSteps attempt) {
         try {
             return Objects.requireNonNull(transactions.execute(status ->
-                    mayWrite(read) ? persister.persist(details, repository, origin, attempt) : Outcome.FAILED));
+                    mayWrite(read) ? persister.persist(details, project.ref(), origin, attempt) : Outcome.FAILED));
         } catch (UnexpectedRollbackException reported) {
             return Outcome.FAILED;
         } catch (DataAccessException | TransactionException e) {
             log.warn(
                     "Commit capture failed: sha={}, repoId={}, cause={}",
                     details.sha(),
-                    repository.getId(),
+                    project.getId(),
                     e.getClass().getSimpleName());
             return Outcome.FAILED;
         }
@@ -224,7 +222,7 @@ class GitLabPushCommits {
      */
     void processCommitsViaWebhook(
             GitLabPushEventDTO event,
-            Repository repository,
+            Project project,
             boolean asFallback,
             GitLabProjectAdmission.ProjectRead read,
             EventSteps attempt) {
@@ -243,7 +241,7 @@ class GitLabPushCommits {
                 Boolean written = transactions.execute(status -> {
                     if (!mayWrite(read)) return false;
                     return persistWebhookCommit(
-                            commit, repository, asFallback, read.connection().workspaceId(), attempt);
+                            commit, project, asFallback, read.connection().workspaceId(), attempt);
                 });
                 if (Boolean.TRUE.equals(written)) created++;
             } catch (DataAccessException | TransactionException | IllegalStateException e) {
@@ -251,7 +249,7 @@ class GitLabPushCommits {
                 log.warn(
                         "Failed to upsert commit: sha={}, repoId={}, error={}",
                         commit.id(),
-                        repository.getId(),
+                        project.getId(),
                         e.getClass().getSimpleName());
             }
         }
@@ -259,7 +257,7 @@ class GitLabPushCommits {
         if (created > 0) {
             log.info(
                     "Created commits from push event: repoId={}, created={}, total={}, fallback={}",
-                    repository.getId(),
+                    project.getId(),
                     created,
                     commits.size(),
                     asFallback);
@@ -268,15 +266,15 @@ class GitLabPushCommits {
     }
 
     private boolean persistWebhookCommit(
-            CommitInfo commit, Repository repository, boolean asFallback, long scopeId, EventSteps attempt) {
+            CommitInfo commit, Project project, boolean asFallback, long scopeId, EventSteps attempt) {
         String sha = Objects.requireNonNull(commit.id());
-        if (!attempt.claim("gitlab.push.webhook." + repository.getId() + "." + sha)) return false;
+        if (!attempt.claim("gitlab.push.webhook." + project.getId() + "." + sha)) return false;
         Instant authoredAt = parseTimestamp(commit.timestamp());
         int changedFiles = commit.changedFilesCount();
         String authorEmail = commit.author() != null ? commit.author().email() : null;
 
         var observation = new CommitObservation(
-                repository.getId(),
+                project.getId(),
                 sha,
                 extractHeadline(commit.message(), commit.title()),
                 extractBody(commit.message()),
@@ -289,16 +287,16 @@ class GitLabPushCommits {
         observation.storePush(commitRepository, asFallback, changedFiles);
 
         if (!asFallback) {
-            persistWebhookFileChanges(sha, commit, repository);
+            persistWebhookFileChanges(sha, commit, project);
         }
-        publishCommitCreated(sha, repository, scopeId);
+        publishCommitCreated(sha, project, scopeId);
         return true;
     }
 
     /**
      * Persists file changes from webhook payload (filenames + change type, no line stats).
      */
-    private void persistWebhookFileChanges(String sha, CommitInfo commitInfo, Repository repository) {
+    private void persistWebhookFileChanges(String sha, CommitInfo commitInfo, Project project) {
         boolean hasFiles = (commitInfo.added() != null && !commitInfo.added().isEmpty())
                 || (commitInfo.modified() != null && !commitInfo.modified().isEmpty())
                 || (commitInfo.removed() != null && !commitInfo.removed().isEmpty());
@@ -307,16 +305,15 @@ class GitLabPushCommits {
             return;
         }
 
-        Commit commitEntity = commitRepository
-                .findByShaAndRepositoryId(sha, repository.getId())
-                .orElse(null);
+        Commit commitEntity =
+                commitRepository.findByShaAndRepositoryId(sha, project.getId()).orElse(null);
         // A Git capture owns the file list: the webhook's names would add a second row for each file.
         if (commitEntity == null || commitEntity.getGitDetailsCapturedAt() != null) {
             return;
         }
 
         // The file list of an erased author goes with their message.
-        if (commitRepository.isAuthoredTextErased(repository.getId(), sha)) return;
+        if (commitRepository.isAuthoredTextErased(project.getId(), sha)) return;
 
         addFileChanges(commitEntity, commitInfo.added(), CommitFileChange.ChangeType.ADDED);
         addFileChanges(commitEntity, commitInfo.modified(), CommitFileChange.ChangeType.MODIFIED);
@@ -327,10 +324,9 @@ class GitLabPushCommits {
 
     // Domain event publishing
 
-    private void publishCommitCreated(String sha, Repository repository, long scopeId) {
-        Commit commit = commitRepository
-                .findByShaAndRepositoryId(sha, repository.getId())
-                .orElse(null);
+    private void publishCommitCreated(String sha, Project project, long scopeId) {
+        Commit commit =
+                commitRepository.findByShaAndRepositoryId(sha, project.getId()).orElse(null);
         if (commit == null) {
             return;
         }
@@ -340,7 +336,7 @@ class GitLabPushCommits {
                 UUID.randomUUID(),
                 Instant.now(),
                 scopeId,
-                Objects.requireNonNull(RepositoryRef.from(repository)),
+                project.ref(),
                 DataSource.WEBHOOK,
                 null,
                 UUID.randomUUID().toString(),

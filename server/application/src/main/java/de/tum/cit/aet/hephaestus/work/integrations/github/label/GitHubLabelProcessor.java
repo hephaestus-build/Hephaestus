@@ -1,11 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.label;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.LabelIdUtils;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -83,9 +80,8 @@ public class GitHubLabelProcessor {
         // session.
         boolean isNew = false;
         if (existingOpt.isEmpty()) {
-            long nativeId = dto.id() != null ? dto.id() : generateDeterministicId(repository.getId(), dto.name());
             isNew = labelRepository.insertIfAbsent(
-                            nativeId,
+                            dto.id(),
                             Objects.requireNonNull(context.providerId()),
                             dto.name(),
                             dto.color(),
@@ -125,18 +121,8 @@ public class GitHubLabelProcessor {
         return saved;
     }
 
-    private Long generateDeterministicId(Long repositoryId, String labelName) {
-        return LabelIdUtils.generateDeterministicId(repositoryId, labelName);
-    }
-
     /**
-     * Delete a label by its database ID.
-     * <p>
-     * IMPORTANT: For bidirectional @ManyToMany relationships,
-     * we must sync both sides of the relationship before deleting to avoid
-     * constraint violations or stale references in the persistence context.
-     *
-     * @param labelId the label database ID (synthetic PK)
+     * Deletes the label with this row ID and takes it off the work that has it.
      */
     @Transactional
     public void delete(@Nullable Long labelId) {
@@ -148,29 +134,24 @@ public class GitHubLabelProcessor {
     }
 
     /**
-     * Delete a label by its native ID (provider-assigned ID).
-     * Used by webhook handlers where only the native ID is available.
-     *
-     * @param nativeId the label's native ID from the provider
-     * @param context processing context with scope information
+     * Deletes the label that a webhook names. GitHub's lists give no database id for a label, so a stored label can be
+     * without one: the name in its repository finds it.
      */
     @Transactional
-    public void deleteByNativeId(Long nativeId, ProcessingContext context) {
-        if (nativeId == null) {
-            return;
+    public void delete(Repository repository, GitHubLabelDTO dto, ProcessingContext context) {
+        var byName = dto.name() == null
+                ? Optional.<Label>empty()
+                : labelRepository.findByRepositoryIdAndName(repository.getId(), dto.name());
+        if (byName.isEmpty() && dto.id() != null) {
+            byName =
+                    labelRepository.findByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()));
         }
-
-        labelRepository
-                .findByNativeIdAndProviderId(nativeId, Objects.requireNonNull(context.providerId()))
-                .ifPresent(label -> deleteLabel(label));
+        byName.ifPresent(label -> deleteLabel(label));
     }
 
     private void deleteLabel(Label label) {
-        // CRITICAL: Remove from all referencing Issues before deletion
-        // to sync bidirectional ManyToMany relationship
-        label.removeAllIssues();
-
-        labelRepository.delete(label);
+        labelRepository.takeOffWork(label.getId());
+        labelRepository.deleteById(label.getId());
         log.info("Deleted label: labelId={}, labelName={}", label.getId(), label.getName());
     }
 }

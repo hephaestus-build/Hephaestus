@@ -18,13 +18,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSourc
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturePreparation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -126,22 +123,22 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         items.require(item);
         Long sourceId = item.sourceId();
         if (item.kind().equals(ScmItemEvents.ISSUE)) {
-            Issue work = workLookup.find(item.kind(), sourceId).orElseThrow(ScmItemService::gone);
-            authorize(item, work);
-            title(work.getTitle());
-            return Optional.of(issueVersions.of(ScmEventPayload.IssueData.from(work)));
+            var current = workLookup.current(item);
+            authorize(item, current.work());
+            title(current.work().title());
+            return Optional.of(issueVersions.of(Objects.requireNonNull(current.issue())));
         }
-        var work = items.work(item.kind(), sourceId).orElseThrow(ScmItemService::gone);
-        if (work.getDeleted()) throw gone();
-        Long repositoryId = work.getRepositoryId();
-        if (repositoryId == null) throw gone();
+        var work = items.work(item.kind(), sourceId).orElseThrow(ScmItemAccess::gone);
+        if (work.deleted()) throw ScmItemAccess.gone();
+        Long repositoryId = work.repositoryId();
+        if (repositoryId == null) throw ScmItemAccess.gone();
         authorize(item, repositories.require(repositoryId));
-        String base = objectId(work.getBaseRefOid());
-        String head = objectId(work.getHeadRefOid());
-        String title = title(work.getTitle());
-        var version = ScmVersion.pullRequest(base, head, title, work.getBody());
+        String base = objectId(work.base());
+        String head = objectId(work.head());
+        String title = title(work.title());
+        var version = ScmVersion.pullRequest(base, head, title, work.body());
         var linkedVersion = LinkedWorkItemContentSource.currentClosingMaterialVersion(
-                repositoryId, head, title, work.getBody(), items.closingIssues(sourceId));
+                repositoryId, head, title, work.body(), workLookup.closedBy(sourceId));
         return Optional.of(linkedVersion
                 .map(context -> ScmVersion.withContext(version, context))
                 .orElse(version));
@@ -177,75 +174,75 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
      * The work as stored now. A pending pull request occasion reads the stored head and material without a diff base.
      */
     private Observed observe(ItemRef item, boolean includeVersion) {
-        PullRequestReview review = null;
-        ItemRef workItem = item;
-        Issue work;
-        if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
-            review = workLookup.review(Objects.requireNonNull(item.sourceId()));
-            work = Objects.requireNonNull(review.getPullRequest(), "Provider review has no pull request");
-            workItem = items.parent(item, ScmItemEvents.PULL_REQUEST);
-            if (!Objects.equals(workItem.sourceId(), work.getId())) throw ScmItemAccess.invisible();
-        } else {
-            work = workLookup
-                    .find(item.kind(), Objects.requireNonNull(item.sourceId()))
-                    .orElseThrow(ScmItemService::gone);
-        }
+        var current = workLookup.current(item);
+        var work = current.work();
+        var change = current.change();
+        var review = current.review();
+        ItemRef workItem = holder(item, current);
         WorkspaceConnectionRef integration = authorize(workItem, work);
-        Repository repository = Objects.requireNonNull(work.getRepository());
         List<RoleHolder> roles = new ArrayList<>();
         // The descriptor declares these review-state dimensions; practices match reviewOn.state against them.
-        Map<String, String> state = new HashMap<>(work.reviewState());
+        Map<String, String> state = new HashMap<>();
+        if (work.state() != null) state.put("state", work.state().name());
+        if (change != null) state.put("draftStatus", change.draft() ? "DRAFT" : "NOT_DRAFT");
         // A comment can store its pull request first. The branches then come with a later payload of the pull request
         // or a review.
-        if (work instanceof PullRequest pull
-                && pull.getBaseRefName() != null
-                && !pull.getBaseRefName().isBlank()) state.put("baseBranch", pull.getBaseRefName());
+        if (change != null
+                && change.targetBranch() != null
+                && !change.targetBranch().isBlank()) state.put("baseBranch", change.targetBranch());
         ItemVersion version;
         String linkedContext = null;
         if (review != null) {
-            add(roles, AboutRole.REVIEWER, review.getAuthor());
-            PullRequest pull = (PullRequest) work;
+            add(roles, AboutRole.REVIEWER, review.author());
+            var pull = current.requireChange();
             version = ScmVersion.pullRequestReview(
-                    objectId(pull.getBaseRefOid()),
-                    objectId(pull.getHeadRefOid()),
-                    pull.getTitle(),
-                    pull.getBody(),
+                    objectId(pull.base()),
+                    objectId(pull.head()),
+                    title(work.title()),
+                    work.body(),
                     new ScmVersion.ReviewContent(
-                            objectId(review.getCommitId()),
-                            review.getBody(),
-                            review.getState().name()));
-            state.put("reviewState", review.getState().name());
+                            objectId(review.commit()),
+                            review.body(),
+                            review.state().name()));
+            state.put("reviewState", review.state().name());
         } else {
-            add(roles, AboutRole.AUTHOR, work.getAuthor());
-            work.getAssignees().stream()
+            add(roles, AboutRole.AUTHOR, work.author());
+            work.assignees().stream()
                     .sorted(Comparator.comparing(User::getId))
                     .forEach(u -> add(roles, AboutRole.ASSIGNEE, u));
-            if (work instanceof PullRequest pull) {
-                add(roles, AboutRole.MERGER, pull.getMergedBy());
-                String head = objectId(pull.getHeadRefOid());
-                var linkedVersion = LinkedWorkItemContentSource.currentClosingMaterialVersion(pull);
+            if (change != null) {
+                add(roles, AboutRole.MERGER, change.mergedBy());
+                String head = objectId(change.head());
+                var linkedVersion = LinkedWorkItemContentSource.currentClosingMaterialVersion(
+                        change, workLookup.closedBy(work.id()));
                 linkedContext = linkedVersion.map(ItemVersion::value).orElse(null);
                 if (!includeVersion) version = null;
                 else {
-                    version = ScmVersion.pullRequest(
-                            objectId(pull.getBaseRefOid()), head, pull.getTitle(), pull.getBody());
+                    version = ScmVersion.pullRequest(objectId(change.base()), head, title(work.title()), work.body());
                     if (linkedVersion.isPresent()) version = ScmVersion.withContext(version, linkedVersion.get());
                 }
-            } else version = issueVersions.of(ScmEventPayload.IssueData.from(work));
+            } else version = issueVersions.of(Objects.requireNonNull(current.issue()));
         }
         ItemLabel label = items.label(
                 item,
                 integration,
-                work.getNumber(),
-                work.getTitle(),
-                repository.getNameWithOwner(),
-                review == null ? work.getHtmlUrl() : review.getHtmlUrl());
-        return new Observed(work, review, version, linkedContext, integration, state, roles, label);
+                work.number(),
+                title(work.title()),
+                work.repository().path(),
+                review == null ? work.url() : review.url());
+        return new Observed(current, version, linkedContext, integration, state, roles, label);
+    }
+
+    /** The item whose connection and repository decide about {@code item}: a review belongs to its change. */
+    private ItemRef holder(ItemRef item, ScmWorkLookup.Work current) {
+        if (current.review() == null) return item;
+        var change = items.parent(item, ScmItemEvents.PULL_REQUEST);
+        if (!Objects.equals(change.sourceId(), current.work().id())) throw ScmItemAccess.invisible();
+        return change;
     }
 
     private record Observed(
-            Issue work,
-            @Nullable PullRequestReview review,
+            ScmWorkLookup.Work work,
             @Nullable ItemVersion version,
             @Nullable String linkedContext,
             WorkspaceConnectionRef integration,
@@ -272,13 +269,14 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         }
         if (!Objects.equals(observed.version(), version))
             return ItemEventInput.unretained(ScmRetainedOccasionEvidence.NOT_OBSERVED);
-        PullRequest pull = (PullRequest) observed.work();
-        PullRequestReview review = observed.review();
+        var change = observed.work().requireChange();
+        var review = observed.work().review();
+        var stored = change.work();
         // Every person the record names, whatever their role: the author, assignees, merger and reviewer.
-        List<User> copied = new ArrayList<>(pull.getAssignees());
-        if (pull.getAuthor() != null) copied.add(pull.getAuthor());
-        if (pull.getMergedBy() != null) copied.add(pull.getMergedBy());
-        if (review != null && review.getAuthor() != null) copied.add(review.getAuthor());
+        List<User> copied = new ArrayList<>(stored.assignees());
+        if (stored.author() != null) copied.add(stored.author());
+        if (change.mergedBy() != null) copied.add(change.mergedBy());
+        if (review != null && review.author() != null) copied.add(review.author());
         var contributor = workCapture.contributorsFor(copied);
         var participants = copied.stream()
                 .collect(Collectors.toMap(User::getId, user -> user, (first, second) -> first, LinkedHashMap::new))
@@ -288,7 +286,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                 .map(user -> ScmOccasionEvidence.Participant.of(user, contributor.apply(user)))
                 .toList();
         Instant observedAt = clock.instant();
-        var work = ScmCapturedWork.of(pull, review);
+        var work = ScmCapturedWork.of(stored, change, review);
         // The source must prove the diff base before a pending occasion can keep it.
         if (version == null) work = work.withBase(null);
         var evidence = new ScmOccasionEvidence(
@@ -303,7 +301,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                 observed.roles(),
                 observed.label(),
                 work,
-                PullRequestContentSource.occasionRecord(pull, work, observedAt),
+                PullRequestContentSource.occasionRecord(change, work, observedAt),
                 review == null ? null : ReviewThreadContentSource.occasionDecision(review, observedAt),
                 participants,
                 observedAt,
@@ -324,11 +322,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         return transactions.read(() -> occasion(item, requested, eventId).snapshot());
     }
 
-    private record Retained(
-            ScmOccasionEvidence evidence,
-            ItemSnapshot snapshot,
-            Issue work,
-            @Nullable PullRequestReview review) {}
+    private record Retained(ScmOccasionEvidence evidence, ItemSnapshot snapshot, ScmWorkLookup.Work work) {}
 
     private Retained occasion(ItemRef item, ItemVersion requested, UUID eventId) {
         var evidence = occasionEvidence.occasion(item, eventId);
@@ -336,22 +330,12 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         if (!evidence.describes(item)) throw otherWork();
         if (!evidence.matches(item, requested)) throw versionUnavailable();
         items.require(item);
-        PullRequestReview review = null;
-        ItemRef workItem = item;
-        Issue work;
-        if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
-            review = workLookup.review(Objects.requireNonNull(item.sourceId()));
-            work = Objects.requireNonNull(review.getPullRequest(), "Provider review has no pull request");
-            workItem = items.parent(item, ScmItemEvents.PULL_REQUEST);
-            if (!Objects.equals(workItem.sourceId(), work.getId())) throw ScmItemAccess.invisible();
-        } else
-            work = workLookup
-                    .find(item.kind(), Objects.requireNonNull(item.sourceId()))
-                    .orElseThrow(ScmItemService::gone);
+        var current = workLookup.current(item);
+        ItemRef workItem = holder(item, current);
         // The work of an occasion never changes: the pull request itself, or the one the review belongs to.
-        if (!Objects.equals(evidence.work().sourceId(), work.getId())) throw otherWork();
+        if (evidence.work().sourceId() != current.work().id()) throw otherWork();
         // Current access, never the access the occasion had: the same connection must still authorize the work.
-        if (!authorize(workItem, work).equals(evidence.integration())) throw versionUnavailable();
+        if (!authorize(workItem, current.work()).equals(evidence.integration())) throw versionUnavailable();
         return new Retained(
                 evidence,
                 new ItemSnapshot(
@@ -361,8 +345,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                         evidence.state(),
                         evidence.roles(),
                         evidence.label()),
-                work,
-                review);
+                current);
     }
 
     private static ItemCaptureException otherWork() {
@@ -401,9 +384,9 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
             var parent = item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
                     ? items.parent(item, ScmItemEvents.PULL_REQUEST)
                     : item;
-            var work = workLookup.current(parent).work();
-            if (!authorize(parent, work).equals(integration)) throw ScmItemAccess.invisible();
-            return workCapture.missingDiscussion(work, integration.kind());
+            var work = workLookup.current(parent);
+            if (!authorize(parent, work.work()).equals(integration)) throw ScmItemAccess.invisible();
+            return workLookup.missingDiscussion(work);
         });
         target.ifPresent(work ->
                 workLookup.readDiscussion(item.workspaceId(), integration.connectionId(), integration.kind(), work));
@@ -541,8 +524,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                     pinned, occasion != null ? occasion.snapshot() : pinItem(item, pinned.version()));
             return occasion == null
                     ? new ScmWorkCapture.VerifiedWork(workLookup.current(item), null)
-                    : new ScmWorkCapture.VerifiedWork(
-                            new ScmWorkLookup.Work(occasion.work(), occasion.review()), occasion.evidence());
+                    : new ScmWorkCapture.VerifiedWork(occasion.work(), occasion.evidence());
         });
     }
 
@@ -591,33 +573,26 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     public Optional<String> pendingFence(ItemRef item) {
         if (!item.kind().equals(ScmItemEvents.PULL_REQUEST)) return Optional.empty();
         items.require(item);
-        var work = workLookup
-                .find(item.kind(), Objects.requireNonNull(item.sourceId(), "A pull request item has a source"))
-                .orElseThrow(ScmItemService::gone);
+        var change = workLookup.current(item).requireChange();
+        var work = change.work();
         authorize(item, work);
-        if (!(work instanceof PullRequest pull)) return Optional.empty();
         return Optional.of(ScmVersion.pullRequestFence(
-                objectId(pull.getHeadRefOid()),
-                pull.getBaseRefName(),
-                pull.getTitle(),
-                pull.getBody(),
-                LinkedWorkItemContentSource.currentClosingMaterialVersion(pull).orElse(null)));
+                objectId(change.head()),
+                change.targetBranch(),
+                title(work.title()),
+                work.body(),
+                LinkedWorkItemContentSource.currentClosingMaterialVersion(change, workLookup.closedBy(work.id()))
+                        .orElse(null)));
     }
 
-    private WorkspaceConnectionRef authorize(ItemRef workItem, Issue work) {
-        if (work.getDeletedAt() != null) throw gone();
-        Repository repository = work.getRepository();
-        if (repository == null) throw gone();
-        return authorize(workItem, repository);
+    private WorkspaceConnectionRef authorize(ItemRef workItem, StoredWork work) {
+        if (work.deletedAt() != null) throw ScmItemAccess.gone();
+        return authorize(workItem, work.repository());
     }
 
-    private WorkspaceConnectionRef authorize(ItemRef workItem, Repository repository) {
+    private WorkspaceConnectionRef authorize(ItemRef workItem, StoredRepository repository) {
         ItemRef holder = items.parent(workItem, ScmItemEvents.REPOSITORY);
-        if (!Objects.equals(holder.sourceId(), repository.getId())) throw ScmItemAccess.invisible();
+        if (!Objects.equals(holder.sourceId(), repository.id())) throw ScmItemAccess.invisible();
         return repositories.authorize(workItem.workspaceId(), ScmItemAccess.connectionId(workItem), repository);
-    }
-
-    static ItemCaptureException gone() {
-        return new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "SCM item is unavailable");
     }
 }

@@ -54,9 +54,30 @@ public final class ScmReviewFixtures {
 
     public record Recorded(UUID reviewId, UUID resultId, UUID problemId, long itemId, long developerId) {}
 
+    /** A stored issue of any tool, as far as a recorded review needs it. */
+    public record Work(
+            long id,
+            long repositoryId,
+            User author,
+            String title,
+            @Nullable String body) {
+        public static Work of(Issue issue) {
+            return new Work(
+                    issue.getId(),
+                    Objects.requireNonNull(issue.getRepository()).getId(),
+                    Objects.requireNonNull(issue.getAuthor()),
+                    issue.getTitle(),
+                    issue.getBody());
+        }
+    }
+
     public Recorded result(long workspaceId, @Nullable Long connectionId, Issue issue, String version, Instant at) {
+        return result(workspaceId, connectionId, Work.of(issue), version, at);
+    }
+
+    public Recorded result(long workspaceId, @Nullable Long connectionId, Work issue, String version, Instant at) {
         return Objects.requireNonNull(transactions.execute(status -> {
-            User author = Objects.requireNonNull(issue.getAuthor());
+            User author = issue.author();
             long developer = people.ensureHuman(
                             new PersonIdentity(author.getProviderId(), Long.toString(author.getNativeId()), null),
                             author.getName() == null ? author.getLogin() : author.getName())
@@ -68,14 +89,10 @@ public final class ScmReviewFixtures {
                     workspaceId,
                     developer,
                     Timestamp.from(at));
-            var root = new ItemRegistration(
-                    workspaceId,
-                    ScmItemEvents.REPOSITORY,
-                    Objects.requireNonNull(issue.getRepository()).getId(),
-                    null);
+            var root = new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, issue.repositoryId(), null);
             var repository = connectionId == null ? items.upsert(root) : items.importRoot(root, connectionId);
             var item = items.upsert(
-                    new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), repository.itemId()));
+                    new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.id(), repository.itemId()));
             long practiceId = sequence("practice");
             long versionId = sequence("practice_version");
             String slug = "fixture-" + UUID.randomUUID();
@@ -154,7 +171,7 @@ public final class ScmReviewFixtures {
                     item.itemId(),
                     workspaceId,
                     version);
-            String quote = issue.getBody() == null || issue.getBody().isBlank() ? issue.getTitle() : issue.getBody();
+            String quote = issue.body() == null || issue.body().isBlank() ? issue.title() : issue.body();
             jdbc.update(
                     "INSERT INTO"
                             + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,explanation,source_kinds,evidence_version,recorded_at)"
@@ -216,7 +233,7 @@ public final class ScmReviewFixtures {
     }
 
     private void delivered(
-            long workspaceId, @Nullable Long connectionId, Issue issue, String ref, @Nullable String url, Instant at) {
+            long workspaceId, @Nullable Long connectionId, Work issue, String ref, @Nullable String url, Instant at) {
         var recorded = result(workspaceId, connectionId, issue, "fixture:" + UUID.randomUUID(), at);
         UUID feedback = FeedbackIds.onWork(workspaceId, recorded.reviewId(), recorded.developerId());
         UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
@@ -287,6 +304,16 @@ public final class ScmReviewFixtures {
 
     public static SharedComment deliveredToBoth(
             ApplicationContext context, long workspace, Issue issue, IdentityProvider provider, String ref) {
+        issue.setAuthor(author(context, provider));
+        return deliveredToBoth(context, workspace, Work.of(issue), ref);
+    }
+
+    /** The author of the issue that {@link #deliveredToBoth} records feedback for. */
+    public static User author(ApplicationContext context, IdentityProvider provider) {
+        return TestUserFactory.ensureUser(context.getBean(UserRepository.class), "issue-author", 7312345L, provider);
+    }
+
+    public static SharedComment deliveredToBoth(ApplicationContext context, long workspace, Work issue, String ref) {
         var other = context.getBean(WorkspaceRepository.class)
                 .save(WorkspaceTestFixtures.activeWorkspace("also-monitoring"));
         var fixtures = new ScmReviewFixtures(
@@ -295,8 +322,6 @@ public final class ScmReviewFixtures {
                 context.getBean(PeopleRegistry.class),
                 context.getBean(TransactionTemplate.class),
                 context.getBean(ObjectMapper.class));
-        issue.setAuthor(
-                TestUserFactory.ensureUser(context.getBean(UserRepository.class), "issue-author", 7312345L, provider));
         var comment = new SharedComment(workspace, Objects.requireNonNull(other.getId()), ref);
         fixtures.delivered(workspace, WorkspaceTestFixtures.sourceId(workspace), issue, ref, null, Instant.now());
         // The second workspace has a receipt but no connection to the repository.

@@ -3,12 +3,13 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueComment;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositorySyncService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.time.Instant;
 import java.util.List;
@@ -76,8 +77,8 @@ class GitHubLiveIssueSyncIntegrationTest extends AbstractGitHubLiveSyncIntegrati
         assertThat(storedIssue.getTitle()).isEqualTo(issueTitle);
         assertThat(storedIssue.getBody()).isEqualTo(issueBody);
         assertThat(storedIssue.getNumber()).isEqualTo(createdIssue.number());
-        assertThat(storedIssue.getState()).isEqualTo(Issue.State.OPEN);
-        assertThat(storedIssue.requireRepository().getId()).isEqualTo(localRepo.getId());
+        assertThat(storedIssue.getState()).isEqualTo(GitHubWork.State.OPEN);
+        assertThat(storedIssue.getRepository().getId()).isEqualTo(localRepo.getId());
     }
 
     @Test

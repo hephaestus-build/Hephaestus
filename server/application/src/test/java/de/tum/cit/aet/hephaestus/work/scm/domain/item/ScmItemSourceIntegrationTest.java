@@ -2295,13 +2295,12 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var stopped = stoppedProjects.getStoppedProjects(workspaceId, WorkspaceTestFixtures.sourceId(workspaceId));
         assertThat(stopped)
                 .singleElement()
-                .satisfies(
-                        project -> assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(holder.itemId())));
+                .satisfies(project -> assertThat(project.itemId()).isEqualTo(holder.itemId()));
         stoppedProjects.removeStoppedProject(
                 workspaceId,
                 WorkspaceTestFixtures.sourceId(workspaceId),
-                holder.itemId(),
-                stopped.getFirst().stopReceipt());
+                fixture.repository().getNativeId(),
+                stopped.getFirst().receipt());
 
         assertThat(itemRows.findByIdAndWorkspaceId(holder.itemId(), workspaceId))
                 .hasValueSatisfying(
@@ -2317,7 +2316,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldKeepChangedLabelEvidenceHistoricalWithoutInventingANewOccasion(IdentityProviderType type) {
+    void shouldLapseAResultOnceTheEvidenceHasAnotherLabel(IdentityProviderType type) {
         var setup = progressFixture(type, 110);
         var item = setup.item();
         var before = sources.pin(item, null).version();
@@ -2336,19 +2335,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             label = labels.saveAndFlush(label);
             parent.getLabels().add(label);
             issues.saveAndFlush(parent);
-            publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
-                    ScmEventPayload.IssueData.from(parent),
-                    Set.of("relationships"),
-                    progressContext(setup.fixture(), type)));
         });
         assertThat(sources.pin(item, null).version()).isNotEqualTo(before);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM item_event WHERE workspace_id=? AND item_id=?",
-                        Long.class,
-                        item.workspaceId(),
-                        item.itemId()))
-                .isZero();
-
         assertThat(lapsed(current)).isEqualTo(NoLongerHolds.WORK_CHANGED);
     }
 

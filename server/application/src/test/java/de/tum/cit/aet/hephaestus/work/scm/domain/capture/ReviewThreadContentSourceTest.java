@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
+import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.holds;
+import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.over;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,7 +30,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.ErasedGitLabReviews;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
@@ -50,6 +51,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,8 +68,12 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
 
     private static final String FILE_KEY = "context/review_threads.json";
     private static final Long PR_ID = 456L;
+    private static final long GITHUB = 1L;
+    private static final long GITLAB = 2L;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    private final AtomicLong ids = new AtomicLong(1000);
 
     @Mock
     private PullRequestRepository pullRequestRepository;
@@ -92,15 +98,18 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         pull.setDiscussionReadWhole(true);
         provider = new ReviewThreadContentSource(
                 objectMapper,
-                pullRequestRepository,
-                threadRepository,
-                reviewRepository,
-                deliveredComments,
-                new ErasedGitLabReviews(reviewRepository, providerLookup));
+                over(pullRequestRepository, threadRepository, reviewRepository, providerLookup),
+                deliveredComments);
         lenient()
                 .when(deliveredComments.findForPullRequest(anyLong(), anyLong(), any()))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of()));
-        lenient().when(pullRequestRepository.findById(any())).thenReturn(Optional.of(pull));
+        holds(pullRequestRepository, PR_ID, pull);
+        for (var type : List.of(IdentityProviderType.GITHUB, IdentityProviderType.GITLAB)) {
+            long id = type == IdentityProviderType.GITHUB ? GITHUB : GITLAB;
+            lenient()
+                    .when(providerLookup.findById(id))
+                    .thenReturn(Optional.of(new IdentityProviderLookup.Provider(id, type, "https://scm.example")));
+        }
         lenient()
                 .when(threadRepository.findRecentIdsByPullRequestId(any(), any()))
                 .thenReturn(List.of());
@@ -128,6 +137,10 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
 
     private PullRequestReview review(PullRequestReview.State state, String author, Instant submittedAt) {
         PullRequestReview r = new PullRequestReview();
+        r.setId(ids.incrementAndGet());
+        r.setNativeId(r.getId());
+        r.setProviderId(GITHUB);
+        r.setPullRequest(pull());
         r.setState(state);
         r.setAuthor(user(author));
         r.setSubmittedAt(submittedAt);
@@ -145,14 +158,18 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         return t;
     }
 
-    private PullRequestReviewComment comment(@Nullable String login, String body) {
-        var c = new PullRequestReviewComment();
-        c.setBody(body);
-        var parent = review(PullRequestReview.State.COMMENTED, "reviewer", Instant.EPOCH);
+    private static PullRequest pull() {
         var pull = new PullRequest();
         pull.setId(PR_ID);
-        parent.setPullRequest(pull);
-        c.setReview(parent);
+        return pull;
+    }
+
+    private PullRequestReviewComment comment(@Nullable String login, String body) {
+        var c = new PullRequestReviewComment();
+        c.setNativeId(ids.incrementAndGet());
+        c.setProviderId(GITHUB);
+        c.setBody(body);
+        c.setReview(review(PullRequestReview.State.COMMENTED, "reviewer", Instant.EPOCH));
         if (login != null) {
             c.setAuthor(user(login));
         }
@@ -216,7 +233,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldReportAPartialCaptureWhenTheDiscussionWasNotReadWhole() {
-        when(pullRequestRepository.findById(PR_ID)).thenReturn(Optional.of(new PullRequest()));
+        holds(pullRequestRepository, PR_ID, new PullRequest());
 
         var contribution = provider.capture(request(metadataWithPr()), Set.of(ReviewThreadContentSource.KIND));
 
@@ -233,11 +250,8 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         doThrow(StreamWriteException.class).when(failing).createArrayNode();
         var source = new ReviewThreadContentSource(
                 failing,
-                pullRequestRepository,
-                threadRepository,
-                reviewRepository,
-                deliveredComments,
-                new ErasedGitLabReviews(reviewRepository, providerLookup));
+                over(pullRequestRepository, threadRepository, reviewRepository, providerLookup),
+                deliveredComments);
 
         assertThatThrownBy(() -> source.capture(request(metadataWithPr()), Set.of(ReviewThreadContentSource.KIND)))
                 .isInstanceOfSatisfying(
@@ -456,6 +470,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
                 .thenReturn(List.of(recorded));
 
         var github = provider.capture(request(metadataWithPr()), provider.sourceKinds());
+        recorded.setProviderId(GITLAB);
         var gitlab = provider.capture(
                 ScmCaptureFixtures.context(metadataWithPr(), 1L, false, IntegrationKind.GITLAB),
                 provider.sourceKinds());
@@ -605,10 +620,9 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
     void shouldMarkADecisionBotWhenTheAdapterStoredItsAuthorAsOne() throws Exception {
         User token = user("project_7_bot_a1b2");
         token.setType(User.Type.BOT);
-        PullRequestReview automated = new PullRequestReview();
-        automated.setState(PullRequestReview.State.APPROVED);
+        PullRequestReview automated =
+                review(PullRequestReview.State.APPROVED, "replaced", Instant.parse("2025-06-01T10:00:00Z"));
         automated.setAuthor(token);
-        automated.setSubmittedAt(Instant.parse("2025-06-01T10:00:00Z"));
         when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
                 .thenReturn(List.of(
                         review(PullRequestReview.State.APPROVED, "reviewer-a", Instant.parse("2025-06-01T11:00:00Z")),

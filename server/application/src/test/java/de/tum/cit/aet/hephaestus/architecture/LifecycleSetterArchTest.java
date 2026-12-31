@@ -54,8 +54,15 @@ class LifecycleSetterArchTest extends HephaestusArchitectureTest {
             Map.entry("SyncJob.status", "integration: sync jobs"));
 
     /** The provider owns these values; the mirror copies what it reports, so they have no transitions of ours. */
-    private static final Set<String> MIRRORED =
-            Set.of("Issue.state", "Milestone.state", "PullRequestReview.state", "PullRequestReviewThread.state");
+    private static final Set<String> MIRRORED = Set.of(
+            "Issue.state",
+            "Milestone.state",
+            "PullRequestReview.state",
+            "PullRequestReviewThread.state",
+            "GitLabIssue.state",
+            "GitLabMilestone.state",
+            "MergeRequest.state",
+            "Reviewer.state");
 
     /**
      * Covers enum fields named exactly {@code status} or {@code state}, declared or inherited. A lifecycle under another

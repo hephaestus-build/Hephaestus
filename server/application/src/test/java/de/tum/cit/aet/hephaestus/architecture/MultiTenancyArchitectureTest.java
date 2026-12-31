@@ -640,7 +640,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         // (published from ConnectionLifecycle; consumed by vendor adapters).
                                         "Activated",
                                         "Deactivated",
-                                        "RepositoryAboutToBeDeletedEvent", // Carries repositoryId → workspace via FK
                                         "ScmMirrorErasedEvent", // Carries workspaceId directly (SCM disconnect/purge
                                         // erase; derived-row listeners in practices + activity)
                                         "ApplicationReadyEvent", // Spring lifecycle, no workspace needed

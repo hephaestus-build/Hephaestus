@@ -28,7 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.Gi
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -612,7 +612,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     /** What a bound installation leaves after its disconnect. */
     private void recordAccountOf(Workspace workspace) {
         jdbc.update(
-                "INSERT INTO github_installation(installation_id, account_id, account_type, status, received_at, workspace_id)"
+                "INSERT INTO github.installation(installation_id, account_id, account_type, status, received_at, workspace_id)"
                         + " VALUES (?, ?, 'ORGANIZATION', 'ADOPTED', now(), ?)",
                 installationId,
                 organization,
@@ -642,7 +642,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     private List<Long> recordedWorkspace() {
         return jdbc
                 .queryForList(
-                        "SELECT workspace_id FROM github_installation WHERE installation_id = ?",
+                        "SELECT workspace_id FROM github.installation WHERE installation_id = ?",
                         Long.class,
                         installationId)
                 .stream()

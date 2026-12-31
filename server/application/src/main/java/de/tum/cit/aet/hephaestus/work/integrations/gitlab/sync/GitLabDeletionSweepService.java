@@ -11,26 +11,27 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConst
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabDeletedIssues;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.metrics.GitLabMetrics;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectWriteAccess;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItemChanges;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -51,9 +52,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Deletion reconciliation for GitLab issues and merge requests — the half of "sync" that upserts
- * cannot do. The GitLab counterpart of {@code GitHubDeletionSweepService}, reusing the same shared,
- * integration-agnostic tombstone infrastructure ({@code Issue#deletedAt},
- * {@code IssueRepository#tombstone{Issues,PullRequests}ByRepositoryIdAndNumbers}).
+ * cannot do. The GitLab counterpart of {@code GitHubDeletionSweepService}. {@link GitLabListedItems} writes the rows.
  *
  * <p>Every GitLab sync path is upsert-only, so an issue or merge request removed upstream survives
  * locally forever. It is worse than for GitHub: GitLab emits <em>no issue- or merge-request-deletion
@@ -65,8 +64,7 @@ import org.springframework.stereotype.Service;
  * <p>The method is a set difference. For each project it enumerates the complete upstream IID set with
  * a number-only GraphQL query ({@code GetProjectIssueNumbers} / {@code GetProjectMergeRequestNumbers},
  * a fraction of the complexity of the content queries), diffs it against the live local numbers
- * (GitLab stores each issue/MR under the repository keyed by its per-project {@code iid}, which is the
- * {@code Issue.number} the mirror persists), and tombstones the remainder. It follows the
+ * (the per-project {@code iid} of each stored row), and tombstones the remainder. It follows the
  * {@code removeStale*} precedent already established for repositories, labels and milestones rather
  * than inventing a second shape for the same idea.
  *
@@ -111,9 +109,8 @@ import org.springframework.stereotype.Service;
  * requests themselves, also after an empty listing. It asks for a limited number in one pass.
  *
  * <p>Only an item of which GitLab itself says that it does not exist is erased ({@link GitLabDeletedIssues}). For all
- * else it is a tombstone rather than row deletion: see {@code Issue#deletedAt}.
- * {@code IssueRepository.upsertCore} / {@code PullRequestRepository.upsertCore} clear the tombstone
- * ({@code deleted_at = NULL}) when a sync writes the item again. An incremental sync reads only changed items, so the
+ * else it is a mark ({@code deletedAt}) rather than a row deletion. A sync that writes the item again takes the mark
+ * away. An incremental sync reads only changed items, so the
  * sweep itself also shows a hidden item again when a complete listing names its ID. A confidential issue stays hidden.
  */
 @Service
@@ -134,24 +131,24 @@ public class GitLabDeletionSweepService {
     private final GitLabNoteReconciliationService noteReconciliation;
     private final Counter unverifiedNoteParents;
     private final Counter skippedSweeps;
-    private final IssueRepository issueRepository;
+    private final GitLabListedItems listedItems;
     private final GitLabDeletedIssues deletedIssues;
-    private final RepositoryRepository repositoryRepository;
+    private final ProjectRepository projects;
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabSyncProperties gitLabProperties;
     private final RepositorySources repositorySources;
-    private final GitLabOrganizationLinkService organizationLinkService;
+    private final GitLabProjectWriteAccess writeAccess;
 
     public GitLabDeletionSweepService(
-            IssueRepository issueRepository,
+            GitLabListedItems listedItems,
             GitLabDeletedIssues deletedIssues,
-            RepositoryRepository repositoryRepository,
+            ProjectRepository projects,
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
             GitLabSyncProperties gitLabProperties,
             RepositorySources repositorySources,
-            GitLabOrganizationLinkService organizationLinkService,
+            GitLabProjectWriteAccess writeAccess,
             GitLabNoteReconciliationService noteReconciliation,
             SyncTargetProvider syncTargetProvider,
             GitLabProjectAdmission admission,
@@ -168,14 +165,14 @@ public class GitLabDeletionSweepService {
                 .register(meters);
         this.syncTargetProvider = syncTargetProvider;
         this.noteReconciliation = noteReconciliation;
-        this.issueRepository = issueRepository;
+        this.listedItems = listedItems;
         this.deletedIssues = deletedIssues;
-        this.repositoryRepository = repositoryRepository;
+        this.projects = projects;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.gitLabProperties = gitLabProperties;
         this.repositorySources = repositorySources;
-        this.organizationLinkService = organizationLinkService;
+        this.writeAccess = writeAccess;
     }
 
     /** Which of the two entity classes a listing/diff pass is operating on. */
@@ -240,7 +237,7 @@ public class GitLabDeletionSweepService {
             @Nullable Instant startedAt,
             boolean complete,
             @Nullable String reason) {
-        /** The provider switched the entity's feature off for the repository. */
+        /** The provider switched the entity's feature off for the project. */
         static final String FEATURE_DISABLED = "featureDisabled";
 
         static UpstreamListing complete(Set<Integer> numbers, Set<Long> ids, @Nullable Instant startedAt) {
@@ -285,10 +282,16 @@ public class GitLabDeletionSweepService {
     public SweepOutcome sweepScope(Long scopeId, @Nullable SyncExecutionHandle handle) {
         // One set of checkpoints for the whole pass, so a cancel is reported once however many projects it skips.
         var cancellation = new GitLabSyncReports.Cancellation(handle);
-        // Only the connected instance's rows: another instance can host a project at the same path, and this
-        // scope's credentials list only its own.
-        List<Repository> repositories = ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
-                .map(providerId -> repositoryRepository.findAllByWorkspaceMonitorsOnProvider(scopeId, providerId))
+        var targets = syncTargetProvider.getSyncTargetsForScope(scopeId, IntegrationKind.GITLAB);
+        // Only the projects of the connected server: another one can have a project with the same path or id.
+        List<Project> repositories = ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
+                .map(providerId -> projects
+                        .findAllByProviderIdAndNativeIdIn(
+                                providerId,
+                                targets.stream().map(SyncTarget::nativeId).toList())
+                        .stream()
+                        .sorted(Comparator.comparing(Project::getPathWithNamespace))
+                        .toList())
                 .orElseGet(List::of);
         if (repositories.isEmpty()) {
             return SweepOutcome.NOTHING;
@@ -302,13 +305,13 @@ public class GitLabDeletionSweepService {
         int done = 0;
         int total = repositories.size();
 
-        var unavailableTargets = syncTargetProvider.getSyncTargetsForScope(scopeId, IntegrationKind.GITLAB).stream()
+        var unavailableTargets = targets.stream()
                 .filter(target -> syncTargetProvider.isRepositoryUnavailable(scopeId, target.id()))
                 .toList();
-        for (Repository repository : repositories) {
+        for (Project project : repositories) {
             if (unavailableTargets.stream()
-                    .anyMatch(target -> target.repositoryNameWithOwner().equals(repository.getNameWithOwner())
-                            || target.nativeId().equals(repository.getNativeId()))) {
+                    .anyMatch(target -> target.repositoryNameWithOwner().equals(project.getPathWithNamespace())
+                            || target.nativeId().equals(project.getNativeId()))) {
                 skipped = true;
                 continue;
             }
@@ -325,12 +328,12 @@ public class GitLabDeletionSweepService {
                     handle,
                     done,
                     total,
-                    "Checking " + repository.getNameWithOwner() + " for deleted items",
-                    repository.getNameWithOwner());
+                    "Checking " + project.getPathWithNamespace() + " for deleted items",
+                    project.getPathWithNamespace());
 
             SweepOutcome outcome;
             try {
-                outcome = sweepRepository(scopeId, repository, cancellation);
+                outcome = sweepRepository(scopeId, project, cancellation);
             } catch (SyncRunLostException lost) {
                 throw lost;
             } catch (RuntimeException e) {
@@ -338,7 +341,7 @@ public class GitLabDeletionSweepService {
                 // reconciliation job fails — it is drift repair, not the sync itself.
                 log.warn(
                         "GitLab deletion sweep failed for project, continuing: projectPath={}, scopeId={}, message={}",
-                        sanitizeForLog(repository.getNameWithOwner()),
+                        sanitizeForLog(project.getPathWithNamespace()),
                         scopeId,
                         e.toString());
                 skipped = true;
@@ -401,28 +404,27 @@ public class GitLabDeletionSweepService {
      * with separate failure modes.
      *
      * @param scopeId    the workspace/scope owning the GitLab credentials
-     * @param repository the local repository (GitLab project) to sweep
+     * @param project the stored project to sweep
      * @param handle     the live job handle for progress and cooperative cancellation; may be
      *                   {@code null} when the sweep runs outside a recorded job
      */
-    public SweepOutcome sweepRepository(Long scopeId, Repository repository, @Nullable SyncExecutionHandle handle) {
-        return sweepRepository(scopeId, repository, new GitLabSyncReports.Cancellation(handle));
+    public SweepOutcome sweepRepository(Long scopeId, Project project, @Nullable SyncExecutionHandle handle) {
+        return sweepRepository(scopeId, project, new GitLabSyncReports.Cancellation(handle));
     }
 
-    private SweepOutcome sweepRepository(
-            Long scopeId, Repository repository, GitLabSyncReports.Cancellation cancellation) {
+    private SweepOutcome sweepRepository(Long scopeId, Project project, GitLabSyncReports.Cancellation cancellation) {
         return admission
-                .capture(scopeId, repository)
-                .map(read -> sweepRepository(scopeId, repository, cancellation, read))
+                .capture(scopeId, project)
+                .map(read -> sweepRepository(scopeId, project, cancellation, read))
                 .orElse(SweepOutcome.NOTHING);
     }
 
     public SweepOutcome sweepRepository(
             Long scopeId,
-            Repository repository,
+            Project project,
             GitLabSyncReports.Cancellation cancellation,
             GitLabProjectAdmission.ProjectRead start) {
-        String fullPath = repository.getNameWithOwner();
+        String fullPath = project.getPathWithNamespace();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(fullPath), "<unknown>");
 
         if (fullPath == null || fullPath.isBlank()) {
@@ -454,16 +456,15 @@ public class GitLabDeletionSweepService {
             // looking" — the set the completeness guarantee actually covers. Items that arrive during the
             // window are left for the next sweep, by which point they are in the listing.
             Instant beforeListing = Instant.now();
-            List<StoredItem> storedBeforeListing = stored(repository.getId(), entity);
+            List<StoredItem> storedBeforeListing = stored(project.getId(), entity);
 
             UpstreamListing listing = listUpstreamNumbers(read, fullPath, entity, safeProjectPath, cancellation);
             if (!admission.current(read)) return SweepOutcome.NOTHING;
             // First the items of which GitLab itself says that they do not exist. The others can only get a mark.
             if (listing.complete()) {
                 var found = entity == SweptEntity.ISSUE
-                        ? deletedIssues.eraseIssues(read, repository, listing.numbers(), cancellation::stopsHere)
-                        : deletedIssues.eraseMergeRequests(
-                                read, repository, listing.numbers(), cancellation::stopsHere);
+                        ? deletedIssues.eraseIssues(read, project, listing.numbers(), cancellation::stopsHere)
+                        : deletedIssues.eraseMergeRequests(read, project, listing.numbers(), cancellation::stopsHere);
                 Set<Integer> numbers = found.numbers();
                 storedBeforeListing = storedBeforeListing.stream()
                         .filter(item -> !numbers.contains(item.number()))
@@ -475,9 +476,7 @@ public class GitLabDeletionSweepService {
             // The count cross-check inside the listing cannot see this one: an empty listing reconciles
             // with an upstream count of zero perfectly, so "complete" is earned without proving anything.
             // Wiping a whole project on that evidence is not a trade worth making, so demote it to the
-            // same incomplete/degraded path every other doubt takes. `storedBeforeListing` is read through
-            // a TYPE()-discriminated query, so an empty issue mirror is not masked by live merge requests
-            // sharing the single `issue` table (and vice versa).
+            // same incomplete/degraded path every other doubt takes.
             if (listing.complete()
                     && listing.numbers().isEmpty()
                     && storedBeforeListing.stream().anyMatch(item -> item.deletedAt() == null)) {
@@ -499,7 +498,7 @@ public class GitLabDeletionSweepService {
                                         + " scopeId={}",
                                 listing.reason(),
                                 entity.plural,
-                                repository.getId(),
+                                project.getId(),
                                 scopeId);
                 continue;
             }
@@ -510,14 +509,8 @@ public class GitLabDeletionSweepService {
             Integer tombstoned = admission
                     .write(
                             read,
-                            () -> organizationLinkService.mayWriteRepository(scopeId, repository)
-                                    ? apply(
-                                            repository.getId(),
-                                            repository.getProviderId(),
-                                            entity,
-                                            changes,
-                                            listedAt,
-                                            safeProjectPath)
+                            () -> writeAccess.mayWrite(scopeId, project)
+                                    ? apply(project.getId(), entity, changes, listedAt, safeProjectPath)
                                     : null)
                     .orElse(null);
             if (tombstoned == null) {
@@ -545,7 +538,7 @@ public class GitLabDeletionSweepService {
             }
         }
 
-        var noteOutcome = noteReconciliation.reconcileRepository(scopeId, repository, cancellation, start);
+        var noteOutcome = noteReconciliation.reconcileRepository(scopeId, project, cancellation, start);
         unverifiedNoteParents.increment(noteOutcome.unverified());
         if (!admission.current(start)) return SweepOutcome.NOTHING;
         return new SweepOutcome(
@@ -556,54 +549,27 @@ public class GitLabDeletionSweepService {
                 featureOff ? 1 : 0);
     }
 
-    private List<StoredItem> stored(long repositoryId, SweptEntity entity) {
-        return entity == SweptEntity.ISSUE
-                ? issueRepository.findStoredIssues(repositoryId)
-                : issueRepository.findStoredPullRequests(repositoryId);
+    private List<StoredItem> stored(long projectId, SweptEntity entity) {
+        return entity == SweptEntity.ISSUE ? listedItems.issues(projectId) : listedItems.mergeRequests(projectId);
     }
 
-    /**
-     * Writes what the complete listing changes. A hidden item gets {@code listedAt} as its time, because a late event is
-     * compared with it ({@link ListedItems#keepsHidden}). An item that a listing with a later start hid stays hidden.
-     *
-     * @return the number of items hidden
-     */
+    /** Writes what the complete list changes, and gives the number of items hidden. */
     private int apply(
-            long repositoryId,
-            Long providerId,
-            SweptEntity entity,
-            ListedItemChanges changes,
-            Instant listedAt,
-            String safeProjectPath) {
-        boolean issues = entity == SweptEntity.ISSUE;
-        int shown = 0;
-        if (!changes.show().isEmpty()) {
-            shown = issues
-                    ? issueRepository.showIssues(repositoryId, providerId, changes.show(), listedAt)
-                    : issueRepository.showPullRequests(repositoryId, providerId, changes.show(), listedAt);
-        }
-        int tombstoned = 0;
-        if (!changes.hide().isEmpty()) {
-            // Type-discriminated write: on GitLab, issue IIDs and merge-request IIDs are separate per-project
-            // namespaces (issue #5 and MR !5 coexist), and both share the single-table `issue` table. A
-            // type-blind UPDATE keyed on (repository_id, number) would tombstone a live MR when an issue with
-            // the same IID is swept (and vice versa). Target only the class this pass proved complete.
-            tombstoned = issues
-                    ? issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(repositoryId, changes.hide(), listedAt)
-                    : issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(
-                            repositoryId, changes.hide(), listedAt);
-        }
-        if (shown > 0 || tombstoned > 0) {
+            long projectId, SweptEntity entity, ListedItemChanges changes, Instant listedAt, String safeProjectPath) {
+        var applied = entity == SweptEntity.ISSUE
+                ? listedItems.applyToIssues(projectId, changes, listedAt)
+                : listedItems.applyToMergeRequests(projectId, changes, listedAt);
+        if (applied.shown() > 0 || applied.hidden() > 0) {
             log.info(
-                    "GitLab deletion sweep changed the mirror: entity={}, projectPath={}, repoId={}, tombstoned={},"
-                            + " shown={}",
+                    "GitLab deletion sweep changed the stored items: entity={}, projectPath={}, projectId={},"
+                            + " tombstoned={}, shown={}",
                     entity.plural,
                     safeProjectPath,
-                    repositoryId,
-                    tombstoned,
-                    shown);
+                    projectId,
+                    applied.hidden(),
+                    applied.shown());
         }
-        return tombstoned;
+        return applied.hidden();
     }
 
     /**

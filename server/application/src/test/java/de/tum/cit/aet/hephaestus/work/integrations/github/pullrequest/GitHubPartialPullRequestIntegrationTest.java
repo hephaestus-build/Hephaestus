@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlCl
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlConfig;
@@ -47,33 +48,27 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatusCheckRollup;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatusState;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewEventHandler;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.dto.GitHubPullRequestReviewEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentEventHandler;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.GitHubPullRequestReviewThreadEventHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.dto.GitHubPullRequestReviewThreadEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.OpeningAssertions;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRunsRecorder;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -326,16 +321,37 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         openings().assertOpenings(pull, 0);
     }
 
-    @Test
-    void shouldKeepTheHeadOfAReviewBetweenACommentAndTheOpening() throws Exception {
+    @ParameterizedTest
+    @EnumSource(
+            value = Partial.class,
+            names = {"REVIEW", "REVIEW_COMMENT"})
+    void shouldKeepTheHeadOfAReviewBetweenACommentAndTheOpening(Partial event) throws Exception {
         ObjectNode work = openWork(Instant.now().minusSeconds(60));
         comment(work, true, "open");
         ObjectNode newer = work.deepCopy().put("updated_at", Instant.now().toString());
         ((ObjectNode) newer.get("head")).put("sha", "a".repeat(40));
-        receive(Partial.REVIEW, newer);
+        receive(event, newer);
         readWork(work, true, false);
         assertThat(stored().getHeadRefOid()).isEqualTo("a".repeat(40));
         openings().assertOpenings(true, 1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"COMMENT", "REVIEW", "REVIEW_COMMENT"})
+    void shouldStoreTheLabelsOfThePullRequestThatADeliveryNames(String delivery) throws Exception {
+        ObjectNode work = openWork(Instant.now().minusSeconds(60));
+        work.putArray("labels")
+                .addObject()
+                .put("id", 7001L)
+                .put("name", "delivered")
+                .put("color", "ededed");
+
+        if (delivery.equals("COMMENT")) comment(work, true, "open");
+        else receive(Partial.valueOf(delivery), work);
+
+        assertThat(jdbc.queryForList("""
+                        SELECT l.name FROM issue_label il JOIN label l ON l.id = il.label_id WHERE il.issue_id = ?
+                        """, String.class, stored().getId())).containsExactly("delivered");
     }
 
     @Test
@@ -935,10 +951,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                 writer,
                 timelineRecorder,
                 new GitHubClosingIssueClient(reads),
-                mock(GitHubPullRequestReviewSyncService.class),
-                mock(GitHubPullRequestReviewCommentSyncService.class),
-                mock(GitHubIssueCommentProcessor.class),
-                mock(GitHubIssueCommentSyncService.class),
+                mock(GitHubPullRequestPages.class),
                 sourceWrites,
                 syncProperties,
                 new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),
@@ -974,7 +987,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         issue.setNativeId(9_100L + number);
         issue.setNumber(number);
         issue.setTitle("Issue #" + number);
-        issue.setState(Issue.State.OPEN);
+        issue.setState(GitHubWork.State.OPEN);
         issue.setRepository(repository);
         issue.setProviderId(Objects.requireNonNull(repository.getProviderId()));
         issues.save(issue);

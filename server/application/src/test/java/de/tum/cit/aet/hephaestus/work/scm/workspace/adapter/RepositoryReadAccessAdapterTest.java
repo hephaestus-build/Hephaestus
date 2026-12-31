@@ -14,15 +14,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.Identity
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.FeatureAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.Visibility;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository.FeatureLevels;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
+import de.tum.cit.aet.hephaestus.work.spi.ToolRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess.AvailableMonitor;
 import java.time.Clock;
@@ -46,7 +44,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-12-01T12:00:00Z");
 
     @Mock
-    private RepositoryRepository repositories;
+    private ToolRepositories repositories;
 
     @Mock
     private ToolRepositoryAccess confirmations;
@@ -58,6 +56,21 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     private IdentityProviderLookup providers;
 
     private RepositoryReadAccessAdapter access;
+
+    private static final FeatureLevels WHOLE = new FeatureLevels(Set.of(), Set.of(), null);
+
+    private enum Visibility {
+        PUBLIC,
+        INTERNAL,
+        PRIVATE
+    }
+
+    /** Who reads one feature of a GitLab project. */
+    private enum Level {
+        EVERYONE,
+        MEMBERS,
+        NOBODY
+    }
 
     /** A repository that an available monitor covers, by what its stored copy says. */
     private record Row(
@@ -76,7 +89,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
         PublicRepositoryVisibility visibility = mock(PublicRepositoryVisibility.class);
         when(visibility.maxAgeSeconds()).thenReturn((double) Duration.ofDays(2).toSeconds());
         access = new RepositoryReadAccessAdapter(
-                new RepositoryMonitors(List.of(new SharedToolRepositories(mock(), repositories, mock()))),
+                new RepositoryMonitors(List.of(repositories)),
                 List.of(confirmations),
                 visibility,
                 identities,
@@ -85,7 +98,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     }
 
     private void monitored(Row... rows) {
-        when(repositories.findMonitoredRepositories(WORKSPACE))
+        when(repositories.repositories(WORKSPACE))
                 .thenReturn(Arrays.stream(rows)
                         .map(RepositoryReadAccessAdapterTest::stored)
                         .toList());
@@ -96,28 +109,11 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                         .toList());
     }
 
-    private record Stored(
-            long getId,
-            long getMonitorId,
-            long getConnectionId,
-            long getNativeId,
-            long getProviderId,
-            String getNameWithOwner,
-            @Nullable String getDefaultBranch,
-            boolean getPublicOnProvider,
-            boolean getPrivateOnProvider,
-            @Nullable Instant getReadersListedAt,
-            @Nullable FeatureAccess getIssuesAccess,
-            @Nullable FeatureAccess getMergeRequestsAccess,
-            @Nullable FeatureAccess getRepositoryAccess,
-            @Nullable Instant getFeatureAccessReadAt)
-            implements RepositoryRepository.MonitoredRepositoryRow {}
-
-    private static RepositoryRepository.MonitoredRepositoryRow stored(Row row) {
-        return new Stored(
-                row.id(),
+    private static MonitoredRepository stored(Row row) {
+        return new MonitoredRepository(
                 row.id() * 10,
                 7L,
+                row.id(),
                 row.id() * 100,
                 row.providerId(),
                 "owner/repo-" + row.id(),
@@ -125,10 +121,13 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                 row.isPublic(),
                 row.visibility() == Visibility.PRIVATE,
                 row.readersListedAt(),
-                null,
-                null,
-                null,
-                null);
+                WHOLE);
+    }
+
+    /** A public repository with the number 42 at its provider. */
+    private static MonitoredRepository everyoneReads(long id, long monitorId, long connectionId, long providerId) {
+        return new MonitoredRepository(
+                monitorId, connectionId, id, 42, providerId, "lab/api", null, true, false, null, WHOLE);
     }
 
     @Test
@@ -156,10 +155,8 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldNotLendPublicProofToTheSameNumberOnAnotherServer() {
-        when(repositories.findMonitoredRepositories(WORKSPACE))
-                .thenReturn(List.of(
-                        new Stored(5, 50, 7, 42, 7, "lab/api", null, true, false, null, null, null, null, null),
-                        new Stored(6, 60, 7, 42, 8, "lab/api", null, true, false, null, null, null, null, null)));
+        when(repositories.repositories(WORKSPACE))
+                .thenReturn(List.of(everyoneReads(5, 50, 7, 7), everyoneReads(6, 60, 7, 8)));
         when(confirmations.availableMonitors(WORKSPACE))
                 .thenReturn(List.of(
                         new AvailableMonitor(50, 42, true, 7L, 1L, NOW, NOW, false),
@@ -170,10 +167,8 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldKeepProofOnTheMonitorThatConfirmedTheRepository() {
-        when(repositories.findMonitoredRepositories(WORKSPACE))
-                .thenReturn(List.of(
-                        new Stored(5, 50, 7, 42, 7, "lab/api", null, true, false, null, null, null, null, null),
-                        new Stored(5, 60, 8, 42, 7, "lab/api", null, true, false, null, null, null, null, null)));
+        when(repositories.repositories(WORKSPACE))
+                .thenReturn(List.of(everyoneReads(5, 50, 7, 7), everyoneReads(5, 60, 8, 7)));
         when(confirmations.availableMonitors(WORKSPACE))
                 .thenReturn(List.of(
                         new AvailableMonitor(50, 42, true, 7L, 1L, NOW, NOW, false),
@@ -214,19 +209,6 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
         assertThat(access.confirmedFor(WORKSPACE, 1L)).isEmpty();
     }
 
-    /** A role that the sync could not read proves neither that the account reads the repository nor that it does not. */
-    @Test
-    void shouldKnowNothingWhenTheListingNamesTheAccountWithAnUnknownRole() {
-        RepositoryCollaboratorRepository collaborators = mock();
-        when(collaborators.findReadByAll(any(), eq(7L), any(), any(), anyLong()))
-                .thenAnswer(call ->
-                        call.<Set<Permission>>getArgument(3).contains(Permission.UNKNOWN) ? List.of(5L) : List.of());
-        var tool = new SharedToolRepositoryAccess(mock(), mock(), collaborators, mock(), mock());
-
-        assertThat(tool.readByEveryCollaborator(List.of(5L), 7L, IdentityProviderType.GITHUB, Set.of(101L)))
-                .isEmpty();
-    }
-
     /**
      * A private repository has one source: the workspace's listing of its readers. Its collaborator list, however
      * recent, decides nothing, and neither does the provider's answer for a repository of another provider.
@@ -265,37 +247,39 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
         for (var selected : Feature.values()) {
             var others = EnumSet.complementOf(EnumSet.of(selected));
             var required = Set.of(selected);
-            gitLabProject(selected, FeatureAccess.PRIVATE, NOW);
+            gitLabProject(selected, Level.MEMBERS, NOW);
             assertThat(access.features(WORKSPACE, 1).get(key)).isEqualTo(Feature.ALL);
             assertThat(access.features(WORKSPACE, 2).get(key)).isEqualTo(others);
             assertThat(access.proof(WORKSPACE, 7, 5, 1, required)).isPresent();
             assertThat(access.proof(WORKSPACE, 7, 5, 2, required)).isEmpty();
             assertThat(access.proof(WORKSPACE, 7, 5, 2, others)).isPresent();
 
-            for (var unavailable : Arrays.asList(FeatureAccess.DISABLED, null)) {
-                gitLabProject(selected, unavailable, NOW);
-                assertThat(access.features(WORKSPACE, 1).get(key)).isEqualTo(others);
-                assertThat(access.features(WORKSPACE, 2).get(key)).isEqualTo(others);
-                assertThat(access.proof(WORKSPACE, 7, 5, 1, required)).isEmpty();
-                assertThat(access.proof(WORKSPACE, 7, 5, 2, others)).isPresent();
-                assertThat(access.confirmedMonitors(WORKSPACE, 7, () -> List.of(2L)))
-                        .containsExactly(50L);
-                assertThat(access.confirmedForAll(WORKSPACE, List.of(5L), () -> List.of(2L)))
-                        .containsExactly(5L);
-            }
+            gitLabProject(selected, Level.NOBODY, NOW);
+            assertThat(access.features(WORKSPACE, 1).get(key)).isEqualTo(others);
+            assertThat(access.features(WORKSPACE, 2).get(key)).isEqualTo(others);
+            assertThat(access.proof(WORKSPACE, 7, 5, 1, required)).isEmpty();
+            assertThat(access.proof(WORKSPACE, 7, 5, 2, others)).isPresent();
+            assertThat(access.confirmedMonitors(WORKSPACE, 7, () -> List.of(2L)))
+                    .containsExactly(50L);
+            assertThat(access.confirmedForAll(WORKSPACE, List.of(5L), () -> List.of(2L)))
+                    .containsExactly(5L);
         }
-        gitLabProject(Feature.ISSUES, FeatureAccess.ENABLED, NOW.minus(Duration.ofDays(2)));
+        gitLabProject(Feature.ISSUES, Level.EVERYONE, NOW.minus(Duration.ofDays(2)));
         assertThat(access.features(WORKSPACE, 1)).isEmpty();
-        gitLabProject(Feature.ISSUES, FeatureAccess.ENABLED, NOW.plusSeconds(1));
+        gitLabProject(Feature.ISSUES, Level.EVERYONE, NOW.plusSeconds(1));
         assertThat(access.features(WORKSPACE, 2)).isEmpty();
     }
 
-    private void gitLabProject(Feature selected, @Nullable FeatureAccess level, Instant at) {
-        when(repositories.findMonitoredRepositories(WORKSPACE))
-                .thenReturn(List.of(new Stored(
-                        5,
+    private void gitLabProject(Feature selected, Level level, Instant at) {
+        var others = EnumSet.complementOf(EnumSet.of(selected));
+        var everyone = EnumSet.copyOf(others);
+        if (level == Level.EVERYONE) everyone.add(selected);
+        var members = level == Level.MEMBERS ? Set.of(selected) : Set.<Feature>of();
+        when(repositories.repositories(WORKSPACE))
+                .thenReturn(List.of(new MonitoredRepository(
                         50,
                         7,
+                        5,
                         42,
                         7,
                         "owner/repo",
@@ -303,10 +287,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                         true,
                         false,
                         NOW,
-                        selected == Feature.ISSUES ? level : FeatureAccess.ENABLED,
-                        selected == Feature.CHANGES ? level : FeatureAccess.ENABLED,
-                        selected == Feature.FILES ? level : FeatureAccess.ENABLED,
-                        at)));
+                        new FeatureLevels(everyone, members, at))));
     }
 
     private static IdentityView link(long providerId, String providerUserKey) {

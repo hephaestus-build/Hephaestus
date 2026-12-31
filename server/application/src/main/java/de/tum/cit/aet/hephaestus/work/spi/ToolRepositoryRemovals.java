@@ -22,6 +22,16 @@ interface ToolRepositoryRemovals {
 
     void remove(long workspaceId, long monitorId);
 
+    /**
+     * Claims the stored repository for its deletion, and answers false if this tool stores none with this id. The claim
+     * keeps new uses out until the transaction ends. It never waits, because the caller already holds removed items that
+     * a running event can need: a refused claim throws and rolls the whole removal back.
+     */
+    boolean claimForDeletion(long repositoryId);
+
+    /** Deletes the stored repository, which the caller claimed in this transaction. */
+    void delete(long repositoryId);
+
     /** Removes the monitors of this connection, or of the whole workspace for null. */
     void clear(long workspaceId, @Nullable Long connectionId);
 }

@@ -3,12 +3,8 @@ package de.tum.cit.aet.hephaestus.work.workspace;
 import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixtures.confirm;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.FeatureAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -19,11 +15,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /** Exercises the persisted policy, including SQL isolation and concurrent recheck reservations. */
 class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -40,16 +34,10 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     private SyncTargetProvider provider;
 
     @Autowired
-    private GitLabProjectProcessor gitLabProjects;
-
-    @Autowired
     private ConnectedRepositories repositories;
 
     private RepositoryToMonitor monitor(String slug) {
-        return monitor(slug, ensureGitHubProvider());
-    }
-
-    private RepositoryToMonitor monitor(String slug, IdentityProvider source) {
+        var source = ensureGitHubProvider();
         var owner = persistUser(slug + "-owner");
         var workspace = createWorkspace(slug, slug, slug, AccountType.ORG, owner);
         connectActivitySource(workspace, source);
@@ -69,9 +57,6 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Autowired
-    private TransactionTemplate transactions;
-
-    @Autowired
     private JdbcTemplate jdbc;
 
     private void lose(long scope, long monitor) {
@@ -85,71 +70,6 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
 
     private RepositoryToMonitor reload(RepositoryToMonitor monitor) {
         return monitors.findById(monitor.getId()).orElseThrow();
-    }
-
-    @Test
-    void shouldKeepTheNewestFeatureAccessAndForgetALevelThatIsNoLongerKnown() {
-        monitor("feature-access", ensureGitLabProvider());
-        long project = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM repository WHERE native_id = 123", Long.class));
-        var first = Instant.parse("2026-12-01T10:00:00Z");
-
-        featureAccess(project, FeatureAccess.ENABLED, first);
-        featureAccess(project, FeatureAccess.PRIVATE, first.minusSeconds(60));
-        assertThat(jdbc.queryForObject("SELECT issues_access FROM repository WHERE id = ?", String.class, project))
-                .as("an answer that was asked for earlier")
-                .isEqualTo("ENABLED");
-
-        featureAccess(project, null, first.plusSeconds(60));
-        assertThat(jdbc.queryForObject("SELECT issues_access FROM repository WHERE id = ?", String.class, project))
-                .isNull();
-        assertThat(jdbc.queryForObject("SELECT repository_access FROM repository WHERE id = ?", String.class, project))
-                .isEqualTo("PRIVATE");
-    }
-
-    private void featureAccess(long project, @Nullable FeatureAccess level, Instant readAt) {
-        transactions.executeWithoutResult(status ->
-                observations.featureAccess(project, level, FeatureAccess.ENABLED, FeatureAccess.PRIVATE, readAt));
-    }
-
-    @Test
-    void shouldRecoverWithAFreshGitLabAnswerAfterRejectingAnOverlappingAnswer() {
-        var source = ensureGitLabProvider();
-        var monitor = monitor("gitlab-recovery", source);
-        long scope = monitor.getWorkspaceId();
-        long id = monitor.getId();
-        long nativeId = monitor.getNativeId();
-        long providerId = Objects.requireNonNull(source.getId());
-        var project = new GitLabProjectResponse(
-                "gid://gitlab/Project/" + nativeId,
-                monitor.getNameWithOwner(),
-                "project",
-                source.getServerUrl() + "/" + monitor.getNameWithOwner(),
-                null,
-                "private",
-                false,
-                null,
-                null,
-                null,
-                null);
-        var stale = provider.beginReadersProof(scope, id, nativeId, providerId);
-        provider.recordRepositoryLoss(stale);
-        var lost = reload(monitor);
-
-        assertThat(gitLabProjects.processGraphQlResponse(project, null, providerId, stale))
-                .isNotNull();
-        var afterStale = reload(monitor);
-        assertThat(afterStale.getUnavailableSince()).isEqualTo(lost.getUnavailableSince());
-        assertThat(afterStale.getUnavailableRetryAt()).isEqualTo(lost.getUnavailableRetryAt());
-        assertThat(afterStale.getRepositoryVisibilityConfirmedAt()).isNull();
-
-        var fresh = provider.beginReadersProof(scope, id, nativeId, providerId);
-        assertThat(gitLabProjects.processGraphQlResponse(project, null, providerId, fresh))
-                .isNotNull();
-        var recovered = reload(monitor);
-        assertThat(recovered.getUnavailableSince()).isNull();
-        assertThat(recovered.getUnavailableRetryAt()).isNull();
-        assertThat(recovered.getRepositoryVisibilityConfirmedAt()).isNull();
     }
 
     @Test

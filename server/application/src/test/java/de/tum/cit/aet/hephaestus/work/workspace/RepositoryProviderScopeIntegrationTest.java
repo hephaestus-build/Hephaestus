@@ -51,6 +51,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuedependency.GitLab
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabDeletionSweepService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabRepositorySync;
@@ -546,10 +547,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         var kept = stoppedProjects.getStoppedProjects(own.getId(), connection.getId());
         assertThat(kept)
                 .singleElement()
-                .satisfies(project -> assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(root)));
+                .satisfies(project -> assertThat(project.itemId()).isEqualTo(root));
 
         stoppedProjects.removeStoppedProject(
-                own.getId(), connection.getId(), root, kept.getFirst().stopReceipt());
+                own.getId(), connection.getId(), NATIVE_ID, kept.getFirst().receipt());
         assertThat(repositories.findById(stopped.getId())).isEmpty();
         var answers = new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID)));
         when(clients.forScope(eq(own.getId()), any())).thenReturn(projectClient(origin, answers));
@@ -1643,6 +1644,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         var repositorySync = new GitLabRepositorySync(
                 syncTargets,
                 repositories,
+                beans.getBean(ProjectRepository.class),
                 mock(GitLabGraphQlClientProvider.class),
                 beans.getBean(RepositorySources.class),
                 projectSync,

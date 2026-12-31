@@ -81,8 +81,8 @@ class RecoveryJournal {
             jdbc.queryForObject(
                     """
                     SELECT setval('%1$s', GREATEST(?, (SELECT last_value FROM %1$s),
-                        (SELECT COALESCE(max(id), 0) FROM public.%2$s)) + ?)
-                    """.formatted(sequence.sequence(), sequence.table()),
+                        (%2$s)) + ?)
+                    """.formatted(sequence.sequence(), sequence.highestStored()),
                     Long.class,
                     highest.getOrDefault(sequence, 0L),
                     ID_MARGIN);

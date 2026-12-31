@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.Reposito
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.Credential;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.Observations;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.PublicProofs;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.RepositoryReads;
@@ -26,7 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Stores an authenticated provider observation, including its access decision and shared metadata. */
 @Service
-public class RepositoryObservationStore implements Observations {
+public class RepositoryObservationStore {
 
     public enum Kind {
         PUBLIC,
@@ -122,7 +121,6 @@ public class RepositoryObservationStore implements Observations {
         return queries.databaseTime();
     }
 
-    @Override
     @Transactional(readOnly = true)
     public RepositoryReads capture(long workspace, long provider, long connectionId, @Nullable Long monitor) {
         var capture = sources.capture(workspace, provider, connectionId);
@@ -152,7 +150,6 @@ public class RepositoryObservationStore implements Observations {
         return new RepositoryReads(workspace, provider, source.observedAt(), Map.copyOf(reads), credential);
     }
 
-    @Override
     @Transactional
     public void recordLoss(ReadersRead read) {
         apply(read, Observation.notFound());

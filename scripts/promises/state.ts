@@ -286,7 +286,7 @@ export async function stoppedProject(workspace: TeamWorkspace): Promise<void> {
 			INSERT INTO item_connection (item_id, workspace_id, connection_id, source_tool)
 			SELECT id, workspace_id, $4, source_tool FROM kept
 		)
-		INSERT INTO stopped_repository (workspace_id, connection_id, provider_id, native_id, receipt)
+		INSERT INTO gitlab.stopped_project (workspace_id, connection_id, provider_id, native_id, receipt)
 		SELECT $2, $4, provider_id, native_id, gen_random_uuid() FROM project`,
 		[
 			500_000_000 + Number(workspace.id),

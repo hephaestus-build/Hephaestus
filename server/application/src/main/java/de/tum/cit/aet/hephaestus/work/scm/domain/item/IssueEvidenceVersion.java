@@ -1,16 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProgress;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.StoredComment;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -19,62 +18,63 @@ import org.springframework.stereotype.Component;
 @Component
 public class IssueEvidenceVersion {
 
-    private final IssueCommentRepository comments;
+    private final StoredWorkReader stored;
     private final DeliveredIssueCommentLookup deliveredComments;
-    private final IssueRepository issues;
 
-    public IssueEvidenceVersion(
-            IssueCommentRepository comments, DeliveredIssueCommentLookup deliveredComments, IssueRepository issues) {
-        this.comments = comments;
+    public IssueEvidenceVersion(StoredWorkReader stored, DeliveredIssueCommentLookup deliveredComments) {
+        this.stored = stored;
         this.deliveredComments = deliveredComments;
-        this.issues = issues;
     }
 
     /**
      * The comments an issue review reads, as stored: non-empty, not Hephaestus's own, oldest first.
      */
-    public List<StoredComment> reviewedComments(long issueId) {
+    public List<StoredMessage> reviewedComments(long issueId) {
         Set<Long> deliveredIds = deliveredComments.findForIssue(issueId, ScmItemEvents.ISSUE);
-        return comments.findStoredByIssueId(issueId).stream()
-                .filter(comment -> !deliveredIds.contains(comment.getNativeId()))
+        return stored.messages(issueId).reversed().stream()
+                .filter(comment -> comment.body() != null && !comment.body().isBlank())
+                .filter(comment -> !deliveredIds.contains(comment.nativeId()))
                 .toList();
     }
 
-    public ItemVersion of(ScmEventPayload.IssueData issue) {
+    /** The version of the issue as stored now. */
+    public ItemVersion of(long issueId) {
+        return of(stored.issue(issueId).orElseThrow(ScmItemAccess::gone));
+    }
 
-        List<@Nullable String> discussion = new ArrayList<>();
-        for (StoredComment comment : reviewedComments(issue.id())) {
-            discussion.add(String.valueOf(comment.getNativeId()));
-            discussion.add(comment.getAuthorLogin());
-            discussion.add(text(comment.getCreatedAt()));
-            discussion.add(text(comment.getUpdatedAt()));
-            discussion.add(comment.getBody());
-        }
+    public ItemVersion of(StoredIssue issue) {
+        var work = issue.work();
         List<@Nullable String> parts = new ArrayList<>();
-        parts.add(issue.title());
-        parts.add(issue.body());
-        parts.add(issue.state().name());
+        parts.add(work.title());
+        parts.add(work.body());
+        parts.add(work.state() == null ? null : work.state().name());
         parts.add(issue.stateReason());
-        parts.add(issue.issueType());
-        parts.add(issue.milestone());
-        parts.addAll(issue.labels().stream().sorted().toList());
+        parts.add(issue.type());
+        parts.add(work.milestone());
+        parts.addAll(work.labels().stream().sorted().toList());
         parts.add(null);
-        parts.addAll(issue.assignees().stream().sorted().toList());
+        parts.addAll(work.assignees().stream()
+                .map(User::getLogin)
+                .filter(Objects::nonNull)
+                .sorted()
+                .toList());
         parts.add(null);
-        parts.addAll(discussion);
-        issues.findByIdWithRepository(issue.id()).ifPresent(stored -> {
-            var children = stored.getSubIssuesTotal() == null || stored.getSubIssuesCompleted() == null
-                    ? issues.countChildrenByParentIssueId(issue.id(), Issue.State.CLOSED)
-                    : null;
-            var progress = IssueProgress.of(stored, children);
-            if (progress.source() != null) {
-                parts.add(null);
-                parts.add("subIssues");
-                parts.add(progress.source());
-                parts.add(String.valueOf(progress.total()));
-                parts.add(String.valueOf(progress.completed()));
-            }
-        });
+        for (var comment : reviewedComments(work.id())) {
+            var author = comment.author();
+            parts.add(String.valueOf(comment.nativeId()));
+            parts.add(author == null ? null : author.getLogin());
+            parts.add(text(comment.createdAt()));
+            parts.add(text(comment.updatedAt()));
+            parts.add(comment.body());
+        }
+        var children = issue.children();
+        if (children != null) {
+            parts.add(null);
+            parts.add("subIssues");
+            parts.add(children.source());
+            parts.add(String.valueOf(children.total()));
+            parts.add(String.valueOf(children.completed()));
+        }
         return ScmVersion.ofContentDigest(parts.toArray(String[]::new));
     }
 

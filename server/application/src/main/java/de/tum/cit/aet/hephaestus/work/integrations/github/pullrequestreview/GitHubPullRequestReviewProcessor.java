@@ -1,24 +1,17 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.BaseGitHubProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubMisfiledWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestParents;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.dto.GitHubPullRequestReviewEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
@@ -53,7 +46,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
     private final PullRequestReviewRepository reviewRepository;
     private final PullRequestRepository prRepository;
     private final ApplicationEventPublisher eventPublisher;
-    private final GitHubMisfiledWork misfiledWork;
+    private final GitHubPullRequestParents pullRequestParents;
 
     public GitHubPullRequestReviewProcessor(
             PullRequestReviewRepository reviewRepository,
@@ -61,12 +54,12 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
             UserRepository userRepository,
             GitHubUserProcessor gitHubUserProcessor,
             ApplicationEventPublisher eventPublisher,
-            GitHubMisfiledWork misfiledWork) {
+            GitHubPullRequestParents pullRequestParents) {
         super(userRepository, null, null, gitHubUserProcessor);
         this.reviewRepository = reviewRepository;
         this.prRepository = prRepository;
         this.eventPublisher = eventPublisher;
-        this.misfiledWork = misfiledWork;
+        this.pullRequestParents = pullRequestParents;
     }
 
     /**
@@ -135,72 +128,13 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
             return null;
         }
 
-        // Use repository ID + PR number for lookup - these are stable across GraphQL and webhooks.
-        // Do NOT use prDto.getDatabaseId() as the ID format may differ between API sources.
-        PullRequest pr = prRepository
-                .findForUpdateByRepositoryIdAndNumber(context.repository().getId(), prDto.number())
-                .orElse(null);
-
-        // A row filed under another repository holds the pull request's id; a stub here would collide with it.
-        Long prId = prDto.getDatabaseId();
-        if (pr == null && prId != null) {
-            var relocation = misfiledWork.relocate(
-                    Objects.requireNonNull(context.repository()),
-                    Objects.requireNonNull(context.providerId(), "Review processing requires a provider"),
-                    prId,
-                    prDto.number(),
-                    "PULL_REQUEST",
-                    ScmItemEvents.PULL_REQUEST);
-            if (relocation == GitHubMisfiledWork.Outcome.SKIPPED) return null;
-            if (relocation == GitHubMisfiledWork.Outcome.MOVED)
-                pr = prRepository
-                        .findByRepositoryIdAndNumber(context.repository().getId(), prDto.number())
-                        .orElse(null);
-        }
-
-        // If parent doesn't exist, create a minimal entity from webhook data
+        PullRequest pr = pullRequestParents.store(prDto, context);
         if (pr == null) {
-            pr = createMinimalPullRequest(prDto, context);
-            if (pr == null) {
-                log.warn(
-                        "Skipped review processing: reason=failedToCreateParent, prNumber={}, reviewId={}",
-                        prDto.number(),
-                        dto.id());
-                return null;
-            }
-        } else if (pr.getHeadRefOid() == null && !ProviderStateVersion.isOlder(prDto.updatedAt(), pr.getUpdatedAt())) {
-            // A comment stored the pull request without its branches, and a review without them has no version. The
-            // update time stays: if it is before this payload, an event or a sync with the time of the payload still
-            // completes the row.
-            setReviewedWork(pr, prDto);
-            pr = prRepository.save(pr);
+            log.warn("Skipped review processing: reason=noParent, prNumber={}, reviewId={}", prDto.number(), dto.id());
+            return null;
         }
 
         return processReviewInternal(dto, pr, context);
-    }
-
-    /** The work as the payload of its review states it: all of the work that the version of the review names. */
-    private void setReviewedWork(PullRequest pr, GitHubPullRequestDTO dto) {
-        // A trigger discards the words of an erased author, but this entity would carry them into the retained
-        // evidence.
-        if (!pr.isAuthoredTextErased()) {
-            pr.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
-            pr.setBody(sanitize(dto.body()));
-        }
-        pr.setState(convertState(Objects.requireNonNullElse(dto.state(), "OPEN")));
-        pr.observeNativeState(dto.state(), Instant.now());
-        pr.setDraft(dto.isDraft());
-        pr.setMerged(dto.isMerged());
-        pr.setMergedAt(dto.mergedAt());
-        pr.setClosedAt(dto.closedAt());
-        if (dto.head() != null) {
-            pr.setHeadRefName(dto.head().ref());
-            pr.setHeadRefOid(dto.head().sha());
-        }
-        if (dto.base() != null) {
-            pr.setBaseRefName(dto.base().ref());
-            pr.setBaseRefOid(dto.base().sha());
-        }
     }
 
     /**
@@ -235,9 +169,9 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
                         review.setUpdatedAt(dismissedAt);
                     }
                     review = reviewRepository.save(review);
-                    ScmEventPayload.ReviewData.from(review)
+                    GitHubPayloads.reviewData(review)
                             .ifPresent(reviewData -> eventPublisher.publishEvent(
-                                    new ScmDomainEvent.ReviewDismissed(reviewData, EventContext.from(context))));
+                                    new ScmDomainEvent.ReviewDismissed(reviewData, context.event())));
                     log.debug("Dismissed review: nativeId={}", reviewNativeId);
                 });
     }
@@ -285,14 +219,14 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
             review.setUpdatedAt(dto.updatedAt());
         }
         PullRequestReview saved = reviewRepository.save(review);
-        ScmEventPayload.ReviewData.from(saved).ifPresent(reviewData -> {
+        GitHubPayloads.reviewData(saved).ifPresent(reviewData -> {
             if (!wasSubmitted
                     && saved.getSubmittedAt() != null
                     && saved.getState() != PullRequestReview.State.PENDING) {
-                eventPublisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(reviewData, EventContext.from(context)));
+                eventPublisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(reviewData, context.event()));
             } else {
-                eventPublisher.publishEvent(new ScmDomainEvent.ReviewEdited(
-                        reviewData, Set.of("body", "state"), EventContext.from(context)));
+                eventPublisher.publishEvent(
+                        new ScmDomainEvent.ReviewEdited(reviewData, Set.of("body", "state"), context.event()));
             }
         });
         log.debug("Updated review: reviewId={}", dto.id());
@@ -329,7 +263,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
         }
 
         PullRequestReview saved = reviewRepository.save(review);
-        var reviewDataOpt = ScmEventPayload.ReviewData.from(saved);
+        var reviewDataOpt = GitHubPayloads.reviewData(saved);
         if (reviewDataOpt.isPresent()) {
             var reviewData = reviewDataOpt.get();
             log.debug(
@@ -339,10 +273,10 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
                     context.scopeId(),
                     reviewData.authorId(),
                     reviewData.repositoryId());
-            eventPublisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(reviewData, EventContext.from(context)));
+            eventPublisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(reviewData, context.event()));
         } else {
             log.warn(
-                    "ReviewData.from() returned empty - no event published: reviewId={}, prId={}, prIsNull={}",
+                    "GitHubPayloads.reviewData() returned empty - no event published: reviewId={}, prId={}, prIsNull={}",
                     saved.getId(),
                     saved.getPullRequest() != null ? saved.getPullRequest().getId() : "null",
                     saved.getPullRequest() == null);
@@ -366,89 +300,6 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
             default -> {
                 log.warn("Unknown review state '{}', using UNKNOWN", state);
                 yield PullRequestReview.State.UNKNOWN;
-            }
-        };
-    }
-
-    // Private Helper Methods
-
-    /**
-     * Creates a minimal PullRequest entity from webhook data.
-     * <p>
-     * This method is called when a review webhook arrives before the parent PR exists.
-     * We create a "stub" entity with the data available in the webhook payload. The full
-     * entity will be populated later by the proper PR webhook or GraphQL sync.
-     * <p>
-     * <b>Hydration Strategy:</b> Stubs rely on natural hydration through:
-     * <ol>
-     *   <li>The pull_request webhook (typically arrives within seconds)</li>
-     *   <li>The scheduled GraphQL sync (safety net for missed webhooks)</li>
-     * </ol>
-     *
-     * @param dto the PR DTO from the webhook payload
-     * @param context the processing context with repository information
-     * @return the created PullRequest entity, or null if creation failed
-     */
-    @Nullable
-    private PullRequest createMinimalPullRequest(GitHubPullRequestDTO dto, ProcessingContext context) {
-        Repository repository = context.repository();
-        if (repository == null) {
-            log.warn("Cannot create parent PR: reason=noRepository, prId={}", dto.getDatabaseId());
-            return null;
-        }
-
-        Long prId = dto.getDatabaseId();
-        if (prId == null) {
-            return null;
-        }
-
-        PullRequest pr = new PullRequest();
-        pr.setNativeId(prId);
-        pr.setProviderId(Objects.requireNonNull(context.providerId()));
-        pr.setNumber(dto.number());
-        pr.setHtmlUrl(dto.htmlUrl());
-        pr.setCreatedAt(dto.createdAt());
-        pr.setUpdatedAt(dto.updatedAt());
-        pr.setLocked(dto.locked());
-        // The payload of a review has no counts: PullRequest#countsKnown stays false until a sync or an event of the
-        // pull request brings them.
-        pr.setCommentsCount(dto.commentsCount());
-        pr.setRepository(repository);
-        pr.setLastSyncAt(Instant.now());
-
-        setReviewedWork(pr, dto);
-
-        // Link author
-        if (dto.author() != null) {
-            User author = findOrCreateAuthor(dto.author(), Objects.requireNonNull(context.providerId()));
-            pr.setAuthor(author);
-        }
-
-        PullRequest saved = prRepository.save(pr);
-        log.info(
-                "Created stub PullRequest from review webhook (will be hydrated by PR webhook or sync): prId={}, prNumber={}, repoName={}",
-                saved.getId(),
-                saved.getNumber(),
-                repository.getNameWithOwner());
-        return saved;
-    }
-
-    /**
-     * Converts a GitHub API state string to Issue.State enum.
-     */
-    private Issue.State convertState(String state) {
-        if (state == null) {
-            log.warn(
-                    "PR state is null when creating stub from review webhook, defaulting to OPEN. This may indicate missing data in webhook payload.");
-            return Issue.State.OPEN;
-        }
-        return switch (state.toUpperCase(Locale.ROOT)) {
-            case "OPEN" -> Issue.State.OPEN;
-            case "CLOSED" -> Issue.State.CLOSED;
-            case "MERGED" -> Issue.State.MERGED;
-            default -> {
-                log.warn("Unknown PR state '{}' when creating stub from review webhook, defaulting to OPEN", state);
-                yield Issue.State.OPEN;
             }
         };
     }

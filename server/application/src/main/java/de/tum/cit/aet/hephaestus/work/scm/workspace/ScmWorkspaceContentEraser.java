@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.contract.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
@@ -47,7 +46,6 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
     private final WorkspaceProviderAccounts providerAccounts;
     private final WorkspaceMirrorSources sources;
     private final RepositoryMonitors monitors;
-    private final RepositoryRepository repositoryRepository;
     private final UnusedRepositories unusedRepositories;
     private final TeamRepository teamRepository;
     private final OrganizationMirrorEraser organizationMirror;
@@ -62,7 +60,6 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
             WorkspaceOrganizationLookup organizations,
             WorkspaceMirrorSources sources,
             RepositoryMonitors monitors,
-            RepositoryRepository repositoryRepository,
             UnusedRepositories unusedRepositories,
             TeamRepository teamRepository,
             OrganizationMirrorEraser organizationMirror,
@@ -74,7 +71,6 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
         this.organizations = organizations;
         this.sources = sources;
         this.monitors = monitors;
-        this.repositoryRepository = repositoryRepository;
         this.unusedRepositories = unusedRepositories;
         this.teamRepository = teamRepository;
         this.organizationMirror = organizationMirror;
@@ -169,11 +165,10 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
         int erased = 0;
         int shared = 0;
         for (Long repositoryId : repositoryIds) {
-            unusedRepositories.deleteIfUnused(repositoryId);
-            if (repositoryRepository.existsById(repositoryId)) {
-                shared++;
-            } else {
+            if (unusedRepositories.deleteIfUnused(repositoryId)) {
                 erased++;
+            } else {
+                shared++;
             }
         }
 

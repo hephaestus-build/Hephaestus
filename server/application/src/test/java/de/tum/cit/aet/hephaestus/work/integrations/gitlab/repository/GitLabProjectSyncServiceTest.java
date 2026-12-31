@@ -27,14 +27,14 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectFeatureAccess;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore.Result;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Projects;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.Credential;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.RepositoryReads;
@@ -82,16 +82,13 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
     private GitLabGraphQlResponseHandler responseHandler;
 
     @Mock
-    private GitLabProjectProcessor projectProcessor;
-
-    @Mock
-    private GitLabGroupProcessor groupProcessor;
+    private Projects projects;
 
     @Mock
     private IdentityProviderLookup identityProviders;
 
     @Mock
-    private RepositoryObservationStore observations;
+    private ProjectObservationStore observations;
 
     private static final String SERVER = "https://gitlab.com";
 
@@ -128,8 +125,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         return new GitLabProjectSyncService(
                 graphQlClientProvider,
                 responseHandler,
-                projectProcessor,
-                groupProcessor,
+                projects,
                 gitLabProperties,
                 identityProviders,
                 projectAdmission,
@@ -244,9 +240,9 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
             @Nullable String issues,
             @Nullable String mergeRequests,
             @Nullable String files,
-            Repository.@Nullable FeatureAccess storedIssues,
-            Repository.@Nullable FeatureAccess storedMergeRequests,
-            Repository.@Nullable FeatureAccess storedFiles) {
+            @Nullable ProjectFeatureAccess storedIssues,
+            @Nullable ProjectFeatureAccess storedMergeRequests,
+            @Nullable ProjectFeatureAccess storedFiles) {
         var read = new GitLabProjectAdmission.ProjectRead(originalConnection, 11L, 42L, 7L);
         when(observations.databaseTime()).thenReturn(Instant.EPOCH);
         doAnswer(invocation -> {
@@ -374,18 +370,18 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
 
         @Test
         void nullProjectPath_returnsEmpty() {
-            Optional<Repository> result = service.syncProject(1L, SERVER, null);
+            Optional<Project> result = service.syncProject(1L, SERVER, null);
             assertThat(result).isEmpty();
         }
 
         @Test
         void blankProjectPath_returnsEmpty() {
-            Optional<Repository> result = service.syncProject(1L, SERVER, "  ");
+            Optional<Project> result = service.syncProject(1L, SERVER, "  ");
             assertThat(result).isEmpty();
         }
 
         @Test
-        void successfulSync_returnsRepositoryWithGroup() {
+        void successfulSync_returnsTheStoredProject() {
             var groupData = new GitLabGroupResponse(
                     "gid://gitlab/Group/42",
                     "my-org",
@@ -410,63 +406,26 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
 
             mockGraphQlProjectResponse(projectData);
 
-            Organization org = new Organization();
-            org.setId(42L);
-            when(groupProcessor.processId(any(GitLabGroupResponse.class), anyLong()))
-                    .thenReturn(org.getId());
-
-            Repository repo = new Repository();
+            Project repo = new Project();
             repo.setId(123L);
-            repo.setNameWithOwner("my-org/my-project");
-            when(projectProcessor.processGraphQlResponse(any(), any(), anyLong(), any()))
-                    .thenReturn(new Result(true, repo));
+            repo.setPathWithNamespace("my-org/my-project");
+            when(projects.store(any(), anyLong(), any())).thenReturn(new Result(true, repo));
 
-            Optional<Repository> result = service.syncProject(1L, SERVER, "my-org/my-project");
+            Optional<Project> result = service.syncProject(1L, SERVER, "my-org/my-project");
 
             assertThat(result).isPresent();
             assertThat(result.get().getId()).isEqualTo(123L);
-            verify(groupProcessor).processId(groupData, TEST_PROVIDER_ID);
-            verify(projectProcessor).processGraphQlResponse(eq(projectData), eq(org.getId()), anyLong(), any());
-        }
-
-        @Test
-        void projectWithoutGroup_syncsWithNullOrg() {
-            originalConnection = GitLabAdmissionTestFixtures.connection(projectAdmission, 1L, TEST_PROVIDER_ID, "user");
-            var projectData = new GitLabProjectResponse(
-                    "gid://gitlab/Project/456",
-                    "user/personal-project",
-                    "personal-project",
-                    "https://gitlab.com/user/personal-project",
-                    null,
-                    "private",
-                    false,
-                    null,
-                    null,
-                    null, // no group
-                    null);
-
-            mockGraphQlProjectResponse(projectData);
-
-            Repository repo = new Repository();
-            repo.setId(456L);
-            when(projectProcessor.processGraphQlResponse(any(), any(), anyLong(), any()))
-                    .thenReturn(new Result(true, repo));
-
-            Optional<Repository> result = service.syncProject(1L, SERVER, "user/personal-project");
-
-            assertThat(result).isPresent();
-            verify(groupProcessor, never()).processId(any(), anyLong());
-            verify(projectProcessor).processGraphQlResponse(eq(projectData), eq(null), anyLong(), any());
+            verify(projects).store(eq(projectData), eq(TEST_PROVIDER_ID), any());
         }
 
         @Test
         void projectNotFound_returnsEmpty() {
             mockGraphQlProjectResponse(null);
 
-            Optional<Repository> result = service.syncProject(1L, SERVER, "non-existent/project");
+            Optional<Project> result = service.syncProject(1L, SERVER, "non-existent/project");
 
             assertThat(result).isEmpty();
-            verify(projectProcessor, never()).processGraphQlResponse(any(), any(), anyLong(), any());
+            verify(projects, never()).store(any(), anyLong(), any());
         }
 
         @Test
@@ -487,49 +446,16 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
             when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
             when(requestSpec.execute()).thenReturn(Mono.just(invalidResponse));
 
-            Optional<Repository> result = service.syncProject(1L, SERVER, "my-org/my-project");
+            Optional<Project> result = service.syncProject(1L, SERVER, "my-org/my-project");
 
             assertThat(result).isEmpty();
-        }
-
-        @Test
-        void groupProcessorReturnsNull_abortsSync() {
-            var groupData = new GitLabGroupResponse(
-                    "gid://gitlab/Group/42",
-                    "my-org",
-                    "My Org",
-                    null,
-                    "https://gitlab.com/my-org",
-                    null,
-                    "public",
-                    null);
-            var projectData = new GitLabProjectResponse(
-                    "gid://gitlab/Project/789",
-                    "my-org/proj",
-                    "proj",
-                    "https://gitlab.com/my-org/proj",
-                    null,
-                    "public",
-                    false,
-                    null,
-                    null,
-                    groupData,
-                    null);
-
-            mockGraphQlProjectResponse(projectData);
-            when(groupProcessor.processId(any(), anyLong())).thenReturn(null); // group processor rejects
-
-            Optional<Repository> result = service.syncProject(1L, SERVER, "my-org/proj");
-
-            assertThat(result).isEmpty();
-            verify(projectProcessor, never()).processGraphQlResponse(any(), any(), anyLong(), any());
         }
 
         @Test
         void shouldReturnEmptyWhenTheRequestThrows() {
             when(graphQlClientProvider.forScope(any(), any())).thenThrow(new RuntimeException("connection refused"));
 
-            Optional<Repository> result = service.syncProject(1L, SERVER, "my-org/my-project");
+            Optional<Project> result = service.syncProject(1L, SERVER, "my-org/my-project");
 
             assertThat(result).isEmpty();
         }

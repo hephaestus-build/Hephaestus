@@ -4,22 +4,21 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjects;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter.Discovery;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -38,7 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Callers hand in projects as GitLab reported them, so a monitor is matched by the project's id, not by the path it
  * had when it was created: a project renamed or moved inside the group keeps its one monitor, with its sync state,
- * under the new path, and a second monitor of this workspace for the same project is merged into it.
+ * under the new path.
  */
 @Component
 public class GitLabRepositoryMonitors {
@@ -46,9 +45,9 @@ public class GitLabRepositoryMonitors {
     private static final Logger log = LoggerFactory.getLogger(GitLabRepositoryMonitors.class);
 
     private final WorkspaceScopeFilter workspaceScopeFilter;
-    private final WorkspaceRepositoryMonitors monitors;
-    private final RepositoryMonitorCommands monitorCommands;
-    private final RepositoryRepository repositoryRepository;
+    private final ConnectedProjectRepository connected;
+    private final ConnectedProjects connecting;
+    private final ProjectRepository projects;
     private final WorkspaceSyncStates states;
     private final ConnectionLocks locks;
     private final SyncRunFence fence;
@@ -59,9 +58,9 @@ public class GitLabRepositoryMonitors {
 
     public GitLabRepositoryMonitors(
             WorkspaceScopeFilter workspaceScopeFilter,
-            WorkspaceRepositoryMonitors monitors,
-            RepositoryMonitorCommands monitorCommands,
-            RepositoryRepository repositoryRepository,
+            ConnectedProjectRepository connected,
+            ConnectedProjects connecting,
+            ProjectRepository projects,
             WorkspaceSyncStates states,
             ConnectionLocks locks,
             SyncRunFence fence,
@@ -70,9 +69,9 @@ public class GitLabRepositoryMonitors {
             IdentityProviderLookup providers,
             ApplicationEventPublisher events) {
         this.workspaceScopeFilter = workspaceScopeFilter;
-        this.monitors = monitors;
-        this.monitorCommands = monitorCommands;
-        this.repositoryRepository = repositoryRepository;
+        this.connected = connected;
+        this.connecting = connecting;
+        this.projects = projects;
         this.states = states;
         this.locks = locks;
         this.fence = fence;
@@ -83,28 +82,27 @@ public class GitLabRepositoryMonitors {
     }
 
     /**
-     * Brings the workspace's monitors of {@code repositories} in line with them and monitors the allowed ones it does
+     * Brings the workspace's monitors of the reported projects in line with them and monitors the allowed ones it does
      * not monitor yet; returns how many monitors were created.
      */
     @Transactional
-    public int monitorAllowed(Workspace workspace, long connectionId, Collection<Repository> repositories) {
-        return reconcile(workspace, connectionId, repositories, Discovery.LATER);
+    public int monitorAllowed(Workspace workspace, long connectionId, Collection<Project> reported) {
+        return reconcile(workspace, connectionId, reported, Discovery.LATER);
     }
 
     /**
-     * Brings the workspace's monitors of {@code repositories} in line with them and, unless the workspace selected its
+     * Brings the workspace's monitors of the reported projects in line with them and, unless the workspace selected its
      * projects, monitors every one it does not monitor yet, as when the workspace is first set up; returns how many
      * monitors were created.
      */
     @Transactional
-    public int monitorAll(Workspace workspace, long connectionId, Collection<Repository> repositories) {
-        return reconcile(workspace, connectionId, repositories, Discovery.SETUP);
+    public int monitorAll(Workspace workspace, long connectionId, Collection<Project> reported) {
+        return reconcile(workspace, connectionId, reported, Discovery.SETUP);
     }
 
-    private int reconcile(
-            Workspace given, long connectionId, Collection<Repository> repositories, Discovery discovery) {
+    private int reconcile(Workspace given, long connectionId, Collection<Project> reported, Discovery discovery) {
         Long workspaceId = given.getId();
-        if (workspaceId == null || repositories.isEmpty()) {
+        if (workspaceId == null || reported.isEmpty()) {
             return 0;
         }
         // The connection's lifecycle lock, held until this transaction ends, serializes this with disconnect, manual
@@ -121,76 +119,57 @@ public class GitLabRepositoryMonitors {
         fence.check();
         String group = connection.accountPath();
         boolean selected = states.followsSelectedOnly(workspaceId, connection.connectionId());
-        List<RepositoryToMonitor> own = new ArrayList<>(monitors.monitors(workspaceId).stream()
-                .filter(monitor -> monitor.getConnectionId() == connection.connectionId())
-                .toList());
+        var own = new HashMap<Long, String>();
+        var ids = new HashMap<Long, Long>();
+        for (var project : connected.findAllByWorkspaceIdAndConnectionId(workspaceId, connection.connectionId())) {
+            own.put(project.getNativeId(), project.getPathWithNamespace());
+            ids.put(project.getNativeId(), project.getId());
+        }
         int created = 0;
-        // Callers may hand in repositories a finished transaction loaded; they are read again here, as stored now.
-        List<Long> ids = repositories.stream().map(Repository::getId).toList();
-        var stored = repositoryRepository.findMonitorCandidates(ids);
-        var instances = providers.requireByIds(stored.stream()
-                .map(RepositoryRepository.MonitorCandidate::providerId)
-                .collect(Collectors.toSet()));
-        for (var repository : stored) {
-            String path = repository.path();
-            var provider = Objects.requireNonNull(instances.get(repository.providerId()));
+        // Callers may hand in projects a finished transaction loaded; they are read again here, as stored now.
+        var stored =
+                projects.findCandidates(reported.stream().map(Project::getId).toList());
+        var instances = providers.requireByIds(
+                stored.stream().map(ProjectRepository.Candidate::providerId).collect(Collectors.toSet()));
+        for (var project : stored) {
+            String path = project.path();
+            var provider = Objects.requireNonNull(instances.get(project.providerId()));
             if (!isOfConnection(path, provider, origin.get(), group)) {
                 log.debug(
-                        "Skipped repository monitor: reason=notOfCurrentConnection, workspaceId={}, repoId={}",
+                        "Skipped project: reason=notOfCurrentConnection, workspaceId={}, projectId={}",
                         workspaceId,
-                        repository.id());
+                        project.id());
                 continue;
             }
-            Long nativeId = repository.nativeId();
+            long nativeId = project.nativeId();
             if (connection.excludes(nativeId)) {
                 continue;
             }
-            List<RepositoryToMonitor> same = own.stream()
-                    .filter(monitor -> nativeId.equals(monitor.getNativeId()))
-                    .sorted(Comparator.comparing(RepositoryToMonitor::getId))
-                    .toList();
-            if (same.isEmpty()) {
-                if (workspaceScopeFilter.startsMonitoring(group, selected, path, discovery)) {
-                    if (own.stream().anyMatch(monitor -> path.equalsIgnoreCase(monitor.getNameWithOwner()))) {
-                        log.warn(
-                                "Skipped repository monitor: reason=nameHeldByAnotherMonitor, workspaceId={},"
-                                        + " repoId={}",
-                                workspaceId,
-                                repository.id());
-                        continue;
-                    }
-                    RepositoryToMonitor monitor =
-                            monitorCommands.add(workspaceId, connection.connectionId(), path, nativeId);
-                    events.publishEvent(new RepositoryMonitoringChangedEvent(
-                            workspaceId, connection.connectionId(), List.of(repository.id())));
-                    own.add(monitor);
-                    created++;
-                }
+            Long connectedId = ids.get(nativeId);
+            if (connectedId != null) {
+                syncTargetProvider.reconcileSyncTargetIdentity(connectedId, nativeId, path);
                 continue;
             }
-            // The first monitor keeps its sync state; later ones hand over their review selection and are gone
-            // before it takes the current path, so the path is never held twice. A duplicate with other generated
-            // paths stays, and the kept monitor does not take a path it holds.
-            RepositoryToMonitor kept = same.getFirst();
-            for (RepositoryToMonitor duplicate : same.subList(1, same.size())) {
-                if (!syncTargetProvider.mergeSyncTarget(kept.getId(), duplicate.getId())) {
-                    continue;
-                }
-                own.remove(duplicate);
-                log.info(
-                        "Merged duplicate repository monitor: workspaceId={}, syncTargetId={}, keptSyncTargetId={}",
+            if (!workspaceScopeFilter.startsMonitoring(group, selected, path, discovery)) continue;
+            if (own.values().stream().anyMatch(path::equalsIgnoreCase)) {
+                log.warn(
+                        "Skipped project: reason=pathHeldByAnotherProject, workspaceId={}, projectId={}",
                         workspaceId,
-                        duplicate.getId(),
-                        kept.getId());
+                        project.id());
+                continue;
             }
-            syncTargetProvider.reconcileSyncTargetIdentity(kept.getId(), nativeId, path);
+            if (connecting
+                    .add(workspaceId, connection.connectionId(), path, nativeId)
+                    .isEmpty()) {
+                throw new EntityNotFoundException("Repository source", connection.connectionId());
+            }
+            events.publishEvent(new RepositoryMonitoringChangedEvent(
+                    workspaceId, connection.connectionId(), List.of(project.id())));
+            own.put(nativeId, path);
+            created++;
         }
         if (created > 0) {
-            log.info(
-                    "Created repository monitors: workspaceId={}, created={}, total={}",
-                    workspaceId,
-                    created,
-                    repositories.size());
+            log.info("Connected projects: workspaceId={}, created={}, total={}", workspaceId, created, reported.size());
         }
         return created;
     }

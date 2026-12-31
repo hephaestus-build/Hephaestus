@@ -1,12 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
@@ -14,17 +17,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSo
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -53,7 +52,7 @@ public class GitHubActivity {
     private final ScmItemSourceAccess access;
     private final IssueRepository issues;
     private final PullRequestRepository pulls;
-    private final PullRequestReviewRepository reviews;
+    private final StoredWorkReader stored;
     private final ChangeDiscussion discussions;
     private final IdentityProviderLookup providers;
     private final LinkedIssues linked;
@@ -88,14 +87,13 @@ public class GitHubActivity {
     public sealed interface Detail permits Ticket, Pull, Submitted {}
 
     public record Ticket(
-            long nativeId,
+            @Nullable Long nativeId,
             int number,
             String title,
             @Nullable String body,
-            Issue.State state,
+            GitHubWork.State state,
             @Nullable Instant openedAt,
             @Nullable Instant closedAt,
-            @Nullable Instant stateObservedAt,
             List<String> labels,
             @Nullable String milestone)
             implements Detail {}
@@ -164,7 +162,7 @@ public class GitHubActivity {
             if (provider == null) return Optional.empty();
             if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
                 if (!catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) return Optional.empty();
-                var review = reviews.findById(id).orElse(null);
+                var review = stored.review(id).orElse(null);
                 if (review == null) return Optional.empty();
                 var decision = discussions.decision(review, provider);
                 if (decision == null) return Optional.empty();
@@ -222,7 +220,7 @@ public class GitHubActivity {
                 RepositoryTreeContentSource.KIND, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW);
     }
 
-    private static Ticket ticket(Issue issue) {
+    private static Ticket ticket(GitHubWork issue) {
         var milestone = issue.getMilestone();
         return new Ticket(
                 issue.getNativeId(),
@@ -232,7 +230,6 @@ public class GitHubActivity {
                 issue.getState(),
                 issue.getCreatedAt(),
                 issue.getClosedAt(),
-                issue.getNativeStateObservedAt(),
                 issue.getLabels().stream()
                         .map(label -> label.getName())
                         .sorted()
@@ -249,12 +246,13 @@ public class GitHubActivity {
             Set<PersonIdentity> writers,
             Set<Long> related) {
         String head = Objects.requireNonNull(pull.getHeadRefOid());
-        var said = discussions.read(pin.item(), pull, provider, IntegrationKind.GITHUB, purpose);
+        var change = stored.change(pull.getId()).orElseThrow();
+        var said = discussions.read(pin.item(), change, provider, purpose);
         writers.addAll(said.writers());
         related.addAll(said.related());
         LinkedIssues.Linked named = null;
         if (catalog.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)) {
-            named = linked.read(pin, pull, provider, purpose, true, readsCommits);
+            named = linked.read(pin, change, provider, purpose, true, readsCommits);
             writers.addAll(named.writers());
             related.addAll(named.related());
         }

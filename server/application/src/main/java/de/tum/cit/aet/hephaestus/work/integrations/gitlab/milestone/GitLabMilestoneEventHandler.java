@@ -6,10 +6,10 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWebhookContextResolver;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventHandling;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -88,7 +88,9 @@ public class GitLabMilestoneEventHandler extends GitLabEventHandling<GitLabMiles
                 event.objectAttributes().iid(),
                 action);
 
-        ProcessingContext context = contextResolver.resolve(projectPath, action.getValue(), "milestone");
+        ProcessingContext context = contextResolver
+                .contextFor(projectPath, action.getValue(), "milestone")
+                .orElse(null);
         if (context == null) {
             return;
         }
@@ -99,6 +101,6 @@ public class GitLabMilestoneEventHandler extends GitLabEventHandling<GitLabMiles
             return;
         }
 
-        milestoneProcessor.process(dto, Objects.requireNonNull(context.repository()), context);
+        milestoneProcessor.process(dto, context.project().getProviderId(), context.project(), null);
     }
 }

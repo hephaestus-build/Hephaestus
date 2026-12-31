@@ -9,66 +9,34 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.WorkspaceGroupRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
-import java.util.Objects;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class GitLabOrganizationLinkService {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabOrganizationLinkService.class);
 
     private final WorkspaceRoots workspaces;
-
-    private final WorkspaceLookup workspaceLookup;
-    private final WorkspaceProviderAccounts providerAccounts;
-    private final OrganizationRepository organizationRepository;
-    private final OrganizationService organizations;
+    private final GroupRepository groups;
+    private final WorkspaceGroupRepository workspaceGroups;
     private final RepositorySources repositorySources;
-    private final WorkspaceRepositoryMonitors monitors;
     private final ActiveConnections sources;
     private final ConnectionLocks locks;
     private final RepositorySourceLocks sourceLocks;
     private final SyncRunFence fence;
-
-    public GitLabOrganizationLinkService(
-            WorkspaceRoots workspaces,
-            WorkspaceLookup workspaceLookup,
-            WorkspaceProviderAccounts providerAccounts,
-            OrganizationRepository organizationRepository,
-            OrganizationService organizations,
-            RepositorySources repositorySources,
-            WorkspaceRepositoryMonitors monitors,
-            ActiveConnections sources,
-            ConnectionLocks locks,
-            RepositorySourceLocks sourceLocks,
-            SyncRunFence fence) {
-        this.workspaces = workspaces;
-        this.workspaceLookup = workspaceLookup;
-        this.providerAccounts = providerAccounts;
-        this.organizationRepository = organizationRepository;
-        this.organizations = organizations;
-        this.repositorySources = repositorySources;
-        this.monitors = monitors;
-        this.sources = sources;
-        this.locks = locks;
-        this.sourceLocks = sourceLocks;
-        this.fence = fence;
-    }
 
     /**
      * The native ID of the group that the scope's active connection reads; empty without a connection. Only this ID
@@ -77,12 +45,6 @@ public class GitLabOrganizationLinkService {
     @Transactional(readOnly = true)
     public Optional<Long> connectedGroupId(long scopeId) {
         return activeSource(scopeId).flatMap(GroupFacts::groupOf);
-    }
-
-    /** The stored row of a connected group; empty until the group sync stored it. */
-    @Transactional(readOnly = true)
-    public Optional<Organization> connectedOrganization(long groupId, long providerId) {
-        return organizationRepository.findByNativeIdAndProviderId(groupId, providerId);
     }
 
     /** The scope's active connection, which names the group; empty without one. */
@@ -115,148 +77,44 @@ public class GitLabOrganizationLinkService {
                 .recordGroupPath(scopeId, fencingToken, path)
                 .orElseThrow(() -> new ConnectionEndedException(scopeId));
         fence.check();
-        Long providerId = ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
-                .orElse(null);
-        if (providerId != null) {
-            organizations.upsertIdentity(groupId, path, providerId);
-        }
+        ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
+                .flatMap(providerId -> groups.findByProviderIdAndNativeId(providerId, groupId))
+                .ifPresent(group -> group.setFullPath(path));
         return true;
     }
 
-    /**
-     * Whether this scope may apply a destructive diff to a shared repository's rows: it monitors the repository,
-     * which lies inside the group it may write per {@link #groupWriteProviderId}. Callers check again inside the write,
-     * since a listing can outlast a monitor, a connection or a link.
-     */
-    @Transactional(readOnly = true)
-    public boolean mayWriteRepository(long scopeId, Repository repository) {
-        String path = repository.getNameWithOwner();
-        Long providerId = repository.getProviderId();
-        if (path == null || providerId == null || repository.getId() == null) {
-            return false;
-        }
-        return activeSource(scopeId)
-                .filter(source -> monitors.monitorsOfRepository(scopeId, repository.getId()).stream()
-                        .anyMatch(monitor -> monitor.getConnectionId() == source.connectionId()))
-                .map(source -> {
-                    Organization linked = providerAccounts
-                            .organizationId(scopeId, source.connectionId())
-                            .flatMap(organizationRepository::findById)
-                            .orElse(null);
-                    return linked != null ? linked.getLogin() : source.accountPath();
-                })
-                .filter(groupPath -> path.length() > groupPath.length()
-                        && path.charAt(groupPath.length()) == '/'
-                        && path.regionMatches(true, 0, groupPath, 0, groupPath.length()))
-                .flatMap(groupPath -> writeProviderId(scopeId, groupPath))
-                .filter(providerId::equals)
-                .isPresent();
-    }
-
-    /**
-     * The connected instance under which this scope writes the group at {@code groupPath}, while it may per
-     * {@link #mayWriteGroup} or the group is not synced yet and is this unlinked workspace's own; empty otherwise.
-     */
-    @Transactional(readOnly = true)
-    public Optional<Long> groupWriteProviderId(long scopeId, String groupPath) {
-        return writeProviderId(scopeId, groupPath);
-    }
-
-    private Optional<Long> writeProviderId(long scopeId, String groupPath) {
-        return ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
-                .filter(providerId -> organizationRepository
-                        .findByLoginIgnoreCaseAndProviderId(groupPath, providerId)
-                        .map(organization -> ownsGroup(scopeId, organization))
-                        .orElseGet(() -> activeSource(scopeId)
-                                .filter(source -> providerAccounts
-                                        .organizationId(scopeId, source.connectionId())
-                                        .isEmpty())
-                                .map(source -> groupPath.equalsIgnoreCase(source.accountPath()))
-                                .orElse(false)));
-    }
-
-    /**
-     * Whether a scope may write an organization's roster and teams: it is connected to the organization's instance
-     * and linked to it, or unlinked at its path while no other workspace is. Another workspace on the same group reads
-     * it with its own, possibly narrower, credentials, and what those miss proves nothing.
-     */
-    @Transactional(readOnly = true)
-    public boolean mayWriteGroup(long scopeId, Organization organization) {
-        return ownsGroup(scopeId, organization);
-    }
-
-    private boolean ownsGroup(long scopeId, Organization organization) {
-        Long providerId = organization.getProviderId();
-        if (providerId == null
-                || !Optional.of(providerId)
-                        .equals(ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB))) {
-            return false;
-        }
-        return activeSource(scopeId)
-                .map(source -> {
-                    Organization linked = providerAccounts
-                            .organizationId(scopeId, source.connectionId())
-                            .flatMap(organizationRepository::findById)
-                            .orElse(null);
-                    if (linked != null) {
-                        return Objects.equals(linked.getId(), organization.getId());
-                    }
-                    return organization.getLogin().equalsIgnoreCase(source.accountPath())
-                            && !providerAccounts.organizationBound(organization.getId());
-                })
-                .orElse(false);
-    }
-
+    /** Gives the workspace the group that its connection reads, unless another workspace holds that group. */
     @Transactional
     public void link(Workspace workspace) {
-        var source = activeSource(workspace.getId()).orElse(null);
-        if (source == null) return;
-        String login = source.accountPath();
-        if (providerAccounts
-                        .organizationId(workspace.getId(), source.connectionId())
-                        .isPresent()
-                || login == null
-                || login.isBlank()) {
+        long workspaceId = workspace.getId();
+        var source = activeSource(workspaceId).orElse(null);
+        if (source == null
+                || workspaceGroups
+                        .findByWorkspaceIdAndConnectionId(workspaceId, source.connectionId())
+                        .isPresent()) return;
+        Group group = ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB)
+                .flatMap(providerId -> GroupFacts.groupOf(source)
+                        .flatMap(nativeId -> groups.findByProviderIdAndNativeId(providerId, nativeId)))
+                .orElse(null);
+        if (group == null) return;
+        if (workspaceGroups
+                .findByGroupId(group.getId())
+                .filter(held -> held.getWorkspaceId() != workspaceId)
+                .isPresent()) {
+            log.warn("Group already held by another workspace: groupId={}, workspaceId={}", group.getId(), workspaceId);
             return;
         }
-        // Another GitLab instance can host the same group path, so only the connected instance's
-        // row is linked.
-        ScmReadTarget.providerId(repositorySources, workspace.getId(), IntegrationKind.GITLAB)
-                .flatMap(providerId -> organizationRepository.findByLoginIgnoreCaseAndProviderId(login, providerId))
-                .ifPresent(org -> {
-                    if (providerAccounts.organizationBound(org.getId())
-                            && !providerAccounts.bindsOrganization(workspace.getId(), org.getId())) {
-                        log.warn(
-                                "Organization already linked to another workspace: orgId={}, workspaceId={}",
-                                org.getId(),
-                                workspace.getId());
-                        return;
-                    }
-                    workspaceLookup
-                            .find(workspace.getId())
-                            .filter(current -> providerAccounts
-                                    .organizationId(current.getId(), source.connectionId())
-                                    .isEmpty())
-                            .ifPresent(current -> {
-                                long workspaceId = current.getId();
-                                if (!workspaces.linkOrganization(workspaceId, source.connectionId(), org.getId())) {
-                                    log.info(
-                                            "Skipped organization link: reason=workspaceTakesNoLink, orgId={},"
-                                                    + " workspaceId={}",
-                                            org.getId(),
-                                            workspaceId);
-                                    return;
-                                }
-                                if (locks.hold(workspaceId, source.fencingToken())
-                                        .isEmpty()) {
-                                    throw new ConnectionEndedException(workspaceId);
-                                }
-                                fence.check();
-                                log.info(
-                                        "Linked organization to workspace: orgId={}, workspaceId={}",
-                                        org.getId(),
-                                        workspaceId);
-                            });
-                });
+        if (!workspaces.linkOrganization(workspaceId, source.connectionId(), group.getId())) {
+            log.info(
+                    "Skipped group link: reason=workspaceTakesNoLink, groupId={}, workspaceId={}",
+                    group.getId(),
+                    workspaceId);
+            return;
+        }
+        if (locks.hold(workspaceId, source.fencingToken()).isEmpty()) {
+            throw new ConnectionEndedException(workspaceId);
+        }
+        fence.check();
+        log.info("Linked group to workspace: groupId={}, workspaceId={}", group.getId(), workspaceId);
     }
 }

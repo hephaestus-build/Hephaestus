@@ -13,14 +13,26 @@ work.scm.context.SharedToolOwnWork#comments -> IssueCommentRepository#findRecent
 work.scm.context.SharedToolOwnWork#latestReviews -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the conversation query over the workspace returned the work
 work.integrations.github.GitHubActivity#current -> IssueRepository#findByIdWithRepository | HELD the indexed issue belongs to the repository admitted for this reader
 work.integrations.github.GitHubActivity#current -> PullRequestRepository#findById | HELD the indexed pull request belongs to the repository admitted for this reader
-work.integrations.github.GitHubActivity#current -> PullRequestReviewRepository#findById | HELD the review id comes from the admitted item on the same connection
-work.integrations.gitlab.GitLabChanges#read -> PullRequestRepository#findById | HELD the origin query over the workspace returned the merge request
-work.integrations.scm.ChangeDiscussion#read -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the admitted change names the pull request
-work.integrations.scm.ChangeDiscussion#read -> PullRequestReviewCommentRepository#findRecentWithContextByPullRequestId | HELD the admitted change names the pull request
-work.integrations.scm.ChangeDiscussion#read -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the admitted change names the pull request
+work.integrations.github.GitHubStoredWork#revision -> IssueRepository#findRevision | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredWork#revision -> PullRequestRepository#findRevision | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredWork#issue -> IssueRepository#findStored | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredWork#change -> PullRequestRepository#findStored | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredWork#closedBy -> PullRequestRepository#findClosingIssuesById | HELD the admitted change names the pull request
+work.integrations.github.GitHubStoredWork#issues -> IssueRepository#findAllByRepositoryIdAndNumberIn | CHECKED the admitted change names the repository, and the reader keeps only work that its workspace admits
+work.integrations.github.GitHubStoredWork#changesNumbered -> PullRequestRepository#findNumbered | CHECKED the admitted change names the repository, and the reader keeps only work that its workspace admits
+work.integrations.github.GitHubStoredWork#reviews -> PullRequestReviewRepository#findAllByIdWithPeople | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredWork#repositories -> RepositoryRepository#findAllById | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredWork#children -> IssueRepository#countChildrenByParentIssueId | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredDiscussions#state -> IssueRepository#findById | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredDiscussions#state -> PullRequestRepository#findById | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredDiscussions#state -> IssueCommentRepository#countByIssue_Id | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredDiscussions#messages -> IssueCommentRepository#findMessages | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredDiscussions#lineComments -> PullRequestReviewCommentRepository#findSubmittedByPullRequestId | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredDiscussions#threads -> PullRequestReviewThreadRepository#findAllWithComments | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredDiscussions#reviewsOf -> PullRequestReviewRepository#findSubmittedByPullRequestId | HELD the caller holds the item of its workspace that names the row
+work.integrations.gitlab.GitLabChanges#read -> MergeRequestRepository#findById | HELD the origin query over the workspace returned the merge request
 work.integrations.github.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
 work.integrations.scm.CommentErasure#erase -> ScmItemSourceQuery#commentItems | NO_REQUEST the provider deletion event names the repository and native comment
-work.integrations.scm.LinkedIssues#read -> IssueRepository#findAllByRepositoryIdAndNumberIn | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
 work.scm.domain.capture.GeneralReviewCommentContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.GeneralReviewCommentContentSource#collect -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.IssueContentSource#capture -> IssueRepository#countChildrenByParentIssueId | HELD the capture holds an item of the workspace that the source access admitted
@@ -142,21 +154,13 @@ work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> IssueReposit
 work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> IssueRepository#countPullRequestsGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
 work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> PullRequestReviewCommentRepository#countGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
 work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> PullRequestReviewRepository#countGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
-work.scm.workspace.ExcludedRepositoryWithdrawalService#withdrawHoldings -> RepositoryRepository#findIdsByProvider | NO_REQUEST an instance admin saves the repository that no workspace may use, and the provider's answer names it
 work.scm.workspace.OrganizationMirrorEraser#erase -> OrganizationMembershipRepository#deleteByOrganizationId | HELD the erasure of the workspace holds its organization and its indexed repositories
 work.scm.workspace.OrganizationMirrorEraser#erase -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD the erasure of the workspace holds its organization and its indexed repositories
-work.scm.workspace.ScmWorkspaceContentEraser#eraseMirror -> RepositoryRepository#existsById | HELD the erasure of the workspace holds its organization and its indexed repositories
 work.scm.workspace.ScmWorkspaceContentEraser#eraseMirror -> TeamRepository#findAllByIdInAndOrganizationIsNull | HELD the erasure of the workspace holds its organization and its indexed repositories
 work.scm.workspace.ScmWorkspaceContentEraser#eraseMirror -> TeamRepository#findIdsWithoutOrganizationLinkedTo | HELD the erasure of the workspace holds its organization and its indexed repositories
 work.scm.workspace.UnclaimedTeamRetentionJob#awaitsATeamSync -> TeamRepository#findWorkspaceIdsWithSettings | NO_REQUEST a scheduled job or an erasure checks a team that no organization has claimed
 work.scm.workspace.UnclaimedTeamRetentionJob#deleteUnclaimed -> TeamRepository#findAllByOrganizationMissingSinceBefore | NO_REQUEST a scheduled job deletes the teams that no organization has claimed
-work.scm.workspace.UnusedRepositories#deleteIfUnused -> RepositoryRepository#acquireDeletionClaim | HELD the caller names a repository that its workspace monitored or kept indexed; a row that another workspace uses stays
-work.scm.workspace.UnusedRepositories#deleteIfUnused -> RepositoryRepository#findById | HELD the caller names a repository that its workspace monitored or kept indexed; a row that another workspace uses stays
-work.scm.workspace.UnusedRepositories#deleteIfUnused -> RepositoryRepository#isIndexedByAnyWorkspace | HELD the caller names a repository that its workspace monitored or kept indexed; a row that another workspace uses stays
-work.scm.workspace.UnusedRepositories#lockForRemoval -> RepositoryRepository#acquireRemovalLock | HELD the caller names a repository that its workspace monitored or kept indexed, or that a provider event names; it takes only a lock
 work.scm.workspace.adapter.ItemReadersAdapter#undivided -> RepositoryRepository#findMonitorCandidates | HELD the workspace items name the repositories
-work.scm.workspace.adapter.SharedToolRepositoryAccess#readByEveryCollaborator -> RepositoryCollaboratorRepository#findReadByAll | HELD the repositories come from the monitors of the workspace
-work.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter#removeStoppedProjectAgain -> RepositoryRepository#findById | NO_REQUEST the recovery after a restore replays a removal that the privacy journal recorded
 work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#desiredRoles -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#grantedUsers -> OrganizationMembershipRepository#findByOrganizationId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#reconcileWorkspaceMembers -> OrganizationMembershipRepository#findByOrganizationId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it

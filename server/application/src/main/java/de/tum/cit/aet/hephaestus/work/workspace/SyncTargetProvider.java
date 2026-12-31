@@ -16,15 +16,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
-import de.tum.cit.aet.hephaestus.work.contract.RepositoryMonitorReplacement;
 import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.Observations;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.RepositoryReads;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
+import de.tum.cit.aet.hephaestus.work.spi.ToolSyncTargets;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
@@ -33,18 +31,10 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import io.micrometer.core.instrument.MeterRegistry;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
-import jakarta.persistence.PersistenceContext;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -57,64 +47,55 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The repositories that each workspace syncs, and what the sync stores about them: when each part was read, how far a
  * backfill got, which repository is missing upstream and who can read it. A sync target is one monitored repository.
+ * Each tool stores its own in its {@link ToolSyncTargets}. What holds for all of them is here.
  *
  * <p>A write checks first that the running sync still holds its job and its connection ({@link SyncRunWriteCheck}). A
  * public write without this check says why.
  */
 @Component
-public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScopeProvider {
+public class SyncTargetProvider implements RecentRepositoryReads {
 
     private static final Logger log = LoggerFactory.getLogger(SyncTargetProvider.class);
     private static final int MINIMUM_GAP = 20;
 
     private final SyncedWorkspaces workspaces;
     private final WorkspaceSyncStates states;
-    private final RepositoryToMonitorRepository repositoryToMonitorRepository;
-    private final ResourceReaderRepository resourceReaderRepository;
+    private final List<ToolSyncTargets> tools;
+    private final RepositoryMonitors monitors;
     private final Removals removals;
     private final WorkspaceScopeFilter workspaceScopeFilter;
     private final ActiveConnections sources;
     private final ConnectionStatus connectionStatus;
     private final SyncRunWriteCheck writeCheck;
     private final RepositoryMonitorEvents monitorEvents;
-    private final Observations observations;
     private final RepositorySourceLocks connectionLocks;
-
-    private final RepositoryMonitorReplacement replacement;
     private final MeterRegistry meterRegistry;
-
-    @PersistenceContext
-    private @Nullable EntityManager entityManager;
 
     public SyncTargetProvider(
             SyncedWorkspaces workspaces,
             WorkspaceSyncStates states,
-            RepositoryToMonitorRepository repositoryToMonitorRepository,
-            ResourceReaderRepository resourceReaderRepository,
+            List<ToolSyncTargets> tools,
+            RepositoryMonitors monitors,
             Removals removals,
             WorkspaceScopeFilter workspaceScopeFilter,
             ActiveConnections sources,
             ConnectionStatus connectionStatus,
             SyncRunWriteCheck writeCheck,
-            RepositoryMonitorReplacement replacement,
             RepositoryMonitorEvents monitorEvents,
             MeterRegistry meterRegistry,
-            Observations observations,
             RepositorySourceLocks connectionLocks) {
         this.connectionLocks = connectionLocks;
-        this.observations = observations;
         this.meterRegistry = meterRegistry;
         this.workspaces = workspaces;
         this.states = states;
-        this.repositoryToMonitorRepository = repositoryToMonitorRepository;
-        this.resourceReaderRepository = resourceReaderRepository;
+        this.tools = List.copyOf(tools);
+        this.monitors = monitors;
         this.removals = removals;
         this.workspaceScopeFilter = workspaceScopeFilter;
         this.sources = sources;
         this.connectionStatus = connectionStatus;
         this.writeCheck = writeCheck;
         this.monitorEvents = monitorEvents;
-        this.replacement = replacement;
     }
 
     /** The connection of the running job, or the only active connection of this kind outside a job. */
@@ -169,61 +150,47 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
                 .isPresent();
     }
 
-    @Override
-    public Map<Long, List<Scope>> getActiveScopesForRepositories(
-            long providerId, Collection<Long> repositoryNativeIds) {
-        Map<Long, Boolean> active = new HashMap<>();
-        Map<Long, List<Scope>> scopes = new HashMap<>();
-        if (repositoryNativeIds.isEmpty()) return scopes;
-        for (var monitor :
-                repositoryToMonitorRepository.findByNativeIdsOnSourceProvider(repositoryNativeIds, providerId)) {
-            long workspaceId = monitor.getWorkspaceId();
-            if (!active.computeIfAbsent(
-                    monitor.getConnectionId(),
-                    id -> sources.findForRequests(workspaceId, id)
-                            .filter(source -> pauseReason(source).isEmpty())
-                            .isPresent())) continue;
-            scopes.computeIfAbsent(monitor.getNativeId(), _ -> new ArrayList<>())
-                    .add(new Scope(workspaceId, monitor.getConnectionId()));
-        }
-        return scopes;
+    /** One stored sync target, and the tool that has it. */
+    private record Held(ToolSyncTargets tool, SyncTarget target) {}
+
+    private Optional<Held> find(long syncTargetId) {
+        return tools.stream()
+                .flatMap(tool -> tool.find(syncTargetId).map(target -> new Held(tool, target)).stream())
+                .findFirst();
     }
 
-    private Optional<RepositoryToMonitor> monitorForRun(Long id) {
-        var monitor = repositoryToMonitorRepository.findById(id);
-        monitor.ifPresent(row -> SyncRunFence.requireTarget(row.getWorkspaceId(), row.getConnectionId()));
-        return monitor;
+    /** As {@link #find}. The running sync must be of the target's connection. */
+    private Optional<Held> held(long syncTargetId) {
+        var found = find(syncTargetId);
+        found.ifPresent(row ->
+                SyncRunFence.requireTarget(row.target().scopeId(), row.target().connectionId()));
+        return found;
+    }
+
+    /** Skips a target that is gone: an admin can remove a repository while its sync runs. */
+    private void store(long syncTargetId, String what, Consumer<ToolSyncTargets> change) {
+        held(syncTargetId)
+                .ifPresentOrElse(
+                        row -> change.accept(row.tool()),
+                        () -> log.debug(
+                                "Skipped {} update: reason=syncTargetNotFound, syncTargetId={}", what, syncTargetId));
     }
 
     @Transactional
     public void updateSyncTimestamp(Long syncTargetId, SyncType syncType, Instant syncedAt) {
         writeCheck.checkWithConnection();
-        storeSyncTimestamp(syncTargetId, syncType, syncedAt);
-    }
-
-    private void storeSyncTimestamp(Long syncTargetId, SyncType syncType, Instant syncedAt) {
-        updateMonitor(syncTargetId, "sync timestamp", rtm -> {
-            switch (syncType) {
-                case LABELS -> rtm.setLabelsSyncedAt(syncedAt);
-                case MILESTONES -> rtm.setMilestonesSyncedAt(syncedAt);
-                case ISSUES -> rtm.setIssuesSyncedAt(syncedAt);
-                case PULL_REQUESTS -> rtm.setPullRequestsSyncedAt(syncedAt);
-                case COLLABORATORS -> rtm.setCollaboratorsSyncedAt(syncedAt);
-                case FULL_REPOSITORY -> rtm.setRepositorySyncedAt(syncedAt);
-            }
-        });
+        store(syncTargetId, "sync timestamp", tool -> tool.recordRead(syncTargetId, syncType, syncedAt));
     }
 
     /** Takes the generation of the monitor and the database time before the provider is asked. */
     public ReadersRead beginReadersProof(Long scopeId, Long syncTargetId, long repositoryNativeId, long providerId) {
-        var monitor = monitorForRun(syncTargetId)
-                .filter(row -> row.getWorkspaceId().equals(scopeId)
-                        && row.getProviderId() == providerId
-                        && row.getNativeId() == repositoryNativeId)
+        var row = held(syncTargetId)
+                .filter(found -> found.target().scopeId().equals(scopeId)
+                        && found.target().nativeId() == repositoryNativeId)
                 .orElse(null);
-        if (monitor == null)
+        if (row == null)
             return new ReadersRead(scopeId, syncTargetId, repositoryNativeId, providerId, -1, Instant.EPOCH);
-        var batch = observations.capture(scopeId, providerId, monitor.getConnectionId(), syncTargetId);
+        var batch = row.tool().capture(scopeId, providerId, row.target().connectionId(), syncTargetId);
         var read = batch.forRepository(repositoryNativeId);
         return read.syncTargetId() != null
                 ? read
@@ -237,17 +204,13 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
                         batch.credential());
     }
 
-    public RepositoryReads beginRepositoryReads(Long scopeId, long providerId, long connectionId) {
-        SyncRunFence.requireTarget(scopeId, connectionId);
-        return observations.capture(scopeId, providerId, connectionId, null);
-    }
-
     @Transactional
     public void recordRepositoryLoss(ReadersRead read) {
         writeCheck.checkWithConnection();
         var credential = read.credential();
         if (credential != null) SyncRunFence.requireTarget(read.scopeId(), credential.connectionId());
-        observations.recordLoss(read);
+        Long syncTargetId = read.syncTargetId();
+        if (syncTargetId != null) find(syncTargetId).ifPresent(row -> row.tool().recordLoss(read));
     }
 
     /**
@@ -256,7 +219,9 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
      */
     @Transactional(readOnly = true)
     public boolean readersListingDue(Long scopeId, Long syncTargetId, Instant now, Duration renewAfter) {
-        return repositoryToMonitorRepository.readersListingDue(scopeId, syncTargetId, now.minus(renewAfter));
+        return find(syncTargetId)
+                .filter(row -> row.tool().listingDue(scopeId, syncTargetId, now.minus(renewAfter)))
+                .isPresent();
     }
 
     /**
@@ -294,8 +259,9 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
                                 credential.lifecycleGeneration())
                         .filter(answer -> answer.access().permitsListing(credential.accessGeneration()))
                         .isEmpty()) return;
-        boolean applied =
-                resourceReaderRepository.storeReaders(read.scopeId(), read, outcome, admitted.toArray(Long[]::new));
+        boolean applied = find(monitorId)
+                .filter(row -> row.tool().storeReaders(read, outcome, admitted))
+                .isPresent();
         if (!applied) {
             log.debug(
                     "Skipped reader listing: reason=answerOverlappedOrCredentialChanged, scopeId={}, syncTargetId={},"
@@ -327,97 +293,33 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
         return new PersonIdentity(providerId, Long.toString(readerNativeId), null);
     }
 
-    /**
-     * The provider removed the person from these repositories: as a collaborator, from a team or from the organization.
-     * Every monitor of them drops the person and moves its generation on, also if it holds no row for the person, so a
-     * listing that began before the removal cannot name the person again.
-     *
-     * <p>No write check: a webhook reports this outside a sync, and the answer only takes access away.
-     */
-    @Transactional
-    public void recordReaderRemoved(long providerId, long readerNativeId, Collection<Long> repositoryNativeIds) {
-        if (!repositoryNativeIds.isEmpty()) {
-            resourceReaderRepository.forgetReader(providerId, repositoryNativeIds.toArray(Long[]::new), readerNativeId);
-        }
-    }
-
-    /**
-     * The provider removed access, such as a team's, and the stored rows cannot show whom it reached. Every monitor of
-     * the repository stops trusting its listing until the next one.
-     *
-     * <p>No write check: a webhook reports this outside a sync, and the answer only takes access away.
-     */
-    @Transactional
-    public void recordRepositoryReadersStale(long providerId, long repositoryNativeId) {
-        resourceReaderRepository.endListings(providerId, repositoryNativeId);
-    }
-
-    /**
-     * The monitored repository, row-locked for this transaction and read again from the database, so its proof is the
-     * one that other replicas committed, also when this transaction already holds the entity. With a workspace, a
-     * monitor of another workspace is neither locked nor returned.
-     */
-    private Optional<RepositoryToMonitor> locked(Long syncTargetId, @Nullable Long workspaceId) {
-        EntityManager entities = Objects.requireNonNull(entityManager);
-        entities.flush();
-        List<RepositoryToMonitor> found = entities.createQuery(
-                        "SELECT m FROM RepositoryToMonitor m WHERE m.id = :id"
-                                + " AND (:workspaceId IS NULL OR m.workspaceId = :workspaceId)",
-                        RepositoryToMonitor.class)
-                .setParameter("id", syncTargetId)
-                .setParameter("workspaceId", workspaceId)
-                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
-                .getResultList();
-        if (found.isEmpty()) {
-            return Optional.empty();
-        }
-        RepositoryToMonitor rtm = found.getFirst();
-        entities.refresh(rtm);
-        return Optional.of(rtm);
-    }
-
     /** Stores the error of this pass, or removes only that pass's error. */
     @Transactional
     public void updateSyncError(Long syncTargetId, SyncPass pass, @Nullable String error) {
         writeCheck.checkWithConnection();
-        storeSyncError(syncTargetId, pass, error);
-    }
-
-    private void storeSyncError(Long syncTargetId, SyncPass pass, @Nullable String error) {
-        if (monitorForRun(syncTargetId).isEmpty()) return;
-        switch (pass) {
-            case RECENT -> repositoryToMonitorRepository.updateRecentSyncError(syncTargetId, error);
-            case HISTORICAL_BACKFILL ->
-                repositoryToMonitorRepository.updateHistoricalBackfillSyncError(syncTargetId, error);
-        }
+        store(syncTargetId, "sync error", tool -> tool.recordError(syncTargetId, pass, error));
     }
 
     /** Reserves the due check of a missing repository. A repository that is not missing is never deferred. */
     @Transactional
     public boolean deferUnavailableRepository(Long scopeId, Long syncTargetId) {
         writeCheck.checkWithConnection();
-        if (!isRepositoryUnavailable(scopeId, syncTargetId)
-                || monitorForRun(syncTargetId).isEmpty()) {
-            return false;
-        }
+        var row = held(syncTargetId).orElse(null);
+        if (row == null || !row.tool().isUnavailable(scopeId, syncTargetId)) return false;
         Instant now = Instant.now();
-        return repositoryToMonitorRepository.reserveUnavailableRecheck(
-                        scopeId, syncTargetId, now, now.plus(Duration.ofDays(1)))
-                == 0;
+        return !row.tool().reserveCheck(scopeId, syncTargetId, now, now.plus(Duration.ofDays(1)));
     }
 
     /** Backfills must not read such a repository until its check finds it again. */
     public boolean isRepositoryUnavailable(Long scopeId, Long syncTargetId) {
-        return repositoryToMonitorRepository.existsByWorkspaceIdAndIdAndUnavailableSinceIsNotNull(
-                scopeId, syncTargetId);
+        return tools.stream().anyMatch(tool -> tool.isUnavailable(scopeId, syncTargetId));
     }
 
     /** An attempt that failed for another reason than a missing repository is repeated as usual. */
     @Transactional
     public void retryUnavailableRepository(Long scopeId, Long syncTargetId) {
         writeCheck.checkWithConnection();
-        if (monitorForRun(syncTargetId).isPresent())
-            repositoryToMonitorRepository.retryUnavailable(scopeId, syncTargetId);
+        held(syncTargetId).ifPresent(row -> row.tool().checkAgain(scopeId, syncTargetId));
     }
 
     /** A sync that an admin starts may check the missing repositories at once. */
@@ -428,7 +330,7 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
         for (var source : sources.activeSources(scopeId)) {
             if (held.isPresent() && held.orElseThrow().connectionId() != source.connectionId()) continue;
             SyncRunFence.requireSource(scopeId, source.fencingToken());
-            repositoryToMonitorRepository.recheckUnavailable(scopeId, source.connectionId());
+            tools.forEach(tool -> tool.checkAllAgain(scopeId, source.connectionId()));
         }
     }
 
@@ -480,7 +382,7 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
 
     @Transactional(readOnly = true)
     public Optional<SyncTarget> findSyncTargetById(Long syncTargetId) {
-        return repositoryToMonitorRepository.findById(syncTargetId).flatMap(this::target);
+        return find(syncTargetId).map(Held::target).filter(this::readable);
     }
 
     /**
@@ -495,13 +397,12 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
             long storedCount,
             boolean repairIncompleteCoverage) {
         writeCheck.checkWithConnection();
-        if (monitorForRun(syncTargetId).isEmpty()
-                || repositoryToMonitorRepository.restartCompletedBackfill(
-                                workspaceId, syncTargetId, providerCount, storedCount, repairIncompleteCoverage)
-                        == 0) {
-            return Optional.empty();
-        }
-        return repositoryToMonitorRepository.findById(syncTargetId).flatMap(this::target);
+        boolean restarted = held(syncTargetId)
+                .filter(row -> row.tool()
+                        .restartBackfill(
+                                workspaceId, syncTargetId, providerCount, storedCount, repairIncompleteCoverage))
+                .isPresent();
+        return restarted ? findSyncTargetById(syncTargetId) : Optional.empty();
     }
 
     public static boolean hasMaterialGap(long stored, long expected) {
@@ -517,79 +418,21 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
             @Nullable Integer checkpoint,
             @Nullable Instant lastRunAt) {
         writeCheck.checkWithConnection();
-        updateMonitor(syncTargetId, "backfill state", rtm -> {
-            switch (kind) {
-                case ISSUE -> {
-                    if (highWaterMark != null) rtm.setIssueBackfillHighWaterMark(highWaterMark);
-                    if (checkpoint != null) rtm.setIssueBackfillCheckpoint(checkpoint);
-                }
-                case PULL_REQUEST -> {
-                    if (highWaterMark != null) rtm.setPullRequestBackfillHighWaterMark(highWaterMark);
-                    if (checkpoint != null) rtm.setPullRequestBackfillCheckpoint(checkpoint);
-                }
-            }
-            if (lastRunAt != null) rtm.setBackfillLastRunAt(lastRunAt);
-        });
-    }
-
-    /** Skips a monitor that is gone: an admin can remove a repository while its sync runs. */
-    private void updateMonitor(Long syncTargetId, String what, Consumer<RepositoryToMonitor> change) {
-        var monitor = monitorForRun(syncTargetId).orElse(null);
-        if (monitor == null) {
-            log.debug("Skipped {} update: reason=syncTargetNotFound, syncTargetId={}", what, syncTargetId);
-            return;
-        }
-        change.accept(monitor);
-        repositoryToMonitorRepository.save(monitor);
+        store(
+                syncTargetId,
+                "backfill state",
+                tool -> tool.recordBackfill(syncTargetId, kind, highWaterMark, checkpoint, lastRunAt));
     }
 
     /** The provider no longer has the repository, so the sync stops trying it. */
     @Transactional
     public void removeSyncTarget(Long syncTargetId) {
         writeCheck.checkWithConnection();
-        removeMonitor(syncTargetId, true);
-    }
-
-    private void removeMonitor(Long syncTargetId, boolean releasingScope) {
-        monitorForRun(syncTargetId).ifPresent(monitor -> {
-            List<Long> repositoryIds = repositoryToMonitorRepository.findSourceRepositoryIdsForRemoval(syncTargetId);
-            repositoryToMonitorRepository.delete(monitor);
-            repositoryToMonitorRepository.flush();
-            monitorEvents.removed(monitor, repositoryIds, releasingScope);
+        held(syncTargetId).map(Held::target).ifPresent(target -> {
+            List<Long> repositoryIds = monitors.removalRepositoryIds(syncTargetId);
+            monitors.remove(target.scopeId(), syncTargetId);
+            monitorEvents.removed(target.scopeId(), target.connectionId(), syncTargetId, repositoryIds);
         });
-    }
-
-    /**
-     * Merges two monitors of one connection that name the same repository. The kept one keeps its state and takes over the
-     * choice of reviews of the other one, which is removed. Nothing happens unless both have equal generated paths.
-     *
-     * @return whether the duplicate was merged
-     */
-    @Transactional
-    public boolean mergeSyncTarget(Long keptSyncTargetId, Long duplicateSyncTargetId) {
-        writeCheck.checkWithConnection();
-        RepositoryToMonitor kept = monitorForRun(keptSyncTargetId).orElse(null);
-        RepositoryToMonitor duplicate = monitorForRun(duplicateSyncTargetId).orElse(null);
-        if (kept == null || duplicate == null) {
-            return false;
-        }
-        Long workspaceId = kept.getWorkspaceId();
-        if (!workspaceId.equals(duplicate.getWorkspaceId()) || kept.getConnectionId() != duplicate.getConnectionId()) {
-            return false;
-        }
-        // An empty list is a policy too; neither monitor's generated paths may be discarded.
-        if (!kept.getGeneratedPaths().equals(duplicate.getGeneratedPaths())) {
-            log.warn(
-                    "Skipped repository monitor merge: reason=generatedPathsDiffer, workspaceId={}, syncTargetId={},"
-                            + " keptSyncTargetId={}",
-                    workspaceId,
-                    duplicateSyncTargetId,
-                    keptSyncTargetId);
-            return false;
-        }
-        replacement.beforeReplacement(workspaceId, duplicateSyncTargetId, keptSyncTargetId);
-        removeMonitor(duplicateSyncTargetId, false);
-        return true;
     }
 
     /**
@@ -604,50 +447,41 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
     }
 
     private void reconcileSyncTargetInTransaction(
-            Long syncTargetId, @Nullable Long resolvedNativeId, @Nullable String resolvedNameWithOwner) {
-        if (syncTargetId == null) {
-            return;
-        }
-        locked(syncTargetId, null).ifPresent(rtm -> {
-            SyncRunFence.requireTarget(rtm.getWorkspaceId(), rtm.getConnectionId());
-            Long workspaceId = rtm.getWorkspaceId();
-            if (!rtm.getNativeId().equals(resolvedNativeId)) return;
-            boolean nameChanged = false;
-            boolean nameDiffers = resolvedNameWithOwner != null
-                    && !resolvedNameWithOwner.isBlank()
-                    && !resolvedNameWithOwner.equals(rtm.getNameWithOwner());
-            if (nameDiffers
-                    && repositoryToMonitorRepository
-                            .existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCaseAndIdNot(
-                                    workspaceId,
-                                    rtm.getConnectionId(),
-                                    Objects.requireNonNull(resolvedNameWithOwner),
-                                    syncTargetId)) {
+            @Nullable Long syncTargetId, @Nullable Long resolvedNativeId, @Nullable String resolvedNameWithOwner) {
+        if (syncTargetId == null) return;
+        var target = tools.stream()
+                .flatMap(tool -> tool.lock(syncTargetId).stream())
+                .findFirst()
+                .orElse(null);
+        if (target == null) return;
+        long workspaceId = target.scopeId();
+        SyncRunFence.requireTarget(workspaceId, target.connectionId());
+        if (!target.nativeId().equals(resolvedNativeId)) return;
+        String name = target.repositoryNameWithOwner();
+        if (resolvedNameWithOwner != null && !resolvedNameWithOwner.isBlank() && !resolvedNameWithOwner.equals(name)) {
+            boolean taken = monitors.findAt(workspaceId, target.connectionId(), resolvedNameWithOwner)
+                    .filter(other -> other.id() != syncTargetId)
+                    .isPresent();
+            if (taken) {
                 log.warn(
                         "Skipped repository monitor re-key: reason=nameHeldByAnotherMonitor, workspaceId={},"
                                 + " syncTargetId={}, nativeId={}",
                         workspaceId,
                         syncTargetId,
-                        rtm.getNativeId());
-            } else if (nameDiffers) {
+                        target.nativeId());
+            } else {
                 log.info(
                         "Re-keying repository monitor after upstream"
                                 + " rename/transfer: syncTargetId={}, oldName={},"
                                 + " newName={}, nativeId={}",
                         syncTargetId,
-                        sanitizeForLog(rtm.getNameWithOwner()),
+                        sanitizeForLog(name),
                         sanitizeForLog(resolvedNameWithOwner),
-                        rtm.getNativeId());
-                rtm.setNameWithOwner(Objects.requireNonNull(resolvedNameWithOwner));
-                nameChanged = true;
+                        target.nativeId());
+                monitors.rename(workspaceId, syncTargetId, resolvedNameWithOwner);
             }
-
-            if (nameChanged) {
-                repositoryToMonitorRepository.saveAndFlush(rtm);
-            }
-            List<Long> repositoryIds = repositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(syncTargetId);
-            monitorEvents.confirmed(rtm, repositoryIds);
-        });
+        }
+        monitorEvents.confirmed(workspaceId, target.connectionId(), monitors.repositoryIds(syncTargetId));
     }
 
     /**
@@ -661,35 +495,19 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
         if (nativeId == null || newNameWithOwner == null || newNameWithOwner.isBlank()) {
             return;
         }
-        // Shared repositories mean N monitors for one nativeId on this provider — re-key each,
-        // reusing the single
-        // re-key/consumer-refresh body so webhook healing and reconcile healing cannot diverge.
-        for (RepositoryToMonitor rtm :
-                repositoryToMonitorRepository.findByNativeIdsOnSourceProvider(List.of(nativeId), providerId)) {
-            var run = SyncRunFence.current();
-            if (run.isPresent() && run.orElseThrow().connectionId() != rtm.getConnectionId()) continue;
-            reconcileSyncTargetInTransaction(rtm.getId(), nativeId, newNameWithOwner);
-        }
+        // The body of the single target, so that a webhook and a sync give a moved repository its name in one way.
+        var run = SyncRunFence.current();
+        tools.stream()
+                .flatMap(tool -> tool.ofRepository(providerId, nativeId).stream())
+                .filter(target -> run.isEmpty() || run.orElseThrow().connectionId() == target.connectionId())
+                .forEach(target -> reconcileSyncTargetInTransaction(target.id(), nativeId, newNameWithOwner));
     }
 
     /** Opens or moves the recent window, or closes it with null. */
     @Transactional
     public void updateRecentWindow(Long syncTargetId, SyncCursorKind kind, @Nullable RecentWindow window) {
         writeCheck.checkWithConnection();
-        String cursor = window == null ? null : window.resumeCursor();
-        Instant startedAt = window == null ? null : window.startedAt();
-        updateMonitor(syncTargetId, "recent window", rtm -> {
-            switch (kind) {
-                case ISSUE -> {
-                    rtm.setIssueRecentCursor(cursor);
-                    rtm.setIssueRecentWindowStart(startedAt);
-                }
-                case PULL_REQUEST -> {
-                    rtm.setPullRequestRecentCursor(cursor);
-                    rtm.setPullRequestRecentWindowStart(startedAt);
-                }
-            }
-        });
+        store(syncTargetId, "recent window", tool -> tool.recordRecentWindow(syncTargetId, kind, window));
     }
 
     /**
@@ -699,12 +517,7 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
     @Transactional
     public void updateSyncCursor(Long syncTargetId, SyncCursorKind kind, @Nullable String cursor) {
         writeCheck.checkWithConnection();
-        updateMonitor(syncTargetId, "sync cursor", rtm -> {
-            switch (kind) {
-                case ISSUE -> rtm.setIssueSyncCursor(cursor);
-                case PULL_REQUEST -> rtm.setPullRequestSyncCursor(cursor);
-            }
-        });
+        store(syncTargetId, "sync cursor", tool -> tool.recordCursor(syncTargetId, kind, cursor));
     }
 
     private List<SourceScope> syncScopes(IntegrationKind kind) {
@@ -738,15 +551,15 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
                         .map(source -> new SourceScope(ws, source)));
     }
 
-    private List<RepositoryToMonitor> allowedMonitors(SourceScope scope) {
+    /** The repositories of this connection that the server may sync. */
+    private List<SyncTarget> allowed(SourceScope scope) {
         var source = scope.source();
         long workspaceId = scope.workspace().id();
         SyncRunFence.requireSource(workspaceId, source.fencingToken());
-        return repositoryToMonitorRepository
-                .findByWorkspaceIdAndConnectionId(workspaceId, source.connectionId())
-                .stream()
-                .filter(monitor -> workspaceScopeFilter.mayMonitor(
-                        source.accountPath(), source, monitor.getNameWithOwner(), monitor.getNativeId()))
+        return tools.stream()
+                .flatMap(tool -> tool.ofConnection(workspaceId, source.connectionId()).stream())
+                .filter(target -> workspaceScopeFilter.mayMonitor(
+                        source.accountPath(), source, target.repositoryNameWithOwner(), target.nativeId()))
                 .toList();
     }
 
@@ -814,47 +627,18 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
     }
 
     private List<SyncTarget> targets(SourceScope selected) {
-        return allowedMonitors(selected).stream()
-                .flatMap(monitor -> target(monitor).stream())
-                .toList();
+        return allowed(selected).stream().filter(this::readable).toList();
     }
 
-    /** Empty if the monitor has no active connection. Throws if no key of this server reads the stored token. */
-    private Optional<SyncTarget> target(RepositoryToMonitor rtm) {
-        long workspaceId = rtm.getWorkspaceId();
-        var source = sources.findActive(workspaceId, rtm.getConnectionId()).orElse(null);
-        if (source == null || source.connectionId() != rtm.getConnectionId()) return Optional.empty();
+    /** Whether the target has an active connection. Throws if no key of this server reads the stored token. */
+    private boolean readable(SyncTarget target) {
+        long workspaceId = target.scopeId();
+        var source = sources.findActive(workspaceId, target.connectionId()).orElse(null);
+        if (source == null) return false;
         SyncRunFence.requireSource(workspaceId, source.fencingToken());
         // No call to the provider would work without the token, so an unreadable one ends the read of this connection.
         if (source.authMode() == AuthMode.ACCESS_TOKEN) connectionStatus.hasToken(workspaceId, source.connectionId());
-
-        return Optional.of(new SyncTarget(
-                rtm.getId(),
-                workspaceId,
-                InstallationFacts.installationOf(source).orElse(null),
-                source.authMode(),
-                rtm.getNameWithOwner(),
-                rtm.getLabelsSyncedAt(),
-                rtm.getMilestonesSyncedAt(),
-                rtm.getIssuesSyncedAt(),
-                rtm.getPullRequestsSyncedAt(),
-                rtm.getCollaboratorsSyncedAt(),
-                rtm.getRepositorySyncedAt(),
-                rtm.getRecentSyncError(),
-                rtm.getIssueBackfillHighWaterMark(),
-                rtm.getIssueBackfillCheckpoint(),
-                rtm.getPullRequestBackfillHighWaterMark(),
-                rtm.getPullRequestBackfillCheckpoint(),
-                rtm.getBackfillLastRunAt(),
-                rtm.getIssueSyncCursor(),
-                rtm.getPullRequestSyncCursor(),
-                recentWindow(rtm.getIssueRecentCursor(), rtm.getIssueRecentWindowStart()),
-                recentWindow(rtm.getPullRequestRecentCursor(), rtm.getPullRequestRecentWindowStart()),
-                rtm.getNativeId()));
-    }
-
-    private static @Nullable RecentWindow recentWindow(@Nullable String cursor, @Nullable Instant startedAt) {
-        return cursor == null || startedAt == null ? null : new RecentWindow(cursor, startedAt);
+        return true;
     }
 
     @Override
@@ -863,22 +647,22 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
             long workspaceId, long connectionId, IntegrationKind kind, @Nullable Instant jobStartedAt) {
         SyncRunFence.requireTarget(workspaceId, connectionId);
         return syncScope(workspaceId, kind, connectionId).stream()
-                .flatMap(selected -> allowedMonitors(selected).stream())
-                .filter(monitor -> waitsForRead(monitor, jobStartedAt))
-                .flatMap(monitor -> target(monitor).stream())
+                .flatMap(selected -> allowed(selected).stream())
+                .filter(target -> waitsForRead(target, jobStartedAt))
+                .filter(this::readable)
                 .toList();
     }
 
-    private static boolean waitsForRead(RepositoryToMonitor monitor, @Nullable Instant jobStartedAt) {
-        Instant completion = monitor.getRepositorySyncedAt();
-        String error = monitor.getRecentSyncError();
+    private static boolean waitsForRead(SyncTarget target, @Nullable Instant jobStartedAt) {
+        Instant completion = target.lastFullSyncAt();
+        String error = target.recentSyncError();
         if (jobStartedAt != null && completion != null && !completion.isBefore(jobStartedAt)) {
             // The adapter can still need to finish a later step or report a saved warning.
             return true;
         }
-        if (error != null || monitor.getUnavailableSince() != null) return false;
-        Instant issues = monitor.getIssuesSyncedAt();
-        Instant pulls = monitor.getPullRequestsSyncedAt();
+        if (error != null || target.unavailableSince() != null) return false;
+        Instant issues = target.lastIssuesSyncedAt();
+        Instant pulls = target.lastPullRequestsSyncedAt();
         if (issues == null || pulls == null) return true;
         return completion == null || issues.isAfter(completion) || pulls.isAfter(completion);
     }
@@ -887,8 +671,10 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
     @Transactional
     public void finishRecentRead(Long syncTargetId, Instant readAt, @Nullable String error) {
         writeCheck.checkWithConnection();
-        storeSyncTimestamp(syncTargetId, SyncType.FULL_REPOSITORY, readAt);
-        storeSyncError(syncTargetId, SyncPass.RECENT, error);
+        store(syncTargetId, "recent read", tool -> {
+            tool.recordRead(syncTargetId, SyncType.FULL_REPOSITORY, readAt);
+            tool.recordError(syncTargetId, SyncPass.RECENT, error);
+        });
     }
 
     private record SourceScope(SyncedWorkspace workspace, ActiveConnection source) {}
@@ -945,12 +731,17 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
      * @param resumeCursor where the next run resumes the provider's newest-first list
      * @param startedAt    when the window started; the watermark moves here once the window is read
      */
-    public record RecentWindow(String resumeCursor, Instant startedAt) {}
+    public record RecentWindow(String resumeCursor, Instant startedAt) {
+        /** The window as it is stored, or null if none is open. */
+        public static @Nullable RecentWindow of(@Nullable String cursor, @Nullable Instant startedAt) {
+            return cursor == null || startedAt == null ? null : new RecentWindow(cursor, startedAt);
+        }
+    }
 
     /**
      * A repository that a workspace syncs.
      *
-     * @param installationId null if the connection uses a stored token
+     * @param unavailableSince since when the provider does not show the repository, or null
      * @param issueBackfillHighWaterMark the highest number when the backfill started; the checkpoint counts down to 0
      * @param nativeId the provider's own id. It stays the same after a rename or a transfer, so the sync finds the
      *     repository by it. A missing name alone never proves that stored work can be deleted
@@ -958,8 +749,8 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
     public record SyncTarget(
             Long id,
             Long scopeId,
-            @Nullable Long installationId,
-            AuthMode authMode,
+            Long connectionId,
+            Long nativeId,
             String repositoryNameWithOwner,
             @Nullable Instant lastLabelsSyncedAt,
             @Nullable Instant lastMilestonesSyncedAt,
@@ -967,6 +758,7 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
             @Nullable Instant lastPullRequestsSyncedAt,
             @Nullable Instant lastCollaboratorsSyncedAt,
             @Nullable Instant lastFullSyncAt,
+            @Nullable Instant unavailableSince,
             @Nullable String recentSyncError,
             @Nullable Integer issueBackfillHighWaterMark,
             @Nullable Integer issueBackfillCheckpoint,
@@ -976,8 +768,7 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
             @Nullable String issueSyncCursor,
             @Nullable String pullRequestSyncCursor,
             @Nullable RecentWindow issueRecentWindow,
-            @Nullable RecentWindow pullRequestRecentWindow,
-            Long nativeId) {
+            @Nullable RecentWindow pullRequestRecentWindow) {
         /** A complete outcome from this job can be used again after a takeover. */
         public boolean readSince(@Nullable Instant start) {
             return start != null && lastFullSyncAt != null && !lastFullSyncAt.isBefore(start);

@@ -6,9 +6,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWebhookContextResolver;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.dto.GitLabIssueEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventHandling;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -86,7 +86,9 @@ public class GitLabIssueEventHandler extends GitLabEventHandling<GitLabIssueEven
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
         GitLabEventAction action = event.actionType();
 
-        ProcessingContext context = contextResolver.resolve(projectPath, action.getValue(), "issue");
+        ProcessingContext context = contextResolver
+                .contextFor(projectPath, action.getValue(), "issue")
+                .orElse(null);
         if (context == null) {
             return;
         }

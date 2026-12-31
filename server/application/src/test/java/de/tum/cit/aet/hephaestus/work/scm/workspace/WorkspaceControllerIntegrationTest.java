@@ -1039,7 +1039,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         UUID joinedReceipt = gitLabStoppedProjectService
                 .getStoppedProjects(joined.getId(), WorkspaceTestFixtures.sourceId(joined.getId()))
                 .getFirst()
-                .stopReceipt();
+                .receipt();
 
         webTestClient
                 .get()
@@ -1245,10 +1245,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         return gitLabStoppedProjectService
                 .getStoppedProjects(workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .stream()
-                .filter(project -> project.repositoryItemId().equals(String.valueOf(root)))
+                .filter(project -> project.itemId() == root)
                 .findFirst()
                 .orElseThrow()
-                .stopReceipt();
+                .receipt();
     }
 
     private List<ConfigAuditRows.Row> stoppedProjectRemovals(Workspace workspace) {
