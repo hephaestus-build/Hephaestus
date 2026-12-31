@@ -610,7 +610,7 @@ The deletion of a workspace adds that pause before it ends the connections, so t
 A report that GitHub removed a repository from a disconnected installation changes nothing.
 
 A new installation gets a new ID on GitHub, so the old connection does not name it.
-`github.installation` records the workspace of each installation, with the ID and kind of its GitHub account.
+`github_installation` records the workspace of each installation, with the ID and kind of its GitHub account.
 When GitHub reports a new installation of an account, Hephaestus reads the account's latest record.
 If an admin ended that connection, the new installation waits as a pending request and creates no workspace.
 
