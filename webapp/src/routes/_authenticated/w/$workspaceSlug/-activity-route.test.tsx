@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { chartLevelId } from "@/areas/work/chart-level";
@@ -283,6 +283,10 @@ function threeConnectionsOfWhichOneLeaves() {
 		all: workspaceListItem("acme", { activitySources: sites }),
 		without: workspaceListItem("acme", { activitySources: sites.slice(1) }),
 	};
+}
+
+async function openCopy(user: UserEvent) {
+	await user.click(await screen.findByRole("button", { name: "Copy as text" }, ROUTE_RENDER_WAIT));
 }
 
 /** Answers what waits for the reader: the reviews that are asked of them, and their own work that came back or is approved. */
@@ -770,60 +774,97 @@ describe("Your activity", () => {
 		]);
 	});
 
-	/** Two rows of the reader's work, with more after them when the server names a next page. */
-	function serveWork(nextCursor?: string) {
-		const { rows } = threeConnectionsOfWhichOneLeaves();
+	/** The reader's work in pages of these rows. A page without rows does not load. */
+	function serveWork(pages: readonly (object[] | undefined)[]) {
 		server.use(
 			http.get("*/workspaces/acme/work/counts", () => HttpResponse.json(ONE_TYPE)),
 			http.get("*/workspaces/acme/work/items", ({ request }) => {
 				record(request);
-				return HttpResponse.json({ content: rows.slice(0, 2), nextCursor });
+				const page = Number(new URL(request.url).searchParams.get("cursor") ?? 0);
+				const content = pages[page];
+				return content === undefined
+					? HttpResponse.json({ title: "Unavailable" }, { status: 400 })
+					: HttpResponse.json({
+							content,
+							nextCursor: page + 1 < pages.length ? String(page + 1) : undefined,
+						});
 			}),
 		);
 	}
 	const copyReads = () =>
 		readsOf("/work/items").filter((url) => url.searchParams.get("size") === "50");
 
-	it("copies the first 50 items of the page's work, which it reads when the preview opens", async () => {
-		serveWork("next");
+	it("copies the page's work, which it reads page by page when the preview opens", async () => {
+		const { rows } = threeConnectionsOfWhichOneLeaves();
+		serveWork([rows.slice(0, 2), rows.slice(2)]);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter(
 			"/w/acme/work?view=yours&type=github.pull_request&by=type&from=2026-09-01&to=2026-09-30",
 		);
-		const open = await screen.findByRole("button", { name: "Copy as text" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("button", { name: "Copy as text" }, ROUTE_RENDER_WAIT);
 		expect(copyReads()).toHaveLength(0);
 
-		await user.click(open);
+		await openCopy(user);
 		const preview = await screen.findByLabelText("Text to copy");
 		expect(preview.textContent).toContain("Pull request 70");
-		expect(preview.textContent).toContain("First 2 items");
+		expect(preview.textContent).toContain("Pull request 72");
+		expect(preview.textContent).not.toContain("More work matches");
 		// The text names other people's work, so the page tools do not get it.
 		expect(preview.closest("[data-agent-hidden]")).not.toBeNull();
+		const read = {
+			type: "github.pull_request",
+			person: "me",
+			of: "activity",
+			from: "2026-09-01",
+			to: "2026-10-01",
+			size: "50",
+		};
 		expect(copyReads().map(({ searchParams }) => Object.fromEntries(searchParams))).toStrictEqual([
-			{
-				type: "github.pull_request",
-				person: "me",
-				of: "activity",
-				from: "2026-09-01",
-				to: "2026-10-01",
-				size: "50",
-			},
+			read,
+			{ ...read, cursor: "1" },
 		]);
-		await user.click(screen.getByRole("button", { name: "Copy first 2 items" }));
-		await screen.findByText("Copied first 2 items");
+		await user.click(screen.getByRole("button", { name: "Copy 3 items" }));
+		await screen.findByText("Copied 3 items");
 		await expect(navigator.clipboard.readText()).resolves.toBe(preview.textContent);
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});
 
+	it("copies the first 1,000 items and says that there is more", async () => {
+		const [row] = threeConnectionsOfWhichOneLeaves().rows;
+		serveWork(
+			Array.from({ length: 21 }, (_page, page) =>
+				Array.from({ length: 50 }, (_row, index) => ({ ...row, id: `work:${page}.${index}` })),
+			),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/work?view=yours");
+		await openCopy(user);
+		await screen.findByRole("button", { name: "Copy first 1,000 items" }, ROUTE_RENDER_WAIT);
+		expect(screen.getByLabelText("Text to copy").textContent).toContain(
+			"First 1,000 items. Days are in UTC.\nMore work matches than this list shows.",
+		);
+		expect(copyReads()).toHaveLength(20);
+	});
+
+	it("offers no part of the work when a later page of the copy does not load", async () => {
+		const { rows } = threeConnectionsOfWhichOneLeaves();
+		serveWork([rows, undefined]);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/work?view=yours");
+		await openCopy(user);
+		const dialog = within(await screen.findByRole("dialog", { name: "Copy as text" }));
+		await dialog.findByText("We could not load the text");
+		expect(dialog.queryByLabelText("Text to copy")).toBeNull();
+		expect(dialog.queryByRole("button", { name: /^Copy/u })).toBeNull();
+	});
+
 	it("keeps the preview open when the browser refuses the clipboard", async () => {
-		serveWork();
+		serveWork([threeConnectionsOfWhichOneLeaves().rows.slice(0, 2)]);
 		const user = userEvent.setup();
 		vi.spyOn(navigator.clipboard, "write").mockRejectedValue(new Error("denied"));
 		vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
 		renderRouteAtWithRouter("/w/acme/work?view=yours");
-		await user.click(
-			await screen.findByRole("button", { name: "Copy as text" }, ROUTE_RENDER_WAIT),
-		);
+		await openCopy(user);
 		await user.click(await screen.findByRole("button", { name: "Copy 2 items" }));
 		await screen.findByText(/could not copy/iu);
 		expect(screen.getByRole("dialog", { name: "Copy as text" })).not.toBeNull();
