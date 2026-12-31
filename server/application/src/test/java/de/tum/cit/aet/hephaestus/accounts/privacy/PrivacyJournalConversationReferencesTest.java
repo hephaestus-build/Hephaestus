@@ -12,7 +12,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
-/** What a fact about a deleted message, conversation or record names. Facts of earlier releases stay in the journal. */
+/** What a fact about a deleted conversation names, and what a restore replays from it. */
 class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
 
     private static final PrivacyJournalKind KIND = PrivacyJournalKind.CONVERSATION_DELETED;
@@ -21,13 +21,14 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
 
-    private void parse(String json) {
+    private Map<String, Object> parsed(String json) {
         var refs = PrivacyJournalReferences.parse(mapper.readTree(json), mapper.reader());
         PrivacyJournalReferences.validate(KIND, refs);
+        return refs;
     }
 
     @Test
-    void shouldKeepTheFirstSafeRevisionInTheJournalAndRecoveryLog() {
+    void shouldKeepTheFirstSafeRevisionInTheRecoveryLog() {
         var kind = PrivacyJournalKind.ENTRY_DELETED;
         var refs = PrivacyJournalReferences.parse(mapper.readTree("""
                 {"workspaceId":3,"accountId":4,"entryId":"00000000-0000-4000-8000-000000000001","beforeRevision":2}
@@ -77,10 +78,36 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
                     .isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** A journal of an earlier release holds such facts, and a restore must still read them. */
+    @Test
+    void shouldReadTheErasedEntriesThatAFactOfAnEarlierReleaseNames() {
+        assertThat(parsed("""
+                {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05.000006Z",
+                 "entryIds":["00000000-0000-4000-8000-000000000001"]}
+                """)).containsEntry("through", THROUGH).containsEntry("entryIds", List.of(ENTRY));
+    }
+
+    @Test
+    void shouldReadAFactFromTheLogsThatNamesNoEntries() {
+        assertThat(parsed("""
+                {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05.000006Z"}
+                """)).doesNotContainKey("entryIds");
+    }
+
+    @Test
+    void shouldNameTheConversationOfASessionAndItsMessageByIdOnly() {
+        assertThat(parsed("""
+                {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05Z","conversation":"main","message":"m-1"}
+                """)).containsEntry("conversation", "main").containsEntry("message", "m-1");
+        assertThatThrownBy(() -> parsed("""
+                {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05Z","conversation":"two words"}
+                """)).isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test
     void shouldRefuseEntryIdsThatAreNotAListOfIds() {
         for (String ids : List.of("\"00000000-0000-4000-8000-000000000001\"", "[7]", "[\"seven\"]")) {
-            assertThatThrownBy(() -> parse(
+            assertThatThrownBy(() -> parsed(
                             "{\"workspaceId\":3,\"accountId\":4,\"through\":\"2026-01-02T03:04:05Z\",\"entryIds\":"
                                     + ids + "}"))
                     .as(ids)

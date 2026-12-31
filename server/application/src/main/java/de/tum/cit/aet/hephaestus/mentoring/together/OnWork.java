@@ -7,8 +7,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What the work session of an item can read and send there. The session decides, and only {@link #say} sends feedback to
- * the work of an item: no review and no plan does.
+ * What the work session of an item can read and send there. The session decides, and only {@link #say} and
+ * {@link #answer} send to the work of an item: no review and no plan does.
  */
 public interface OnWork {
     /**
@@ -40,6 +40,29 @@ public interface OnWork {
 
     /** It can ask the tool, so it runs in no transaction. */
     List<Offer> offers(long workspaceId, long itemId);
+
+    /**
+     * What the session has to decide about comments that asked for a review and started none.
+     *
+     * @param read the number up to which the session has read all news after it decided; null when anything else waits
+     *     for it, or the item has no news
+     */
+    record Asked(List<Request> requests, @Nullable Long read) {}
+
+    /**
+     * @param offered whether the integration, the account and the setting of the workspace allow an answer now, and the
+     *     request is not too old for one
+     */
+    record Request(String id, boolean offered) {}
+
+    /** The requests without a decision. It can ask the tool, so it runs in no transaction. */
+    Asked asked(long workspaceId, long itemId);
+
+    /**
+     * Carries out what the session decided about one request: the comment gets the fixed text with the reason, or the
+     * plan keeps that it gets no answer. A second decision about the same request changes nothing.
+     */
+    void answer(long workspaceId, long itemId, String request, boolean say);
 
     /**
      * Brings the copy of the sources behind the open points up to date before {@link #say} reads it. It can ask the

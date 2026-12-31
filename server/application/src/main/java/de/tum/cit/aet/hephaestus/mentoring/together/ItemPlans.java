@@ -13,6 +13,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -113,28 +114,20 @@ public class ItemPlans {
         return locks.lock(workspaceId, itemId).arrive(id, PlanLock.ENDED_REVIEW, List.of(), Stops.NEVER, null);
     }
 
-    /**
-     * A person asked for a review in a comment, and it ended or none started. The work session decides whether and how
-     * it answers.
-     *
-     * @param answered the server answers now with a fixed text, so the session has nothing to decide
-     */
+    /** A person asked for a review in a comment, and it ended. The work session decides whether and how it answers. */
     @Transactional
-    public long asked(long workspaceId, long itemId, String id, String thread, String what, boolean answered) {
-        return locks.lock(workspaceId, itemId)
-                .arrive(id, what, List.of(Touch.thread(thread)), answered ? Stops.NEVER : Stops.ONCE, null);
+    public long asked(long workspaceId, long itemId, String id, String thread, String what) {
+        return locks.lock(workspaceId, itemId).arrive(id, what, List.of(Touch.thread(thread)), Stops.ONCE, null);
     }
 
-    /** No text answers the comment that asked. The plan keeps why. */
-    @Transactional
-    public long unanswered(long workspaceId, long itemId, String id, String thread, String why) {
-        return locks.lock(workspaceId, itemId)
-                .arrive(
-                        "unanswered:" + id,
-                        "the comment gets no answer: " + why,
-                        List.of(Touch.thread(thread)),
-                        Stops.NEVER,
-                        null);
+    /**
+     * Holds the plan until the transaction ends, so nobody else answers or sends meanwhile.
+     *
+     * @return the number of the item, which only this transaction can raise meanwhile
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long hold(long workspaceId, long itemId) {
+        return locks.lock(workspaceId, itemId).n();
     }
 
     /** Whether the item has this piece of news. */

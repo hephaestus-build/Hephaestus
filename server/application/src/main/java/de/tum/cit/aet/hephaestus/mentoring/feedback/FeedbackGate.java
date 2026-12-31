@@ -178,14 +178,15 @@ public class FeedbackGate {
     }
 
     /**
-     * Holds what decides whether a text on the work may reach its developer until the caller's transaction ends, so
-     * that the next check still holds at the commit. False when somebody changes it now: ask again later.
+     * Holds what decides whether a text on the work may reach this developer until the caller's transaction ends, so
+     * that the next {@link #evaluateComposition} still holds at the commit. False when somebody changes it now: ask
+     * again later.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean holdForWork(ReviewSnapshot review, long developerId) {
-        var feedback = candidate(review, developerId, FeedbackDestination.ON_WORK);
-        return reviews.sendFacts(feedback.getWorkspaceId(), List.of(feedback.getReviewId())).stream()
-                .map(facts -> members.mayServeHeld(workFor(feedback, facts, clock.instant())))
+        var text = candidate(review, developerId, FeedbackDestination.ON_WORK);
+        return reviews.sendFacts(text.getWorkspaceId(), List.of(text.getReviewId())).stream()
+                .map(facts -> members.mayServeHeld(workFor(text, facts, clock.instant())))
                 .noneMatch(new ServingAnswer.Wait(ServingAnswer.WaitReason.BUSY)::equals);
     }
 

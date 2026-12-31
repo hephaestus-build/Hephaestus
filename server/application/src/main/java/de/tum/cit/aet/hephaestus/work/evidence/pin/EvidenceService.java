@@ -294,7 +294,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
                 throw EvidenceQuery.invalid();
             switch (section.status()) {
                 case "complete" -> {
-                    if (!section.omissions().isEmpty()) throw EvidenceQuery.invalid();
+                    if (!section.omissions().isEmpty() || !section.unread().isEmpty()) throw EvidenceQuery.invalid();
                 }
                 case "partial" -> {}
                 case "unsupported", "unavailable", "withheld" -> {
@@ -302,6 +302,8 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
                 }
                 default -> throw EvidenceQuery.invalid();
             }
+            for (var unread : section.unread())
+                if (unread.reference().isBlank() || unread.reference().length() > 1024) throw EvidenceQuery.invalid();
             for (var entry : section.entries()) {
                 if (entry.kind().value().equals("design.work.elements") && !board) throw new SecurityException();
                 EvidenceQuery.path(entry.path());
@@ -321,6 +323,20 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
                 || !body.path("owner").equals(JSON.valueToTree(Map.of("kind", "run", "id", runId.toString())))
                 || !access.audience().equals(EvidenceQuery.text(body, "audience"))) throw new SecurityException();
         return use(access, reviewId, runId, body.path("pin"), work -> work.read(body.path("query")));
+    }
+
+    @Override
+    public List<SourceOperations.Unread> unread(
+            PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, String scope) {
+        return use(
+                access,
+                reviewId,
+                runId,
+                pin,
+                work -> work.snapshot().sections().stream()
+                        .filter(section -> section.scope().equals(scope))
+                        .flatMap(section -> section.unread().stream())
+                        .toList());
     }
 
     @Override

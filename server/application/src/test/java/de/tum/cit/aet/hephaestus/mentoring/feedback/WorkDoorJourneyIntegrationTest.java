@@ -125,7 +125,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 connections.saveAndFlush(StampIntegration.connection(ws)).getId());
         widgets.connection = connection;
         item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'scm.pull_request', 7001) RETURNING id",
+                "INSERT INTO item(workspace_id, kind, source_tool, source_id) VALUES (?, 'scm.pull_request', 'GITHUB', 7001) RETURNING id",
                 Long.class,
                 ws));
         entry = new EntryKey(UUID.randomUUID(), People.person(accountId(author)), Place.WORK);

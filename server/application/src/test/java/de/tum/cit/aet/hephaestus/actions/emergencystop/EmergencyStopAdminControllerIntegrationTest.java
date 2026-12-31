@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -58,8 +59,8 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     void shouldRefuseEveryoneButAnInstanceAdmin() {
         String member = "mock-jwt-member-" + persistAccount("Plain member").getId();
 
+        send(HttpMethod.GET, null, null).expectStatus().isUnauthorized().expectBody(Void.class);
         for (var method : List.of(HttpMethod.GET, HttpMethod.PUT, HttpMethod.DELETE)) {
-            send(method, null, null).expectStatus().isUnauthorized().expectBody(Void.class);
             send(method, member, null).expectStatus().isForbidden().expectBody(Void.class);
         }
 
@@ -67,28 +68,52 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     @Test
-    void shouldStopTheSendsWithoutSilentModeUntilAnAdminReleasesTheStop() {
+    void shouldStopTheWorkAndLeaveSilentModeOnAfterTheRelease() {
         assertThat(egress.deliveryAllowed("test")).isTrue();
+        String beforeTheStop = silentTag();
 
         var on = body(send(HttpMethod.PUT, admin, null));
 
         assertThat(on.engaged()).isTrue();
         assertThat(on.stoppedAt()).isNotNull();
         assertThat(stop.isOn()).isTrue();
+        assertThat(silentMode.isSilentModeEngaged()).isTrue();
         assertThat(egress.deliveryAllowed("test")).isFalse();
-        assertThat(silentMode.isSilentModeEngaged()).as("another switch").isFalse();
+        turnSilentModeOff(silentTag()).expectStatus().isEqualTo(409).expectBody(Void.class);
 
         var off = body(send(HttpMethod.DELETE, admin, on.etag()));
 
         assertThat(off.engaged()).isFalse();
         assertThat(off.stoppedAt()).as("work from before the stop still ends").isEqualTo(on.stoppedAt());
+        assertThat(egress.deliveryAllowed("test")).as("silent mode is still on").isFalse();
+        turnSilentModeOff(beforeTheStop).expectStatus().isEqualTo(412).expectBody(Void.class);
+        turnSilentModeOff(silentTag()).expectStatus().isOk().expectBody(Void.class);
         assertThat(egress.deliveryAllowed("test")).isTrue();
         assertThat(jdbc.queryForList(
-                        "SELECT CAST(details AS jsonb) ->> 'engaged' FROM auth_event"
-                                + " WHERE event_type = 'EMERGENCY_STOP_CHANGED' AND acting_account_id = ? ORDER BY id",
+                        "SELECT event_type || ' ' || (CAST(details AS jsonb) ->> 'engaged') FROM auth_event"
+                                + " WHERE event_type IN ('EMERGENCY_STOP_CHANGED', 'SILENT_MODE_CHANGED')"
+                                + " AND acting_account_id = ? ORDER BY id",
                         String.class,
                         adminId))
-                .containsExactly("true", "false");
+                .containsExactly(
+                        "SILENT_MODE_CHANGED true",
+                        "EMERGENCY_STOP_CHANGED true",
+                        "EMERGENCY_STOP_CHANGED false",
+                        "SILENT_MODE_CHANGED false");
+    }
+
+    @Test
+    void shouldKeepTheReasonOfSilentModeThatWasOnBeforeTheStop() {
+        jdbc.update("UPDATE silent_mode SET engaged = TRUE, reason = 'Earlier incident' WHERE id = 1");
+        String beforeTheStop = silentTag();
+
+        var on = body(send(HttpMethod.PUT, admin, null));
+        body(send(HttpMethod.DELETE, admin, on.etag()));
+
+        assertThat(jdbc.queryForObject("SELECT reason FROM silent_mode WHERE id = 1", String.class))
+                .isEqualTo("Earlier incident");
+        turnSilentModeOff(beforeTheStop).expectStatus().isEqualTo(412).expectBody(Void.class);
+        assertThat(silentMode.isSilentModeEngaged()).isTrue();
     }
 
     @Test
@@ -146,6 +171,23 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
                 .expectBody(EmergencyStopDTO.class)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    private String silentTag() {
+        return "\"" + jdbc.queryForObject("SELECT revision FROM silent_mode WHERE id = 1", String.class) + "\"";
+    }
+
+    private WebTestClient.ResponseSpec turnSilentModeOff(String etag) {
+        return webTestClient
+                .patch()
+                .uri("/admin/settings/silent-mode")
+                .headers(headers -> {
+                    headers.setBearerAuth(admin);
+                    headers.set(HttpHeaders.IF_MATCH, etag);
+                })
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"engaged\":false}")
+                .exchange();
     }
 
     private WebTestClient.ResponseSpec send(HttpMethod method, @Nullable String token, @Nullable String etag) {

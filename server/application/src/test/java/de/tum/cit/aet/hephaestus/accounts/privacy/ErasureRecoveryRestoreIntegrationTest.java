@@ -3,6 +3,11 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -50,11 +55,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalContextGra
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRecordDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredResearch;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSessionDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackChannelErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackMessageChanges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -75,6 +82,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.MentorSlack;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
@@ -135,6 +143,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -171,6 +180,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -941,6 +951,55 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover(manifest);
         assertThat(slackText(edited)).isNull();
         assertThat(slackText(deleted)).isNull();
+    }
+
+    /**
+     * The session of a Mentor is outside the database, and a restore of its backup brings the words back too. {@code
+     * held} stands in for it.
+     */
+    @Test
+    void shouldForgetAgainAMessageToHephaestusThatItsAuthorDeletedInSlack() throws Exception {
+        String ts = "1700000004.000400";
+        String address = "mentor:" + workspace.getId() + "/" + ownerAccount;
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO session (address, workspace_id, account_id, state, created_at)"
+                                + " VALUES (?, ?, ?, 'OPEN', now())",
+                        address,
+                        workspace.getId(),
+                        ownerAccount);
+        var held = new HashSet<>(Set.of(ts));
+        doAnswer(call -> {
+                    assertThat(call.<String>getArgument(2)).isEqualTo("session:" + address);
+                    var input = call.<JsonNode>getArgument(5).required("body");
+                    assertThat(input.required("kind").asString()).isEqualTo("unsaid");
+                    assertThat(input.at("/surface/connection").asString()).isEqualTo("T-restore");
+                    assertThat(input.at("/surface/channel").asString()).isEqualTo("D-restore");
+                    held.remove(input.required("nativeId").asString());
+                    return mapper.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
+                })
+                .when(beans.getBean(RuntimeClient.class))
+                .post(eq("event"), anyLong(), anyString(), anyString(), anyString(), any());
+        var backup = Backup.of(jdbc, workspace.getId());
+        beans.getBean(MentorSlack.class)
+                .revise(workspace.getId(), new MentorSlack.Message("T-restore", "D-restore", ts), "", null, null);
+        assertThat(held).isEmpty();
+        var fact = jdbc.queryForMap(
+                "SELECT entry_id, recorded_at, refs::text AS refs FROM privacy_journal"
+                        + " WHERE kind = 'SLACK_MESSAGE_CHANGED' AND refs ->> 'message' = ?",
+                ts);
+
+        backup.restore();
+        held.add(ts);
+        recover("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"entryId":"%s","kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s","refs":%s}]}
+                """.formatted(
+                        fact.get("entry_id"),
+                        ((Timestamp) Objects.requireNonNull(fact.get("recorded_at"))).toInstant(),
+                        fact.get("refs")));
+
+        assertThat(held).isEmpty();
     }
 
     @Test
@@ -3183,6 +3242,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                             jdbc,
                                             beans.getBeanProvider(RestoredRecordDeletions.class).stream()
                                                     .toList()),
+                                    beans.getBean(RestoredSessionDeletions.class),
                                     beans.getBean(RestoredSlackChannelErasures.class),
                                     beans.getBean(RestoredSlackMessageChanges.class),
                                     beans.getBean(RestoredAccounts.class),

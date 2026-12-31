@@ -205,6 +205,7 @@
   "work.reason.drain-immediate": "Der Server hat die Arbeit sofort gestoppt.",
   "work.reason.duplicate-problem-key": "Zwei Probleme haben dieselbe Kennung.",
   "work.reason.duty-quote-unverified": "Die zitierte Anforderung stimmt nicht mit den Kriterien der Praktik überein.",
+  "work.reason.emergency-stop": "Die Administration hat Hephaestus angehalten, bevor die Prüfung fertig war.",
   "work.reason.empty-after-sanitize": "Nach dem Entfernen unsicherer Inhalte blieb kein Text übrig.",
   "work.reason.emergency-stop": "Ein Notstopp hat die Prüfung beendet.",
   "work.reason.engine-changed": "Hephaestus wurde aktualisiert, bevor die Prüfung fertig war.",

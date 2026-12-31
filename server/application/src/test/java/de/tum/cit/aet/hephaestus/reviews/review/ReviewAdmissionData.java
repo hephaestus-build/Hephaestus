@@ -182,7 +182,6 @@ public class ReviewAdmissionData {
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
                 .itemVersion(review.getItemVersion())
-                .jobId(job)
                 .detail(detail)
                 .build());
         return new Pending(scenario, review, job, developerId);
@@ -268,7 +267,6 @@ public class ReviewAdmissionData {
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
                 .itemVersion(pending.review().getItemVersion())
-                .jobId(pending.jobId())
                 .detail(detail)
                 .build());
     }

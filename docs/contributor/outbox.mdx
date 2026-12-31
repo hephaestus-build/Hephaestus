@@ -26,7 +26,11 @@ Feedback on the reviewed work uses `WORK_COMMENT`.
 The column `operation` says what such an action does: `POST`, `EDIT`, `READBACK` or `RETRACT`.
 Each other kind has no operation.
 
-A review command that produces no feedback uses `REVIEW_COMMAND_REPLY`.
+When a comment asks for a review and none starts, the server only keeps the reason in the plan of the work.
+The work session then decides by a fixed rule, without a model, whether the comment gets this reason as its answer.
+The answer is a `COMMENT` of the session.
+
+Only actions that an earlier version queued use `REVIEW_COMMAND_REPLY`.
 Each action identifies the workspace, provider and native comment.
 Before the write, the adapter reads the comments on the pull request or the notes on the merge request.
 It looks for the command and a reply that the connected account wrote with the same delivery key.

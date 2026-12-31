@@ -21,6 +21,9 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.together.Picture;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.together.RefusedRequests;
+import de.tum.cit.aet.hephaestus.mentoring.together.RefusedRequests.Refusal;
+import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.mentoring.together.Touch;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
@@ -30,6 +33,7 @@ import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -66,12 +70,16 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
 
     static final String NO_BOARD_FEEDBACK = "NO_BOARD_FEEDBACK";
 
+    /** Later, the reason that no review started may no longer be true, and nobody waits for it. */
+    private static final Duration ANSWERABLE = Duration.ofMinutes(30);
+
     /** The server knows them, so no session is asked for them. */
     private static final Set<String> SERVER_INPUTS = Set.of(HEAD, BASE, REPLY_TO);
 
     private final PointsOnWork points;
     private final ItemPlans plans;
     private final ItemSends sends;
+    private final RefusedRequests refused;
     private final DeclaredActions actions;
     private final FeedbackReviews reviews;
     private final FeedbackGate gate;
@@ -224,6 +232,62 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     }
 
     @Override
+    public Asked asked(long workspaceId, long itemId) {
+        var open = undecided(workspaceId, itemId);
+        boolean offered = open.stream().anyMatch(this::answerable)
+                && offers(workspaceId, itemId).stream()
+                        .anyMatch(offer -> offer.name().equals(COMMENT));
+        return new Asked(
+                open.stream()
+                        .map(refusal -> new Request(refusal.id(), offered && answerable(refusal)))
+                        .toList(),
+                refused.readWith(workspaceId, itemId).orElse(null));
+    }
+
+    private boolean answerable(Refusal refusal) {
+        return refusal.at().isAfter(clock.instant().minus(ANSWERABLE));
+    }
+
+    private List<Refusal> undecided(long workspaceId, long itemId) {
+        return refused.open(workspaceId, itemId).stream()
+                .filter(refusal -> sends.find(workspaceId, refusal.id()).isEmpty()
+                        && sends.unanswered(workspaceId, itemId, refusal.thread()))
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public void answer(long workspaceId, long itemId, String request, boolean say) {
+        owners.keepWorkspaceJob(workspaceId);
+        long n = plans.hold(workspaceId, itemId);
+        var refusal = undecided(workspaceId, itemId).stream()
+                .filter(one -> one.id().equals(request))
+                .findFirst()
+                .orElse(null);
+        if (refusal == null) return;
+        String why = "Hephaestus may not comment on the work now";
+        if (!answerable(refusal)) {
+            why = "the request is too old for an answer";
+        } else if (say) {
+            String text = "Hephaestus did not start a review: " + refusal.why();
+            var send = new Send(
+                    refusal.id(),
+                    Sessions.work(itemId),
+                    Intent.Kind.TELL,
+                    List.of(),
+                    List.of(Touch.thread(refusal.thread())),
+                    n,
+                    text,
+                    List.of(),
+                    Map.of());
+            if (!(send(workspaceId, itemId, send, COMMENT, Map.of("text", text)) instanceof Answer.Refused<Intent> no))
+                return;
+            why = Objects.requireNonNullElseGet(no.why(), () -> no.reason().name());
+        }
+        refused.leave(workspaceId, itemId, refusal, why);
+    }
+
+    @Override
     public void refresh(long workspaceId, long itemId) {
         points.refresh(workspaceId, open(plans.picture(workspaceId, itemId)));
     }
@@ -232,6 +296,10 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     @Transactional
     public Answer<Intent> say(long workspaceId, long itemId, Send send, String action, Map<String, String> inputs) {
         owners.keepWorkspaceJob(workspaceId);
+        return send(workspaceId, itemId, send, action, inputs);
+    }
+
+    private Answer<Intent> send(long workspaceId, long itemId, Send send, String action, Map<String, String> inputs) {
         var before = sends.repeated(workspaceId, itemId, send.key());
         if (before.isPresent()) return before.get();
         if (action.equals(BOARD_FEEDBACK) || action.equals(NO_BOARD_FEEDBACK))
@@ -251,6 +319,11 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
             told = held.allowed().values().stream().map(Point::said).toList();
         }
         Said newest = told.stream().max(Comparator.comparing(Said::reviewedAt)).orElse(null);
+        // Two texts can answer one comment. The second waits here, and then it sees the first. It can also be the same
+        // text again.
+        var _ = plans.hold(workspaceId, itemId);
+        before = sends.repeated(workspaceId, itemId, send.key());
+        if (before.isPresent()) return before.get();
         boolean comments = action.equals(COMMENT);
         String request = comments ? request(workspaceId, itemId, address, send, newest) : null;
         if (send.kind() == Intent.Kind.TELL && send.covers().isEmpty() && request == null)
@@ -306,7 +379,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     }
 
     /**
-     * The comment that this text answers: a person asked for a review there, and nothing answered it yet. It is the one
+     * The comment that this text answers: a person asked for a review there, nothing answered it yet, and the session
+     * did not decide that it gets no answer. It is the one
      * that asked for the review that the text tells, or one that the text depends on.
      */
     private @Nullable String request(long workspaceId, long itemId, Address address, Send send, @Nullable Said newest) {
@@ -319,8 +393,10 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
         send.dependsOn().stream()
                 .filter(ground -> ground.startsWith(Touch.THREAD))
                 .map(ground -> ground.substring(Touch.THREAD.length()))
-                .filter(comment ->
-                        plans.has(workspaceId, itemId, asked(address.tool().name(), comment)))
+                .filter(comment -> {
+                    String id = asked(address.tool().name(), comment);
+                    return plans.has(workspaceId, itemId, id) && !refused.left(workspaceId, itemId, id);
+                })
                 .forEach(comments::add);
         return comments.stream()
                 .filter(comment -> sends.unanswered(workspaceId, itemId, comment))

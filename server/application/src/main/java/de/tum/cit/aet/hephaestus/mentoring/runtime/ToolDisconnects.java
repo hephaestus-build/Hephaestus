@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.LongFunction;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -61,6 +62,42 @@ public class ToolDisconnects {
 
     /** What a session wrote after a look in this time can repeat the source. */
     public record ForgetLooks(UUID id, long workspaceId, Instant from, Instant to) {}
+
+    /** A restore brought back what the person deleted in their own conversation. */
+    public record DeleteAgain(
+            UUID id,
+            long workspaceId,
+            @ContentFree String mentor,
+            @ContentFree String conversation,
+            @ContentFree @Nullable String message,
+            Instant through) {}
+
+    /** A restore brought back a conversation, or one message of it, that the person had deleted. */
+    public void deleteAgain(
+            long workspaceId, long accountId, String conversation, @Nullable String message, Instant through) {
+        events.publishEvent(new DeleteAgain(
+                UUID.randomUUID(),
+                workspaceId,
+                Sessions.mentor(workspaceId, accountId),
+                conversation,
+                message,
+                through));
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void forget(DeleteAgain event) {
+        var input =
+                JsonNodeFactory.instance.objectNode().put("kind", "deleted").put("conversation", event.conversation());
+        if (event.message() != null) input.put("message", event.message());
+        tell(
+                event.workspaceId(),
+                of -> sessions.findMentors(of).stream()
+                        .filter(event.mentor()::equals)
+                        .toList(),
+                event.id(),
+                event.through(),
+                input);
+    }
 
     /** Ends what people wrote over a tool that is disconnected now. {@code connection} is the one that messages name. */
     public void forgetTool(long workspace, String connection) {

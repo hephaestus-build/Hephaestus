@@ -125,7 +125,8 @@ function onWake(view: View, person: string): Call {
 			([key, one]) =>
 				one.place === "private" &&
 				one.person === person &&
-				((/^p[89]\|/u.test(key) && one.state === "planned") ||
+				// A turn that was stopped after it took the point still holds it, and takes it again.
+				((/^p[89]\|/u.test(key) && (one.state === "planned" || one.state === "saying")) ||
 					(waits && key.startsWith("p4|") && one.state === "planned")),
 		);
 		return mine.length === 0
@@ -306,8 +307,14 @@ function workScript(view: View): Call {
 	}
 	return onPlan(view);
 }
-world.script = (view, owner) =>
-	view.mentor ? mentorScript(view, owner.slice(owner.indexOf("/") + 1)) : workScript(view);
+let stopsWhenTaken = false;
+world.script = (view, owner) => {
+	if (stopsWhenTaken && view.results.at(-1)?.startsWith("Taken.") === true) {
+		stopsWhenTaken = false;
+		return "stop";
+	}
+	return view.mentor ? mentorScript(view, owner.slice(owner.indexOf("/") + 1)) : workScript(view);
+};
 await world.open();
 
 let said = 0;
@@ -580,6 +587,9 @@ await step("an early result is told while a slow run of the same review goes on"
 	db.reviewStarted("pr1", "r3 started");
 	early();
 	world.dieOn("say", "after");
+	// The process also stops when Jonas's Mentor has taken the entry and thinks about its words. It
+	// runs again, finds nothing new, and may not end in silence about what it holds.
+	stopsWhenTaken = true;
 	await world.settled("the first run is handled", work, maya, jonas);
 	assert.deepEqual(since(), [onePoint("B", "column")]);
 	assert.equal(entry("p8|8|private")?.state, "said");

@@ -150,7 +150,12 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 .build());
         feedback(result, account, "READY", "Not delivered yet.", null);
         feedback(result, account, "REPLACED", "Replaced words.", AT.plusSeconds(2));
-        feedback(result, other.getId(), "DELIVERED", "Feedback for another member.", AT.plusSeconds(3));
+        feedback(
+                result,
+                Objects.requireNonNull(other.getId()),
+                "DELIVERED",
+                "Feedback for another member.",
+                AT.plusSeconds(3));
         response(delivered, workspace, "DISAGREE", "The tests already say it.");
 
         var file = export(account);

@@ -288,8 +288,8 @@ class ReviewOperations {
         String id = hash(body, "id");
         int from = from(body);
         var source = source(binding, id);
-        var step = history.step(
-                new RunHistory.Reader(binding.workspace(), source.account(), null, () -> true), source.run(), id);
+        var step = history.stepForRun(
+                new RunHistory.Reader(binding.workspace(), source.account(), null, null, () -> true), source.run(), id);
         var text = step.value();
         if (text == null) return object().put("state", step.state());
         require(CanonicalDigest.sha256Hex(text).equals(source.digest()), "invalid");

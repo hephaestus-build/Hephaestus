@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Reason;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Refused;
@@ -45,6 +46,15 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ItemSends sends;
+
+    @Autowired
+    private RefusedRequests requests;
+
+    @Autowired
+    private SessionItemReadRepository reads;
+
+    @Autowired
+    private OwnerScope owners;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -261,7 +271,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly(Entry.State.PLANNED, null);
         assertThat(sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOfSatisfying(
-                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.STALE));
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_ALLOWED));
     }
 
     @Test
@@ -338,6 +348,36 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::held, Entry::unsure)
                 .containsExactly(Entry.State.PLANNED, null, false);
+    }
+
+    @Test
+    void shouldKeepARefusedRequestForTheWorkSessionUntilItDecides() {
+        String why = "no practice reviews this pull request.";
+        review("review-1", "A", open(P1, maya));
+        assertThat(wokenBy(() -> requests.refused(ws, item, "asked:GITHUB:44", "44", why)))
+                .containsExactly(work);
+        assertThat(requests.readWith(ws, item)).as("the review is news too").isEmpty();
+        read(n() - 1);
+
+        assertThat(wokenBy(() -> requests.refused(ws, item, "asked:GITHUB:44", "44", why)))
+                .as("the comment arrived twice")
+                .isEmpty();
+        assertThat(requests.open(ws, item)).singleElement().satisfies(refusal -> {
+            assertThat(refusal.id()).isEqualTo("asked:GITHUB:44");
+            assertThat(refusal.thread()).isEqualTo("44");
+            assertThat(refusal.why()).isEqualTo(why);
+            assertThat(refusal.at()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
+        });
+        assertThat(requests.readWith(ws, item)).contains(n());
+
+        requests.leave(ws, item, requests.open(ws, item).getFirst(), "no comment");
+
+        assertThat(requests.left(ws, item, "asked:GITHUB:44")).isTrue();
+
+        assertThat(requests.open(ws, item)).isEmpty();
+        assertThat(requests.readWith(ws, item)).contains(n());
+        read(n());
+        assertThat(requests.readWith(ws, item)).as("nothing is unread").contains(n());
     }
 
     @Test
@@ -904,6 +944,14 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static EntryKey key(UUID problem, long person, Place place) {
         return new EntryKey(problem, People.person(person), place);
+    }
+
+    /** The work session has read the news of the item up to this number. */
+    private void read(long upTo) {
+        transactions.executeWithoutResult(_ -> {
+            owners.ofWorkspaceJob(ws);
+            reads.read(ws, work, item, upTo);
+        });
     }
 
     private long n() {

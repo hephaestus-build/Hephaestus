@@ -74,6 +74,8 @@ export interface Turn {
 	copied?: Copied;
 	// A text for a person went back to the model once, because it named what is internal.
 	returned?: true;
+	// The model heard once that it would end without a word about the plan entries that it holds.
+	holds?: true;
 }
 // What the unread news up to the wake `upTo` cost, over every turn that read it: requests to the
 // model, time, and turns that failed. News that arrives later has a count of its own.
@@ -220,6 +222,17 @@ export class Journal {
 			this.kv.get<boolean>("parked") !== true &&
 			this.room(this.standing.id)?.state !== "closed"
 		);
+	}
+	// The newest wake that arrived.
+	get woken() {
+		return this.kv.get<number>("woken") ?? 0;
+	}
+	// The newest wake whose requests without a review have a decision.
+	get decided() {
+		return this.kv.get<number>("decided") ?? 0;
+	}
+	set decided(woken: number) {
+		this.kv.put("decided", woken);
 	}
 	// Another try would do the same again. What is unread waits for the next wake, which reads it all.
 	park() {
@@ -1042,7 +1055,7 @@ export class Journal {
 		this.kv.delete(`status:${turn.id}`);
 		this.settle(turn);
 	}
-	private woken(cause: Cause, body: Change<"wake">, at: string) {
+	private news(cause: Cause, body: Change<"wake">, at: string) {
 		if (!this.room(this.standing.id)) {
 			this.open(this.standing.id);
 		}
@@ -1092,7 +1105,7 @@ export class Journal {
 				break;
 			}
 			case "wake": {
-				this.woken(cause, body, at);
+				this.news(cause, body, at);
 				break;
 			}
 			case "erase": {
@@ -1122,6 +1135,10 @@ export class Journal {
 				if (message) {
 					this.redact(message.conversation, message.nativeId);
 				}
+				break;
+			}
+			case "deleted": {
+				this.deleteAgain(body, at);
 				break;
 			}
 			case "uncopy": {
@@ -1186,6 +1203,24 @@ export class Journal {
 		);
 		return this.remove(named, message === undefined, message === undefined ? room : undefined);
 	}
+	private deleteAgain({ conversation, message }: Change<"deleted">, at: string) {
+		const rooms = [
+			conversation,
+			...this.rooms().flatMap(({ id }) =>
+				this.kv.get(`parent:${id}`) === conversation ? [id] : [],
+			),
+		];
+		const named = rooms
+			.flatMap((room) => this.messages(room))
+			.filter((m) =>
+				message === undefined
+					? Date.parse(m.at) <= Date.parse(at)
+					: m.conversation === conversation && m.nativeId === message && m.sender !== self,
+			);
+		if (named.length > 0) {
+			this.remove(named, message === undefined);
+		}
+	}
 	// `whole` removes the rows of the named messages too. Without it a message of a person keeps
 	// its place. `gone` is a conversation that ends with them.
 	private remove(named: readonly Posted[], whole: boolean, gone?: string) {
@@ -1202,7 +1237,7 @@ export class Journal {
 			}
 			if (
 				body.conversation === gone ||
-				("message" in body && ids.has(body.message)) ||
+				("message" in body && body.message !== undefined && ids.has(body.message)) ||
 				("turn" in body && ids.has(body.turn))
 			) {
 				this.kv.delete(id);

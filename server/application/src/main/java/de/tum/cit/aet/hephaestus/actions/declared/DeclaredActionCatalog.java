@@ -17,8 +17,8 @@ import java.util.stream.Stream;
 
 /**
  * Every action that an integration of this build declares. It is built once at the server's start, and the start fails
- * when the declarations contradict each other or the outbox, so that a wrong declaration does not wait for the first
- * session that is offered it.
+ * when the declarations contradict each other or {@linkplain #requireAdapters the outbox}, so that a wrong declaration
+ * does not wait for the first session that is offered it.
  */
 public final class DeclaredActionCatalog {
     /** The first part of the delivery key of a declared action. A text that the action writes carries the key. */
@@ -36,14 +36,8 @@ public final class DeclaredActionCatalog {
     private final Map<Key, Declared> declared;
     private final Map<ActionName, ActionKind> kinds;
 
-    /**
-     * @param carried the names that an outbox adapter of its own carries out
-     * @param enabled the tools that this instance turns on. A tool that is off can leave out its adapters, so only its
-     *     declarations are checked
-     * @throws IllegalStateException with every contradiction
-     */
-    public DeclaredActionCatalog(
-            Collection<? extends ToolActions> tools, Set<ActionName> carried, Predicate<IntegrationKind> enabled) {
+    /** @throws IllegalStateException with every contradiction between the declarations */
+    public DeclaredActionCatalog(Collection<? extends ToolActions> tools) {
         List<String> violations = new ArrayList<>();
         Map<Key, Declared> all = new HashMap<>();
         Set<IntegrationKind> seen = new HashSet<>();
@@ -54,7 +48,7 @@ public final class DeclaredActionCatalog {
             for (ActionDeclaration declaration : tool.actions()) {
                 if (all.put(new Key(tool.tool(), declaration.name()), new Declared(tool.tool(), declaration)) != null)
                     violations.add(tool.tool() + " declares " + declaration.name() + " twice");
-                check(tool.tool(), declaration, names, carried, enabled.test(tool.tool()), violations);
+                check(tool.tool(), declaration, names, violations);
             }
         }
         Map<ActionName, ActionKind> performed = new HashMap<>();
@@ -67,19 +61,45 @@ public final class DeclaredActionCatalog {
                         + " is proved in another way than the same name of another tool. Choose another name");
         }
         kinds = Map.copyOf(performed);
-        if (!violations.isEmpty())
-            throw new IllegalStateException("The declared actions contradict each other or the outbox:\n  - "
-                    + String.join("\n  - ", violations));
+        refuse(violations);
         declared = Map.copyOf(all);
     }
 
+    /**
+     * Compares the declarations with the outbox. It is a step of its own, because an adapter can need a service that
+     * itself proposes declared actions.
+     *
+     * @param carried the names that an outbox adapter of its own carries out
+     * @param enabled the tools that this instance turns on. A tool that is off can leave out its adapters
+     * @throws IllegalStateException with every contradiction
+     */
+    void requireAdapters(Set<ActionName> carried, Predicate<IntegrationKind> enabled) {
+        List<String> violations = new ArrayList<>();
+        for (Declared action : all()) {
+            boolean own = carried.contains(action.name());
+            switch (action.declaration().asked()) {
+                case Asked.BySession _ -> {
+                    if (own)
+                        violations.add(action.name() + " of " + action.tool()
+                                + " has a performer, but an outbox adapter of its own carries out the name");
+                }
+                case Asked.ByServer _ -> {
+                    if (!own && enabled.test(action.tool()))
+                        violations.add("No outbox adapter carries out " + action.name() + " of " + action.tool());
+                }
+            }
+        }
+        refuse(violations);
+    }
+
+    private static void refuse(List<String> violations) {
+        if (!violations.isEmpty())
+            throw new IllegalStateException("The declared actions contradict each other or the outbox:\n  - "
+                    + String.join("\n  - ", violations));
+    }
+
     private static void check(
-            IntegrationKind tool,
-            ActionDeclaration declaration,
-            Set<ActionName> names,
-            Set<ActionName> carried,
-            boolean enabled,
-            List<String> violations) {
+            IntegrationKind tool, ActionDeclaration declaration, Set<ActionName> names, List<String> violations) {
         String action = declaration.name() + " of " + tool;
         if (declaration.inputs().stream()
                         .filter(input -> input.type() == ActionDeclaration.Input.Type.OWN)
@@ -89,16 +109,6 @@ public final class DeclaredActionCatalog {
         Stream.of(change.edit(), change.remove(), change.undo())
                 .filter(name -> name != null && !names.contains(name))
                 .forEach(name -> violations.add(action + " names " + name + ", which " + tool + " does not declare"));
-        switch (declaration.asked()) {
-            case Asked.BySession _ -> {
-                if (carried.contains(declaration.name()))
-                    violations.add(action + " has a performer, but an outbox adapter of its own carries out the name");
-            }
-            case Asked.ByServer _ -> {
-                if (!carried.contains(declaration.name()) && enabled)
-                    violations.add("No outbox adapter carries out " + action);
-            }
-        }
     }
 
     public Optional<Declared> find(IntegrationKind tool, ActionName name) {

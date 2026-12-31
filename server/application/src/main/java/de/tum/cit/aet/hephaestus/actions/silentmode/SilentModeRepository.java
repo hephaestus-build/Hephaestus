@@ -35,6 +35,9 @@ interface SilentModeRepository extends Repository<SilentMode, Long> {
             @Param("changedAt") Instant changedAt,
             @Param("actor") long actor);
 
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM emergency_stop WHERE engaged)", nativeQuery = true)
+    boolean readEmergencyStop();
+
     /** Returns 0 when another change came first. */
     @Modifying
     @Query(value = """
@@ -56,10 +59,13 @@ interface SilentModeRepository extends Repository<SilentMode, Long> {
     @Modifying
     @Query(value = """
             UPDATE silent_mode SET engaged = TRUE, reason = :reason, changed_at = :changedAt,
-                changed_by_account_id = NULL, revision = gen_random_uuid()
+                changed_by_account_id = CAST(:actor AS bigint), revision = gen_random_uuid()
             WHERE id = 1 AND NOT engaged
             """, nativeQuery = true)
-    int turnOnIfOff(@Param("reason") String reason, @Param("changedAt") Instant changedAt);
+    int turnOnIfOff(
+            @Param("reason") String reason,
+            @Param("changedAt") Instant changedAt,
+            @Param("actor") @Nullable Long actor);
 
     /** Gives silent mode, which is on, a new revision. It stays on. A missing row is stored as on. */
     @Modifying

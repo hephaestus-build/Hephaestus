@@ -37,6 +37,10 @@ export const offers = z.strictObject({
 		}),
 	),
 });
+export const refusals = z.strictObject({
+	requests: z.array(z.strictObject({ id, offered: z.boolean() })),
+	read: z.int().positive().optional(),
+});
 const subjectNow = z.discriminatedUnion("state", [
 	z.strictObject({ state: z.enum(["open", "changed"]), words: z.string().optional() }),
 	z.strictObject({ state: z.literal("unavailable") }),

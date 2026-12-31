@@ -18,6 +18,4 @@ mentoring.review.DeliveredWorkFeedbackService | The module got its new name; the
 mentoring.scm | The module got its new name; the line is as old as the name before it.
 mentoring.spi.FeedbackCompositionTrace | The module got its new name; the line is as old as the name before it.
 mentoring.spi.FeedbackLocation | The module got its new name; the line is as old as the name before it.
-mentoring.spi.PracticePageCards | The module got its new name; the line is as old as the name before it.
-mentoring.spi.PracticePageSupport | The module got its new name; the line is as old as the name before it.
 mentoring.usage | The module got its new name; the line is as old as the name before it.

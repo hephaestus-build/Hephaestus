@@ -6,10 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** What a fact about an erased Slack channel may name. */
+/** What a fact about an erased Slack channel or a changed Slack message may name. */
 class PrivacyJournalSlackChannelReferencesTest extends BaseUnitTest {
 
     private static final Instant ERASED_AT = Instant.parse("2026-01-02T00:00:00Z");
@@ -38,5 +39,39 @@ class PrivacyJournalSlackChannelReferencesTest extends BaseUnitTest {
                         PrivacyJournalKind.SLACK_CHANNEL_ERASED,
                         Map.of("workspaceId", 3L, "channelId", "C0123456789", "collected", "true")))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** A stored message has an ID, and a message that only a session holds has its place in Slack. */
+    @Test
+    void shouldNameAChangedMessageByItsIdOrByItsWholePlace() {
+        var kind = PrivacyJournalKind.SLACK_MESSAGE_CHANGED;
+        Map<String, Object> stored = Map.of("workspaceId", 3L, "messageId", 5L, "change", "EDITED");
+        Map<String, Object> placed = Map.of(
+                "workspaceId",
+                3L,
+                "slackTeamId",
+                "T1",
+                "channelId",
+                "D1",
+                "message",
+                "1700000000.000001",
+                "through",
+                ERASED_AT,
+                "change",
+                "DELETED");
+        assertThatCode(() -> PrivacyJournalReferences.validate(kind, stored)).doesNotThrowAnyException();
+        assertThatCode(() -> PrivacyJournalReferences.validate(kind, placed)).doesNotThrowAnyException();
+
+        var both = new HashMap<>(placed);
+        both.put("messageId", 5L);
+        assertThatThrownBy(() -> PrivacyJournalReferences.validate(kind, both))
+                .isInstanceOf(IllegalArgumentException.class);
+        for (String missing : placed.keySet()) {
+            var part = new HashMap<>(placed);
+            part.remove(missing);
+            assertThatThrownBy(() -> PrivacyJournalReferences.validate(kind, part))
+                    .as(missing)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 }

@@ -70,12 +70,16 @@ public class ReviewTermination {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean cancel(long workspaceId, UUID reviewId) {
-        return cancel(workspaceId, reviewId, ReviewStopReason.CANCELLED);
+        return end(workspaceId, reviewId, ReviewStopReason.CANCELLED);
     }
 
     /** @param reason why Hephaestus cancels the review */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean cancel(long workspaceId, UUID reviewId, ReviewStopReason reason) {
+        return end(workspaceId, reviewId, reason);
+    }
+
+    private boolean end(long workspaceId, UUID reviewId, ReviewStopReason reason) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         if (review.getStatus().isTerminal()) return false;
         if (!review.requestCancel()) return true;
