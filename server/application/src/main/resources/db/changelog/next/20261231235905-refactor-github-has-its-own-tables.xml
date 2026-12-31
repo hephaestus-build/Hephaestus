@@ -231,6 +231,12 @@ DO $$ DECLARE k record; BEGIN
         EXECUTE format('ALTER TABLE github.%I DROP CONSTRAINT %I', k.name, 'fk_' || k.name || '_' || k.parent);
         EXECUTE format('ALTER TABLE github.%I ADD CONSTRAINT %I FOREIGN KEY (%I) REFERENCES github.%I ON DELETE ' || k.action, k.name, 'fk_' || k.name || '_' || k.parent, k.parent || '_id', k.parent);
     END LOOP; END $$;
+-- A change of a parent row looks for its rows here. The unique keys that began with the provider went, and the primary keys begin with another column.
+CREATE INDEX idx_label_provider ON github.label (provider_id);
+CREATE INDEX idx_milestone_provider ON github.milestone (provider_id);
+CREATE INDEX idx_repository_git_repository ON github.repository (id, provider_id, native_id);
+CREATE INDEX idx_team_repository_team ON github.team_repository (team_id);
+CREATE INDEX idx_workspace_team_workspace ON github.workspace_team (workspace_id);
 
 -- 4 The access functions keep their rights, triggers and behaviour. Only the names in them change. Each has its twin at GitLab.
 DROP FUNCTION public.narrow_repository_monitors(bigint);  -- nobody calls it, and it knows only github.com
