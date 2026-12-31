@@ -268,7 +268,7 @@ class ProductionSchemaContractIntegrationTest {
     @DisplayName("Production Liquibase schema applies cleanly and the JPA entities validate against it")
     void productionSchemaAppliesAndEntitiesValidate() {
         assertColumnExists("workspace", "account_login");
-        assertColumnExists("repository_to_monitor", "generated_paths");
+        assertColumnExists("github.connected_repository", "generated_paths");
         assertColumnExists("connection", "credentials_encrypted");
         assertColumnExists("slack.message", "author_account_id");
         assertColumnExists("slack.thread", "participant_account_ids");
@@ -322,68 +322,51 @@ class ProductionSchemaContractIntegrationTest {
     @MethodSource("invalidBaseBranches")
     void shouldRejectMalformedBaseBranches(String branches) {
         long workspaceId = insertWorkspace("base-branches-" + UUID.randomUUID());
-        Long monitorId = jdbcTemplate.queryForObject(
-                "INSERT INTO repository_to_monitor (workspace_id, connection_id, provider_id,"
-                        + " name_with_owner, native_id, generated_paths) VALUES (?, ?, (SELECT id FROM"
-                        + " identity_provider WHERE type='GITHUB' AND server_url='https://github.com'), ?,"
-                        + " 12345, '[]'::jsonb) RETURNING id",
-                Long.class,
-                workspaceId,
-                insertConnection(workspaceId),
-                "acme/repository");
+        long repositoryItem = insertRepositoryItem(workspaceId);
         assertThatCode(() -> jdbcTemplate.update(
                         "INSERT INTO review_scope_repository "
-                                + "(workspace_id, repository_monitor_id, base_branches) VALUES (?, ?, '[]'::jsonb)",
+                                + "(workspace_id, item_id, base_branches) VALUES (?, ?, '[]'::jsonb)",
                         workspaceId,
-                        monitorId))
+                        repositoryItem))
                 .doesNotThrowAnyException();
 
         assertThatThrownBy(() -> jdbcTemplate.update(
                         "UPDATE review_scope_repository SET base_branches = CAST(? AS jsonb) "
-                                + "WHERE workspace_id = ? AND repository_monitor_id = ?",
+                                + "WHERE workspace_id = ? AND item_id = ?",
                         branches,
                         workspaceId,
-                        monitorId))
+                        repositoryItem))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_review_scope_repository_branches");
     }
 
     @Test
-    void repositoryCoverageCannotReferenceAnotherWorkspacesMonitor() {
-        long ownerWorkspace = insertWorkspace("monitor-owner-" + UUID.randomUUID());
-        long targetWorkspace = insertWorkspace("monitor-target-" + UUID.randomUUID());
-        Long monitorId = jdbcTemplate.queryForObject(
-                "INSERT INTO repository_to_monitor (workspace_id, connection_id, provider_id,"
-                        + " name_with_owner, native_id, generated_paths) VALUES (?, ?, (SELECT id FROM"
-                        + " identity_provider WHERE type='GITHUB' AND server_url='https://github.com'), ?,"
-                        + " 12345, '[]'::jsonb) RETURNING id",
-                Long.class,
-                ownerWorkspace,
-                insertConnection(ownerWorkspace),
-                "acme/repository");
+    void repositoryCoverageCannotReferenceTheItemOfAnotherWorkspace() {
+        long ownerWorkspace = insertWorkspace("item-owner-" + UUID.randomUUID());
+        long targetWorkspace = insertWorkspace("item-target-" + UUID.randomUUID());
+        long repositoryItem = insertRepositoryItem(ownerWorkspace);
 
         assertThatThrownBy(() -> jdbcTemplate.update(
                         "INSERT INTO review_scope_repository "
-                                + "(workspace_id, repository_monitor_id, base_branches) VALUES (?, ?, '[]'::jsonb)",
+                                + "(workspace_id, item_id, base_branches) VALUES (?, ?, '[]'::jsonb)",
                         targetWorkspace,
-                        monitorId))
+                        repositoryItem))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("sfk_review_scope_repository_monitor");
+                .hasMessageContaining("sfk_review_scope_repository_item");
     }
 
     static Stream<String> invalidBaseBranches() {
         return Stream.of("\"main\"", "[1]", "[\"\"]", "[\"   \"]", "[\"" + "x".repeat(256) + "\"]");
     }
 
-    /** A workspace row with only the columns the schema demands; every setting below is left at its default. */
-    private long insertConnection(long workspaceId) {
-        return Objects.requireNonNull(
-                jdbcTemplate.queryForObject("""
-                INSERT INTO connection(workspace_id, kind, credentials_associated_data, state, server_url, origin, github_installation_id, config)
-                VALUES (?, 'GITHUB', ?::text, 'ACTIVE', 'https://github.com', 'https://github.com', ?, '{"mode":"GITHUB_APP"}') RETURNING id
-                """, Long.class, workspaceId, workspaceId, workspaceId));
+    private long insertRepositoryItem(long workspaceId) {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject("""
+                INSERT INTO item (workspace_id, kind, source_tool, source_id, created_at)
+                VALUES (?, 'scm.repository', 'GITHUB', 4242, now()) RETURNING id
+                """, Long.class, workspaceId));
     }
 
+    /** A workspace row with only the columns the schema demands; every setting below is left at its default. */
     private long insertWorkspace(String slug) {
         Long id = jdbcTemplate.queryForObject(
                 "INSERT INTO workspace (slug, display_name, status, account_type, account_login)"

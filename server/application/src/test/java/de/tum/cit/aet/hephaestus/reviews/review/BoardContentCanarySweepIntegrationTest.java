@@ -365,8 +365,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/work/slack/memberships",
                     "SlackMembershipsDTO: keys of people and accounts, and channel ids."),
-            Map.entry(W + "/work/sources", "Tool names for the current member."),
-            Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
             Map.entry(W + "/people", "Workspace members and linked accounts."),

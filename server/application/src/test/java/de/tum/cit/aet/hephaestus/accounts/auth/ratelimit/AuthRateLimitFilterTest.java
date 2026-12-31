@@ -215,7 +215,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("getWorkItem", "provider-call"),
                         Map.entry("getOutlineComparison", "provider-call"),
                         Map.entry("getOutlineDocument", "provider-call"),
-                        Map.entry("getSourceActivitySummary", "provider-call"),
                         Map.entry("getOwnResult", "provider-call"),
                         Map.entry("listPracticeCases", "provider-call"),
                         Map.entry("getPracticeComparison", "provider-call"),

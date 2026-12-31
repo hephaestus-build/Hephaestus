@@ -63,8 +63,7 @@ import org.springframework.stereotype.Component;
 /**
  * Runs the repository phases of one GitLab scope's sync under project admission: the group milestone fan-out, then
  * each monitored repository's metadata, labels, milestones, issues, merge requests, collaborators and commits, then
- * the commit-to-merge-request link pass, and, after the repository phase, the
- * sub-issues and issue dependencies. Each entity has its own sync service; a {@code null} one skips its step.
+ * the commit-to-merge-request link pass, and, after the repository phase, the sub-issues and issue dependencies. Each entity has its own sync service; a {@code null} one skips its step.
  * {@link GitLabScopeSync} calls these phases in its order.
  *
  * <p>GitLab's counterpart of {@code GitHubDataSyncService}.

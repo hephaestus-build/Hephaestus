@@ -77,12 +77,20 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
     @ColumnDefault("false")
     private boolean draft;
 
-    /** GitLab's answer whether the required approvals are there. Null when GitLab did not say it. */
+    /** Whether the required approvals are there and GitLab lists at least one. Null when GitLab did not say it. */
     private @Nullable Boolean approved;
 
     /** GitLab's own word, in lower case. Null when GitLab did not say it. */
     @Column(length = 48)
     private @Nullable String detailedMergeStatus;
+
+    /**
+     * Whether a reviewer asks for changes. It names nobody, so it stands also when the reviewer was erased and has no
+     * row. GitLab's status cannot say it: that names one reason of several.
+     */
+    @Column(nullable = false)
+    @ColumnDefault("false")
+    private boolean changesRequested;
 
     private @Nullable String sourceBranch;
     private @Nullable String targetBranch;

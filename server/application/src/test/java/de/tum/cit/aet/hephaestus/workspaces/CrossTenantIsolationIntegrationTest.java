@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationService;
@@ -13,9 +14,12 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
+import de.tum.cit.aet.hephaestus.testconfig.ToolRows.Tool;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
@@ -24,7 +28,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
@@ -33,6 +39,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -56,6 +63,9 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ItemIndexService itemIndex;
 
     @Autowired
     private ResultRepository practiceResultRepository;
@@ -537,6 +547,114 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
             expectVisibilityWriteStatus(ownTeam.getId()).isNoContent().expectBody(Void.class);
             expectVisibilityWriteStatus(foreignTeam.getId()).isNotFound().expectBody(Void.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Work")
+    class Work {
+        private static final String PERIOD = "from=2026-12-14&to=2026-12-28";
+
+        private static final String CHANGES = "type=github.pull_request";
+
+        /** Both workspaces import from one provider, and the reader can open the repository of each. */
+        @BeforeEach
+        void importWorkOfBothWorkspaces() {
+            importWork(workspaceA, overlapUser, overlapUser);
+            importWork(workspaceB, bobOnlyB, overlapUser, bobOnlyB, overlapUser);
+        }
+
+        @Test
+        void shouldShowAndCountOnlyTheWorkOfTheWorkspaceToAReaderOfBoth() {
+            long reader = signedIn(overlapUser);
+            showsOnly(workspaceA, reader, "tenant-a 1");
+            showsOnly(workspaceB, reader, "tenant-b 1", "tenant-b 2", "tenant-b 3");
+        }
+
+        @Test
+        void shouldAnswerNotFoundToAReaderWhoIsAMemberOfTheOtherWorkspaceOnly() {
+            long bob = signedIn(bobOnlyB);
+            for (String read : List.of("/items?" + CHANGES, "/counts?" + CHANGES, "/overview?" + PERIOD)) {
+                work(workspaceB, bob, read).isOk().expectBody(Void.class);
+                work(workspaceA, bob, read).isNotFound().expectBody(Void.class);
+            }
+        }
+
+        private void showsOnly(Workspace workspace, long reader, String... titles) {
+            for (String filter : List.of("", "of=activity&" + PERIOD + "&")) {
+                assertThat(this.<List<String>>find(
+                                workspace, reader, "/items?" + filter + CHANGES, "$.content[*].reference.title"))
+                        .containsExactlyInAnyOrder(titles);
+                assertThat(this.<Integer>find(workspace, reader, "/counts?" + filter + CHANGES, "$.total.count"))
+                        .isEqualTo(titles.length);
+            }
+            String overview = "/overview?" + PERIOD;
+            assertThat(this.<List<String>>find(workspace, reader, overview, "$.items.content[*].reference.title"))
+                    .containsExactlyInAnyOrder(titles);
+            assertThat(this.<List<Integer>>find(
+                            workspace,
+                            reader,
+                            overview,
+                            "$.tools[*].counts[?(@.activity == 'PULL_REQUEST_OPENED')].total"))
+                    .containsExactly(titles.length);
+            assertThat(this.<List<Integer>>find(
+                            workspace, reader, overview, "$.tools[*].open[?(@.type == 'github.pull_request')].total"))
+                    .containsExactly(titles.length);
+        }
+
+        private <T> T find(Workspace workspace, long reader, String read, String path) {
+            return JsonPath.read(
+                    Objects.requireNonNull(work(workspace, reader, read)
+                            .isOk()
+                            .expectBody(String.class)
+                            .returnResult()
+                            .getResponseBody()),
+                    path);
+        }
+
+        private StatusAssertions work(Workspace workspace, long reader, String read) {
+            return webTestClient
+                    .get()
+                    .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/work" + read)
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + reader))
+                    .exchange()
+                    .expectStatus();
+        }
+
+        /** Imports one repository, which {@code reader} and the overlapping person can open, with work of each author. */
+        private void importWork(Workspace workspace, User reader, User... authors) {
+            var rows = new ToolRows(jdbc);
+            long id = Objects.requireNonNull(workspace.getId());
+            connectActivitySource(workspace, ensureGitHubProvider());
+            long connection = WorkspaceTestFixtures.sourceId(id);
+            long repository = rows.gitHubRepository(
+                    Objects.requireNonNull(ensureGitHubProvider().getId()),
+                    SHARED_LOGIN + "/" + workspace.getWorkspaceSlug());
+            rows.connect(
+                    Tool.GITHUB,
+                    id,
+                    connection,
+                    repository,
+                    Stream.of(reader, overlapUser).distinct().toArray(User[]::new));
+            var root = itemIndex.importRoot(
+                    new ItemRegistration(id, ScmItemEvents.REPOSITORY, repository, null), connection);
+            for (int number = 1; number <= authors.length; number++) {
+                long change = rows.gitHubPullRequest(
+                        repository,
+                        number,
+                        workspace.getWorkspaceSlug() + " " + number,
+                        authors[number - 1],
+                        "2026-12-22T09:00:00Z");
+                itemIndex.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, change, root.itemId()));
+            }
+        }
+
+        /** An account from an import opens nothing until its person signs in. */
+        private long signedIn(User user) {
+            var account = accountRepository.findById(accountId(user)).orElseThrow();
+            account.claim();
+            return Objects.requireNonNull(
+                    accountRepository.saveAndFlush(account).getId());
         }
     }
 

@@ -1,36 +1,57 @@
 ---
-title: Activity reads
-description: Where the counts and lists of activity come from, what a team covers, and which accounts are automation.
+title: Counts of activity
+description: How Work counts what happened in each tool, for which reader, and what it says when a number is not known.
 ---
 
-Hephaestus keeps no record of activity of its own.
-Each tool tells what happened from its own stored rows, so a count and the work behind it always agree.
+[ADR 0205](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0205-work-shows-the-work-and-puts-no-number-beside-a-person.md) defines what the overview shows.
+It counts work and never ranks people.
 
-| Question | Address | Reader |
-| --- | --- | --- |
-| What happened in a period, and what is open | `/work/overview`, `/work/counts`, `/work/items` | `WorkActivityReader` and `ToolWorkRows` of each tool |
-| How many acts a day, by source | `/work/activity/summary` | `SourceActivityReader` of each tool |
+## Source of the numbers
 
-The codes of the acts are in `ScmManifest`. `ScmManifestContractTest` holds the list.
+Hephaestus stores no separate log of activity.
+Each tool implements `WorkActivityReader` and reads what happened from its own tables.
+The answer is a list of events. Each event has an item, a kind, a time, and a person if the tool names one.
+`WorkActivity` groups these events. It does not know which tool gave them.
 
-## Teams and groups
+A merge belongs to the person who merged. A close belongs to the person who closed.
+If the tool does not name this person, the event has no person. It never belongs to the author instead.
 
-A team or group has the key that the pages of People use, such as `github.team.12`.
-Two tools can give the same number, so the key contains the tool.
-`ScmPlaces` supplies the teams and groups that the reader can see. The selected one includes everything inside it.
-The key of a team that is unknown, or hidden or secret from the reader, is rejected.
-`ActivityTeamAccess` rejects it for the summary, and it also rejects a team whose people the reader may not learn.
-On another connection, a team keeps the linked accounts of its members.
+## Reads
 
-## Automation
+| Address | Answer |
+|---|---|
+| `GET /work/overview` | The counts of each tool in a period, with its open work |
+| `GET /work/counts` | The same counts, grouped by the keys that the request names |
+| `GET /work/items` with `of=activity` | The items behind a count |
 
-An admin can classify an account as automation if the admin can open the person at `/people/{personKey}`.
-The classification grants no membership or permission. An admin can set and reset it.
-A provider bot remains automation after a reset.
-The classification has its own configuration-audit subject. Both take part in the erasure of a person and the purge of a workspace.
-A write takes the capture admission and the write fence of the native identity before the workspace lock.
-An admitted or failed erasure blocks new classifications.
+All three use `WorkReads`, so they have the same access rules and the same filters.
+The query beside a number lists the items that the number counts.
 
-## Ranges
+## Access
 
-Ranges are half-open: `[from, to)`.
+The caller must be a member of the workspace.
+A tool counts only items that the reader can open. The access is part of its query.
+Work that the reader cannot open changes no number and gives no hint.
+
+An event of a hidden person is absent for other readers, also if the request names this person together with others.
+A hidden person still sees their own work.
+A request for one person that the reader cannot see gets the answer for a person who does not exist.
+An account that an admin marked as automation is named as automation.
+
+`ScmPlaces` supplies the teams and groups that a reader can choose.
+A team that is unknown, hidden or not visible to the reader gives the same answer.
+
+## Unknown numbers
+
+Do not show zero for a number that is not known.
+
+- `missing` says why a count has no total: the tool gave no answer, the answer is not whole, or the reader has no access.
+- `complete` is false if a tool could not prove the access to all its work.
+- `historyComplete` says if the stored history covers the whole period. It is absent if the tool cannot say it.
+- `before` is present only if the stored history covers the period before, too.
+
+## Periods
+
+A range starts at `from` and ends before `to`. Both are days in UTC, and a range has at most 400 days.
+The overview counts by day up to 92 days, and by week for a longer period.
+An item counts once in each day or week in which it had an event.

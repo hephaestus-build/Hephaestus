@@ -78,9 +78,9 @@ public class ExcludedRepositoryWithdrawalService {
     }
 
     /**
-     * Stopping a monitor keeps the work under the removed repository item, so monitors alone do not find every holder. The rows are those of the event's own provider, so each proves where it came
-     * from, also in a workspace whose source is another provider now. This runs before the monitors go, because the
-     * last one deletes the mirror row, and with it the repository id that finds the items.
+     * Stopping a monitor keeps the work under the removed repository item, so monitors alone do not find every holder.
+     * The rows are those of the event's own provider, so each proves where it came from, also in a workspace whose
+     * source is another provider now. This runs before the monitors go, because the last one deletes the mirror row.
      */
     private int withdrawHoldings(RepositoryExcludedFromWorkspacesEvent event, long providerId) {
         List<Long> repositoryIds =

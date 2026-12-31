@@ -362,7 +362,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                         .sorted()
                         .toList());
         assertThat(found.sql())
-                .filteredOn(sql -> sql.contains("repository_to_monitor"))
+                .filteredOn(sql -> sql.contains("connected_repository"))
                 .hasSize(1);
     }
 
