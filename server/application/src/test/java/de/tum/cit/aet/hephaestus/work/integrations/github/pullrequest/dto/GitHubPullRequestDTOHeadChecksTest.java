@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatusCheckRollup;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatusState;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.CheckState;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import java.util.Arrays;
 import java.util.List;
 import org.jspecify.annotations.Nullable;

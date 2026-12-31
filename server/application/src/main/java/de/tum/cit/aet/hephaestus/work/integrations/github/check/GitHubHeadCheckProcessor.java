@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.check;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import java.util.Locale;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;

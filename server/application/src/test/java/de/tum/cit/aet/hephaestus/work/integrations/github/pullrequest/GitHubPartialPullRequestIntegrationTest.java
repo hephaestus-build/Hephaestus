@@ -68,6 +68,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryR
 import de.tum.cit.aet.hephaestus.work.scm.OpeningAssertions;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;

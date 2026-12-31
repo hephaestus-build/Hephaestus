@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeFiles;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
@@ -29,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSo
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;

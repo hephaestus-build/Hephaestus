@@ -19,9 +19,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncPrope
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHCheckSuiteConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatusCheckRollup;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;

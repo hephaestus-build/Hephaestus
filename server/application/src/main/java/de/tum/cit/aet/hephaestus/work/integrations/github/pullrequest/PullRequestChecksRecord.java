@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecks;
 import java.util.List;
 import java.util.Optional;

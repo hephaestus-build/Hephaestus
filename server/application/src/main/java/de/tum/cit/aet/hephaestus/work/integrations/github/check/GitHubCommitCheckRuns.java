@@ -26,10 +26,10 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatus
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatusCheckRollupContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatusContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatusState;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Instant;
