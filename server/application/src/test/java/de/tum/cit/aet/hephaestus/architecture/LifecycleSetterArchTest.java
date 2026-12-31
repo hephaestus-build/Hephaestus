@@ -49,7 +49,6 @@ class LifecycleSetterArchTest extends HephaestusArchitectureTest {
             Map.entry("McpClientGrant.status", "core: MCP client grants"),
             Map.entry("ConversationTurn.status", "conversation: turn service writes it directly"),
             Map.entry("OutlineCollection.state", "integration: collection selection"),
-            Map.entry("PersonEvidenceCopy.state", "core: evidence custody"),
             Map.entry("ProductFeedbackFiling.state", "productfeedback: filing service"),
             Map.entry("ProviderResourceOperation.state", "integration: repair worker"),
             Map.entry("SyncJob.status", "integration: sync jobs"));
