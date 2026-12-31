@@ -186,6 +186,28 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertStatedProblem(card.path("problems"), result.getId());
     }
 
+    /** The item of these fixtures has no repository, so nobody may open it. */
+    @Test
+    void shouldHideTheQuotesInTheWordsOfAStagedCopyFromAPersonWhoCannotOpenTheirSource() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.READY, null, null);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
+        copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED);
+        bind(onWork, negativeResult());
+        String quoted = "Close the reader.\n\n```java\nopen(path);\n```";
+        jdbc.update("UPDATE feedback SET body=? WHERE id=?", quoted, onWork.getId());
+        jdbc.update("UPDATE feedback_copy SET body=? WHERE feedback_id=? AND kind='LINE_NOTE'", quoted, onWork.getId());
+        sendQueue.queueBySeal(onWork, AT.plus(Duration.ofHours(2)));
+
+        var words = read(page).path("words");
+
+        assertThat(List.of(
+                        words.path("summary").asString(),
+                        words.path("notes").path(0).path("body").asString()))
+                .allSatisfy(
+                        text -> assertThat(text).startsWith("Close the reader.").doesNotContain("open(path)"));
+    }
+
     /** The same staged copy as above, on a card whose evidence the page does not show: the card shows no words. */
     @Test
     void shouldReadStagedWithoutWordsOrProblemsOnACopyOnlyCard() {
