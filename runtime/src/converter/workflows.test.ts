@@ -279,6 +279,25 @@ await test("the default judges a complete change with its record and an empty li
 	assert.equal(lost.calls.length, 0);
 	assert.equal(lost.outcome, "partial");
 });
+await test("the default never judges without the commits that a practice needs", async () => {
+	const selected: Target = {
+		...target,
+		practice: { ...target.practice, required: ["record", "commits", "change"] },
+	};
+	const diff = page("file.ts", "+ return 1;");
+	const commit = page("commit", { sha: "c", parents: ["a"], message: "Keep UTC", files: [] });
+	const lost = await run(standard, { commits: "withheld", change: [diff] }, undefined, [selected]);
+	assert.equal(lost.calls.length, 0);
+	assert.equal(lost.outcome, "partial");
+	const whole = await run(standard, { commits: [commit], change: [diff] }, undefined, [selected]);
+	assert.deepEqual(whole.calls[0]?.pages, [record, commit, diff]);
+	assert.equal(whole.calls[0].tools, false);
+	const long = page("commit", { sha: "c", parents: ["a"], message: "x".repeat(90_000), files: [] });
+	const apart = await run(standard, { commits: [long], change: [diff] }, undefined, [selected]);
+	assert.deepEqual(apart.calls[0]?.pages, [record, diff]);
+	assert.equal(typeof apart.calls[0].tools, "object");
+	assert.match(apart.calls[0].prompt, /commits are too long/u);
+});
 await test("one investigation per target receives every required page", async () => {
 	const parts = [record, page("extra", "details")];
 	const result = await run(standard, { record: parts }, undefined, [

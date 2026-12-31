@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceSections;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
@@ -191,6 +192,42 @@ class RunOutcomesTest {
         verifyNoInteractions(admission);
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "default,                             record:complete,                      false",
+        "default,                             record:complete commits:unavailable,  false",
+        "default,                             record:complete commits:complete,     true",
+        "commit-subjects-explain-each-change, record:complete,                      true",
+        "commit-subjects-explain-each-change, record:complete commits:unavailable,  false",
+        "commit-subjects-explain-each-change, record:complete commits:partial,      false",
+        "commit-subjects-explain-each-change, record:complete commits:complete,     true",
+    })
+    void shouldAcceptNoResultBehindAReadThatFailed(String workflow, String reads, boolean accepted) {
+        var core = new SourceKind("scm.pull-request.core");
+        var split = new RunSections(List.of(new SourceSections() {
+            @Override
+            public Map<SourceKind, String> sections() {
+                return Map.of();
+            }
+
+            @Override
+            public Map<SourceKind, String> rest() {
+                return Map.of(core, "commits");
+            }
+        }));
+        var practice = mock(PinnedPractice.class);
+        when(practice.reads()).thenReturn(List.of(new PinnedPractice.Read(core, ReadNeed.COMPLETE)));
+        var assignment = mock(ReviewAssignmentSnapshot.class);
+        when(assignment.practice()).thenReturn(practice);
+        var body = json.createObjectNode();
+        var receipts = body.putArray("coverage").addObject().putArray("receipts");
+        for (var read : reads.split(" "))
+            receipts.addObject().put("scope", read.split(":")[0]).put("status", read.split(":")[1]);
+
+        assertThat(new RunJudgment(Map.of(), accounts, split).covered(assignment, body, !workflow.equals("default")))
+                .isEqualTo(accepted);
     }
 
     @Test

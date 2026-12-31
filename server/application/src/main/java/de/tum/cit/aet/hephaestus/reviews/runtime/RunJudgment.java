@@ -32,18 +32,28 @@ import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 record RunJudgment(Map<String, PinnedSources.Entry> sources, AccountIdentityQuery accounts, RunSections sections) {
-    boolean covered(ReviewAssignmentSnapshot assignment, JsonNode body) {
-        var complete = body.path("coverage")
+    /**
+     * Whether no failed read stands behind a result. The default workflow reads every section that the practice needs. A
+     * workflow written for the practice chooses its sections, but it must have read the ones it opened to their end.
+     */
+    boolean covered(ReviewAssignmentSnapshot assignment, JsonNode body, boolean ownWorkflow) {
+        var receipts = body.path("coverage")
                 .valueStream()
                 .flatMap(c -> c.path("receipts").valueStream())
+                .toList();
+        var complete = receipts.stream()
                 .filter(r -> r.path("status").asString("").equals("complete") && !r.has("cursor"))
                 .map(r -> r.path("scope").asString(""))
                 .toList();
-        return complete.containsAll(sections.required(assignment.practice()));
+        var opened = receipts.stream().map(r -> r.path("scope").asString("")).collect(Collectors.toSet());
+        return sections.required(assignment.practice()).stream()
+                .filter(section -> !ownWorkflow || opened.contains(section))
+                .allMatch(complete::contains);
     }
 
     private static String readerText(JsonNode node, String key) {
@@ -73,7 +83,7 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources, AccountIdentityQuer
                                 : section;
                 var kinds = assignment.practice().reads().stream()
                         .map(PinnedPractice.Read::source)
-                        .filter(kind -> sections.of(kind).equals(section))
+                        .filter(kind -> sections.holds(kind, section))
                         .distinct()
                         .toList();
                 search = new SearchWarrant(kinds, expected, boundary, null);

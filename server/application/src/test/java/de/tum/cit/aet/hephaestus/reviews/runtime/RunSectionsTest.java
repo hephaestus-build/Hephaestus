@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceSections;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
@@ -31,5 +32,29 @@ class RunSectionsTest {
                         new PinnedPractice.Read(OTHER, ReadNeed.REQUIRED)));
 
         assertThat(sections.required(practice)).containsExactly("document", "record");
+    }
+
+    @Test
+    void shouldRequireTheRestOfASourceOnlyWhenThePracticeNeedsItComplete() {
+        var split = new RunSections(List.of(new SourceSections() {
+            @Override
+            public Map<SourceKind, String> sections() {
+                return Map.of();
+            }
+
+            @Override
+            public Map<SourceKind, String> rest() {
+                return Map.of(OTHER, "commits");
+            }
+        }));
+        var practice = mock(PinnedPractice.class);
+        when(practice.reads())
+                .thenReturn(
+                        List.of(new PinnedPractice.Read(OTHER, ReadNeed.COMPLETE)),
+                        List.of(new PinnedPractice.Read(OTHER, ReadNeed.REQUIRED)));
+
+        assertThat(split.required(practice)).containsExactly("record", "commits");
+        assertThat(split.required(practice)).containsExactly("record");
+        assertThat(split.holds(OTHER, "commits")).isTrue();
     }
 }

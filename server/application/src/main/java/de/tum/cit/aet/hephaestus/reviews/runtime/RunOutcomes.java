@@ -101,7 +101,8 @@ class RunOutcomes {
             var stored = (ObjectNode) body.deepCopy();
             if (kind.equals("result") || kind.equals("checked")) {
                 var assignment = locked.assignment(target);
-                require(evidence.covered(assignment, body), "invalid");
+                boolean own = !"default".equals(text(locked.run().getVersion(), "workflow"));
+                require(evidence.covered(assignment, body, own), "invalid");
                 if (kind.equals("result")) {
                     result = results.admit(locked, target, evidence, body.path("judgment"));
                     if (result != null) stored.remove("judgment");
