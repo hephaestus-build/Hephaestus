@@ -2,11 +2,13 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.manifest;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
@@ -19,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -46,7 +49,12 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
         return admitted(access, item, revision).map(Admission::proof);
     }
 
-    private record Admission(Proof proof, Outline.Server source, OutlineReaders.Reader reader, long mirrorId) {}
+    private record Admission(
+            Proof proof,
+            Outline.Server source,
+            OutlineReaders.Reader reader,
+            long mirrorId,
+            List<PersonIdentity> writers) {}
 
     private Optional<Admission> admitted(Access access, ItemRef item, String revision) {
         long workspace = access.workspaceId();
@@ -99,14 +107,13 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
         var epoch = viewer.get();
         if (!Long.valueOf(epoch.lifecycle()).equals(selected.getReaderLifecycle())
                 || !Long.valueOf(epoch.credential()).equals(selected.getReaderCredential())) return Optional.empty();
-        var proof = new Proof(
-                checked.plus(OutlineReaders.MAX_AGE),
-                List.of(
-                        key("outline", workspace, connection, epoch.lifecycle(), epoch.credential()),
-                        key("selection", selected.getId(), selected.selection().generation(), access.accountId()),
-                        key("document", item.itemId(), mirrorId, revision, String.valueOf(doc.version()))),
-                List.copyOf(accounts));
-        return Optional.of(new Admission(proof, source.get(), viewer.get(), mirrorId));
+        var dependencies = new ArrayList<String>();
+        writers.stream().map(SourceDependencies::writer).distinct().forEach(dependencies::add);
+        dependencies.add(key("outline", workspace, connection, epoch.lifecycle(), epoch.credential()));
+        dependencies.add(key("selection", selected.getId(), selected.selection().generation(), access.accountId()));
+        dependencies.add(key("document", item.itemId(), mirrorId, revision, String.valueOf(doc.version())));
+        var proof = new Proof(checked.plus(OutlineReaders.MAX_AGE), dependencies, List.copyOf(accounts));
+        return Optional.of(new Admission(proof, source.get(), viewer.get(), mirrorId, writers));
     }
 
     private static boolean matches(OutlineDocumentSnapshot doc, String revision) {
@@ -139,7 +146,8 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
                 null,
                 List.of(),
                 DocumentContentSource.SOURCE,
-                null);
+                null,
+                allowed.writers());
         return List.of(new Section("document", "complete", List.of(entry), List.of()));
     }
 

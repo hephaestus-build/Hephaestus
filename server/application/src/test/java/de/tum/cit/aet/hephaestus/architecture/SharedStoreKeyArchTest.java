@@ -38,15 +38,13 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
             "The key names one row, folder, installation or owner, and the value is about it";
     private static final String INSTANCE =
             "The value is about the instance, a provider host or credential, a network peer, or a model pool";
-    private static final String INSIDE_ONE_VALUE = "The map is part of one value that its holder keeps by workspace";
 
     private static final Map<String, List<String>> EXPLAINED = Map.of(
             WORKSPACE,
-            List.of("ProxyBudgetGate.headroomByWorkspace", "WorkspaceElevationRecorder.recordedWindows"),
+            List.of("WorkspaceElevationRecorder.recordedWindows"),
             ONE_OWNER,
             List.of(
                     "ConnectionActivityRecorder.lastWriteAtByConnection",
-                    "EvidenceFolderLease.LOCAL",
                     "EvidenceSpool.COPIES",
                     "GitHubAppTokenService.installTokenCache",
                     "GitHubAppTokenService.installTokens",
@@ -55,7 +53,6 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
                     "GitHubHistoricalBackfillService.repositoryCooldowns",
                     "GitLabHistoricalBackfillService.continuations",
                     "GitLabHistoricalBackfillService.repositoryCooldowns",
-                    "JobEvidenceFiles.rebuilds",
                     "SyncJobOutcomes.unsettled",
                     "SyncJobService.activeHandles",
                     "TokenRenewer.seen"),
@@ -67,8 +64,6 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
                     "CacheConfig",
                     "ContributorService.pages",
                     "GraphQlMutations.operationsByDocument",
-                    "LlmCallPermits.admissions",
-                    "LlmPoolMeters.pools",
                     "LoginProviderClientRegistrationRepository.cache",
                     "MigrationLock.held",
                     "OidcDiscovery.results",
@@ -79,14 +74,9 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
                     "ProviderLimits.unnamed",
                     "PublicUsageService.counted",
                     "RevocationAwareJwtDecoder.cache",
-                    "ReviewPoolAdmission.held",
-                    "ReviewPoolAdmission.startingAge",
-                    "SandboxGatewaySourceLimitFilter.buckets",
                     "ThrownTypeFirstExceptionResolver.controllers",
                     "WebhookPayloadSizeFilter.rejectionCounters",
-                    "WorkspaceStatementInspector.decisionCache"),
-            INSIDE_ONE_VALUE,
-            List.of("ScmGitTree$Inventory.composed", "ScmGitTree$Inventory.contexts", "ScmGitTree$Inventory.paths"));
+                    "WorkspaceStatementInspector.decisionCache"));
 
     @Test
     void shouldNameTheWorkspaceInTheKeyOfEachSharedStore() {

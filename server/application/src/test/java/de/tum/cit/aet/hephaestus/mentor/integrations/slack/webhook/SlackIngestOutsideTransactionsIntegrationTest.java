@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.LocalSlackM
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMembershipUnavailableException;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -200,6 +201,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                         mock(SlackChannelMembers.class),
                         mock(ConversationEntryService.class),
                         contextFence,
+                        mock(ToolDisconnects.class),
                         event -> {},
                         (kind, refs) -> {}),
                 true,

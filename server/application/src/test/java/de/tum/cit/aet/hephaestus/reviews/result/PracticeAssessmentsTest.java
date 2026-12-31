@@ -4,9 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
@@ -35,12 +33,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 class PracticeAssessmentsTest extends BaseUnitTest {
     private final ResultHistoryQuery history = mock(ResultHistoryQuery.class);
     private final ReviewAssignmentQuery assignments = mock(ReviewAssignmentQuery.class);
-    private final PracticeAssessments port = new PracticeAssessments(
-            history,
-            assignments,
-            mock(RegisteredItemLabels.class),
-            mock(DeveloperPracticeStandings.class),
-            mock(WorkReadAccess.class));
+    private final PracticeAssessments port =
+            PracticeAssessmentsFixture.assessments(history, assignments, mock(RegisteredItemLabels.class));
 
     @Test
     void shouldReportMoreHistoryWhenUnreadableRowsAtTheLimitAreOmitted() {
@@ -55,8 +49,8 @@ class PracticeAssessmentsTest extends BaseUnitTest {
     @Test
     void shouldReportAWithheldObservationWhenTheHistoryHasNoMoreRows() {
         var withheld = mock(ResultHistoryEntry.class);
-        when(withheld.developerAccountId()).thenReturn(2L);
-        when(withheld.item()).thenReturn(new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null, null));
+        when(withheld.aboutAccountId()).thenReturn(2L);
+        when(withheld.item()).thenReturn(new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null));
         when(withheld.origin()).thenReturn(ReviewOrigin.REQUEST);
         when(history.forDeveloper(1, 2, Instant.EPOCH, 2)).thenReturn(List.of(withheld));
 
@@ -128,10 +122,9 @@ class PracticeAssessmentsTest extends BaseUnitTest {
         when(history.findOfProblem(1, problemId, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(Optional.of(result));
         when(result.copyAuthorityComplete()).thenReturn(true);
-        when(result.developerAccountId()).thenReturn(ownerId);
+        when(result.aboutAccountId()).thenReturn(ownerId);
         if (ownerId == 2)
-            when(result.item())
-                    .thenReturn(new ItemRef(workspaceId, 41, new ItemKind("scm.pull_request"), 421L, null, null));
+            when(result.item()).thenReturn(new ItemRef(workspaceId, 41, new ItemKind("scm.pull_request"), 421L, null));
         if (workspaceId == 1 && ownerId == 2) when(result.origin()).thenReturn(origin);
 
         assertThat(port.observationOfProblem(1, 2, problemId)).isEmpty();

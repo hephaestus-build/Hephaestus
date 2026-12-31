@@ -57,7 +57,6 @@ public final class ItemReadRule {
     /** The external kind stays open. Each kind here needs a shape and a case for its facts. */
     public enum Kind {
         REPOSITORY,
-        FILE,
         ISSUE,
         PULL_REQUEST,
         REVIEW,
@@ -77,11 +76,6 @@ public final class ItemReadRule {
         Optional<Refusal> refusal = switch (facts) {
             case Missing _ -> Optional.of(Refusal.UNAVAILABLE);
             case Repository repository -> repositoryRefusal(repository);
-            case File file ->
-                shape(file.item(), Kind.FILE)
-                        .or(() -> parentRefusal(
-                                file.item(), file.repository().source().item()))
-                        .or(() -> repositoryRefusal(file.repository()));
             case Work work -> workRefusal(work.row()).or(() -> writerRefusal(work.writers()));
             case Review review -> reviewRefusal(review.row()).or(() -> writerRefusal(review.reviewers()));
             case Document document -> documentRefusal(document);
@@ -113,19 +107,16 @@ public final class ItemReadRule {
         if (kind.get() != expected) return Optional.of(Refusal.WRONG_ITEM);
         return unless(
                 switch (expected) {
-                    case REPOSITORY, BOARD -> item.sourceId() != null && item.parentId() == null;
-                    case FILE -> item.path() != null;
-                    case ISSUE, PULL_REQUEST, REVIEW, DOCUMENT, THREAD -> item.sourceId() != null;
+                    case REPOSITORY, BOARD -> item.parentId() == null;
+                    case ISSUE, PULL_REQUEST, REVIEW, DOCUMENT, THREAD -> true;
                 },
                 Refusal.WRONG_ITEM);
     }
 
-    /** A reference from the current workspace index. Paths have no source id to suppress. */
+    /** A reference from the current workspace index. */
     public record Indexed(ItemRef item, boolean suppressed) {}
 
     public record Repository(Indexed source, boolean authorized) implements Facts {}
-
-    public record File(ItemRef item, Repository repository) implements Facts {}
 
     public record WorkRow(
             Indexed source,

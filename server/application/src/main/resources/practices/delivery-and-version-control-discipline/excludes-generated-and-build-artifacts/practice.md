@@ -22,17 +22,6 @@ reads:
       need: OPTIONAL
     - source: scm.review-threads
       need: OPTIONAL
-scan:
-  itemKind: scm.file
-  include:
-    - "**/*"
-  exclude: []
-  context:
-    - "**/*"
-  reads:
-    sources:
-      - source: scm.repository.tree
-        need: COMPLETE
 reviewedBy:
   by: HEPHAESTUS
   limits: []
@@ -43,13 +32,7 @@ guidance:
   goingWell: Tracked files follow the repository generation policy
   visualAlt: Committed files that include src/cart.ts and dist/cart.min.js are machine noise. When the committed files are src/cart.ts and .gitignore, which ignores dist/, they are source only.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
-
-## On a change
-Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
-
-## Sources
-For an ITEM, the captured diff bounds the change. For a SCAN, the assigned file and pinned tree establish present state. Shared context is limited to the declared capture.
+Review the selected code at its pinned commit. Judge only what the captured diff introduces or materially changes. Use the declared context to check the change. Before you report a problem, show what the change introduced, made worse or required for this event. Do not claim to have compiled or executed code.
 
 ---
 
@@ -59,13 +42,10 @@ REVIEW FOCUS: tracked generated or build files are justified by captured reposit
 Judge one thing: does the change include generated or build files only where the repository's captured policy or its source-to-output workflow justifies tracking them? This is a repository-hygiene practice about what gets committed — never a code-defect claim about a file's contents, and generated output is not itself the defect. Judge from the file paths in the diff. Machine noise being reviewed as if it were source has a recognisable shape across any stack or language — a location or a banner that says "a tool wrote this": a build-output directory, an editor or OS cruft file, a coverage dump, a vendored or cached blob, a minified single-line bundle, or a tracked generated file someone hand-edited instead of regenerating. These are open examples, not a closed list. A repository may deliberately version-control some generated sources — a committed OpenAPI spec, a generated client, an ERD, a route tree. When such a tracked file moves in step with the hand-written change that drives its regeneration, that is intended, regeneration-consistent movement: do not flag it. An intentional regeneration may be appropriate without a simultaneous hand-written edit. Flag only output that is not meant to be tracked, or a tracked generated file left hand-edited or stale relative to its source.
 
 ## Applicability
-This is a gate for a review of a change. It applies to every change that adds or modifies a file, because each changed path either belongs in the repository or does not. Record DOES_NOT_APPLY, name the fact, and stop when the change adds and modifies no file: an empty diff, or a change that only deletes files. Record COULD_NOT_DETERMINE only for the ambiguous path that the Judge section names, and name what would settle it. In a scan, the In a scan section decides.
+This is a gate for a review of a change. It applies to every change that adds or modifies a file, because each changed path either belongs in the repository or does not. Record DOES_NOT_APPLY, name the fact, and stop when the change adds and modifies no file: an empty diff, or a change that only deletes files. Record COULD_NOT_DETERMINE only for the ambiguous path that the Judge section names, and name what would settle it.
 
 ## On a change
 Judge the files this change adds or changes against the repository's captured tracking and regeneration policy. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
-
-## In a scan
-Judge whether this tracked file belongs in the repository under its captured policy. A generated file can belong there. Present state alone cannot prove that somebody hand-edited generated output. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
 
 ## Sources
 1. The file spread and the per-file headers of the diff: the paths. They establish which paths changed and where they sit — the primary evidence. A path never establishes compile, build or runtime behaviour.

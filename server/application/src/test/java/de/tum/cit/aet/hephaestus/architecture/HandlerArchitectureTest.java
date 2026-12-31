@@ -62,7 +62,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
                     .resideInAnyPackage("..reviews.handler..", "..mentor.handler..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..agentruns.sandbox.kubernetes..")
+                    .resideInAPackage("io.fabric8..")
                     .because("Handlers prepare context but never interact with Kubernetes directly")
                     .check(classes);
         }

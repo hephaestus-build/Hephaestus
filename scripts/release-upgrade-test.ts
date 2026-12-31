@@ -47,13 +47,13 @@ if (previousImage === "" || candidateImage === "" || postgresImage === "") {
 // or the candidate's migration guide entries say that its release stops every role. Those entries come after the
 // previous version.
 const previousVersion = process.env.PREVIOUS_VERSION ?? "";
-const previousAgentImage = process.env.PREVIOUS_AGENT_IMAGE ?? "";
+const previousExecutionImage = process.env.PREVIOUS_EXECUTION_IMAGE ?? "";
 if (parseVersion(previousVersion) === undefined) {
 	throw new Error("The upgrade needs PREVIOUS_VERSION, the previous release as X.Y.Z");
 }
-if (previousAgentImage === "") {
+if (previousExecutionImage === "") {
 	throw new Error(
-		"The upgrade needs PREVIOUS_AGENT_IMAGE, the agent image of the previous release",
+		"The upgrade needs PREVIOUS_EXECUTION_IMAGE, the runtime or agent image of the previous release",
 	);
 }
 const fragmentDirectory = new URL("../.migration/", import.meta.url);
@@ -184,7 +184,7 @@ interface AgentRuntime {
 /** The previous release's server and agent runtime in one JVM, as the release runs them. */
 function agentRuntimeEnvironment(agentRuntime: AgentRuntime | undefined): string[] {
 	if (agentRuntime === undefined) {
-		// Exercise the server/database upgrade without sandboxes: the agent runtime stays off.
+		// Exercise the server/database upgrade without sandboxes. Only a release with sandboxes reads this name.
 		return ["--env", "AGENT_ENABLED=false"];
 	}
 	return [
@@ -875,9 +875,11 @@ async function assertPreviousReleaseRuns(database: string, schema: string): Prom
 	const name = `${runId}-previous-on-${database}`;
 	try {
 		withFixture(database, () => seedReview(database));
-		const port = startApplication(name, previousImage, database, {
-			agentImage: previousAgentImage,
-		});
+		// Only the old server embeds the sandbox client. The private runtime runs in a separate Pod.
+		const legacy = previousExecutionImage.includes("/runtime@")
+			? undefined
+			: { agentImage: previousExecutionImage };
+		const port = startApplication(name, previousImage, database, legacy);
 		await waitUntilReady(name, port);
 		const api = apiOf(port);
 		const session = await login(api, "alice");
@@ -1074,7 +1076,7 @@ try {
 		candidateImage,
 		postgresImage,
 		RECORDER_IMAGE,
-		...(stopEveryRole.length === 0 ? [previousAgentImage] : []),
+		...(stopEveryRole.length === 0 ? [previousExecutionImage] : []),
 	]) {
 		// A local copy of a digest-pinned image is that image. CI loads the recorder's from the Actions cache
 		// (release-upgrade.yml), because Docker Hub limits anonymous reads per runner address.

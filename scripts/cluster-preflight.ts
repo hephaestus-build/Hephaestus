@@ -6,20 +6,17 @@
  * It renders the chart with profiles/cluster.yaml and the operator's values, so the chart is the one
  * list of what the install creates. Then it checks the cluster:
  *
- * - every API that the rendered objects use is served, the agent-sandbox ones at the schema of the
- *   admin bundle;
+ * - every API that the rendered objects use is served;
  * - the operator may create, read, change and delete each rendered object in its namespace, and holds
  *   every permission of each rendered Role, which Kubernetes requires of whoever creates the Role;
  * - the chart renders no cluster-scoped object;
- * - the controller's ServiceAccount holds exactly the read-only ClusterRole of the admin bundle;
- * - both namespaces exist with the Restricted Pod Security level;
+ * - the release namespace exists with the Restricted Pod Security level;
  * - the PriorityClasses, the Gateway listeners and the StorageClass that the values name exist.
  *
  * Each finding is one line that the operator can forward to the cluster's admins. A `missing:` line
  * fails the preflight. An `unverified:` line names a fact that the operator's access cannot read.
  *
- * Isolation (user namespaces, NetworkPolicy enforcement) is not checked here: the sandbox isolation gate
- * (scripts/sandbox-isolation.ts) checks it on the real nodes. `--installed` waits for the rollout.
+ * `--installed` waits for both rollouts. Check NetworkPolicy enforcement on the cluster separately.
  *
  *   node scripts/cluster-preflight.ts --namespace <app> --values <operator values.yaml> \
  *     [--values <more.yaml> ...] [--release hephaestus] [--context <kubectl context>] [--installed]
@@ -36,8 +33,6 @@ import { output } from "./lib/process.ts";
 const ROOT = path.join(import.meta.dirname, "..");
 const CHART = path.join(ROOT, "deploy", "chart", "hephaestus");
 const PROFILE = path.join(CHART, "profiles", "cluster.yaml");
-/** The admin bundle: the CRDs, PriorityClasses and read-only ClusterRole that the admins apply. */
-export const ADMIN_BUNDLE = path.join(ROOT, "deploy", "platform", "hephaestus-cluster-admin.yaml");
 /** Helm reads, creates, changes and deletes each object of a release. */
 const OBJECT_VERBS = ["get", "create", "patch", "delete"] as const;
 const BUNDLE_LINE =
@@ -61,8 +56,6 @@ export interface Cluster {
 	/** The resources of one apiVersion, or null when the cluster does not serve it. */
 	discover: (apiVersion: string) => Promise<readonly Served[] | null>;
 	canI: (verb: string, resource: string, namespace: string | null) => Promise<boolean>;
-	/** The answer for a ServiceAccount in all namespaces, or null when this access cannot impersonate it. */
-	canIAs: (serviceAccount: string, verb: string, resource: string) => Promise<boolean | null>;
 	read: (resource: string, name: string, namespace: string | null) => Promise<Read>;
 }
 
@@ -78,8 +71,6 @@ export interface Inputs {
 	values: Resource;
 	/** The release namespace. */
 	namespace: string;
-	/** The admin bundle's objects: its CRDs, PriorityClasses, ClusterRole and binding. */
-	bundle: readonly Resource[];
 }
 
 const missing = (text: string): Finding => ({ kind: "missing", text });
@@ -100,7 +91,7 @@ function groupOf(apiVersion: string): string {
 	return apiVersion.includes("/") ? (apiVersion.split("/")[0] ?? "") : "";
 }
 
-/** `pods`, `sandboxclaims.extensions.agents.x-k8s.io`: the form that `kubectl auth can-i` takes. */
+/** `pods`, `deployments.apps`: the form that `kubectl auth can-i` takes. */
 const qualified = (name: string, group: string) => (group === "" ? name : `${name}.${group}`);
 
 /** The rules of a Role or ClusterRole, as `verb resource.group` pairs. */
@@ -119,7 +110,7 @@ export function grants(role: unknown): string[] {
 /**
  * The arguments of `kubectl auth can-i` for a resource as `qualified` writes it. kubectl reads a
  * `/` in the resource argument as an object name, so a subresource (`pods/log`,
- * `sandboxes/status.agents.x-k8s.io`) goes to `--subresource`.
+ * `deployments/status.apps`) goes to `--subresource`.
  */
 export function canIArgs(verb: string, resource: string): string[] {
 	const match = /^(?<name>[^/.]+)\/(?<subresource>[^.]+)(?<group>\..+)?$/u.exec(resource);
@@ -152,54 +143,12 @@ type Discover = ReturnType<typeof discovery>;
 export async function preflight(inputs: Inputs, cluster: Cluster): Promise<Finding[]> {
 	const discover = discovery(cluster);
 	return [
-		...(await crdChecks(inputs, cluster, discover)),
 		...(await objectChecks(inputs, cluster, discover)),
-		...(await controllerChecks(inputs, cluster)),
 		...(await namespaceChecks(inputs, cluster)),
 		...(await priorityChecks(inputs, cluster)),
 		...(await gatewayChecks(inputs, cluster)),
 		...(await storageChecks(inputs, cluster)),
 	];
-}
-
-const crdsOf = (inputs: Inputs) =>
-	inputs.bundle.filter((object) => object.kind === "CustomResourceDefinition");
-
-/** The agent-sandbox APIs are served, at the schema of the admin bundle. */
-async function crdChecks(inputs: Inputs, cluster: Cluster, discover: Discover) {
-	const findings: Finding[] = [];
-	for (const crd of crdsOf(inputs)) {
-		const name = nameOf(crd);
-		const plural = text(field(crd, "spec", "names", "plural"));
-		const served = list(field(crd, "spec", "versions"), `${name} versions`).filter(
-			(version) => field(version, "served") === true,
-		);
-		for (const version of served) {
-			const apiVersion = `${text(field(crd, "spec", "group"))}/${text(field(version, "name"))}`;
-			const resources = await discover(apiVersion);
-			if (resources?.some((resource) => resource.name === plural) !== true) {
-				findings.push(
-					missing(`The cluster does not serve ${plural} in ${apiVersion}. ${BUNDLE_LINE}`),
-				);
-				continue;
-			}
-			const read = await cluster.read("customresourcedefinitions.apiextensions.k8s.io", name, null);
-			if (read === "forbidden") {
-				findings.push(
-					unverified(
-						`The CRD ${name} cannot be read with this access. The admins confirm that it is the one of this release's hephaestus-cluster-admin.yaml.`,
-					),
-				);
-			} else if (read !== "absent" && !sameSchema(crd, read.found, text(field(version, "name")))) {
-				findings.push(
-					missing(
-						`The CRD ${name} differs from the one in this release's hephaestus-cluster-admin.yaml at ${apiVersion}. The admins apply the admin bundle of this release.`,
-					),
-				);
-			}
-		}
-	}
-	return findings;
 }
 
 interface Need {
@@ -217,7 +166,6 @@ async function needsOf(inputs: Inputs, discover: Discover) {
 	const findings: Finding[] = [];
 	const needs = new Map<string, Need>();
 	const add = (need: Need) => needs.set(`${need.verb} ${need.resource} ${need.namespace}`, need);
-	const groups = new Set(crdsOf(inputs).map((crd) => text(field(crd, "spec", "group"))));
 	for (const object of inputs.manifests) {
 		const apiVersion = text(object.apiVersion);
 		const kind = text(object.kind);
@@ -225,15 +173,15 @@ async function needsOf(inputs: Inputs, discover: Discover) {
 		const resources = await discover(apiVersion);
 		const resource = resources?.find((entry) => entry.kind === kind);
 		if (resource === undefined) {
-			if (resources !== null) {
-				findings.push(
-					missing(`The cluster serves ${apiVersion} but not ${kind}, which the release creates.`),
-				);
-			} else if (!groups.has(groupOf(apiVersion))) {
+			if (resources === null) {
 				findings.push(
 					missing(
 						`The cluster does not serve ${apiVersion}, which the release's ${kind} ${name} needs. The admins install the API that provides ${kind}.`,
 					),
+				);
+			} else {
+				findings.push(
+					missing(`The cluster serves ${apiVersion} but not ${kind}, which the release creates.`),
 				);
 			}
 			continue;
@@ -297,120 +245,29 @@ async function objectChecks(inputs: Inputs, cluster: Cluster, discover: Discover
 	return findings;
 }
 
-/** The controller's one cluster-scoped grant: exactly the read-only ClusterRole of the admin bundle. */
-async function controllerChecks(inputs: Inputs, cluster: Cluster): Promise<Finding[]> {
-	const controller = inputs.manifests.find(
-		(object) =>
-			object.kind === "ServiceAccount" && nameOf(object).endsWith("-agent-sandbox-controller"),
-	);
-	if (controller === undefined) {
-		return [];
-	}
-	const serviceAccount = nameOf(controller);
-	const role = inputs.bundle.find((object) => object.kind === "ClusterRole");
-	const roleName = nameOf(role);
-	const handoff = `The admins apply the ClusterRole ${roleName} and its ClusterRoleBinding to the ServiceAccount ${inputs.namespace}/${serviceAccount} from the admin bundle (hephaestus-cluster-admin.yaml).`;
-	const wanted = new Set(grants(role));
-	const lacking: string[] = [];
-	for (const pair of wanted) {
-		const [verb = "", resource = ""] = pair.split(" ");
-		const answer = await cluster.canIAs(
-			`system:serviceaccount:${inputs.namespace}:${serviceAccount}`,
-			verb,
-			resource,
-		);
-		if (answer === null) {
-			return compareGrant(inputs, cluster, { roleName, serviceAccount, wanted, handoff });
-		}
-		if (!answer) {
-			lacking.push(pair);
-		}
-	}
-	return lacking.length === 0
-		? []
-		: [
-				missing(
-					`The agent-sandbox controller may not ${lacking.join(", ")} in all namespaces. ${handoff}`,
-				),
-			];
-}
-
-/** Without impersonation: the ClusterRole and its binding must match the admin bundle exactly. */
-async function compareGrant(
-	inputs: Inputs,
-	cluster: Cluster,
-	grant: { roleName: string; serviceAccount: string; wanted: ReadonlySet<string>; handoff: string },
-): Promise<Finding[]> {
-	const { roleName, serviceAccount, wanted, handoff } = grant;
-	const role = await cluster.read("clusterroles.rbac.authorization.k8s.io", roleName, null);
-	const binding = await cluster.read(
-		"clusterrolebindings.rbac.authorization.k8s.io",
-		roleName,
-		null,
-	);
-	if (role === "forbidden" || binding === "forbidden") {
-		return [
-			unverified(
-				`The ClusterRole ${roleName} cannot be checked with this access. The admins confirm that it is the one of this release's hephaestus-cluster-admin.yaml, bound to ${inputs.namespace}/${serviceAccount}.`,
-			),
-		];
-	}
-	if (role === "absent" || binding === "absent") {
-		return [missing(`The ClusterRole ${roleName} or its binding does not exist. ${handoff}`)];
-	}
-	const held = new Set(grants(role.found));
-	const findings: Finding[] = [];
-	if (held.size !== wanted.size || [...wanted].some((pair) => !held.has(pair))) {
-		findings.push(
-			missing(
-				`The ClusterRole ${roleName} differs from the read-only one of this release. ${handoff}`,
-			),
-		);
-	}
-	const bound =
-		field(binding.found, "roleRef", "kind") === "ClusterRole" &&
-		field(binding.found, "roleRef", "name") === roleName &&
-		list(field(binding.found, "subjects"), "subjects").some(
-			(entry) =>
-				field(entry, "kind") === "ServiceAccount" &&
-				field(entry, "name") === serviceAccount &&
-				field(entry, "namespace") === inputs.namespace,
-		);
-	if (!bound) {
-		findings.push(
-			missing(
-				`The ClusterRoleBinding ${roleName} does not bind ${roleName} to ${inputs.namespace}/${serviceAccount}. ${handoff}`,
-			),
-		);
-	}
-	return findings;
-}
-
-/** Both namespaces exist, at the Restricted Pod Security level. */
+/** The release namespace exists, at the Restricted Pod Security level. */
 async function namespaceChecks(inputs: Inputs, cluster: Cluster) {
-	const sandboxes = text(field(inputs.values, "sandbox", "namespace"));
 	const findings: Finding[] = [];
-	for (const namespace of [inputs.namespace, sandboxes].filter((name) => name !== "")) {
-		const read = await cluster.read("namespaces", namespace, null);
-		if (read === "absent") {
-			findings.push(
-				missing(
-					`The namespace ${namespace} does not exist. The admins create it with the label ${RESTRICTED}.`,
-				),
-			);
-		} else if (read === "forbidden") {
-			findings.push(
-				unverified(
-					`The namespace ${namespace} cannot be read with this access. The admins confirm that it has the label ${RESTRICTED}.`,
-				),
-			);
-		} else if (
-			field(read.found, "metadata", "labels", "pod-security.kubernetes.io/enforce") !== "restricted"
-		) {
-			findings.push(
-				missing(`The namespace ${namespace} lacks the label ${RESTRICTED}. The admins add it.`),
-			);
-		}
+	const { namespace } = inputs;
+	const read = await cluster.read("namespaces", namespace, null);
+	if (read === "absent") {
+		findings.push(
+			missing(
+				`The namespace ${namespace} does not exist. The admins create it with the label ${RESTRICTED}.`,
+			),
+		);
+	} else if (read === "forbidden") {
+		findings.push(
+			unverified(
+				`The namespace ${namespace} cannot be read with this access. The admins confirm that it has the label ${RESTRICTED}.`,
+			),
+		);
+	} else if (
+		field(read.found, "metadata", "labels", "pod-security.kubernetes.io/enforce") !== "restricted"
+	) {
+		findings.push(
+			missing(`The namespace ${namespace} lacks the label ${RESTRICTED}. The admins add it.`),
+		);
 	}
 	return findings;
 }
@@ -421,7 +278,7 @@ async function priorityChecks(inputs: Inputs, cluster: Cluster) {
 		return [];
 	}
 	const findings: Finding[] = [];
-	for (const tier of ["roles", "conversations", "reviews"]) {
+	for (const tier of ["roles", "backups"]) {
 		const name = text(field(inputs.values, "priorityClasses", tier));
 		const read = await cluster.read("priorityclasses.scheduling.k8s.io", name, null);
 		if (read === "absent") {
@@ -549,31 +406,6 @@ async function storageChecks(inputs: Inputs, cluster: Cluster) {
 	});
 }
 
-/** Whether the installed CRD serves `version` with the schema of the pinned file. */
-export function sameSchema(pinned: Resource, installed: unknown, version: string): boolean {
-	const schemaOf = (crd: unknown) =>
-		list(field(crd, "spec", "versions"), "versions").find(
-			(entry) => field(entry, "name") === version,
-		);
-	return (
-		canonical(field(schemaOf(pinned), "schema")) === canonical(field(schemaOf(installed), "schema"))
-	);
-}
-
-/** JSON with sorted keys, so that two equal schemas compare equal whatever their key order. */
-function canonical(value: unknown): string {
-	if (Array.isArray(value)) {
-		return `[${value.map(canonical).join(",")}]`;
-	}
-	if (isRecord(value)) {
-		return `{${Object.keys(value)
-			.toSorted()
-			.map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)
-			.join(",")}}`;
-	}
-	return value === undefined ? "undefined" : JSON.stringify(value);
-}
-
 /** The YAML documents of a manifest stream that are objects. */
 export function documents(source: string): Resource[] {
 	return parseAllDocuments(source)
@@ -633,19 +465,6 @@ function kubectlCluster(context: string | undefined): Cluster {
 			]);
 			return result.ok;
 		},
-		async canIAs(serviceAccount, verb, resource) {
-			const result = await kubectl([
-				...canIArgs(verb, resource),
-				"--all-namespaces",
-				"--as",
-				serviceAccount,
-			]);
-			if (result.ok) {
-				return true;
-			}
-			// A plain `no` exits 1 with nothing on stderr; a refused impersonation says so.
-			return /impersonate/u.test(result.stderr) ? null : false;
-		},
 		async read(resource, name, namespace) {
 			const result = await kubectl([
 				"get",
@@ -663,30 +482,32 @@ function kubectlCluster(context: string | undefined): Cluster {
 	};
 }
 
-/** After the install: the server rollout must reach readiness. The platform owns the isolation gate. */
+/** Check the two application Deployments after installation. */
 async function probeChecks(
 	namespace: string,
 	release: string,
 	context: string | undefined,
 ): Promise<Finding[]> {
 	const base = context === undefined ? [] : ["--context", context];
-	const deployment = `deployment/${release}-server`;
-	try {
-		await output("kubectl", [
-			...base,
-			"-n",
-			namespace,
-			"rollout",
-			"status",
-			deployment,
-			"--timeout=10m",
-		]);
-	} catch {
-		return [
-			missing(
-				`The server ${namespace}/${release} is not ready: kubectl -n ${namespace} logs ${deployment}.`,
-			),
-		];
+	for (const component of ["server", "runtime"]) {
+		const deployment = `deployment/${release}-${component}`;
+		try {
+			await output("kubectl", [
+				...base,
+				"-n",
+				namespace,
+				"rollout",
+				"status",
+				deployment,
+				"--timeout=10m",
+			]);
+		} catch {
+			return [
+				missing(
+					`The ${component} ${namespace}/${release} is not ready. Check kubectl -n ${namespace} logs ${deployment}.`,
+				),
+			];
+		}
 	}
 	return [];
 }
@@ -736,7 +557,6 @@ async function main() {
 				manifests: documents(rendered),
 				values: mergeValues(files),
 				namespace: values.namespace,
-				bundle: documents(readFileSync(ADMIN_BUNDLE, "utf8")),
 			},
 			kubectlCluster(values.context),
 		)),

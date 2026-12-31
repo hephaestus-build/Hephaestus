@@ -52,13 +52,7 @@ class CatalogCriteriaShapeTest extends BaseUnitTest {
             if (!judge.contains("COULD_NOT_DETERMINE")) {
                 failures.add(slug + ": the Judge section does not say when the review is COULD_NOT_DETERMINE");
             }
-            if (definition.scan() == null) {
-                assertThat(criteria).as("%s applicability gate", slug).contains("DOES_NOT_APPLY");
-            } else {
-                assertThat(criteria)
-                        .as("%s scan and change instructions", slug)
-                        .contains("## On a change", "## In a scan");
-            }
+            assertThat(criteria).as("%s applicability gate", slug).contains("DOES_NOT_APPLY");
         }
         assertThat(failures)
                 .as("bundled practices off the decision-procedure shape")

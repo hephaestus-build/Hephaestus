@@ -16,7 +16,6 @@ It does not prove that a practice is empirically observable.
 The server renders permitted database records in one read-only repeatable-read transaction.
 Integration-owned projections and history visibility checks remain the authorization boundary. The folder index records capture facts separately from practice readiness and typed source refusals.
 Another repository's records cannot make a missing primary source ready.
-The [workspace ABI](./agent/agent-workspace-abi.mdx) owns paths, quote coordinates, transfer budget and retention.
 
 ## Contract boundary
 
@@ -36,7 +35,7 @@ Relevance is not a reason to withhold data from the model.
 A required source that did not arrive withholds the selected practice.
 
 A COMPLETE need bounds what a result can assert is absent.
-Neither cuts the sandbox down.
+Neither limits what the workflow can read.
 
 Paths are materializations, not source identities.
 Prompts, practice files, task envelopes, runner code, model settings, and executables are invocation inputs and require separate evaluation provenance.
@@ -316,8 +315,7 @@ A REQUIRED or COMPLETE source failure does.
 If no practice is eligible, no model request is made.
 
 The host limits each practice to the sources in its frozen definition.
-An assigned scan file and its declared context bound the reads of that scan.
-The [workspace ABI](./agent/agent-workspace-abi.mdx#evidence-and-read-receipts) gives the tool boundary.
+The [practice review runtime](./practice-review-runtime.mdx#authority) gives the operations of a run.
 
 The server checks quotes against captured text and binds them to places in that capture.
 A board quote must fit within one captured element.
@@ -327,7 +325,7 @@ A later rename does not change the stored place.
 [Result admission](./practice-review-pipeline.mdx#admit-results) owns the quote, change, author and read rules.
 
 Readiness decisions remain server-side.
-The folder index carries safe capture reason codes to the sandbox.
+The runtime gets only safe reason codes of a capture.
 Do not put raw exceptions or private policy detail in a model-visible reason.
 
 ## Change and staleness
@@ -388,7 +386,6 @@ The history states three more facts of a result whose words it may copy:
   `recordedAt`, the job's submission time and the provider's edit times are not capture times.
 - `storedWorkVersion` compares the exact recorded `item_version` with the version of the work that Hephaestus stores now.
   `ProductItemQuery.currentWorkVersion` reads that version, for an issue or a pull request only.
-  `ResultCurrentness` reads the same version.
   `SAME` means that the two stored versions are equal.
   It is not a live provider read.
   The version does not cover every field of the work.

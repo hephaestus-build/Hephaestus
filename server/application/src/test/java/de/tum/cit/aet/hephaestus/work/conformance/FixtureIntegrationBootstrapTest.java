@@ -143,7 +143,6 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 "Check the widget.",
                 null,
-                null,
                 false,
                 new PracticeGuidance(null, null, null, null, null));
         return ReviewTestData.practice(

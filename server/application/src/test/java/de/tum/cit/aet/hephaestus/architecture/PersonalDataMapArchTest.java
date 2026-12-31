@@ -69,6 +69,15 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * nothing links them to one.
      */
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
+            // What a session did in a tool: the key of the proposer, the names of the tool and the action, the item,
+            // the outcome, the
+            // tool's id of what was written, and a sentence of Hephaestus when it did not happen. No words of the text
+            // and
+            // no account. Who proposed it, and whom it is about, stay with the proposer, who deletes the row by its
+            // key.
+            "tool_action",
+            // Whether a workspace allows an action of a tool, and when it chose. The audit entry names who changed it.
+            "workspace_action_setting",
             // A tool, problem and repair, with the time and source revision. The workspace owns the notice.
             "notice",
             // Erasure bookkeeping, like person_data_reply_deletion: a workspace and the ids of its connections whose
@@ -98,6 +107,11 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The feedback written from a board's reviews and the rows that it rests on: no account.
             "board_feedback",
             "board_feedback_source",
+            // The number of an item's news, and a problem in its feedback plan: where it is, how it changed and the
+            // code names in the finding, no account. The people whom the plan tells it are in the feedback_plan store,
+            // whose step also deletes a problem that only the erased person was to be told.
+            "item_news_head",
+            "feedback_plan_problem",
             // A Mentoring Plan and its published versions: what the admins of a workspace wrote for everybody, no
             // account.
             // The people beside a plan are in the mentoring_plan_person store.
@@ -123,8 +137,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
             // message ids and a question entry id, no words. It goes with the request's completion.
             "person_data_reply_deletion",
-            // A sandbox's subject key, claim name and times: a pointer to its subject, like a run's, and no content.
-            "agent_sandbox",
             "commit_pull_request",
             "connection",
             "connection_activity",
@@ -164,6 +176,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_batch_target",
             // Frozen practice/model configuration and typed readiness flags contain no person or captured words.
             "review_practice",
+            // RunSelection stores workflow version references or a refusal code, plus the dispatch state.
+            "review_assignment",
             "catalog_entry",
             "practice_group",
             // When the workspace got its copy of the catalog, with no person.
@@ -172,6 +186,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "practice_version_use",
             // Programs and prompts that check practices. It records no author; practice_version records its own.
             "workflow_version",
+            // Version pointers, the revision and conversion refusal codes keyed by version.
+            "workflow_head",
             // Whether a workspace sends feedback, and how often it was paused, with no person.
             "feedback_settings",
             // Scope modes and version only. The selections stay on memberships and repository targets.
@@ -282,6 +298,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "membership.listed_by_connection_ids",
                     "The connections that list the member. The column names no person, and goes with the membership"),
             Map.entry("item_event.found_by", "How the event was found: a fixed code"),
+            Map.entry(
+                    "case_expectation.proven_by",
+                    "What proves the expected answer: the work, a person or an invented case, as a fixed word"),
             Map.entry("organization.login", "The login of a provider organization"),
             Map.entry(
                     "git_commit.on_behalf_of_login",
@@ -323,12 +342,17 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     @Test
     void everyPersonalTableHasARegisteredStore() throws IOException {
-        Set<String> declared = cataloguedTables();
+        var inventory = PersonalDataInventoryArchTest.inventory();
+        Set<String> declared = cataloguedTables(inventory);
+        assertThat(inventory.dependents().keySet()).isSubsetOf(tableNames());
         Set<String> required = tableNames();
         required.removeAll(NOT_PERSONAL_DATA);
         required.removeAll(SECURITY_RETENTION.keySet());
-        // The personal goal uses account export and purge. A staff preview must not identify it.
+        // The personal goal and the profile use account export and purge. A staff preview must not identify them.
         required.remove("personal_goal");
+        required.removeAll(Set.of("learning_goal", "feedback_preference", "own_note"));
+        // The export reads each session in the runtime. The erasure removes the rows with an erasure of each store.
+        required.remove("session");
         // The copy store exports and deletes both rows together. A second store would freeze a second selection.
         assertThat(required).contains("comment_placement", "feedback_copy");
         assertThat(TestDataOwner.contributors(catalogs)).anySatisfy(store -> {
@@ -345,11 +369,16 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     .contains("thread_actor_receipt");
         });
         required.remove("thread_message");
-        assertThat(declared).doesNotContain("personal_goal");
+        assertThat(declared)
+                .doesNotContain("personal_goal", "learning_goal", "feedback_preference", "own_note", "session");
         assertThat(beans.getBeansWithAnnotation(ErasesColumns.class).values().stream()
                         .flatMap(bean -> declared(bean).stream()))
                 .contains(
                         "personal_goal.account_id",
+                        "learning_goal.account_id",
+                        "feedback_preference.account_id",
+                        "own_note.account_id",
+                        "session.account_id",
                         "connection_audit.actor_account_id",
                         "connection_audit.actor_ref",
                         "connection_audit.detail",
@@ -359,37 +388,46 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                 .as("Register a contributor for each personal table (docs/contributor/database-migration.mdx)")
                 .containsAll(required);
         // By store id or by the table that a store erases: a store can carry another id than its table.
-        assertThat(withoutRuntimeStore(required, TestDataOwner.contributors(catalogs)))
+        assertThat(withoutRuntimeStore(required, TestDataOwner.contributors(catalogs), inventory.dependents()))
                 .as("Register an erasure store for each declared table (docs/contributor/database-migration.mdx)")
                 .isEmpty();
     }
 
     /** A store keeps its id across table renames so already frozen erasures can still call it. */
-    private Set<String> cataloguedTables() throws IOException {
-        var declared = PersonalDataInventoryArchTest.storeOwners().keySet();
+    private Set<String> cataloguedTables(PersonalDataInventoryArchTest.Inventory inventory) {
+        var declared = inventory.owners().keySet();
         var tables = new TreeSet<>(declared);
         for (var store : TestDataOwner.contributors(catalogs)) {
             if (declared.contains(store.store()))
                 jdbcStore(store, 3).ifPresent(jdbc -> tables.add(storeField(jdbc, "table")));
         }
+        tables.addAll(inventory.dependents().keySet());
         return tables;
     }
 
     @Test
     void aTableThatOnlyADeclarationNamesHasNoRuntimeStore() {
         var stores = List.<PersonDataContributor>of(store("t.account_id = :account", ""));
-        assertThat(withoutRuntimeStore(Set.of("conversation", "export_blob"), stores))
+        assertThat(withoutRuntimeStore(Set.of("conversation", "export_blob"), stores, Map.of()))
                 .containsExactly("export_blob");
+        var dependents = Map.of("export_blob", "account_export");
+        assertThat(withoutRuntimeStore(Set.of("export_blob"), stores, dependents))
+                .containsExactly("export_blob");
+        assertThat(withoutRuntimeStore(Set.of("export_blob"), stores, Map.of("export_blob", "conversation")))
+                .isEmpty();
     }
 
     /** The required tables that no store in the registry erases: a declaration alone erases nothing. */
     private static List<String> withoutRuntimeStore(
-            Set<String> required, List<? extends PersonDataContributor> stores) {
+            Set<String> required, List<? extends PersonDataContributor> stores, Map<String, String> dependents) {
         var covered = new TreeSet<String>();
         for (var store : stores) {
             covered.add(store.store());
             jdbcStore(store, 3).ifPresent(jdbc -> covered.add(storeField(jdbc, "table")));
         }
+        dependents.forEach((table, parent) -> {
+            if (stores.stream().anyMatch(store -> store.store().equals(parent))) covered.add(table);
+        });
         return required.stream()
                 .filter(table -> !covered.contains(table))
                 .sorted()
@@ -407,7 +445,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     @Test
     void everyPersonColumnOfACataloguedTableHasAnErasureAction() throws IOException {
         var reached = erasedColumns(TestDataOwner.contributors(catalogs), catalogs);
-        var unerased = unerasedColumns(personColumns(), cataloguedTables(), reached);
+        var unerased =
+                unerasedColumns(personColumns(), cataloguedTables(PersonalDataInventoryArchTest.inventory()), reached);
         assertThat(unerased)
                 .as("person columns that no registered erasure reaches: erase them in a store, or state why")
                 .isEmpty();

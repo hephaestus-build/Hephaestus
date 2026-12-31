@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.CheckResult;
@@ -88,7 +87,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         return new ActionAttempt(
                 UUID.randomUUID(),
                 WORKSPACE,
-                ActionKind.SLACK_JOIN,
+                SlackChannelJoinActions.KIND,
                 "slack_join:42:11",
                 "v0:key",
                 mapper.valueToTree(new SlackChannelJoin(CHANNEL, "T1", 11L, 0L)),
@@ -226,7 +225,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         return new ActionCheck(
                 UUID.randomUUID(),
                 WORKSPACE,
-                ActionKind.SLACK_JOIN,
+                SlackChannelJoinActions.KIND,
                 "slack_join:42:11",
                 "slack_join:42:11",
                 mapper.valueToTree(new SlackChannelJoin(CHANNEL, "T1", 11L, 0L)),

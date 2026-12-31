@@ -1,13 +1,17 @@
 package de.tum.cit.aet.hephaestus.actions.action;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.actions.action.thread.ThreadMessageAdapter;
+import de.tum.cit.aet.hephaestus.actions.adapter.ReviewCommandReplyAdapter;
+import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Arrays;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -16,6 +20,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.params.converter.TypedArgumentConverter;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
@@ -25,6 +30,46 @@ import tools.jackson.databind.ObjectMapper;
 /** Runs the outbox in a test. */
 public final class ActionTestSupport {
     private ActionTestSupport() {}
+
+    /** The kind of each adapter of the server, for a test that goes through every kind. */
+    public static final List<ActionKind> KINDS = List.of(
+            EmailAdapter.KIND,
+            IssueActions.KIND,
+            FeedbackSendAdapter.KIND,
+            ReviewCommandReplyAdapter.KIND,
+            ThreadMessageAdapter.KIND,
+            SlackMessageAdapter.POST,
+            SlackMessageAdapter.NOTICE,
+            SlackChannelJoinActions.KIND,
+            SlackMessageAdapter.CONSENT);
+
+    /** {@link #KINDS}, as the arguments of a parameterized test. */
+    public static List<ActionKind> kinds() {
+        return KINDS;
+    }
+
+    /** The kind of a stored name. */
+    static ActionKind kind(String name) {
+        return KINDS.stream()
+                .filter(kind -> kind.name().equals(name))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /**
+     * The kind of a name in the arguments of a parameterized test. Without it, JUnit finds {@link ActionKind#unknown} by
+     * itself, and every kind of the test is one that nothing carries.
+     */
+    static final class StoredKind extends TypedArgumentConverter<String, ActionKind> {
+        StoredKind() {
+            super(String.class, ActionKind.class);
+        }
+
+        @Override
+        protected ActionKind convert(@Nullable String name) {
+            return kind(Objects.requireNonNull(name));
+        }
+    }
 
     static RestoreScope fixtureScope(ActionKind kind) {
         return switch (kind.restoreScopeRule()) {
@@ -36,12 +81,12 @@ public final class ActionTestSupport {
 
     /** What a comment on the work does in a test that does not ask for more: it posts. */
     static @Nullable FeedbackSendAction fixtureOperation(ActionKind kind) {
-        return kind == ActionKind.WORK_COMMENT ? FeedbackSendAction.POST : null;
+        return kind.equals(FeedbackSendAdapter.KIND) ? FeedbackSendAction.POST : null;
     }
 
     static RestoreScope fixtureScope(FeedbackSendAction operation) {
         return switch (operation) {
-            case POST, READBACK -> fixtureScope(ActionKind.WORK_COMMENT);
+            case POST, READBACK -> fixtureScope(FeedbackSendAdapter.KIND);
             case EDIT, RETRACT -> RestoreScope.NotNeeded.INSTANCE;
         };
     }
@@ -72,8 +117,8 @@ public final class ActionTestSupport {
 
     private static List<ActionAdapter> adapters(ApplicationContext context, ActionAdapter replacement) {
         return Stream.concat(
-                        context.getBeansOfType(ActionAdapter.class).values().stream()
-                                .filter(adapter -> adapter.kind() != replacement.kind()),
+                        context.getBean(ActionKinds.class).adapters().stream()
+                                .filter(adapter -> !adapter.kind().equals(replacement.kind())),
                         Stream.of(replacement))
                 .toList();
     }
@@ -134,6 +179,12 @@ public final class ActionTestSupport {
         return claim(jdbc, laneKey).map(executor::run);
     }
 
+    /** The same for an action of any kind that the server carries, also one that only an integration declares. */
+    public static Optional<ActionResult> runLane(
+            ApplicationContext context, ActionExecutor executor, JdbcTemplate jdbc, String laneKey) {
+        return claim(jdbc, laneKey, context.getBean(ActionKinds.class)::of).map(executor::run);
+    }
+
     /**
      * Claims the due head of one lane as the executor would, and carries it out with {@code adapter} in place of the
      * kind's own; the kind's own adapter still learns of an end. Empty when the lane has no due head.
@@ -186,7 +237,7 @@ public final class ActionTestSupport {
      */
     public static void record(ApplicationContext context, ActionAttempt attempt, ActionResult result) {
         var adapters = context.getBeansOfType(ActionAdapter.class).values().stream()
-                .filter(adapter -> adapter.kind() == attempt.kind())
+                .filter(adapter -> adapter.kind().equals(attempt.kind()))
                 .toList();
         var claim = new ActionStore.Claim(
                 attempt.id(),
@@ -324,9 +375,7 @@ public final class ActionTestSupport {
 
     /** One adapter for every kind, as the server has. */
     public static List<ActionAdapter> adapters(Function<ActionAttempt, ActionResult> execute) {
-        return Arrays.stream(ActionKind.values())
-                .map(kind -> adapter(kind, execute))
-                .toList();
+        return KINDS.stream().map(kind -> adapter(kind, execute)).toList();
     }
 
     /** Ends one action that can no longer run, as the executor's reaper would; its kind's adapters learn of the end. */
@@ -336,8 +385,8 @@ public final class ActionTestSupport {
 
     /** The domain rows of the context's adapters, as the executor asks for them. */
     static ActionOwners owners(ApplicationContext context) {
-        var adapters = new EnumMap<ActionKind, ActionAdapter>(ActionKind.class);
-        context.getBeansOfType(ActionAdapter.class).values().forEach(adapter -> adapters.put(adapter.kind(), adapter));
+        var adapters = new HashMap<ActionKind, ActionAdapter>();
+        context.getBean(ActionKinds.class).adapters().forEach(adapter -> adapters.put(adapter.kind(), adapter));
         return new AdapterOwners(adapters);
     }
 
@@ -350,6 +399,11 @@ public final class ActionTestSupport {
     }
 
     static Optional<ActionStore.Claim> claim(JdbcTemplate jdbc, String laneKey) {
+        return claim(jdbc, laneKey, ActionTestSupport::kind);
+    }
+
+    private static Optional<ActionStore.Claim> claim(
+            JdbcTemplate jdbc, String laneKey, Function<String, ActionKind> kinds) {
         var claims = jdbc.query(
                 """
                 UPDATE agent_action c
@@ -369,7 +423,7 @@ public final class ActionTestSupport {
                 (rs, row) -> new ActionStore.Claim(
                         rs.getObject("id", UUID.class),
                         rs.getObject("workspace_id", Long.class),
-                        ActionKind.valueOf(rs.getString("kind")),
+                        kinds.apply(rs.getString("kind")),
                         rs.getString("idempotency_key"),
                         rs.getString("delivery_key"),
                         rs.getString("payload"),

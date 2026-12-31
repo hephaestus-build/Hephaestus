@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackEventFixture;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
@@ -49,6 +50,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipa
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.onboarding.SlackAppHomeService;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -264,7 +266,9 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                                 providers,
                                 contextFence,
                                 events,
-                                resolver),
+                                resolver,
+                                mock(SlackChannelConsentEventRepository.class),
+                                mock(ToolDisconnects.class)),
                         removals,
                         resolver,
                         mock(SlackChannelMembers.class)),
@@ -304,7 +308,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(participantIds(threadId)).containsExactly(otherMemberId);
         assertThat(feedbackRepository.findById(meConv.feedbackId())).isEmpty();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM result WHERE workspace_id = ? AND person_account_id = ?",
+                        "SELECT count(*) FROM result WHERE workspace_id = ? AND about_account_id = ?",
                         Long.class,
                         workspaceId,
                         meMemberId))
@@ -423,7 +427,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
         people.absorbUnclaimed(verifiedClaim(meMemberId, unclaimed, slackIdentity));
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT person_account_id FROM result WHERE id = ?", Long.class, slackConv.resultId()))
+                        "SELECT about_account_id FROM result WHERE id = ?", Long.class, slackConv.resultId()))
                 .isEqualTo(meMemberId);
         assertThat(jdbcTemplate.update(
                         "UPDATE identity SET disabled_at = now()"
@@ -439,7 +443,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(practiceResultRepository.findById(slackConv.resultId())).isEmpty();
             assertThat(feedbackRepository.findById(slackConv.feedbackId())).isEmpty();
             assertThat(jdbcTemplate.queryForObject(
-                            "SELECT count(*) FROM result WHERE workspace_id = ? AND person_account_id IN (?, ?)",
+                            "SELECT count(*) FROM result WHERE workspace_id = ? AND about_account_id IN (?, ?)",
                             Long.class,
                             workspaceId,
                             unclaimed,
@@ -491,7 +495,9 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 providers,
                 contextFence,
                 events,
-                racing);
+                racing,
+                mock(SlackChannelConsentEventRepository.class),
+                mock(ToolDisconnects.class));
 
         try {
             transactions.executeWithoutResult(status -> erasure.onOptOutResultErasure(
@@ -510,7 +516,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(practiceResultRepository.findById(slackConv.resultId())).isEmpty();
         assertThat(feedbackRepository.findById(slackConv.feedbackId())).isEmpty();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM result WHERE workspace_id = ? AND person_account_id IN (?, ?)",
+                        "SELECT count(*) FROM result WHERE workspace_id = ? AND about_account_id IN (?, ?)",
                         Long.class,
                         workspaceId,
                         unclaimed,

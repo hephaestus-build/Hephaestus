@@ -28,7 +28,6 @@ const input = z.strictObject({
 	kind: text,
 	name: text,
 	item: z.json(),
-	scope: z.enum(["ITEM", "SCAN"]),
 	trial: z.boolean(),
 	practices: z.array(
 		z.strictObject({

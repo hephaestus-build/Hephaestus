@@ -351,6 +351,8 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                         "OpenAPIConfiguration",
                         "OpenApiResponseSchemas",
                         "SecurityConfig",
+                        // The migrate mode starts it, and it wires three modules, so none of them can own it.
+                        "StoppedReviewTransfer",
                         "WebAppConfig",
                         "WebAppConfiguration",
                         "WebAppDiscoveryController",

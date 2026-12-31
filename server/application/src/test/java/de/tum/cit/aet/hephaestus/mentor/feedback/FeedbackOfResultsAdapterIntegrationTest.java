@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults.Copy;
@@ -243,6 +244,9 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
         assertThat(read(Set.of(asked, other), asked)).containsExactly(new OnPracticePage(id, List.of(asked.getId())));
     }
 
+    @Autowired
+    private FeedbackQuotes quotes;
+
     private List<Piece> read(Set<Result> permitted, Result... asked) {
         var policy = mock(ResultVisibilityPolicy.class);
         when(policy.permitsHistory(
@@ -251,10 +255,11 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
                         eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenReturn(permitted.stream().map(Result::getId).collect(Collectors.toSet()));
         return new FeedbackOfResultsAdapter(
-                        feedback, new FeedbackBasisRead(basisRows, results, policy, views), copies, decisions)
+                        feedback, new FeedbackBasisRead(basisRows, results, policy, views), copies, decisions, quotes)
                 .forStaff(
                         asked[0].getWorkspaceId(),
-                        Arrays.stream(asked).map(Result::getId).toList());
+                        Arrays.stream(asked).map(Result::getId).toList(),
+                        QuoteAccess.CLOSED);
     }
 
     private static OnWork onWork(List<Piece> pieces) {
@@ -272,7 +277,7 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("review", result.getReviewId())
                 .param("item", result.getItemId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("destination", destination.name())
                 .param("body", body)
                 .param("at", Timestamp.from(AT))
@@ -290,7 +295,7 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("feedback", feedbackId)
                 .param("result", result.getId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("ordinal", ordinal)
                 .update();
     }
@@ -352,7 +357,7 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
                 .param("id", UUID.randomUUID())
                 .param("ws", result.getWorkspaceId())
                 .param("feedback", feedbackId)
-                .param("actor", result.getDeveloperId())
+                .param("actor", result.getAboutAccountId())
                 .param("at", Timestamp.from(AT))
                 .update();
     }

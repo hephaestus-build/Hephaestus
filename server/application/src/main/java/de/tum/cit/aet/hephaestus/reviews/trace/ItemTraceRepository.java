@@ -15,7 +15,7 @@ import org.springframework.data.repository.Repository;
 public interface ItemTraceRepository extends Repository<Review, UUID> {
     @Query(value = """
         SELECT q.id,q.item_id AS itemId,q.state,q.reason,q.decided_at AS decidedAt,q.retry_at AS retryAt,
-            q.wake_retry_at AS wakeRetryAt,q.source_unavailable AS unavailable,r.id AS reviewId
+            q.source_unavailable AS unavailable,r.id AS reviewId
         FROM review_occasion q LEFT JOIN review r ON r.workspace_id=q.workspace_id AND r.event_id=q.id AND r.item_id=q.item_id
         WHERE q.workspace_id=:ws AND q.id IN (:ids) AND q.event_id IS NOT NULL
         """, nativeQuery = true)
@@ -51,8 +51,5 @@ public interface ItemTraceRepository extends Repository<Review, UUID> {
 
         @Nullable
         Instant getRetryAt();
-
-        @Nullable
-        Instant getWakeRetryAt();
     }
 }

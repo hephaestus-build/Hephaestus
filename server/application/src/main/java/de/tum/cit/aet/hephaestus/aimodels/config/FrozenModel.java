@@ -67,12 +67,8 @@ public record FrozenModel(
 
     /** Whether admission still resolves to the catalog row and upstream model frozen here. */
     public boolean isAdmittedAs(AdmittedLlmModel admitted) {
-        return isResolvedAs(admitted.connection(), admitted.resolved());
-    }
-
-    /** {@link #isAdmittedAs}, for a model that was resolved and not admitted. */
-    public boolean isResolvedAs(LlmModelResolver.ConnectionRef connection, ResolvedLlmModel resolved) {
-        return connection.equals(connectionRef())
+        var resolved = admitted.resolved();
+        return admitted.connection().equals(connectionRef())
                 && resolved.upstreamModelId().equals(upstreamModelId)
                 && resolved.apiProtocol().equals(apiProtocol.wire())
                 && Objects.equals(resolved.reasoningEffort(), reasoningEffort);

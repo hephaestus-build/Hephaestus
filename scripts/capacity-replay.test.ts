@@ -102,38 +102,22 @@ await test("the synthetic provider ends after one tool call even when the client
 	assert.equal(claimReplayTool(sent, "synthetic-turn-b"), true);
 });
 
-await test("the turn-roll script runs bash after each result until its release, then repeats each output", () => {
-	// As the loop sends them: the stored messages, then the turn's situation, which it never stores.
-	const situation = { role: "user", content: [{ type: "text", text: "<situation>\nNow: Mon." }] };
-	const history = [
-		{ role: "user", content: "An earlier question." },
-		{ role: "tool", content: "rolled-9\n" },
-		{ role: "user", content: "Run the turn-roll command." },
-	];
-	assert.deepEqual(rollStep([...history, situation], false), {
-		command: "sleep 30; echo rolled-1",
+await test("the roll provider asks for history, then replies with the successful search count", () => {
+	const question = { role: "user", content: "Run the turn-roll drill." };
+	const result = { role: "tool", content: '{"matches":[]}' };
+	const rows = [question, result];
+	assert.equal(rollStep([question], false).delay, 0);
+	assert.equal(rollStep(rows, false).delay, 30_000);
+	assert.equal(rollStep([{ ...question, content: ROLL_BRIEF }, result], false).delay, 12_000);
+	assert.equal(rollStep([{ ...question, content: ROLL_HOLD }], true).name, "history");
+	assert.deepEqual(rollStep(rows, true).args, { text: "History searches: 1." });
+	assert.deepEqual(rollStep([{ ...question, content: `${ROLL_ECHO}marker` }], true).args, {
+		text: "marker",
 	});
-	const ran = [
-		...history,
-		{ role: "assistant", content: "Running the command." },
-		{ role: "tool", content: "rolled-1\n" },
-		{ role: "assistant", content: "Running the command." },
-		{ role: "tool", content: [{ type: "text", text: "rolled-2\n" }] },
-	];
-	assert.deepEqual(rollStep([...ran, situation], false), { command: "sleep 30; echo rolled-3" });
-	assert.deepEqual(rollStep([...ran, situation], true), {
-		text: "The commands printed: rolled-1 rolled-2.",
-	});
-	const timedOut = [...history, { role: "tool", content: "Command timed out after 60 seconds" }];
-	assert.deepEqual(rollStep([...timedOut, situation], true), { text: "The commands printed: ." });
-	const limit = [
-		...history,
-		...Array.from({ length: ROLL_CALL_LIMIT }, (_, index) => ({
-			role: "tool",
-			content: `rolled-${index + 1}`,
-		})),
-	];
-	assert.ok("text" in rollStep([...limit, situation], false));
+	assert.equal(
+		rollStep([question, ...Array.from({ length: ROLL_CALL_LIMIT }, () => result)], false).name,
+		"reply",
+	);
 });
 
 await test("the roll fake counts the kept requests that contain a text, and needs a text", () => {
@@ -145,29 +129,6 @@ await test("the roll fake counts the kept requests that contain a text, and need
 	assert.deepEqual(seenCounts(bodies, "removal-drill-1"), { requests: 3, containing: 2 });
 	assert.deepEqual(seenCounts([], "removal-drill-1"), { requests: 0, containing: 0 });
 	assert.throws(() => seenCounts(bodies, ""), /needs a text/u);
-});
-
-await test("the roll fake gives a brief question a shorter command", () => {
-	const messages = [{ role: "user", content: `${ROLL_BRIEF}Run the command.` }];
-	assert.deepEqual(rollStep(messages, false), { command: "sleep 12; echo rolled-1" });
-});
-
-await test("the released roll fake still holds the turn of a question that asks for it, and writes it to a file", () => {
-	const messages = [{ role: "user", content: `${ROLL_HOLD}Is it Ada's tag?` }];
-	assert.deepEqual(rollStep(messages, true), {
-		command: String.raw`echo 'Is it Ada'\''s tag?' > note.txt; sleep 30; echo rolled-1`,
-	});
-});
-
-await test("the released roll fake answers an echo question with its text, as an answer can quote a question", () => {
-	const situation = { role: "user", content: [{ type: "text", text: "<situation>\nNow: Mon." }] };
-	const asked = [
-		{ role: "user", content: `${ROLL_ECHO}Pin the image by removal-drill-1.` },
-		situation,
-	];
-	assert.deepEqual(rollStep(asked, true), { text: "Pin the image by removal-drill-1." });
-	// Before its release the fake still runs the command, whatever the question.
-	assert.deepEqual(rollStep(asked, false), { command: "sleep 30; echo rolled-1" });
 });
 
 async function freePort(): Promise<number> {
@@ -218,7 +179,7 @@ async function withProvider(mode: string, body: (base: string) => Promise<void>)
 	}
 }
 
-await test("the roll fake asks for commands until its release, and again after a hold", async () => {
+await test("the roll fake asks for history until its release, and again after a hold", async () => {
 	await withProvider("roll", async (base) => {
 		const finish = async () => {
 			const response = await fetch(`${base}/v1/chat/completions`, {
@@ -226,20 +187,30 @@ await test("the roll fake asks for commands until its release, and again after a
 				body: JSON.stringify({
 					model: "m",
 					messages: [{ role: "user", content: "Run the turn-roll command." }],
-					tools: [{ type: "function", function: { name: "bash" } }],
+					tools: [{ type: "function", function: { name: "history" } }],
 				}),
 			});
 			const choices = asArray(asRecord(await response.json(), "completion").choices, "choices");
-			return at(choices[0], ["finish_reason"], "finish reason");
+			return at(
+				asRecord(
+					asArray(
+						asRecord(asRecord(choices[0], "choice").message, "message").tool_calls,
+						"calls",
+					)[0],
+					"tool",
+				),
+				["function", "name"],
+				"tool name",
+			);
 		};
 		const control = async (to: string) => {
 			const response = await fetch(`${base}/${to}`, { method: "POST" });
 			return response.status;
 		};
-		assert.equal(await finish(), "tool_calls");
+		assert.equal(await finish(), "history");
 		assert.equal(await control("release"), 204);
-		assert.equal(await finish(), "stop");
+		assert.equal(await finish(), "reply");
 		assert.equal(await control("hold"), 204);
-		assert.equal(await finish(), "tool_calls");
+		assert.equal(await finish(), "history");
 	});
 });

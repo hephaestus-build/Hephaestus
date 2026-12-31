@@ -13,7 +13,10 @@ function readAtOf(variables: unknown): Date | undefined {
 	return at instanceof Date ? at : undefined;
 }
 
-export const readKey = (workspaceSlug: string) => ["markConversationRead", workspaceSlug] as const;
+export const readKey = (workspaceSlug: string, room?: string) =>
+	room === undefined
+		? (["markConversationRead", workspaceSlug] as const)
+		: (["markConversationRead", workspaceSlug, room] as const);
 
 /**
  * The read this device is still sending: the time it asked the server to mark. It shows as read
@@ -21,9 +24,9 @@ export const readKey = (workspaceSlug: string) => ["markConversationRead", works
  * `lastReadAt`, comes only from the server (a snapshot, a `read` event or the request's answer), so
  * a failed request here never lowers what another device confirmed.
  */
-export function usePendingRead(workspaceSlug: string): Date | undefined {
+export function usePendingRead(workspaceSlug: string, room?: string): Date | undefined {
 	const pending = useMutationState({
-		filters: { mutationKey: readKey(workspaceSlug), status: "pending" },
+		filters: { mutationKey: readKey(workspaceSlug, room), exact: true, status: "pending" },
 		select: ({ state }) => readAtOf(state.variables),
 	});
 	let latest: Date | undefined;
@@ -52,7 +55,7 @@ export function hasUnreadAnswer(
 	);
 }
 
-// Keep the conversation code out of the app shell. Its reads must still run in order.
+// Keep the conversation code out of the app shell. Use the same session positions as the open conversation.
 function unreadOptions(workspaceSlug: string | undefined) {
 	return queryOptions({
 		queryKey: getConversationQueryKey({ path: { workspaceSlug: workspaceSlug ?? "" } }),

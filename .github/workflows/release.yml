@@ -317,7 +317,7 @@ jobs:
     env:
       EXTENSION_PACKAGE: extension-package/hephaestus-chrome-extension-${{ needs.release.outputs.version }}.zip
     outputs:
-      agent-digest: ${{ steps.retag.outputs.agent-digest }}
+      runtime-digest: ${{ steps.retag.outputs.runtime-digest }}
       server-digest: ${{ steps.retag.outputs.server-digest }}
       postgres-digest: ${{ steps.retag.outputs.postgres-digest }}
     steps:
@@ -400,37 +400,15 @@ jobs:
           node scripts/verify-release-check.ts "$CANDIDATE" \
             "$RUNNER_TEMP/candidate/release-${CANDIDATE}.chart.json" "$plan" "$plan.sig"
 
-      - name: Verify Node-only agent sandbox
-        id: sandbox-contract
+      - name: Qualify the runtime image
+        id: runtime-qualification
         background: true
         env:
-          IMAGE: ghcr.io/hephaestus-build/agent@${{ steps.retag.outputs.agent-digest }}
-          LAYOUT: server/application/src/main/java/de/tum/cit/aet/hephaestus/agentruns/runtime/SandboxLayout.java
+          IMAGE: ghcr.io/hephaestus-build/runtime@${{ steps.retag.outputs.runtime-digest }}
         run: |
           set -euo pipefail
           node scripts/pull-images.ts "$IMAGE"
-          docker run --rm --entrypoint /bin/sh "$IMAGE" -c \
-            'node --version && for runtime in npm npx corepack yarn yarnpkg pnpm pnpx; do ! command -v "$runtime" || exit 1; done'
-
-          expected=$(grep -oE 'RUNTIME_CONTRACT_VERSION = [0-9]+' "$LAYOUT" | grep -oE '[0-9]+$')
-          [ -n "$expected" ] || { echo "::error::Could not read RUNTIME_CONTRACT_VERSION from $LAYOUT"; exit 1; }
-          declared=$(docker inspect --format '{{index .Config.Labels "hephaestus.agent.runtime-contract"}}' "$IMAGE")
-          if [ "$declared" != "$expected" ]; then
-            echo "::error::agent implements runtime contract '${declared:-<none>}' but the released server stages for v${expected} — refusing to publish a pin for an unmatched pair."
-            exit 1
-          fi
-          echo "agent implements runtime contract v${expected}"
-
-      - name: Qualify sandbox boundaries on the selected image
-        id: sandbox-security
-        background: true
-        env:
-          IMAGE: ghcr.io/hephaestus-build/agent@${{ steps.retag.outputs.agent-digest }}
-          APPLICATION_IMAGE: ghcr.io/hephaestus-build/server@${{ steps.retag.outputs.server-digest }}
-        run: |
-          set -euo pipefail
-          node scripts/pull-images.ts "$IMAGE" "$APPLICATION_IMAGE"
-          node scripts/sandbox-security.ts --image "$IMAGE" --application-image "$APPLICATION_IMAGE" --report "$RUNNER_TEMP/sandbox-security.json"
+          node scripts/qualify-runtime-image.ts "$IMAGE" "$RUNNER_TEMP/runtime-qualification.json"
 
       - uses: ./.github/actions/setup-release-security-tools
         with:
@@ -444,8 +422,7 @@ jobs:
           java-db: "true"
           metadata-path: evidence/trivy-db.json
 
-      - wait: sandbox-contract
-      - wait: sandbox-security
+      - wait: runtime-qualification
 
       # The checked-out ref can predate upload-artifact-retry, so the action comes from this workflow's commit.
       - name: Check out the upload action of this workflow
@@ -456,13 +433,13 @@ jobs:
           path: workflow-actions
           sparse-checkout: .github/actions/upload-artifact-retry
           persist-credentials: false
-      - name: Retain sandbox qualification summary
+      - name: Retain runtime qualification summary
         if: always()
         uses: ./workflow-actions/.github/actions/upload-artifact-retry
         with:
           required: "false"
-          name: sandbox-security-summary
-          path: ${{ runner.temp }}/sandbox-security.json
+          name: runtime-qualification-summary
+          path: ${{ runner.temp }}/runtime-qualification.json
           if-no-files-found: warn
           retention-days: 14
 
@@ -741,7 +718,7 @@ jobs:
       commit: ${{ needs.release.outputs.sha }}
       image-digests: >-
         {"server":"${{ needs.tag-images.outputs.server-digest }}",
-        "agent":"${{ needs.tag-images.outputs.agent-digest }}",
+        "runtime":"${{ needs.tag-images.outputs.runtime-digest }}",
         "postgres":"${{ needs.tag-images.outputs.postgres-digest }}"}
       ref: ${{ needs.release.outputs.sha }}
       queue: true

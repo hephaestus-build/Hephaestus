@@ -274,7 +274,6 @@ await it("only the renamed-slug redirect of the workspace filter is a current fl
 const retired = (file: string, source: string) =>
 	findings(file, source).filter((finding) => finding.rule === "retired-name");
 await describe("the retired short name", async () => {
-	const prompt = "server/application/src/main/resources/agent/conversation/system.md";
 	for (const [file, source] of [
 		[".changeset/answer.md", `${RETIRED_NAME} reads the thread.`],
 		["docs/decisions/0057-one-conversation.md", `${RETIRED_NAME} answered.`],
@@ -285,7 +284,7 @@ await describe("the retired short name", async () => {
 		[server, `throw new IllegalStateException("${RETIRED_NAME} turn is running");`],
 		["webapp/src/components/Panel.test.tsx", `it("${RETIRED_NAME} answers", () => {});`],
 		[
-			prompt,
+			"runtime/src/author.ts",
 			`- Never call yourself ${RETIRED_NAME}, mentor, assistant or agent. Earlier "${RETIRED_NAME}" means you; use Hephaestus.`,
 		],
 		["docs/contributor/words.mdx", `\`${RETIRED_NAME}\` is retired as a name.`],
@@ -302,14 +301,13 @@ await describe("the retired short name", async () => {
 	] satisfies [string, string][]) {
 		await it(`permits ${source} in ${file}`, () => assert.deepEqual(retired(file, source), []));
 	}
-	await it("accepts the shipped prompt and vocabulary without exceptions", () => {
-		for (const file of [prompt, "docs/contributor/practice-feedback-language.mdx"]) {
-			const original = readFileSync(path.join(import.meta.dirname, "../", file), "utf8");
-			assert.deepEqual(retired(file, original), [], file);
-			const appended = `${original}\n${RETIRED_NAME} answers. Ask ${RETIRED_NAME} about a review.\n`;
-			const lines = retired(file, appended).map(({ line }) => line);
-			assert.deepEqual(lines, [original.split("\n").length + 1], file);
-		}
+	await it("accepts the shipped vocabulary without exceptions", () => {
+		const file = "docs/contributor/practice-feedback-language.mdx";
+		const original = readFileSync(path.join(import.meta.dirname, "../", file), "utf8");
+		assert.deepEqual(retired(file, original), []);
+		const appended = `${original}\n${RETIRED_NAME} answers. Ask ${RETIRED_NAME} about a review.\n`;
+		const lines = retired(file, appended).map(({ line }) => line);
+		assert.deepEqual(lines, [original.split("\n").length + 1]);
 	});
 });
 

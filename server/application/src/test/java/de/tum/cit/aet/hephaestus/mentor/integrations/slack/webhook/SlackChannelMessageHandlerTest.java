@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackIngestSer
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.identity.SlackRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
@@ -116,6 +117,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                         mock(SlackChannelMembers.class),
                         mock(ConversationEntryService.class),
                         mock(ConversationContextFence.class),
+                        mock(ToolDisconnects.class),
                         event -> {},
                         (kind, refs) -> {}),
                 true, // conversation-ingest capability on
@@ -147,6 +149,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                         mock(SlackChannelMembers.class),
                         mock(ConversationEntryService.class),
                         mock(ConversationContextFence.class),
+                        mock(ToolDisconnects.class),
                         event -> {},
                         (kind, refs) -> {}),
                 false, // conversation-ingest capability OFF

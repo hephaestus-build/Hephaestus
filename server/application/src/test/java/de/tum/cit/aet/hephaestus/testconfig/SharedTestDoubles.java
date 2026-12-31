@@ -15,8 +15,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.credential.Out
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.pin.InMemoryEvidenceObjects;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,9 +33,22 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 @TestConfiguration(proxyBeanMethods = false)
 public class SharedTestDoubles {
+    @Bean
+    @Primary
+    @ConditionalOnProperty("hephaestus.review.test")
+    SourceOperations reviewSources() {
+        return mock(SourceOperations.class, MockReset.after());
+    }
+
+    @Bean
+    @ConditionalOnProperty("hephaestus.review.test")
+    InMemoryEvidenceObjects reviewObjects() {
+        return new InMemoryEvidenceObjects();
+    }
+
     /**
-     * Every save tests the model it saved, so an unstubbed probe answers as one without an agent runtime: the test does
-     * not finish and stores nothing. A reset keeps this answer, so a test stubs only the result it needs.
+     * Every save tests the model it saved, so an unstubbed probe answers that the test did not finish, and nothing is
+     * stored. A reset keeps this answer, so a test stubs only the result it needs.
      */
     @Bean
     @Primary
@@ -47,12 +61,11 @@ public class SharedTestDoubles {
     }
 
     /**
-     * Personal readiness needs a server that makes model calls in process. A test context without the agent runtime
-     * stands in for one, so a person can be ready there. A call through it fails the test: a test that sends a personal
+     * Personal readiness needs a server that makes model calls in process. A test context stands in for one,
+     * so a person can be ready there. A call through it fails the test: a test that sends a personal
      * call builds the gateway itself.
      */
     @Bean
-    @ConditionalOnProperty(name = RuntimeRole.AGENT_ENABLED_PROPERTY, havingValue = "false")
     RunModelCalls runModelCallsWithoutAgentRuntime() {
         return mock(RunModelCalls.class, invocation -> {
             if (invocation.getMethod().getDeclaringClass() == RunModelCalls.class)
@@ -61,10 +74,9 @@ public class SharedTestDoubles {
         });
     }
 
-    /** No review starts, as on a server with the agent off. A test that needs a start says so, until it ends. */
+    /** No review starts, as on a server without an agent runtime. A test that needs a start says so, until it ends. */
     @Bean
     @Primary
-    @ConditionalOnProperty(name = RuntimeRole.AGENT_ENABLED_PROPERTY, havingValue = "false")
     ReviewStarts reviewStartsWithoutAgentRuntime() {
         return mock(ReviewStarts.class, MockReset.after());
     }

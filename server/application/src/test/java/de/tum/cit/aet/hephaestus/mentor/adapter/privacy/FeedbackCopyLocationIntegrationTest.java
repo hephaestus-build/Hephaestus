@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncompl
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
@@ -84,6 +85,9 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     private FeedbackErasure lineages;
 
     @Autowired
+    private FeedbackCopyLocations locations;
+
+    @Autowired
     private PeopleRegistryService people;
 
     @Autowired
@@ -112,7 +116,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://copied-places.example"));
         scenario = data.scenario();
         result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        developer = Objects.requireNonNull(result.getDeveloperId());
+        developer = Objects.requireNonNull(result.getAboutAccountId());
     }
 
     @Test
@@ -353,9 +357,58 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
+    @Test
+    void shouldKeepAnswerLocationsThroughAbsorptionAndRemoveOnlyThoseOfTheBoundAccount() {
+        var identity = developerIsUnclaimed();
+        long claiming = anotherAccount();
+        long workspace = result.getWorkspaceId();
+        var question = UUID.randomUUID();
+        var receipt = new ExternalDelivery(workspace, "slack:T1/D1/101.1?question=" + question);
+        var possible = new ExternalDelivery(workspace, "slack:T1/D1?after=100.1&answers=1");
+        transactions.executeWithoutResult(_ -> {
+            locations.keepSlackAnswer(workspace, developer, question, receipt.locator());
+            locations.keepSlackAnswer(workspace, developer, question, receipt.locator());
+            locations.keepSlackAnswer(workspace, developer, question, possible.locator());
+        });
+        assertThat(listed(account(claiming))).isEmpty();
+        assertThat(listed(developer())).containsExactlyInAnyOrder(receipt, possible);
+        people.absorbUnclaimed(verifiedClaim(claiming, developer, identity));
+        var person = account(claiming);
+        assertThat(listed(person)).containsExactlyInAnyOrder(receipt, possible);
+        assertThat(exported(person))
+                .allSatisfy(
+                        row -> assertThat(row.path("question_id").asString()).isEqualTo(question.toString()))
+                .extracting(row -> row.path("locator").asString())
+                .containsExactlyInAnyOrder(receipt.locator(), possible.locator());
+        asPerson(person, () -> store().erase(store().select(person), person));
+        assertThat(listed(person)).isEmpty();
+    }
+
+    @Test
+    void shouldKeepBothPlacesForTheQuotedPersonAfterDeletingASettledCopy() {
+        var feedback = deliveredLongAgo(QUOTED);
+        var copy = UUID.randomUUID();
+        long workspace = result.getWorkspaceId();
+        var receipt = new ExternalDelivery(workspace, "slack:T1/D1/101.1?question=" + UUID.randomUUID());
+        var earlier = new ExternalDelivery(workspace, "slack:T1/D1?after=100.1&answers=1");
+        owner.update("""
+                INSERT INTO feedback_copy(id, workspace_id, feedback_id, kind, position, chat_state, chat_write_started_at,
+                    chat_last_error, chat_locator, chat_earlier)
+                VALUES (?,?,?,'CHAT_TURN',0,'WRITE_STARTED',now(),'Unconfirmed',?,?)
+                """, copy, workspace, feedback, receipt.locator(), earlier.locator());
+        var person = quoted(QUOTED);
+        assertThat(asPerson(person, () -> copies().externalDeliveries(copies().select(person))))
+                .containsExactlyInAnyOrder(receipt, earlier);
+        assertThat(locations.of(workspace + 1, List.of(copy))).isEmpty();
+        retention.purgeWorkspace(workspace, cutoff());
+        assertThat(listed(person)).containsExactlyInAnyOrder(receipt, earlier);
+        assertThat(exported(person)).hasSize(2).noneMatch(row -> row.has("locator"));
+        assertThat(listed(quoted(STRANGER))).isEmpty();
+    }
+
     /** A colleague's answer can show the person's feedback, and its place names the colleague's DM. */
     @Test
-    void shouldNameNoSlackReplyInAnExport() {
+    void shouldHideSlackLocationsOfDeletedFeedbackInAnExport() {
         owner.update(
                 "INSERT INTO feedback_copy_location(workspace_id,copy_id,locator,recorded_at,person_account_id)"
                         + " VALUES(?,?,?,now(),?)",
@@ -495,7 +548,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
 
     private long anotherAccount() {
         return Objects.requireNonNull(data.result(data.scenario(), ResultOutcome.NOT_MET, Instant.now())
-                .getDeveloperId());
+                .getAboutAccountId());
     }
 
     private List<ExternalDelivery> listed(PersonScope person) {

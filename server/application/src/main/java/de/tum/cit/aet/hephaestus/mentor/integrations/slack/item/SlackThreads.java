@@ -161,7 +161,6 @@ public class SlackThreads {
                     ThreadEvents.THREAD,
                     row.getThreadId(),
                     null,
-                    null,
                     team.connection().connectionId(),
                     IntegrationKind.SLACK.name());
         }

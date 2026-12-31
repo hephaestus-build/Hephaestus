@@ -1,0 +1,191 @@
+package de.tum.cit.aet.hephaestus.work.evidence.pin;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
+import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring.Reason;
+import de.tum.cit.aet.hephaestus.work.evidence.CopiedItems;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.CandidateRow;
+import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.Reservation;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+@Service
+@Transactional
+@OwnerScope.StoredOwnerOperation
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class ArtifactRecords implements ArtifactIndex, CopiedItems {
+    /** What the {@code metadata} column keeps. The people and the sources of a copy have rows of their own. */
+    record Details(String requestDigest, String authority, JsonNode pin, int bytes) {}
+
+    private final ArtifactRepository rows;
+    private final ObjectMapper mapper;
+    private final OwnerScope owners;
+    private final ApplicationEventPublisher events;
+
+    private void bind(long workspaceId) {
+        if (workspaceId <= 0) throw new SecurityException();
+        owners.keepWorkspaceJob(workspaceId);
+    }
+
+    /** Keep the caller's account transaction suspended, with its binding intact. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public <T> T inWorkspace(long workspaceId, Supplier<T> action) {
+        bind(workspaceId);
+        return action.get();
+    }
+
+    @Override
+    public Optional<Stored> find(long workspaceId, String request) {
+        bind(workspaceId);
+        return rows.find(workspaceId, request)
+                .map(row -> new Stored(
+                        row.getId(), row.getExpiresAt(), row.getState(), row.getObjectVersion(), metadata(row)));
+    }
+
+    private @Nullable Metadata metadata(ArtifactRepository.StoredRow row) {
+        String json = row.getMetadata();
+        if (json == null) return null;
+        var details = mapper.readValue(json, Details.class);
+        return new Metadata(
+                details.requestDigest(),
+                details.authority(),
+                details.pin(),
+                details.bytes(),
+                List.of(row.getPeople()),
+                List.of(row.getSources()),
+                row.getReviewId());
+    }
+
+    @Override
+    public Optional<String> requestFor(long workspaceId, UUID id) {
+        bind(workspaceId);
+        return rows.requestKey(workspaceId, id);
+    }
+
+    /** The caller can hold the binding of an account, so this read has its own transaction. */
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Set<UUID> without(long workspaceId, Set<UUID> copies, Collection<Long> itemIds) {
+        if (copies.isEmpty()) return Set.of();
+        bind(workspaceId);
+        var sources = rows.sources(workspaceId, copies.toArray(UUID[]::new));
+        // A key is a digest, so it names its item only when the item is known.
+        var keys = itemIds.stream()
+                .map(id -> SourceDependencies.item(workspaceId, id))
+                .collect(Collectors.toSet());
+        var proven = new HashSet<UUID>();
+        sources.forEach(source -> proven.add(source.getArtifactId()));
+        sources.stream()
+                .filter(source -> keys.contains(source.getSourceKey()))
+                .forEach(source -> proven.remove(source.getArtifactId()));
+        return proven;
+    }
+
+    @Override
+    public boolean hold(long workspaceId, UUID id) {
+        bind(workspaceId);
+        return rows.lockReady(workspaceId, id).isPresent();
+    }
+
+    @Override
+    public boolean begin(long workspaceId, String request, UUID id, Instant expires, Metadata metadata) {
+        bind(workspaceId);
+        var details = new Details(metadata.requestDigest(), metadata.authority(), metadata.pin(), metadata.bytes());
+        return rows.reserve(
+                        workspaceId,
+                        new Reservation(id, request, expires, mapper.writeValueAsString(details), metadata.reviewId()),
+                        metadata.dependencies().toArray(String[]::new),
+                        metadata.accounts().toArray(Long[]::new))
+                > 0;
+    }
+
+    @Override
+    public boolean publish(long workspaceId, UUID id, String version) {
+        bind(workspaceId);
+        return rows.publish(workspaceId, id, version) == 1;
+    }
+
+    static String historyKey(UUID id) {
+        return "history:" + id;
+    }
+
+    // Do not lock an artifact while waiting for a Review. Admission already holds the Review when it checks the pin.
+    private int retire(long workspaceId, List<CandidateRow> candidates, Reason reason) {
+        if (candidates.isEmpty()) return 0;
+        var links = candidates.stream()
+                .filter(row -> row.getReviewId() != null)
+                .map(row -> new ArtifactsRetiring.Link(
+                        Objects.requireNonNull(row.getReviewId()),
+                        row.getId(),
+                        historyKey(row.getId()).equals(row.getRequestKey())))
+                .toList();
+        if (!links.isEmpty()) events.publishEvent(new ArtifactsRetiring(workspaceId, links, reason));
+        var ids = candidates.stream().map(CandidateRow::getId).toArray(UUID[]::new);
+        return rows.retire(workspaceId, ids, reason == Reason.EXPIRED);
+    }
+
+    public int retire(long workspaceId, String dependency, @Nullable Long account) {
+        bind(workspaceId);
+        return retire(workspaceId, rows.ofSource(workspaceId, dependency, account), Reason.WITHDRAWN);
+    }
+
+    public int retirePerson(long workspaceId, @Nullable Long account, List<String> writers, List<UUID> frozen) {
+        bind(workspaceId);
+        var candidates =
+                rows.ofPerson(workspaceId, frozen.toArray(UUID[]::new), account, writers.toArray(String[]::new));
+        return retire(workspaceId, candidates, Reason.WITHDRAWN);
+    }
+
+    public void purge(long workspaceId) {
+        bind(workspaceId);
+        retire(workspaceId, rows.ofWorkspace(workspaceId), Reason.PURGED);
+    }
+
+    @Override
+    public void retireDetails(long workspaceId, List<UUID> reviews) {
+        bind(workspaceId);
+        retire(workspaceId, rows.ofReviews(workspaceId, reviews.toArray(UUID[]::new), DETAIL), Reason.PURGED);
+    }
+
+    @Override
+    public void retireRequests(long workspaceId, List<String> requests) {
+        bind(workspaceId);
+        retire(workspaceId, rows.ofRequests(workspaceId, requests.toArray(String[]::new)), Reason.PURGED);
+    }
+
+    record Address(long workspaceId, UUID id) {}
+
+    /** Invalidate before any network call, including after a crash between PUT and publication. */
+    public List<Address> due(long workspaceId, int limit) {
+        bind(workspaceId);
+        var candidates = rows.due(workspaceId, DETAIL, limit);
+        retire(workspaceId, candidates, Reason.EXPIRED);
+        return candidates.stream()
+                .map(row -> new Address(workspaceId, row.getId()))
+                .toList();
+    }
+
+    public void removed(Address address) {
+        bind(address.workspaceId());
+        rows.removed(address.workspaceId(), address.id());
+    }
+}

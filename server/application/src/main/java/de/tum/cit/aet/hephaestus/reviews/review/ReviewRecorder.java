@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
@@ -24,11 +23,11 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Records a planned review in the locked step of its request: the review, its practice assignments with the source
- * fingerprints they queue, and for an item review its memberships. Then it closes a review that withholds every
+ * fingerprints they queue, and its memberships. Then it closes a review that withholds every
  * membership, or publishes {@link ReviewRequested} for any other.
  */
 @Component
@@ -43,6 +42,7 @@ class ReviewRecorder {
     private final ApplicationEventPublisher events;
     private final ReviewSourceReads sourceReads;
     private final FeedbackSending sending;
+    private final JsonMapper json;
 
     UUID record(
             ReviewRequest request,
@@ -67,11 +67,10 @@ class ReviewRecorder {
         var now = clock.instant();
         var ordered = plan.occurredAt() != null ? plan.occurredAt() : now;
         var planned = plan.planned();
-        JsonNode queuedSources = null;
-        if (request.kind().checksOneItem()) {
-            var kinds = sourceReads.readKinds(pinned, plan.queuedDefinitions());
-            queuedSources = sourceReads.queuedSources(kinds, ReviewSourceReads.fingerprints(kinds, unlocked));
-        }
+        var kinds = sourceReads.readKinds(pinned, plan.queuedDefinitions());
+        var queuedSources = sourceReads.queuedSources(kinds, unlocked);
+        var cause = request.cause();
+        var question = request.question();
         var review = reviews.save(Review.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(request.workspaceId())
@@ -85,13 +84,17 @@ class ReviewRecorder {
                 .versionKind(
                         pinned.item().kind().isCapturedWork()
                                 ? ReviewVersionKind.SUBMITTED_VERSION
-                                : ReviewVersionKind.of(request.kind()))
+                                : ReviewVersionKind.ITEM_REVISION)
                 .audience(request.audience() != null ? request.audience() : DefaultAudience.of(request.kind()))
                 .eventId(request.eventId())
                 .batchId(request.batchId())
                 .savedCaseId(savedCaseId)
                 .requestedById(request.requestedById())
-                .budgetUsd(request.budgetUsd())
+                .causeSource(cause == null ? null : cause.source())
+                .causeId(cause == null ? null : cause.id())
+                .causeRoot(cause == null ? null : cause.root())
+                .question(question == null ? null : question.words())
+                .questionSources(question == null ? null : json.valueToTree(question.sources()))
                 .requestKey(request.requestKey())
                 .requestDigest(request.requestDigest())
                 .rolloutRevision(sending.of(request.workspaceId()).pauses())
@@ -110,29 +113,22 @@ class ReviewRecorder {
                     .workspaceId(request.workspaceId())
                     .practiceId(practice.id())
                     .practiceVersionId(version.id())
-                    .level(selected.level())
                     .about(about)
                     .captureDecision(selected.reason() == null ? queuedSources : null)
                     .method(Objects.requireNonNull(plan.methods().get(practice.id())))
                     .build());
-            // A practice of the item itself has its one pair from the start; a scan lists its file pairs later.
-            if (selected.level() == PracticeLevel.ITEM) {
-                if (about != null) for (long account : selected.roles()) people.add(new Holder(about, account));
-                var reason = selected.reason();
-                memberships.save(ReviewItem.builder()
-                        .workspaceId(request.workspaceId())
-                        .reviewId(review.getId())
-                        .practiceId(practice.id())
-                        .itemId(request.itemId())
-                        .itemKind(pinned.item().kind().value())
-                        .itemPath(pinned.item().path())
-                        .itemVersion(pinned.version().value())
-                        .state(reason == null ? ReviewItemState.LISTED : ReviewItemState.WITHHELD)
-                        .reason(reason)
-                        .build());
-                assignment.setItemsListed(1);
-                assignment.setListingComplete(true);
-            }
+            if (about != null) for (long account : selected.roles()) people.add(new Holder(about, account));
+            var reason = selected.reason();
+            memberships.save(ReviewItem.builder()
+                    .workspaceId(request.workspaceId())
+                    .reviewId(review.getId())
+                    .practiceId(practice.id())
+                    .itemId(request.itemId())
+                    .itemKind(pinned.item().kind().value())
+                    .itemVersion(pinned.version().value())
+                    .state(reason == null ? ReviewItemState.LISTED : ReviewItemState.WITHHELD)
+                    .reason(reason)
+                    .build());
             if (selected.reason() != null) assignment.withhold(selected.reason());
         }
         if (!people.isEmpty())
@@ -141,12 +137,10 @@ class ReviewRecorder {
                     review.getId(),
                     people.stream().map(holder -> holder.role().name()).toArray(String[]::new),
                     people.stream().map(Holder::account).toArray(Long[]::new));
-        if (request.kind().checksOneItem()
-                && memberships
-                        .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
-                                request.workspaceId(), review.getId())
-                        .stream()
-                        .allMatch(m -> m.getState() == ReviewItemState.WITHHELD)) {
+        if (memberships
+                .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(request.workspaceId(), review.getId())
+                .stream()
+                .allMatch(m -> m.getState() == ReviewItemState.WITHHELD)) {
             closure.close(review, ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED, now);
         } else events.publishEvent(new ReviewRequested(review.getId(), request.workspaceId()));
         return review.getId();

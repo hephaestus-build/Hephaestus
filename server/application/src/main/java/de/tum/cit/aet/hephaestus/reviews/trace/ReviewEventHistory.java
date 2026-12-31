@@ -74,12 +74,11 @@ public class ReviewEventHistory {
         var reason = row.getReason();
         var state = row.getState();
         boolean open = !state.isTerminal();
-        var retry = row.getWakeRetryAt();
-        if (open && retry != null) {
+        var retry = starts.enabled() ? (event.itemVersion() == null ? event.pinDueAt() : row.getRetryAt()) : null;
+        if (open && row.getUnavailable()) {
             state = ItemEventState.WAITING;
-            if (row.getUnavailable()) reason = ReviewRequestReason.SOURCE_UNAVAILABLE;
-        } else if (open && starts.enabled()) {
-            retry = event.itemVersion() == null ? event.pinDueAt() : row.getRetryAt();
+            reason = ReviewRequestReason.SOURCE_UNAVAILABLE;
+            retry = row.getRetryAt();
         }
         return new ItemEventDTO(
                 event.id(),

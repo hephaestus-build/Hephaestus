@@ -100,7 +100,7 @@ export interface CatalogPractice {
 
 /**
  * Where a practice defines its occasion for a review: the Applicability section of its criteria. An Applies when gate
- * only rules out a change that cannot hold the subject, and a scan section covers only a scan, so neither replaces it.
+ * only rules out a change that cannot hold the subject. It does not replace the Applicability section.
  * The gate checks that the section is there; whether its words are right is a question for labelled cases.
  */
 function occasionStatement(practice: CatalogPractice): string {

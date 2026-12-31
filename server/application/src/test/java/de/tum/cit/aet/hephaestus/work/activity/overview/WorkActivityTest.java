@@ -70,7 +70,6 @@ class WorkActivityTest {
                 new ItemKind(origin.equals(CHAT) ? "chat.thread" : "scm.pull_request"),
                 item,
                 null,
-                null,
                 Long.valueOf(origin.sourceKey()),
                 origin.provider());
         return new WorkActivityReader.Event(ref, origin, actor, "DID", Instant.parse(at));

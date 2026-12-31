@@ -28,6 +28,27 @@ erDiagram
         BIGINT connection_id FK,UK
     }
 
+    Artifact {
+        BIGINT workspace_id PK,UK
+        UUID id PK
+        UUID review_id
+        VARCHAR(64) request_key UK "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        TEXT object_version
+        JSONB metadata
+        TIMESTAMPTZ erased_at
+    }
+
+    ArtifactDependency {
+        BIGINT workspace_id PK,FK
+        UUID artifact_id PK,FK
+        INTEGER ordinal PK
+        BIGINT account_id
+        TEXT source_key
+    }
+
     CapturedVersion {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -263,8 +284,7 @@ erDiagram
         BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(64) kind "NOT NULL"
         BIGINT parent_id FK
-        BIGINT source_id
-        TEXT path
+        BIGINT source_id "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ removed_at
         BIGINT source_provider_id
@@ -719,6 +739,7 @@ erDiagram
     Connection ||--o{ ActivityEvent : has
     Repository ||--o{ ActivityEvent : has
     Workspace ||--o{ ActivityEvent : has
+    Artifact ||--o{ ArtifactDependency : references
     CapturedWork ||--o{ CapturedVersion : has
     Workspace ||--o{ CapturedWork : has
     GitCommit ||--o{ CommitContributor : has

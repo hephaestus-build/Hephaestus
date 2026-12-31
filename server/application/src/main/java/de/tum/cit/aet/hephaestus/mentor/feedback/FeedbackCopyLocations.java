@@ -1,17 +1,19 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,32 +21,32 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Where the copies of feedback are outside Hephaestus. A delete of feedback takes its copy rows, but a comment on the
  * work or a Slack reply stays with its provider. So each delete first keeps these places for the people whose erasure
- * must ask for their removal (#5584). A place ends when the erasure of its person resolved it, or after one more feedback
- * retention period. {@code person_row_sweep} deletes the places of a purged workspace, and gives those of an unclaimed
- * account to the account that claims it.
+ * must ask for their removal (#5584). These places expire after one more feedback retention period. An account's own
+ * Slack answers keep their locations until erasure. The workspace purge and account claim apply to both kinds.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 public class FeedbackCopyLocations {
     private final FeedbackCopyLocationRepository rows;
-    private final PersonConversationReplies replies;
+    private final OwnerScope owners;
     private final FeedbackCopyCleanupCustody custody;
     private final Clock clock;
 
     /**
-     * @param provider the provider's link or reference of the copy, or the work of a copy that no readback could settle
-     * @param settledAnswer whether a receipt settled this conversation copy, so nothing writes it any more
-     * @param slackReply the Slack reply that may hold the words of a settled conversation copy
+     * The subject of the locked action owns its answer, also after a verified account claim.
+     *
+     * @param locator one message, or the possible post of a write that Slack did not confirm
      */
-    public record Place(
-            @Nullable String provider,
-            boolean settledAnswer,
-            @Nullable String slackReply) {
-        public @Nullable String locator() {
-            return provider != null ? provider : slackReply;
-        }
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void keepSlackAnswer(long workspaceId, long accountId, UUID question, String locator) {
+        owners.ofWorkspaceJob(workspaceId);
+        rows.keepSlackAnswer(workspaceId, accountId, question, locator);
     }
+
+    /** A settled answer can have both a receipt and an earlier post that Slack did not confirm. */
+    public record Place(boolean settledAnswer, List<String> locators) {}
 
     /** The place of each of these copies. A conversation copy whose words stayed in Hephaestus has no locator. */
     @Transactional(readOnly = true)
@@ -55,22 +57,14 @@ public class FeedbackCopyLocations {
     private Map<UUID, Place> places(long workspaceId, Collection<UUID> copyIds) {
         if (copyIds.isEmpty()) return Map.of();
         var found = rows.places(workspaceId, copyIds.toArray(UUID[]::new));
-        var claims = new LinkedHashMap<UUID, PersonConversationReplies.Claim>();
-        for (var place : found) {
-            UUID turn = place.getTurn();
-            Instant claimedAt = place.getClaimedAt();
-            if (place.getSettledAnswer() && turn != null && claimedAt != null)
-                claims.put(place.getId(), new PersonConversationReplies.Claim(turn, claimedAt));
-        }
-        var located = claims.isEmpty()
-                ? Map.<PersonConversationReplies.Claim, String>of()
-                : replies.slackReplies(workspaceId, claims.values());
         var unchecked = unchecked(workspaceId, found);
         var places = new LinkedHashMap<UUID, Place>();
         for (var place : found) {
-            var claim = claims.get(place.getId());
             String locator = place.getLocator() != null ? place.getLocator() : unchecked.get(place.getId());
-            places.put(place.getId(), new Place(locator, claim != null, claim == null ? null : located.get(claim)));
+            var locators = Stream.of(locator, place.getSlackReply(), place.getEarlier())
+                    .filter(Objects::nonNull)
+                    .toList();
+            places.put(place.getId(), new Place(place.getSettledAnswer(), locators));
         }
         return places;
     }
@@ -78,7 +72,7 @@ public class FeedbackCopyLocations {
     /** The copies that no readback could settle, so they may be on their work. */
     private Map<UUID, String> unchecked(long workspaceId, List<FeedbackCopyLocationRepository.Place> found) {
         var uncertain = found.stream()
-                .filter(place -> place.getUncertain() && place.getLocator() == null)
+                .filter(place -> place.getUncertain() && !place.getSettledAnswer() && place.getLocator() == null)
                 .toList();
         if (uncertain.isEmpty()) return Map.of();
         var work = custody.unansweredWork(
@@ -106,17 +100,16 @@ public class FeedbackCopyLocations {
     }
 
     private List<UUID> keepLocations(long workspaceId, Collection<UUID> copyIds) {
-        var outside = new LinkedHashMap<UUID, String>();
+        var ids = new ArrayList<UUID>();
+        var locators = new ArrayList<String>();
         places(workspaceId, copyIds).forEach((copy, place) -> {
-            String locator = place.locator();
-            if (locator != null) outside.put(copy, locator);
+            for (var locator : place.locators()) {
+                ids.add(copy);
+                locators.add(locator);
+            }
         });
-        if (outside.isEmpty()) return List.of();
-        return rows.keep(
-                workspaceId,
-                outside.keySet().toArray(UUID[]::new),
-                outside.values().toArray(String[]::new),
-                clock.instant());
+        if (ids.isEmpty()) return List.of();
+        return rows.keep(workspaceId, ids.toArray(UUID[]::new), locators.toArray(String[]::new), clock.instant());
     }
 
     /** {@link #keep} for every copy of these feedback. */

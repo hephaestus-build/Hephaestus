@@ -71,8 +71,7 @@ export const Default = meta.story({
 });
 
 /**
- * The test workspace as an admin sees it: two reviews run, one is held for budget and nothing
- * waits; 272 reviews finished, three comments were lost to the merge and twelve reviews finished
+ * The test workspace as an admin sees it: two reviews run and one waits; 272 reviews finished, three comments were lost to the merge and twelve reviews finished
  * after it, two of them started by the merge.
  */
 export const TestWorkspace = meta.story({
@@ -82,13 +81,14 @@ export const TestWorkspace = meta.story({
 			queue: {
 				...idleReviewQueue,
 				running: 2,
-				heldForBudget: 1,
+				waiting: 1,
+				oldestWaitingSince: hoursBefore(42),
 				finishedLastDay: 30,
 				finishedPerHourLastDay: 1.25,
 				head: [
 					{ ...reviewQueueHead.runningLong, since: hoursBefore(39) },
 					{ ...reviewQueueHead.runningShort, since: hoursBefore(38) },
-					{ ...reviewQueueHead.waitingLong, heldForBudget: true, since: hoursBefore(42) },
+					{ ...reviewQueueHead.waitingLong, since: hoursBefore(42) },
 				],
 			},
 		},
@@ -118,20 +118,20 @@ export const TestWorkspace = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(figuresIn(canvas, "Queue now")).toEqual([
-			"0 waiting",
+			"1 waiting",
 			"2 running",
-			"Needs a look: 1 on hold for budget",
+			"Needs a look: 1 d 18 h oldest wait",
 		]);
-		// Nothing waits, so there is no oldest wait to tell.
-		await expect(canvas.queryByText(/oldest wait/u)).toBeNull();
-		// A held review says how long it has waited since its request, not "0 s".
+		// The waiting review is among the first in line, so its wait opens it.
+		canvas.getByRole("link", { name: "1 d 18 h oldest wait, needs a look: open that review" });
+		// Its row says how long it has waited.
 		await expect(
 			canvas.getByRole("table", { name: "First in the queue" }).querySelectorAll("tbody tr")[2],
-		).toHaveTextContent("On hold1 d 18 h");
+		).toHaveTextContent("1 d 18 h");
 		// Only what opens its reviews is a figure; the merge's share is said in the (i).
 		await expect(figuresIn(canvas, "Review time figures")).toEqual(["272 finished"]);
-		// Running and finished counts open their reviews.
-		for (const name of ["2 running", "272 finished"]) {
+		// Waiting, running and finished counts open their reviews.
+		for (const name of ["1 waiting", "2 running", "272 finished"]) {
 			canvas.getByRole("link", { name });
 		}
 	},

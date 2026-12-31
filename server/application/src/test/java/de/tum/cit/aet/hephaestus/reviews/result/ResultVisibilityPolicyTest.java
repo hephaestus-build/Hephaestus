@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
@@ -46,8 +46,9 @@ class ResultVisibilityPolicyTest {
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final ResultSourceAuthorization sources = mock(ResultSourceAuthorization.class);
     private final KnownFreshness freshness = new KnownFreshness();
+    private final ResultRepository results = mock(ResultRepository.class);
     private final ResultVisibilityPolicy policy =
-            new ResultVisibilityPolicy(authorization, marks, practices, sources, freshness);
+            new ResultVisibilityPolicy(authorization, marks, practices, sources, freshness, results);
     private final PracticeFacts practice = ReviewTestData.practice(1, 1, "test-practice");
 
     @BeforeEach
@@ -82,14 +83,6 @@ class ResultVisibilityPolicyTest {
     }
 
     @Test
-    void endedProofNeverCountsAsCurrent() {
-        var r = result();
-        r.end(ResultEndReason.REPLACED, r.getRecordedAt().plusSeconds(1));
-        assertThat(policy.permitsAll(1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isEmpty();
-    }
-
-    @Test
     void archivedProofIsUnverifiableForNewClaims() {
         var r = result();
         r = resultBuilder(r).evidenceVersion((short) 0).build();
@@ -101,9 +94,11 @@ class ResultVisibilityPolicyTest {
                 .isEqualTo(new Freshness(new ResultValidity.Unverifiable(UnverifiableReason.RECORD_MISSING), null));
         assertThat(policy.permitsAll(1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isEmpty();
-        r.end(ResultEndReason.REPLACED, r.getRecordedAt().plusSeconds(1));
         assertThat(ResultVisibilityPolicy.freshness(
-                                r.facts(), practice.current(), practice.current(), Freshness.current(null))
+                                r.facts(),
+                                practice.current(),
+                                practice.current(),
+                                Freshness.lapsed(NoLongerHolds.NEWER_RESULT, null))
                         .currentness())
                 .isEqualTo(Currentness.UNVERIFIABLE);
     }
@@ -116,9 +111,6 @@ class ResultVisibilityPolicyTest {
 
         assertThat(ResultVisibilityPolicy.freshness(r.facts(), practice.current(), practice.current(), unreadable))
                 .isEqualTo(unreadable);
-        r.end(ResultEndReason.REPLACED, r.getRecordedAt().plusSeconds(1));
-        assertThat(ResultVisibilityPolicy.freshness(r.facts(), practice.current(), practice.current(), unreadable))
-                .isEqualTo(Freshness.ended(ResultEndReason.REPLACED, capturedAt));
     }
 
     @ParameterizedTest
@@ -131,7 +123,7 @@ class ResultVisibilityPolicyTest {
         "UNVERIFIABLE, true,  STALE,        "
     })
     void shouldKeepEachKnownChange(
-            Currentness work, boolean changed, Currentness expected, @Nullable ResultEndReason reason) {
+            Currentness work, boolean changed, Currentness expected, @Nullable NoLongerHolds reason) {
         var r = result();
         var current = practice.current();
         var old = new PracticeVersionFacts(
@@ -157,10 +149,9 @@ class ResultVisibilityPolicyTest {
     }
 
     @ParameterizedTest
-    @EnumSource(ResultEndReason.class)
-    void shouldKeepTheRecordedEndWhenThePracticeAlsoChanged(ResultEndReason reason) {
+    @EnumSource(NoLongerHolds.class)
+    void shouldKeepWhyTheResultLapsedWhenThePracticeAlsoChanged(NoLongerHolds reason) {
         var row = result();
-        row.end(reason, row.getRecordedAt().plusSeconds(1));
         var pin = practice.current();
         var next = new PracticeVersionFacts(
                 1,
@@ -172,7 +163,7 @@ class ResultVisibilityPolicyTest {
                 pin.reviewDigest(),
                 pin.meaningKey() + 1,
                 pin.definition());
-        var checked = ResultVisibilityPolicy.freshness(row.facts(), pin, next, Freshness.current(null));
+        var checked = ResultVisibilityPolicy.freshness(row.facts(), pin, next, Freshness.lapsed(reason, null));
         assertThat(checked.validity()).isEqualTo(new ResultValidity.Old(reason, true));
     }
 
@@ -248,7 +239,6 @@ class ResultVisibilityPolicyTest {
                 .outcome(ResultOutcome.MET)
                 .summary("The captured work meets this practice.")
                 .explanation("The recorded work supports this judgment.")
-                .evidence(new JsonMapper().createObjectNode())
                 .facts(new JsonMapper().createObjectNode())
                 .recordedAt(Instant.parse("2026-08-01T00:00:00Z"))
                 .build();
@@ -273,20 +263,33 @@ class ResultVisibilityPolicyTest {
     }
 
     @Test
-    void shouldRetainProofThatWasCurrentBeforeItEndedAndTheStandardChanged() {
-        var r = result();
-        var edge = r.getRecordedAt().plusSeconds(1);
-        r.end(ResultEndReason.REPLACED, edge.plusSeconds(1));
-        when(practices.meaningKeysAt(1L, Set.of(1L), edge))
-                .thenReturn(Map.of(1L, practice.current().meaningKey()));
-        when(practices.meaningKeysAt(1L, Set.of(1L), edge.plusSeconds(1)))
-                .thenReturn(Map.of(1L, practice.current().meaningKey() + 1));
-        when(authorization.permitsAll(1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .thenReturn(Set.of(r.getId()));
-        assertThat(policy.permitsAt(1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, edge))
-                .containsExactly(r.getId());
-        assertThat(policy.permitsAt(
-                        1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, edge.plusSeconds(1)))
+    void shouldRetainProofAtATimeBeforeANewerResultReplacedItAndTheStandardChanged() {
+        var replaced = result();
+        var kept = result();
+        var rows = facts(List.of(replaced, kept));
+        var edge = replaced.getRecordedAt().plusSeconds(1);
+        var replacedAt = edge.plusSeconds(1);
+        var changedAt = edge.plusSeconds(2);
+        long standard = practice.current().meaningKey();
+        when(results.findReplacedIdsAt(ArgumentMatchers.eq(1L), ArgumentMatchers.any(), ArgumentMatchers.any()))
+                .thenAnswer(call ->
+                        call.<Instant>getArgument(2).isBefore(replacedAt) ? List.of() : List.of(replaced.getId()));
+        when(practices.meaningKeysAt(1L, Set.of(1L), edge)).thenReturn(Map.of(1L, standard));
+        when(practices.meaningKeysAt(1L, Set.of(1L), replacedAt)).thenReturn(Map.of(1L, standard));
+        when(practices.meaningKeysAt(1L, Set.of(1L), changedAt)).thenReturn(Map.of(1L, standard + 1));
+        when(authorization.permitsAll(
+                        ArgumentMatchers.eq(1L),
+                        ArgumentMatchers.any(),
+                        ArgumentMatchers.eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenAnswer(call -> call.<List<ResultFacts>>getArgument(1).stream()
+                        .map(ResultFacts::id)
+                        .collect(Collectors.toSet()));
+
+        assertThat(policy.permitsAt(1L, rows, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, edge))
+                .containsExactlyInAnyOrder(replaced.getId(), kept.getId());
+        assertThat(policy.permitsAt(1L, rows, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, replacedAt))
+                .containsExactly(kept.getId());
+        assertThat(policy.permitsAt(1L, rows, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, changedAt))
                 .isEmpty();
     }
 

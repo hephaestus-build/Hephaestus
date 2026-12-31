@@ -6,8 +6,7 @@ description: Running the live practice-review path end to end locally, and the P
 This setup runs the complete local path:
 
 - Workspace creation and SCM sync.
-- Job execution in a Kubernetes sandbox.
-- LLM calls through the application proxy.
+- Reviews and model calls on the workflow runtime.
 - Result persistence.
 - Feedback delivery to a PR or MR.
 
@@ -19,7 +18,6 @@ The opt-in `e2e` profile enables these local-only capabilities:
 | Plain-http cookies (drops `Secure` + `__Host-`) | `hephaestus.auth.cookie-secure=false`                         |
 | Self-service GitLab/GitHub workspace creation   | `hephaestus.workspace.creation-policy=SELF_SERVICE`           |
 | Persistable Connection credentials (PATs)       | `hephaestus.security.encryption-key` (a fixed local dev key)  |
-| Agent runtime                                   | `hephaestus.agent.enabled=true`, unless `AGENT_ENABLED=false` |
 
 `vp run dev:server:e2e` starts PostgreSQL before activating the profile.
 
@@ -28,8 +26,8 @@ The auth issuer must use HTTP, and the cookie name must not have the `__Host-` p
 All other profiles require Secure cookies.
 
 Do not expose this profile outside a trusted development machine: it enables passwordless app-admin
-login. The setup script accepts only loopback application and database URLs. The sandboxes reach the
-server through its sandbox gateway, so enforce the boundary with the host firewall or an isolated
+login. The setup script accepts only loopback application and database URLs.
+The runtime reaches the server on the callback port. Keep that port closed to other machines with the host firewall or an isolated
 development network.
 
 ## Local SCM simulation
@@ -114,19 +112,12 @@ Configure a GitHub webhook secret and a webhook signing key of at least 32 chara
 The receiver paths do not include the API prefix. GitLab group webhook registration
 requires the appropriate group role and license.
 
-The agent runs in a Kubernetes sandbox (`ghcr.io/hephaestus-build/agent`) and calls the LLM through
-the in-app proxy, so provider keys never enter the sandbox.
-
-A practice review runs in a review sandbox of the k3d cluster.
-A host-run server, as `vp run dev` starts it, creates its sandboxes there.
-They reach it through its sandbox gateway.
+A review runs on the [workflow runtime](./practice-review-runtime.mdx), which calls the model.
+[Local development](./local-development.mdx#port-map) tells how to connect a host-run server to a runtime.
 
 Hephaestus posts feedback back to the MR.
 The workspace's **Practices → Practice reviews** view shows the review and its feedback.
 The observations stay private to the MR's author, who reads them on their Practice profile.
-
-Live runner JUnit tests call the upstream provider directly. They do not cover application proxying,
-budget admission, durable usage accounting, sandbox execution, or SCM delivery.
 
 ## Browser tests (Playwright)
 
@@ -136,18 +127,18 @@ SPA over plain http through the dev-login — see the `README.md` in that direct
 
 ## Conversation turns
 
-A turn runs in a conversation sandbox, so it needs the sandbox runtime.
-The packaged browser suite has none (`hephaestus.agent.enabled=false`): a question stays queued there.
+The session of a person answers a question in the [workflow runtime](./system-design.mdx).
+`scripts/e2e-runtime.ts` starts one for the packaged browser suite and for the promise tests, with a stand-in for the model.
+It also serves the evidence bucket of the server from memory.
+The stand-in answers one question. Each other question stays in progress until somebody stops it.
 Four tests cover a turn:
 
-| Test                                                  | Where it runs                                            | What it proves                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ----------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kubernetes-cluster.ts turn-roll`, the k3d turn drill | The drills job of the merge queue and of the nightly run | A seeded member's question in the app runs in a conversation sandbox through a server roll. The turn ends `DONE` on its first attempt, and its answer holds the output of each `bash` call. The drill checks that the server retires the app sandbox. Then a signed message from the member's linked Slack identity starts a turn in a fresh sandbox. The turn ends `DONE`, the Slack fake receives the answer as `chat.postMessage` in the member's DM, and the answer holds the reply's `ts`. |
-| `kubernetes-cluster.ts turn-removal`, the k3d removal drill | The drills job of the merge queue and of the nightly run, after the turn drill | The developer deletes the question of a running turn through another server process. The turn is `STOPPED` at once, and it stores no answer and nothing more after the fake model would have answered. Then an answer quotes a question, and a reply in a thread on that answer sends the quote to the model. After the developer deletes the question, no later model request holds its text. Before that, two people wait for an answer, and one of them chooses "No AI". That turn ends without an answer, and no later model request holds its question. The choice interrupts the other person's turn too, and that turn is answered on its next attempt. Before the choice, a third person leaves the workspace while their turn runs. That turn ends without an answer, and the other person's turn goes on in its sandbox. At the end, a fourth person deletes their account while a turn of theirs runs. No table and no later model request holds their questions or the answer. A file in their sandbox held the question, and the Pod of that sandbox is gone. |
-| `conversation.live.spec.ts`                           | By hand, with a real model                               | The page shows a real model's answer, and a stop request ends a turn.                                                                                                                                                                                                                                                                                                                                                                         |
-| `conversation.spec.ts`                                | The packaged browser suite                               | The page around a turn: the queue, a thread, a deleted question, a rating.                                                                                                                                                                                                                                                                                                                                                                    |
-
-The drill reads the database. No CI test shows an answered turn in the page.
+| Test | Where it runs | What it proves |
+| --- | --- | --- |
+| `kubernetes-cluster.ts turn-roll`, the k3d turn drill | The drills job of the merge queue and of the nightly run | A member's question in the app stays in progress while the server rolls, and the runtime Pod stays the same. The turn gives one answer from its history searches. Then a signed message from the member's linked Slack identity gets its answer. The Slack fake receives it as `chat.postMessage` in the member's direct message, and the page of the owner shows the confirmed delivery. |
+| `kubernetes-cluster.ts turn-removal`, the k3d removal drill | The drills job of the merge queue and of the nightly run, after the turn drill | The developer deletes the question of a running turn. The turn is `STOPPED` at once, and it stores nothing after that. A deleted question that an answer and a thread quoted reaches no later model request. A person who chooses "No AI" gets no answer to a running turn, and no later model request holds the question. The turn of another person is answered. A person who leaves the workspace loses access, and the model no longer receives their question. After a person deletes their account, no table and no later model request holds their words. |
+| `conversation.live.spec.ts` | By hand, with a real model | The page shows a real model's answer, and a stop request ends a turn. |
+| `conversation.spec.ts` | The packaged browser suite | An answer of the stand-in model in the page, and its rating. Also the queue, a thread and a deleted question. |
 
 The drill uses two stand-ins in the pod network, and it runs the product's own paths:
 
@@ -293,19 +284,20 @@ A normal server also ends a removal that is only recorded, so a later look would
 For a new personal table, the test fails until the run makes a row of it or the list names it.
 Prefer a row: add the request to `traces.ts`. If the run makes a row of a table on `WITHOUT_A_ROW`, the test fails until you take the table off the list.
 After the restore, GitLab sends the work and the membership of the removed person again, and they do not come back.
-The test does not cover the files of a server, or what a model writes, because no agent runs in this job.
+The test does not cover the files of a server, or what a model writes, because the stand-in model of this job writes nothing.
 
 `"No AI" means that no agent runs` asks a question as a person who chose "No AI" and as one who did not choose yet.
 It also requests a review of the work of the person who chose "No AI", as that person and as the owner.
-The server plans no run for the questions, and no review waits for an agent.
-After the choice allows it, their own question plans a run, and their own review waits.
-This server runs no agent, so the test does not show what happens to an answer that is already being written.
+The server refuses the questions and allows no call of a model for them. It ends the review at once.
+After the choice allows it, their own question asks the model, and their own review goes to an agent.
+The stand-in model writes nothing, so the test does not show what happens to an answer that is already being written.
 
-`A deleted question is gone` finds the question in the database before its deletion, and nowhere after it.
+`A deleted question is gone` finds the question in the database and in the sessions of the runtime before its deletion, and nowhere after it.
 `Private stays private` shows that the answers to the person hold such a question.
 That no later model request holds the question needs a model. The `turn-removal` drill in `scripts/kubernetes-cluster.ts` shows it.
 
-To run them, start the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN` and `GITLAB_DEFAULT_SERVER_URL` set to `http://127.0.0.1:8099`.
+To run them, start `scripts/e2e-runtime.ts` and the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN` and `GITLAB_DEFAULT_SERVER_URL` set to `http://127.0.0.1:8099`.
+Give both the `HEPHAESTUS_EVIDENCE_*` values of the workflow.
 Set `HEPHAESTUS_MCP_ENABLED` to `true`.
 Give it a `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` of at least 32 characters.
 Give the server and the tests the same `GITHUB_WEBHOOK_SECRET`, `SLACK_SIGNING_SECRET` and `SPRING_MAIL_PORT`.
@@ -319,4 +311,4 @@ Use a throwaway server: the setup releases Silent Mode for the instance.
 
 - `Plan & scope issues` is evaluated in PR context. Use a PR or MR.
 - **Delivery needs a PR row with `author_id`** — synced MRs have it. A hand-seeded PR may not.
-- The sandbox runtime needs a Kubernetes cluster with the agent-sandbox controller. `vp run dev` creates one with k3d.
+- A review needs a workflow runtime. Without `hephaestus.runtime.url`, no review and no conversation starts.

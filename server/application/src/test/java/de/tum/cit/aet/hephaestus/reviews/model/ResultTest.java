@@ -32,7 +32,7 @@ class ResultTest {
     }
 
     @Test
-    void shouldAdmitCapturedProofOnlyWithBothPinnedVersions() {
+    void shouldAdmitCapturedProofOnlyWithThePracticeVersionAndTheRevision() {
         Result captured = complete().build();
 
         assertThat(captured.facts().carriesCapturedProof()).isTrue();
@@ -42,11 +42,11 @@ class ResultTest {
         assertThat(captured.facts().migratedHistory()).isFalse();
 
         Result withoutPracticeVersion = complete().practiceVersionId(null).build();
-        Result withoutItemVersion = complete().itemVersion(null).build();
+        Result withoutRevision = complete().revision(null).build();
         assertThat(withoutPracticeVersion.facts().carriesCapturedProof()).isTrue();
         assertThat(withoutPracticeVersion.isAdmissibleProof()).isFalse();
-        assertThat(withoutItemVersion.facts().carriesCapturedProof()).isTrue();
-        assertThat(withoutItemVersion.isAdmissibleProof()).isFalse();
+        assertThat(withoutRevision.facts().carriesCapturedProof()).isTrue();
+        assertThat(withoutRevision.isAdmissibleProof()).isFalse();
     }
 
     @Test
@@ -54,8 +54,6 @@ class ResultTest {
         assertThat(complete().summary(null).build().facts().carriesCapturedProof())
                 .isFalse();
         assertThat(complete().explanation(null).build().facts().carriesCapturedProof())
-                .isFalse();
-        assertThat(complete().evidence(null).build().facts().carriesCapturedProof())
                 .isFalse();
     }
 
@@ -68,7 +66,6 @@ class ResultTest {
     }
 
     private static Result.ResultBuilder complete() {
-        var json = JsonNodeFactory.instance;
         return Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
@@ -76,13 +73,13 @@ class ResultTest {
                 .practiceId(2)
                 .practiceVersionId(3L)
                 .itemId(4)
-                .itemVersion("abc123")
-                .developerId(5L)
+                .revision("abc123")
+                .aboutAccountId(5L)
+                .aboutRole("AUTHOR")
                 .outcome(ResultOutcome.NOT_MET)
                 .summary("Summary")
                 .explanation("Explanation")
-                .evidence(json.objectNode())
-                .facts(json.objectNode())
+                .facts(JsonNodeFactory.instance.objectNode())
                 .recordedAt(Instant.parse("2026-10-14T12:00:00Z"));
     }
 }

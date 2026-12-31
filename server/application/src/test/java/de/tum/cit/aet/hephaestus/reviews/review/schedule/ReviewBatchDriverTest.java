@@ -11,19 +11,15 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseRetentionFixtures;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchSkipReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,7 +32,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.ArgumentMatchers;
 
 class ReviewBatchDriverTest extends BaseUnitTest {
     final ReviewBatchRepository batches = mock(ReviewBatchRepository.class);
@@ -44,8 +39,6 @@ class ReviewBatchDriverTest extends BaseUnitTest {
     final ReviewBatchSubmitter submitter = mock(ReviewBatchSubmitter.class);
     final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
     final ReviewBudget budget = mock(ReviewBudget.class);
-    final ReviewBatchSpend spend = mock(ReviewBatchSpend.class);
-    final ReviewRepository reviews = mock(ReviewRepository.class);
     final RunModelRoutes models = mock(RunModelRoutes.class);
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     final RecordedExpiryRuns caseRuns = new RecordedExpiryRuns();
@@ -58,9 +51,6 @@ class ReviewBatchDriverTest extends BaseUnitTest {
             models,
             new ReviewBatchProperties(2, Duration.ofDays(400), 100, Duration.ofDays(90)),
             Clock.fixed(now, ZoneOffset.UTC),
-            reviews,
-            spend,
-            ScanScopesFixtures.repositories(),
             CaseRetentionFixtures.withoutCases(caseRuns));
     ReviewBatch batch;
     Workspace workspace;
@@ -79,44 +69,10 @@ class ReviewBatchDriverTest extends BaseUnitTest {
         workspace = new Workspace();
         workspace.setId(1L);
         workspace.resume();
-        lenient().when(spend.remaining(batch)).thenReturn(new ReviewBatchSpend.Snapshot(null, true));
         lenient().when(workspaces.findById(1L)).thenReturn(Optional.of(workspace));
         lenient().when(models.hasReadyModel(1L, RunModelUse.PRACTICE_REVIEW)).thenReturn(true);
-        lenient().when(budget.canRequest(1, ReviewKind.ITEM, null)).thenReturn(true);
+        lenient().when(budget.canRequest(1)).thenReturn(true);
         lenient().when(scope.next(1, batch.getId(), null, 2)).thenReturn(List.of(1L));
-    }
-
-    @Test
-    void shouldEndAScheduledRunWhenItsFixedCapIsSpent() {
-        batch.setOrigin(ReviewBatchOrigin.SCHEDULE);
-        batch.setKind("scm.repository");
-        batch.setBudgetUsd(BigDecimal.ONE);
-        when(spend.remaining(batch)).thenReturn(new ReviewBatchSpend.Snapshot(BigDecimal.ZERO, true));
-        when(scope.next(1, batch.getId(), null, 1)).thenReturn(List.of(6L));
-
-        driver.advance(batch);
-
-        assertThat(batch.getStatus()).isEqualTo(ReviewBatchStatus.BUDGET_EXHAUSTED);
-        assertThat(batch.getPauseReason()).isNull();
-        assertThat(batch.getFinishedAt()).isEqualTo(now);
-        assertThat(batch.getCursorItemId()).isNull();
-        verifyNoInteractions(submitter);
-    }
-
-    @Test
-    void shouldEndAnExistingScheduledBudgetPauseOnTheNextTick() {
-        batch.setOrigin(ReviewBatchOrigin.SCHEDULE);
-        batch.setKind("scm.repository");
-        when(scope.next(1, batch.getId(), null, 1)).thenReturn(List.of(6L));
-        batch.pause(ReviewBatchPauseReason.BUDGET_EXHAUSTED);
-        batch.setBudgetUsd(BigDecimal.ONE);
-        when(spend.remaining(batch)).thenReturn(new ReviewBatchSpend.Snapshot(BigDecimal.ZERO, true));
-
-        driver.advance(batch);
-
-        assertThat(batch.getStatus()).isEqualTo(ReviewBatchStatus.BUDGET_EXHAUSTED);
-        assertThat(batch.getPauseReason()).isNull();
-        assertThat(batch.getFinishedAt()).isEqualTo(now);
     }
 
     @ParameterizedTest
@@ -125,39 +81,21 @@ class ReviewBatchDriverTest extends BaseUnitTest {
         batch.setOrigin(origin);
         batch.pause(ReviewBatchPauseReason.BUDGET_EXHAUSTED);
         when(scope.next(1, batch.getId(), null, 2)).thenReturn(List.of());
-        lenient().when(budget.canRequest(1, ReviewKind.ITEM, null)).thenReturn(false);
+        lenient().when(budget.canRequest(1)).thenReturn(false);
 
         driver.advance(batch);
 
         assertThat(batch.getStatus()).isEqualTo(ReviewBatchStatus.COMPLETED);
         assertThat(batch.getPauseReason()).isNull();
         assertThat(batch.getFinishedAt()).isEqualTo(now);
-        verifyNoInteractions(spend, budget, submitter);
-    }
-
-    @Test
-    void shouldKeepUnpricedScheduledUsagePausedUntilItsCostIsKnown() {
-        batch.setOrigin(ReviewBatchOrigin.SCHEDULE);
-        batch.setKind("scm.repository");
-        batch.setBudgetUsd(BigDecimal.ONE);
-        when(scope.next(1, batch.getId(), null, 1)).thenReturn(List.of(6L));
-        when(spend.remaining(batch)).thenReturn(new ReviewBatchSpend.Snapshot(null, false));
-
-        driver.advance(batch);
-
-        assertThat(batch.getStatus()).isEqualTo(ReviewBatchStatus.PAUSED);
-        assertThat(batch.getPauseReason()).isEqualTo(ReviewBatchPauseReason.BUDGET_EXHAUSTED);
-        assertThat(batch.getFinishedAt()).isNull();
+        verifyNoInteractions(budget, submitter);
     }
 
     @Test
     void shouldKeepAScheduledRunPausedWhenOnlyWorkspaceFundingIsUnavailable() {
         batch.setOrigin(ReviewBatchOrigin.SCHEDULE);
-        batch.setKind("scm.repository");
-        batch.setBudgetUsd(BigDecimal.ONE);
-        when(scope.next(1, batch.getId(), null, 1)).thenReturn(List.of(6L));
-        when(spend.remaining(batch)).thenReturn(new ReviewBatchSpend.Snapshot(BigDecimal.ONE, true));
-        when(budget.canRequest(1, ReviewKind.SCAN, BigDecimal.ONE)).thenReturn(false);
+        when(scope.next(1, batch.getId(), null, 2)).thenReturn(List.of(6L));
+        when(budget.canRequest(1)).thenReturn(false);
 
         driver.advance(batch);
 
@@ -166,10 +104,12 @@ class ReviewBatchDriverTest extends BaseUnitTest {
         assertThat(batch.getFinishedAt()).isNull();
     }
 
-    @Test
-    void exhaustedBudgetPausesWithoutAdvancingCursor() {
+    @ParameterizedTest
+    @EnumSource(ReviewBatchOrigin.class)
+    void shouldPauseWithoutAdvancingTheCursorWhenTheWorkspaceBudgetIsExhausted(ReviewBatchOrigin origin) {
+        batch.setOrigin(origin);
         batch.setUpdatedAt(now.minusSeconds(3600));
-        when(budget.canRequest(1, ReviewKind.ITEM, null)).thenReturn(false);
+        when(budget.canRequest(1)).thenReturn(false);
         driver.advance(batch);
         assertThat(batch.getUpdatedAt()).isEqualTo(now);
         assertThat(batch.getStatus()).isEqualTo(ReviewBatchStatus.PAUSED);
@@ -178,12 +118,14 @@ class ReviewBatchDriverTest extends BaseUnitTest {
         verifyNoInteractions(submitter);
     }
 
-    @Test
-    void resumedBudgetContinuesFromTheStoredCursor() {
+    @ParameterizedTest
+    @EnumSource(ReviewBatchOrigin.class)
+    void resumedBudgetContinuesFromTheStoredCursor(ReviewBatchOrigin origin) {
+        batch.setOrigin(origin);
         batch.pause(ReviewBatchPauseReason.BUDGET_EXHAUSTED);
         batch.setCursorItemId(5L);
         when(scope.next(1, batch.getId(), 5L, 2)).thenReturn(List.of(6L));
-        when(submitter.offer(batch, 6, null)).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
+        when(submitter.offer(batch, 6)).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
         driver.advance(batch);
         assertThat(batch.getStatus()).isEqualTo(ReviewBatchStatus.RUNNING);
         assertThat(batch.getPauseReason()).isNull();
@@ -210,7 +152,7 @@ class ReviewBatchDriverTest extends BaseUnitTest {
 
         when(models.hasReadyModel(1L, RunModelUse.PRACTICE_REVIEW)).thenReturn(true);
         workspace.resume();
-        when(submitter.offer(batch, 6, null)).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
+        when(submitter.offer(batch, 6)).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
 
         driver.advance(batch);
 
@@ -225,7 +167,7 @@ class ReviewBatchDriverTest extends BaseUnitTest {
         batch.setCursorItemId(5L);
         batch.setUpdatedAt(now.minusSeconds(3600));
         when(scope.next(1, batch.getId(), 5L, 2)).thenReturn(List.of(6L));
-        when(submitter.offer(batch, 6, null))
+        when(submitter.offer(batch, 6))
                 .thenReturn(
                         new ReviewBatchSubmitter.SubmissionOutcome.Deferred(),
                         new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
@@ -248,8 +190,8 @@ class ReviewBatchDriverTest extends BaseUnitTest {
     @Test
     void oneFailedItemDoesNotStopTheNextTarget() {
         when(scope.next(1, batch.getId(), null, 2)).thenReturn(List.of(1L, 2L));
-        when(submitter.offer(batch, 1, null)).thenThrow(new IllegalStateException("unavailable"));
-        when(submitter.offer(batch, 2, null)).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
+        when(submitter.offer(batch, 1)).thenThrow(new IllegalStateException("unavailable"));
+        when(submitter.offer(batch, 2)).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
         driver.advance(batch);
         assertThat(batch.getFailedCount()).isOne();
         assertThat(batch.getSubmittedCount()).isOne();
@@ -317,29 +259,10 @@ class ReviewBatchDriverTest extends BaseUnitTest {
     }
 
     @Test
-    void competingScanKeepsTheTargetAndDoesNotRecordAFailure() {
-        batch.setKind("scm.repository");
-        when(budget.canRequest(1, ReviewKind.SCAN, null)).thenReturn(true);
-        when(reviews.existsByWorkspaceIdAndKindAndStatusIn(
-                        ArgumentMatchers.eq(1L),
-                        ArgumentMatchers.eq(ReviewKind.SCAN),
-                        ArgumentMatchers.anyCollection()))
-                .thenReturn(false);
-        when(scope.next(1, batch.getId(), null, 1)).thenReturn(List.of(6L));
-        when(submitter.offer(batch, 6, null)).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Deferred());
-        driver.advance(batch);
-        assertThat(batch.getCursorItemId()).isNull();
-        assertThat(batch.getFailedCount()).isZero();
-        assertThat(batch.getSubmittedCount()).isZero();
-        assertThat(batch.getStatus()).isEqualTo(ReviewBatchStatus.RUNNING);
-        assertThat(batch.getPauseReason()).isNull();
-    }
-
-    @Test
     void shouldRetainTheNextItemWhenBudgetIsExhaustedPartwayThroughATick() {
         when(scope.next(1, batch.getId(), null, 2)).thenReturn(List.of(1L, 2L));
-        when(submitter.offer(batch, 1, null)).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
-        when(submitter.offer(batch, 2, null))
+        when(submitter.offer(batch, 1)).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
+        when(submitter.offer(batch, 2))
                 .thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Paused(ReviewBatchPauseReason.BUDGET_EXHAUSTED));
         driver.advance(batch);
         assertThat(batch.getCursorItemId()).isEqualTo(1L);
@@ -347,22 +270,6 @@ class ReviewBatchDriverTest extends BaseUnitTest {
         assertThat(batch.getFailedCount()).isZero();
         assertThat(batch.getStatus()).isEqualTo(ReviewBatchStatus.PAUSED);
         assertThat(batch.getPauseReason()).isEqualTo(ReviewBatchPauseReason.BUDGET_EXHAUSTED);
-    }
-
-    @Test
-    void shouldMoveAWaitingScanBehindOtherRunningBatches() {
-        batch.setKind("scm.repository");
-        batch.setUpdatedAt(now.minusSeconds(3600));
-        when(reviews.existsByWorkspaceIdAndKindAndStatusIn(
-                        ArgumentMatchers.eq(1L),
-                        ArgumentMatchers.eq(ReviewKind.SCAN),
-                        ArgumentMatchers.anyCollection()))
-                .thenReturn(true);
-        driver.advance(batch);
-        assertThat(batch.getUpdatedAt()).isEqualTo(now);
-        assertThat(batch.getStatus()).isEqualTo(ReviewBatchStatus.RUNNING);
-        assertThat(batch.getCursorItemId()).isNull();
-        verifyNoInteractions(submitter, scope);
     }
 
     @Test
@@ -375,18 +282,16 @@ class ReviewBatchDriverTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAdvancePastAnUnavailableRepository() {
-        batch.setKind("scm.repository");
-        when(budget.canRequest(1, ReviewKind.SCAN, null)).thenReturn(true);
-        when(scope.next(1, batch.getId(), null, 1)).thenReturn(List.of(6L));
+    void shouldAdvancePastAnUnavailableItem() {
+        when(scope.next(1, batch.getId(), null, 2)).thenReturn(List.of(6L));
         var reason = ReviewBatchSkipReason.SOURCE_UNAVAILABLE;
-        when(submitter.offer(batch, 6, null)).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Skipped(reason));
+        when(submitter.offer(batch, 6)).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Skipped(reason));
         driver.advance(batch);
         assertThat(batch.getCursorItemId()).isEqualTo(6L);
         assertThat(batch.getSkippedCount()).isOne();
         assertThat(batch.getSkipReasonCounts()).containsOnlyKeys(reason).containsEntry(reason, 1);
         assertThat(batch.getFailedCount()).isZero();
-        when(scope.next(1, batch.getId(), 6L, 1)).thenReturn(List.of());
+        when(scope.next(1, batch.getId(), 6L, 2)).thenReturn(List.of());
         driver.advance(batch);
         assertThat(batch.getStatus()).isEqualTo(ReviewBatchStatus.COMPLETED);
     }

@@ -389,7 +389,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
     /** A review that ended without the whole answer does not keep the member from asking again. */
     @ParameterizedTest
-    @CsvSource({"FAILED, EXECUTION_FAILED", "PARTIAL, EXECUTION_INCOMPLETE", "CANCELLED, MODEL_CHANGED"})
+    @CsvSource({"FAILED, EXECUTION_FAILED", "PARTIAL, EXECUTION_INCOMPLETE", "CANCELLED, CONTRACT_CHANGED"})
     void shouldStartANewReviewWhenTheEarlierOneEndedWithoutTheWholeAnswer(String status, String reason) {
         var stored =
                 submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
@@ -1081,25 +1081,20 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
             // The guards of a review's life refuse a fixture that skips its states.
             jdbc.execute("SET LOCAL session_replication_role = replica");
             jdbc.update(
-                    "UPDATE review SET status = ?, stop_reason = ?, sealed_at = now(), completed_at = now() WHERE id = ?",
+                    "UPDATE review SET status = ?, stop_reason = ?, completed_at = now() WHERE id = ?",
                     status,
                     reason,
                     review);
         });
     }
 
-    /** The asker's closed review of the version, with one observation. It ends that of an earlier version. */
+    /** The asker's closed review of the version, with one observation. */
     private UUID observed(HostCapturedVersionDTO version) {
         long item = rows.item(
                 course,
                 Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject(
                                 "SELECT work_id FROM captured_version WHERE id = ?", Long.class, version.versionId())));
-        PostgreSQLTestContainer.ownerJdbc()
-                .update(
-                        "UPDATE result SET ended_at = now(), end_reason = 'WORK_CHANGED'"
-                                + " WHERE item_id = ? AND ended_at IS NULL",
-                        item);
         UUID result = rows.observation(
                 scenario, asker.account(), item, version.versionId(), "Name who returns the cups", Instant.now());
         return Objects.requireNonNull(

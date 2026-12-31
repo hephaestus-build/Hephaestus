@@ -100,7 +100,7 @@ public class SlackThreadEventScheduler {
                 Boolean recorded = transactions.execute(status -> {
                     var item = items.importRoot(
                             new ItemRegistration(
-                                    candidate.workspaceId(), ThreadEvents.THREAD, candidate.threadId(), null, null),
+                                    candidate.workspaceId(), ThreadEvents.THREAD, candidate.threadId(), null),
                             connectionId);
                     // An erasure holds the channel, deletes the thread and ends the items that it finds. Under this
                     // share it

@@ -69,6 +69,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackSendEx
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -302,6 +303,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                         mock(SlackChannelMembers.class),
                         mock(ConversationEntryService.class),
                         contextFence,
+                        mock(ToolDisconnects.class),
                         event -> {},
                         (kind, refs) -> {}),
                 /* conversationIngestEnabled */ true,
@@ -349,7 +351,9 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                                 mock(GitProviderRegistry.class),
                                 contextFence,
                                 event -> {},
-                                identityResolver),
+                                identityResolver,
+                                mock(SlackChannelConsentEventRepository.class),
+                                mock(ToolDisconnects.class)),
                         removals,
                         identityResolver,
                         mock(SlackChannelMembers.class)),

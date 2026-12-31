@@ -112,20 +112,6 @@ public class ItemIndexService {
         return Map.copyOf(found);
     }
 
-    /**
-     * The path of each of the workspace's items among {@code itemIds}, keyed by id, in one read that takes any number of
-     * ids. An item without a path has the empty path, and an unknown id is absent.
-     */
-    @Transactional(readOnly = true)
-    public Map<Long, String> paths(long workspaceId, Collection<Long> itemIds) {
-        if (itemIds.isEmpty()) return Map.of();
-        var paths = new HashMap<Long, String>();
-        repository
-                .paths(workspaceId, itemIds.toArray(Long[]::new))
-                .forEach(row -> paths.put(row.getId(), row.getPath()));
-        return paths;
-    }
-
     /** {@link #find} of many items in one read, keyed by id; an unknown id is absent. */
     @Transactional(readOnly = true)
     public Map<Long, IndexedItem> findAllIndexed(long workspaceId, Collection<Long> itemIds) {
@@ -200,18 +186,10 @@ public class ItemIndexService {
     private ItemRef register(ItemRegistration registration, @Nullable Long connectionId, @Nullable String sourceTool) {
         Long parentId = registration.parentId();
         boolean added = repository.insertIfAbsent(registration, connectionId, sourceTool, clock.instant()) == 1;
-        Long sourceId = registration.sourceId();
-        Item item = sourceId != null
-                ? repository
-                        .findOnConnection(
-                                registration.workspaceId(), registration.kind().value(), sourceId, connectionId)
-                        .orElseThrow()
-                : repository
-                        .findByWorkspaceIdAndParentIdAndPath(
-                                registration.workspaceId(),
-                                Objects.requireNonNull(parentId),
-                                Objects.requireNonNull(registration.path()))
-                        .orElseThrow();
+        Item item = repository
+                .findOnConnection(
+                        registration.workspaceId(), registration.kind().value(), registration.sourceId(), connectionId)
+                .orElseThrow();
         if (!Objects.equals(item.getConnectionId(), connectionId)
                 || !Objects.equals(item.getSourceTool(), sourceTool)
                 || !item.getKind().equals(registration.kind())
@@ -279,7 +257,6 @@ public class ItemIndexService {
                 item.getKind(),
                 item.getSourceId(),
                 item.getParentId(),
-                item.getPath(),
                 item.getConnectionId(),
                 item.getSourceTool());
     }

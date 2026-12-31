@@ -7,15 +7,16 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.onboarding.SlackOnboardingService;
@@ -42,6 +43,8 @@ class SlackPostDeliveryTest extends BaseUnitTest {
         when(replies.payload(any()))
                 .thenReturn(new ConversationSlackReplies.Payload(UUID.randomUUID(), null, null, null, null));
         adapter = new SlackMessageContent(
+                        mock(AgentActions.class),
+                        mock(FeedbackCopyLocations.class),
                         beans.getBeanProvider(SlackMessageService.class),
                         replies,
                         mock(ConversationSlackMessages.class),
@@ -54,14 +57,14 @@ class SlackPostDeliveryTest extends BaseUnitTest {
                         beans.getBeanProvider(SlackOnboardingService.class),
                         mock(MessageTeams.class),
                         mock(SlackChannelActivation.class))
-                .adapter(ActionKind.SLACK_POST);
+                .adapter(SlackMessageAdapter.POST);
     }
 
     private ActionAttempt attempt(boolean started) {
         return new ActionAttempt(
                 ACTION,
                 WORKSPACE,
-                ActionKind.SLACK_POST,
+                SlackMessageAdapter.POST,
                 "slack_post:42:1",
                 "v0:key",
                 mapper.createObjectNode(),

@@ -14,14 +14,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrati
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.StandingBasis;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
@@ -30,8 +25,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,10 +50,10 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
     ReviewAdmissionData admissions;
 
     @Autowired
-    ResultStore store;
+    ResultRepository results;
 
     @Autowired
-    ResultRepository results;
+    ResultsNow now;
 
     @Autowired
     PracticeStandingService standings;
@@ -106,13 +102,10 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
     @EnumSource(
             value = ResultOutcome.class,
             names = {"DOES_NOT_APPLY", "COULD_NOT_DETERMINE"})
-    void shouldKeepHistoricalAssessmentAfterARequestedNonVerdictReallyReplacesItsClaim(ResultOutcome outcome) {
+    void shouldKeepHistoricalAssessmentAfterARequestedNonVerdictReallyReplacesIt(ResultOutcome outcome) {
         var earlier = historicalLiveAssessment();
-        var replacement = admit(outcome, Objects.requireNonNull(earlier.getItemVersion()));
-        var ended = results.findById(earlier.getId()).orElseThrow();
-        assertThat(ended.getEndReason()).isEqualTo(ResultEndReason.REPLACED);
-        assertThat(ended.getEndedAt()).isEqualTo(replacement.getRecordedAt());
-        assertThat(replacement.getEndedAt()).isNull();
+        var replacement = admit(outcome, Objects.requireNonNull(earlier.getRevision()));
+        assertOnlyReplaced(earlier, replacement);
 
         var practice = snapshot();
         assertThat(practice.dto().standing()).isEqualTo(PracticeStanding.STRENGTH);
@@ -128,9 +121,8 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
     @Test
     void shouldPreferAQualifiedCurrentVerdictToTheHistoricalAssessment() {
         var earlier = historicalLiveAssessment();
-        var replacement = admit(ResultOutcome.NOT_MET, Objects.requireNonNull(earlier.getItemVersion()));
-        assertThat(results.findById(earlier.getId()).orElseThrow().getEndReason())
-                .isEqualTo(ResultEndReason.REPLACED);
+        var replacement = admit(ResultOutcome.NOT_MET, Objects.requireNonNull(earlier.getRevision()));
+        assertOnlyReplaced(earlier, replacement);
         var practice = snapshot();
         assertThat(practice.dto().basis()).isEqualTo(StandingBasis.CURRENT_REVIEWS);
         assertThat(practice.evidence()).extracting(view -> view.result().id()).containsExactly(replacement.getId());
@@ -216,72 +208,61 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
         assertThat(processing.dto().toWorkOn()).isEmpty();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = ResultEndReason.class,
-            names = {"REMOVED", "REPAIRED"})
-    void shouldNotRestoreHistoricalAssessmentAcrossARealRetirement(ResultEndReason reason) {
-        var earlier = historicalLiveAssessment();
-        assertThat(store.endCurrent(
-                        scenario.workspace().getId(),
-                        scenario.item().getId(),
-                        reason,
-                        Instant.now().minusSeconds(5)))
-                .isEqualTo(1);
-        admit(ResultOutcome.DOES_NOT_APPLY, Objects.requireNonNull(earlier.getItemVersion()));
-        assertThat(results.findById(earlier.getId()).orElseThrow().getEndReason())
-                .isEqualTo(reason);
-        var practice = snapshot();
-        assertThat(practice.dto().standing()).isEqualTo(PracticeStanding.NO_OPPORTUNITY);
-        assertThat(practice.dto().basis()).isNull();
-        assertThat(practice.evidence()).extracting(view -> view.result().id()).doesNotContain(earlier.getId());
-    }
-
-    @Test
-    void shouldKeepTheHistoricalAssessmentAcrossAWorkChange() {
-        var earlier = historicalLiveAssessment();
-        assertThat(store.endCurrent(
-                        scenario.workspace().getId(),
-                        scenario.item().getId(),
-                        ResultEndReason.WORK_CHANGED,
-                        Instant.now().minusSeconds(5)))
-                .isEqualTo(1);
-        admit(ResultOutcome.DOES_NOT_APPLY, Objects.requireNonNull(earlier.getItemVersion()));
-
-        var practice = snapshot();
-        assertThat(practice.dto().standing()).isEqualTo(PracticeStanding.STRENGTH);
-        assertThat(practice.dto().basis()).isEqualTo(StandingBasis.EARLIER_REVIEWS);
-        assertThat(practice.evidence()).extracting(view -> view.result().id()).containsExactly(earlier.getId());
-    }
-
     @Test
     void shouldKeepTheLiveStandingAfterAWorkChangeThatNoReviewFollowed() {
         var live = asLive(admit(ResultOutcome.NOT_MET, itemVersion));
         var before = snapshot();
         assertThat(before.liveRuns()).extracting(view -> view.result().id()).containsExactly(live.getId());
 
-        assertThat(store.endCurrent(
-                        scenario.workspace().getId(),
-                        scenario.item().getId(),
-                        ResultEndReason.WORK_CHANGED,
-                        Instant.now()))
-                .isEqualTo(1);
-        assertThat(results.findById(live.getId()).orElseThrow().getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+        var pull = pulls.findById(Objects.requireNonNull(scenario.item().getSourceId()))
+                .orElseThrow();
+        pull.setBody("Another change.");
+        pulls.saveAndFlush(pull);
+        assertThat(now.lapsed(scenario.workspace().getId(), List.of(live)))
+                .isEqualTo(Map.of(live.getId(), NoLongerHolds.WORK_CHANGED));
 
         var after = snapshot();
         assertThat(after.dto().standing()).isEqualTo(before.dto().standing());
         assertThat(after.dto().basis()).isEqualTo(StandingBasis.CURRENT_REVIEWS);
         assertThat(after.liveRuns()).extracting(view -> view.result().id()).containsExactly(live.getId());
-        // An ended result proves nothing current: it is not quoted, and Hephaestus does not read it.
+        // A result of changed work proves nothing current: it is not quoted, and Hephaestus does not read it.
         assertThat(after.dto().toWorkOn()).isEmpty();
         assertThat(processingSnapshot().liveRuns()).isEmpty();
+    }
+
+    /** A deletion of the newer result, as by an erasure, does not bring the older statement back. */
+    @Test
+    void shouldNotStandOnAResultWhoseNewerResultIsDeleted() {
+        var older = asLive(admit(ResultOutcome.NOT_MET, itemVersion));
+        var newer = asLive(admit(ResultOutcome.MET, itemVersion));
+        assertOnlyReplaced(older, newer);
+        long workspace = scenario.workspace().getId();
+        var deleted = new UUID[] {newer.getId()};
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            results.keepReplaced(workspace, deleted);
+            assertThat(results.deleteWithoutFeedbackBasis(workspace, deleted)).isOne();
+        });
+
+        var practice = snapshot();
+        assertThat(practice.evidence()).isEmpty();
+        assertThat(practice.liveRuns()).isEmpty();
+        assertThat(practice.dto().toWorkOn()).isEmpty();
+        assertThat(now.holdsNow(workspace, older.getItemId(), older.getPracticeId(), older.about()))
+                .isEmpty();
+    }
+
+    private void assertOnlyReplaced(Result earlier, Result replacement) {
+        assertThat(results.findReplacedIds(
+                        scenario.workspace().getId(), new UUID[] {earlier.getId(), replacement.getId()}))
+                .containsExactly(earlier.getId());
     }
 
     private Result historicalLiveAssessment() {
         var at = Instant.now().minusSeconds(60);
         var earlier = data.result(scenario, ResultOutcome.MET, at, at, itemVersion);
         // Only migration creates v0 facts. Set up its historical origin before exercising real admission;
-        // no product assertion runs with the guards disabled, and no claim is resurrected or rewritten.
+        // no product assertion runs with the guards disabled.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             jdbc.update(
@@ -312,27 +293,9 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
     private Result admit(ResultOutcome outcome, String itemVersion) {
         var pending =
                 admissions.pending(scenario, Instant.now(), scenario.account().getId(), itemVersion);
-        admissions.running(pending, 0);
-        when(runtime.runtime(scenario.workspace().getId(), pending.review().getId()))
-                .thenReturn(Optional.of(new ReviewRuntimeSnapshot(List.of(new ReviewJobSnapshot(
-                        pending.jobId(),
-                        ReviewJobStatus.RUNNING,
-                        0,
-                        ProcessingStatus.PENDING,
-                        Instant.now(),
-                        Instant.now(),
-                        null,
-                        null,
-                        "standing-replacement")))));
-        var receipt = store.admit(
-                scenario.workspace().getId(),
-                pending.review().getId(),
-                pending.jobId(),
-                0,
-                List.of(admissions.candidate(pending, outcome)));
-        assertThat(receipt.withheldItems()).isEmpty();
-        assertThat(receipt.resultIds()).hasSize(1);
-        return results.findById(receipt.resultIds().getFirst()).orElseThrow();
+        var stored = admissions.admit(pending, admissions.candidate(pending, outcome));
+        assertThat(stored).hasSize(1);
+        return results.findById(stored.getFirst()).orElseThrow();
     }
 
     private PracticeStandingService.StandingSnapshot.PracticeStandingSnapshot processingSnapshot() {

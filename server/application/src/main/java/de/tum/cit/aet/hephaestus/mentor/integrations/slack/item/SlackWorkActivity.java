@@ -119,7 +119,6 @@ class SlackWorkActivity implements WorkActivityReader {
                 ThreadEvents.THREAD,
                 day.getThreadId(),
                 null,
-                null,
                 connection,
                 IntegrationKind.SLACK.name());
         return new Event(

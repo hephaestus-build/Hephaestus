@@ -91,7 +91,7 @@ type Api = (path: string) => Promise<unknown>;
 export const imageManifestJob = "Image publication / Manifest";
 export const imageAttestations = {
 	server: "Attest the server image",
-	agent: "Attest the agent image",
+	runtime: "Attest the runtime image",
 	postgres: "Attest the postgres image",
 } as const;
 

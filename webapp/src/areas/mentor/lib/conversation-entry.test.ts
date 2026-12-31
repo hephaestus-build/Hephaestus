@@ -12,6 +12,7 @@ const R1 = "b0000000-0000-4000-8000-000000000001";
 const ENTRY = {
 	id: E1,
 	conversationId: C1,
+	position: 1,
 	seq: 4,
 	kind: "ANSWER",
 	surface: "SLACK",
@@ -26,6 +27,7 @@ const ENTRY = {
 			text: "Feedback",
 			practiceSlug: "explain-decisions",
 			itemId: 421,
+			itemUnavailable: false,
 		},
 	],
 	thread: {
@@ -33,6 +35,7 @@ const ENTRY = {
 		parentEntryId: E1,
 		replyCount: 2,
 		lastReplyAt: "2026-10-08T10:00:00Z",
+		position: 1,
 		latestSeq: 2,
 	},
 };
@@ -43,6 +46,8 @@ describe("parseLiveEvent", () => {
 		assert(event?.type === "entry");
 		expect(event.entry.createdAt).toStrictEqual(new Date("2026-10-08T09:12:00.123Z"));
 		expect(event.entry.thread?.lastReplyAt).toStrictEqual(new Date("2026-10-08T10:00:00Z"));
+		expect(event.entry.position).toBe(ENTRY.position);
+		expect(event.entry.thread?.position).toBe(ENTRY.thread.position);
 		expect(event.entry.surface).toBe("SLACK");
 		expect(event.entry.links).toStrictEqual(ENTRY.links);
 	});
@@ -57,6 +62,7 @@ describe("parseLiveEvent", () => {
 				status: "RUNNING",
 				attempt: 1,
 				maxAttempts: 2,
+				position: 1,
 				scopeEpoch: 0,
 				surface: "APP",
 				createdAt: "2026-10-08T09:12:00Z",
@@ -70,7 +76,7 @@ describe("parseLiveEvent", () => {
 		);
 		expect(event).toMatchObject({
 			type: "turn",
-			turn: { status: "RUNNING", partial: { tool: "read" } },
+			turn: { position: 1, status: "RUNNING", partial: { tool: "read" } },
 		});
 	});
 
@@ -78,6 +84,16 @@ describe("parseLiveEvent", () => {
 		expect(
 			parseLiveEvent("entry", JSON.stringify({ ...ENTRY, kind: "TOOL_RESULT" })),
 		).toMatchObject({ type: "entry", entry: { kind: "TOOL_RESULT" } });
+	});
+
+	it("keeps the read position and rejects live changes without a position", () => {
+		expect(parseLiveEvent("read", JSON.stringify({ position: 8 }))).toMatchObject({
+			type: "read",
+			read: { position: 8 },
+		});
+		expect(
+			parseLiveEvent("entry", JSON.stringify({ ...ENTRY, position: undefined })),
+		).toBeUndefined();
 	});
 
 	it("drops what it cannot read rather than guessing", () => {

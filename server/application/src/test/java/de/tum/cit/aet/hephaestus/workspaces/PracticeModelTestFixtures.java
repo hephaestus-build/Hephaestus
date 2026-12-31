@@ -6,23 +6,27 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
+import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -33,14 +37,15 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +63,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class PracticeModelTestFixtures {
     private final PracticeVersionService versions;
+    private final StoredResults stored;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
@@ -134,7 +140,6 @@ public class PracticeModelTestFixtures {
                 .reviewId(review.getId())
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
-                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.READY)
                 .method(new ReviewMethod(1, digest, models))
                 .build());
@@ -191,7 +196,6 @@ public class PracticeModelTestFixtures {
                 .reviewId(review.getId())
                 .practiceId(work.practice().getId())
                 .practiceVersionId(original.getPracticeVersionId())
-                .level(original.getLevel())
                 .status(ReviewPracticeStatus.READY)
                 .method(original.getMethod())
                 .build());
@@ -240,7 +244,6 @@ public class PracticeModelTestFixtures {
                         + " VALUES (?,?,'MEMBER',false,false,CURRENT_TIMESTAMP) ON CONFLICT DO NOTHING",
                 work.review().getWorkspaceId(),
                 developerId);
-        var at = Instant.now();
         var assignment = Objects.requireNonNull(manager.find(
                 ReviewPractice.class,
                 new ReviewPractice.Id(work.review().getId(), work.practice().getId())));
@@ -257,7 +260,6 @@ public class PracticeModelTestFixtures {
                     .practiceId(work.practice().getId())
                     .itemId(Objects.requireNonNull(work.item().getId()))
                     .itemKind(work.item().getKind().value())
-                    .itemPath(work.item().getPath())
                     .itemVersion(work.review().getItemVersion())
                     .state(ReviewItemState.LISTED)
                     .jobId(work.job().getId())
@@ -265,58 +267,36 @@ public class PracticeModelTestFixtures {
             manager.persist(frozen);
         }
         manager.flush();
-        jdbc.update(
-                """
-                UPDATE result SET ended_at=?, end_reason=?
-                WHERE workspace_id=? AND practice_id=? AND item_id=? AND person_account_id=? AND ended_at IS NULL
-                """,
-                Timestamp.from(at),
-                ResultEndReason.REPLACED.name(),
+        var problems = problemText == null
+                ? List.<ProblemCandidate>of()
+                : List.of(new ProblemCandidate(
+                        0,
+                        null,
+                        Severity.MINOR,
+                        problemText,
+                        problemText,
+                        List.of(AdmittedResultFixtures.citation("scm.pull-request.core")),
+                        new DutyBasis("Cover failures", 0, problemText),
+                        null));
+        var result = stored.store(
                 work.review().getWorkspaceId(),
-                work.practice().getId(),
-                work.item().getId(),
-                developerId);
-        var result = Result.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(work.review().getWorkspaceId())
-                .reviewId(work.review().getId())
-                .practiceId(work.practice().getId())
-                .practiceVersionId(assignment.getPracticeVersionId())
-                .itemId(Objects.requireNonNull(work.item().getId()))
-                .itemKind(work.item().getKind().value())
-                .itemPath(work.item().getPath())
-                .itemVersion(Objects.requireNonNull(frozen.getItemVersion()))
-                .developerId(developerId)
-                .outcome(problemText == null ? ResultOutcome.MET : ResultOutcome.NOT_MET)
-                .summary(summary)
-                .facts(mapper.valueToTree(WorkflowFacts.empty()))
-                .evidence(mapper.valueToTree(new ResultEvidence(List.of(), null, null, List.of())))
-                .recordedAt(Instant.now())
-                .build();
-        manager.persist(result);
-        manager.flush();
-        if (problemText != null) {
-            jdbc.update(
-                    """
-                    INSERT INTO problem(id,workspace_id,result_id,position,severity,summary,explanation,citations,basis)
-                    VALUES (?,?,?,0,'MINOR',?,?,?::jsonb,?::jsonb)
-                    """,
-                    UUID.randomUUID(),
-                    result.getWorkspaceId(),
-                    result.getId(),
-                    problemText,
-                    problemText,
-                    "[{\"path\":\"context/conversation.json\",\"startLine\":1,\"endLine\":1}]",
-                    mapper.writeValueAsString(Map.of(
-                            "type",
-                            "duty",
-                            "criterionQuote",
-                            "Cover failures",
-                            "event",
-                            0,
-                            "explanation",
-                            problemText)));
-        }
+                work.review().getId(),
+                work.item().getKind().value(),
+                new ResultCandidate(
+                        work.practice().getId(),
+                        Objects.requireNonNull(assignment.getPracticeVersionId()),
+                        Objects.requireNonNull(work.item().getId()),
+                        Objects.requireNonNull(frozen.getItemVersion()),
+                        About.account(developerId, AboutRole.AUTHOR.name()),
+                        problemText == null ? ResultOutcome.MET : ResultOutcome.NOT_MET,
+                        summary,
+                        summary,
+                        new ResultEvidence(List.of(), null, null, List.of()),
+                        null,
+                        WorkflowFacts.empty(),
+                        problems),
+                null,
+                Instant.now());
         frozen.judge();
         frozen.setAttemptedAt(Instant.now());
         assignment.finish();
@@ -372,7 +352,7 @@ public class PracticeModelTestFixtures {
                         .getKind()
                         .value())
                 .itemId(result.getItemId())
-                .developerId(Objects.requireNonNull(result.getDeveloperId()))
+                .developerId(Objects.requireNonNull(result.getAboutAccountId()))
                 .destination(destination)
                 .state(state)
                 .body(body)
@@ -385,7 +365,7 @@ public class PracticeModelTestFixtures {
                 .workspaceId(result.getWorkspaceId())
                 .feedbackId(feedback.getId())
                 .resultId(result.getId())
-                .developerId(Objects.requireNonNull(result.getDeveloperId()))
+                .developerId(Objects.requireNonNull(result.getAboutAccountId()))
                 .ordinal(0)
                 .build());
         manager.flush();

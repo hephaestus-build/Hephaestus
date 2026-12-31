@@ -12,13 +12,13 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials.Tried;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -251,7 +251,6 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     static Stream<Arguments> changesOfTheQuestion() {
-        var reads = "{\"sources\":[{\"source\":\"scm.repository.tree\",\"need\":\"REQUIRED\"}]}";
         return Stream.of(
                 Arguments.of("{name}", "\"Describe the risk\""),
                 Arguments.of("{guidance,whyItMatters}", "\"Reviewers see the risk.\""),
@@ -261,10 +260,6 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 Arguments.of("{reviewedBy,limits}", "[{\"code\":\"no-runtime\",\"description\":\"Nothing is run.\"}]"),
                 Arguments.of("{criteria}", "\"Name the risk.\""),
                 Arguments.of("{script}", "\"export default {}\""),
-                Arguments.of(
-                        "{scan}",
-                        "{\"itemKind\":\"scm.file\",\"include\":[\"src/**\"],\"exclude\":[],\"context\":[],\"reads\":"
-                                + reads + "}"),
                 Arguments.of("{questions}", "[{\"key\":\"names-risk\",\"text\":\"Does it name the risk?\"}]"));
     }
 
@@ -468,7 +463,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "/trace", "/coverage", "/feedback-checks"})
+    @ValueSource(strings = {"", "/trace", "/feedback-checks"})
     void shouldAnswerATrialAsAnUnknownReviewToAnAdminWithoutAccessToTheRepository(String path) {
         UUID trial = admissions
                 .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
@@ -582,7 +577,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveATrialOutOfTheQueueHeadThatAnotherAdminReads() {
-        admissions.pending(scenario, Instant.now(), null);
+        runs(admissions.pending(scenario, Instant.now(), null).review());
         String path = reviews() + "/queue";
         long otherAdmin = admin();
         String otherToken = "mock-jwt-member-" + otherAdmin;
@@ -590,10 +585,11 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         asTheToolsCaller(otherAdmin);
         var mcpWithoutTrial = (ObjectNode) call("get_review_queue", Map.of());
 
-        UUID trial = admissions
+        var pending = admissions
                 .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
-                .review()
-                .getId();
+                .review();
+        runs(pending);
+        UUID trial = pending.getId();
 
         var rest = getJson(path, otherToken);
         var mcp = call("get_review_queue", Map.of());
@@ -627,16 +623,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     void shouldCountAStalledTrialButShowItsWaitOnlyToTheRequester() {
         var trial = admissions.pending(
                 scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        RuntimeJobTestData.moveJob(
-                jdbc,
-                trial.jobId(),
-                () -> jdbc.update(
-                        "UPDATE review_job SET status='QUEUED', processing_status='NONE', started_at=NULL WHERE id=?",
-                        trial.jobId()));
-        jdbc.update(
-                "UPDATE agent_run SET available_at=? WHERE id=(SELECT run_id FROM review_job WHERE id=?)",
-                Timestamp.from(Instant.now().minus(Duration.ofHours(3))),
-                trial.jobId());
+        data.waitingRun(trial.review(), Instant.now().minus(Duration.ofHours(3)));
 
         long other = admin();
         asTheToolsCaller(other);
@@ -653,6 +640,11 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                         .get("oldestWaitSeconds")
                         .asDouble())
                 .isGreaterThan(2 * 3600);
+    }
+
+    private void runs(Review review) {
+        var now = Instant.now();
+        data.run(review.getWorkspaceId(), review.getId(), now, now, null);
     }
 
     private static JsonNode stallEvidence(JsonNode health) {

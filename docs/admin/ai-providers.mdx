@@ -207,7 +207,7 @@ A server that ignores the limit can write more and cost more than that bound.
 
 Chart values never set a provider, a model, a price, or a credential.
 You enter those on **AI models**, and every server uses the same catalog.
-Each sandbox reaches a provider only through the LLM proxy of its server, so no sandbox receives a provider key.
+Workflow code never gets a provider key.
 A workspace's change of a model assignment applies to the next conversation turn, without a restart.
 
 These chart values hold deployment facts:
@@ -249,7 +249,7 @@ To stop shared-model spend in the middle of a month, set the budget to $0.
 
 Until someone chooses a budget, the model calls that it pays for wait.
 A practice review waits, and it is cancelled after 7 days.
-A repository review does not start, and a recurring check pauses until the choice.
+A recurring check pauses until someone chooses a budget.
 
 A conversation answer says who chooses the budget.
 Only a model with **No metered API cost** still runs, and **Test tool choice** still tests a model.

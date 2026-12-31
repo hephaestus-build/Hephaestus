@@ -4,9 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewAvailability;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
@@ -15,13 +18,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -58,7 +59,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
                 .orElse(null);
     }
 
-    /** The read of {@link #forBoard}, which {@link #previousForBoard} calls inside its own transaction. */
+    /** The read of {@link #forBoard}. */
     private List<SealedBoardResult> readForBoard(long workspaceId, long boardId, long itemId, UUID reviewId) {
         var rows = results.findOfBoardReview(workspaceId, itemId, reviewId).stream()
                 .filter(Result::isAdmissibleProof)
@@ -72,7 +73,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
                 || !availability.unavailable(workspaceId, reviewsOfResults).isEmpty()) return List.of();
         Map<UUID, SubmittedVersions.Ref> refs = new HashMap<>();
         for (var result : rows) {
-            var ref = SubmittedVersions.Ref.of(boardId, result.getItemVersion());
+            var ref = SubmittedVersions.Ref.of(boardId, result.getRevision());
             // All results of one review read one version, so a result that names no version voids the whole review.
             if (ref == null) return List.of();
             refs.put(result.getId(), ref);
@@ -83,17 +84,15 @@ public class SealedReviewReadsService implements SealedReviewReads {
         if (!sourceSuppressions
                 .suppressed(workspaceId, ItemKind.CAPTURED_BOARD, Set.of(boardId))
                 .isEmpty()) return List.of();
-        var snapshots = proof.snapshots(workspaceId, rows);
-        Map<UUID, Map<UUID, String>> identities = new HashMap<>();
-        for (var problem : problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
-                workspaceId, rows.stream().map(Result::getId).toList())) {
-            var identity = problem.getIdentity();
-            if (identity != null) {
-                identities
-                        .computeIfAbsent(problem.getResultId(), id -> new HashMap<>())
-                        .put(problem.getId(), identity);
-            }
+        Map<UUID, AdmittedResultSnapshot> snapshots;
+        try {
+            snapshots = proof.snapshots(workspaceId, rows);
+        } catch (IllegalArgumentException ended) {
+            // The text of a quote ended, so this proof is no longer whole: the review reads as none, as with an
+            // erased result.
+            return List.of();
         }
+        var keys = keys(workspaceId, snapshots.values());
         var names = practiceNames(workspaceId, snapshots.values());
         return rows.stream()
                 .map(result -> {
@@ -103,9 +102,23 @@ public class SealedReviewReadsService implements SealedReviewReads {
                             names.get(snapshot.candidate().practiceVersionId()),
                             Objects.requireNonNull(refs.get(result.getId())).versionId(),
                             result.getRecordedAt(),
-                            identities.getOrDefault(result.getId(), Map.of()));
+                            snapshot.problems().stream()
+                                    .collect(Collectors.toMap(
+                                            AdmittedProblemSnapshot::id,
+                                            problem -> Objects.requireNonNull(keys.get(problem.id())))));
                 })
                 .toList();
+    }
+
+    /** The key of each problem that one of the results saw, by the problem's id. */
+    private Map<UUID, String> keys(long workspaceId, Collection<AdmittedResultSnapshot> snapshots) {
+        var ids = snapshots.stream()
+                .flatMap(snapshot -> snapshot.problems().stream())
+                .map(AdmittedProblemSnapshot::id)
+                .collect(Collectors.toSet());
+        if (ids.isEmpty()) return Map.of();
+        return problems.findByWorkspaceIdAndIdIn(workspaceId, ids).stream()
+                .collect(Collectors.toMap(Problem::getId, Problem::getKey));
     }
 
     /** The name of each practice version that made one of the results, by the version's id. */
@@ -128,25 +141,5 @@ public class SealedReviewReadsService implements SealedReviewReads {
         var ids = rows.stream().map(Result::getId).toList();
         return !removals.held(Removals.Held.RESULT, ids).isEmpty()
                 || results.findStoredIds(workspaceId, ids).size() != ids.size();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<PreviousBoardReview> previousForBoard(long workspaceId, long boardId, UUID reviewId) {
-        var item = item(workspaceId, boardId);
-        if (item == null) return Optional.empty();
-        return results.findPreviousBoardReview(workspaceId, item, reviewId).flatMap(previous -> {
-            var rows = readForBoard(workspaceId, boardId, item, previous.getId());
-            return rows.isEmpty()
-                    ? Optional.empty()
-                    : Optional.of(new PreviousBoardReview(previous.getId(), previous.getSealedAt(), rows));
-        });
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<Instant> sealedAt(long workspaceId, long boardId, UUID reviewId) {
-        return Optional.ofNullable(item(workspaceId, boardId))
-                .flatMap(item -> results.findBoardReviewSeal(workspaceId, item, reviewId));
     }
 }

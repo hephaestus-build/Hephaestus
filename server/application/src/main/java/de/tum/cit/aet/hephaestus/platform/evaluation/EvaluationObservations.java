@@ -56,7 +56,7 @@ public interface EvaluationObservations {
 
     record Authority(@Nullable Long workspaceId, @Nullable Long subjectAccountId) {}
 
-    record ActionQueued(UUID actionId, Enum<?> kind, Authority authority) implements Event {}
+    record ActionQueued(UUID actionId, String kind, Authority authority) implements Event {}
 
     record DeliveryAttempt(
             UUID actionId,

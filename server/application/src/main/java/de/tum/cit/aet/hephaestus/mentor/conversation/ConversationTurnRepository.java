@@ -7,14 +7,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public interface ConversationTurnRepository extends JpaRepository<ConversationTurn, UUID> {
@@ -34,17 +31,6 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
             (EXISTS (SELECT 1 FROM AgentRun held WHERE held.id = t.runId
                        AND held.state = de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState.LEASED))
             """;
-
-    interface TurnStatus {
-        UUID getId();
-
-        ConversationTurn.Status getStatus();
-    }
-
-    @Query(
-            "SELECT t.id AS id, t.status AS status FROM ConversationTurn t WHERE t.workspaceId = :workspaceId AND t.id IN :ids")
-    List<TurnStatus> findStatusesByWorkspaceIdAndIdIn(
-            @Param("workspaceId") Long workspaceId, @Param("ids") Collection<UUID> ids);
 
     /** The queued and running turns of a main conversation and its threads, oldest first. */
     @Query("""
@@ -75,85 +61,6 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
             JOIN agent_run r ON r.id = t.run_id AND r.workspace_id = t.workspace_id AND r.state = 'LEASED'
                              AND r.lease_epoch = :epoch AND r.leased_until > clock_timestamp()
             """;
-
-    /** One database-clock read of the token's complete live attempt fence. */
-    @Query(value = """
-            SELECT EXISTS (
-                SELECT 1 FROM conversation_turn t
-            """ + LIVE_CLAIM + """
-                WHERE t.id = :id AND t.workspace_id = :workspaceId AND t.attempt = :epoch AND t.run_id = :runId
-                  AND t.status = 'RUNNING'
-            )
-            """, nativeQuery = true)
-    boolean hasLiveLease(
-            @Param("id") UUID id,
-            @Param("workspaceId") long workspaceId,
-            @Param("epoch") int epoch,
-            @Param("runId") UUID runId);
-
-    /** An attempt that holds its live lease, as any worker reads it for a call of its turn credential. */
-    interface HeldAttempt {
-        String getStatus();
-
-        UUID getConversationId();
-
-        Long getAccountId();
-
-        @Nullable
-        Instant getStartedAt();
-
-        /** When the developer stopped the turn; {@code null} while it runs. */
-        @Nullable
-        Instant getFinishedAt();
-    }
-
-    /** A sandbox's attempt by its run: the turn the run drives, and when the run ends whatever its lease. */
-    interface RunAttempt extends HeldAttempt {
-        UUID getId();
-
-        @Nullable
-        Instant getDeadline();
-    }
-
-    /**
-     * The attempt whose run lease is current on the database clock, with its stored work deadline.
-     *
-     * @return empty when the claim lost the run or its turn ended
-     */
-    @WorkspaceAgnostic("The sandbox's run names the workspace; the statement filters by it")
-    @Query(value = """
-            SELECT t.id AS id, t.status AS status, t.conversation_id AS conversationId, c.account_id AS accountId,
-                   t.started_at AS startedAt, t.finished_at AS finishedAt, r.deadline AS deadline
-              FROM conversation_turn t
-              JOIN conversation c ON c.id = t.conversation_id AND c.workspace_id = t.workspace_id
-            """ + LIVE_CLAIM + """
-             WHERE t.workspace_id = :workspaceId AND t.run_id = :runId AND t.attempt = :epoch
-               AND t.status IN ('RUNNING', 'STOPPED')
-            """, nativeQuery = true)
-    Optional<RunAttempt> findRunAttempt(
-            @Param("workspaceId") long workspaceId, @Param("runId") UUID runId, @Param("epoch") int epoch);
-
-    /**
-     * Counts one load of the attempt's context folder, on the database clock, while the attempt holds its live lease
-     * and has loaded fewer than {@code max} items.
-     *
-     * @return 1 when the load counts, 0 when the attempt reached {@code max} or lost its lease
-     */
-    @Modifying
-    @Transactional
-    @Query(value = """
-            UPDATE conversation_turn t SET tools_loads = t.tools_loads + 1
-             WHERE t.id = :id AND t.workspace_id = :workspaceId AND t.attempt = :epoch AND t.run_id = :runId
-               AND t.status = 'RUNNING' AND t.tools_loads < :max
-               AND EXISTS (SELECT 1 FROM agent_run r WHERE r.id = t.run_id AND r.workspace_id = t.workspace_id
-                             AND r.state = 'LEASED' AND r.lease_epoch = :epoch AND r.leased_until > clock_timestamp())
-            """, nativeQuery = true)
-    int countToolsLoad(
-            @Param("id") UUID id,
-            @Param("workspaceId") long workspaceId,
-            @Param("epoch") int epoch,
-            @Param("runId") UUID runId,
-            @Param("max") int max);
 
     /** Locks the row, so a state change reads the proxy's latest totals and the proxy waits for it. */
     @WorkspaceAgnostic("Locks by primary key; callers hold the id from a workspace-scoped read or a lease")
@@ -196,23 +103,6 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
               AND t.status = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn.Status.QUEUED
             """)
     long countQueuedByWorkspaceIdAndConversationId(
-            @Param("workspaceId") Long workspaceId, @Param("conversationId") UUID conversationId);
-
-    /**
-     * Locks queued turns and held turns, including stopped holders. A claim skips a locked row, so no turn of the conversation
-     * starts while the caller holds them.
-     */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
-            SELECT t FROM ConversationTurn t
-            WHERE t.workspaceId = :workspaceId AND t.conversationId = :conversationId
-              AND (t.status IN (de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn.Status.QUEUED,
-                                de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn.Status.RUNNING)
-                   OR (t.status = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn.Status.STOPPED AND""" + HELD_RUN + """
-                   ))
-            ORDER BY t.id
-            """)
-    List<ConversationTurn> lockActiveByWorkspaceIdAndConversationId(
             @Param("workspaceId") Long workspaceId, @Param("conversationId") UUID conversationId);
 
     /**
@@ -310,9 +200,6 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
     @WorkspaceAgnostic("Reads the database clock")
     @Query(value = "SELECT clock_timestamp()", nativeQuery = true)
     Instant databaseClock();
-
-    @WorkspaceAgnostic("Fleet-wide queue depth for the conversation.turn.queued gauge")
-    long countByStatusAndSurfaceNot(ConversationTurn.Status status, ConversationTurn.Surface surface);
 
     /**
      * Lets this transaction commit without waiting for its WAL flush. PostgreSQL serialises the commits of every

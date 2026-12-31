@@ -147,7 +147,7 @@ await test("the deploy inputs include chart values and no host Compose keys", as
 	const sources = await readSources();
 	const required = requiredVariables(sources);
 	assert.ok(required.has("values.postgresql.backup.restore.time"));
-	assert.ok(required.has("values.sandbox.enabled"));
+	assert.ok(required.has("values.server.replicas"));
 	assert.ok(required.has("DATABASE_PASSWORD"));
 	assert.ok(!required.has("APP_HOSTNAME"));
 	assert.ok(!required.has("SERVER_MEM"));

@@ -189,7 +189,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldCountTheSendDeadlineFromTheSealWhenTheWriterFinishesLate() {
+    void shouldCountTheSendDeadlineFromTheFirstResultWhenTheWriterFinishesLate() {
         jdbc.update("UPDATE review SET sealed_at = now() - interval '3 hours' WHERE id = ?", reviewId);
         workflowStore.write(workspace.getId(), reviewId, List.of(draft(false)));
 

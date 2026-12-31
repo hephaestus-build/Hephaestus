@@ -11,6 +11,7 @@ import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
+import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.contract.Messages;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentBatch;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentTarget;
@@ -33,17 +34,10 @@ import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.classfile.ClassFile;
-import java.lang.classfile.CodeModel;
-import java.lang.classfile.instruction.FieldInstruction;
-import java.lang.classfile.instruction.InvokeDynamicInstruction;
-import java.lang.constant.ClassDesc;
-import java.lang.constant.ConstantDesc;
-import java.lang.constant.DynamicConstantDesc;
+import java.lang.classfile.constantpool.StringEntry;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +49,6 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -110,37 +103,51 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
             new Door(Messages.class.getName(), Set.of("want"), Set.of()),
             new Door(ScmCommentReplySink.class.getName(), Set.of("reply"), Set.of()),
-            new Door(SLACK + "conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
+            new Door(
+                    SLACK + "conversation.SlackNoticeActions",
+                    Set.of("reply"),
+                    // The answer of a person's own Mentor, in their direct message.
+                    Set.of(SLACK + "conversation.")),
             new Door(
                     SLACK + "messaging.SlackInteractiveReplyAdapter",
                     Set.of("sendEphemeralForWorkspace", "sendEphemeralForTeam"),
                     Set.of()));
 
-    private static final String ACTION_KIND = CORE_ACTION + "ActionKind";
-
-    private static final ClassDesc SWITCH_BOOTSTRAPS = ClassDesc.of("java.lang.runtime.SwitchBootstraps");
+    private static final String PROVIDER_ACTIONS = BASE_PACKAGE + ".actions.integrations.";
 
     /**
-     * The outbox action kinds that post learner-visible text on Slack, and the classes that may name them. {@code
-     * ActionRequest} names every kind to choose its delivery-key prefix. A class that
-     * queues one of these actions names its kind, so no other class can queue it.
+     * The constant that holds each outbox action kind that posts learner-visible text, with the stored name of the
+     * kind.
+     */
+    static final Map<String, String> KIND_CONSTANTS = Map.of(
+            DELIVERY_ADAPTER + "ReviewCommandReplyAdapter.KIND", "REVIEW_COMMAND_REPLY",
+            CORE_ACTION + "SlackMessageAdapter.NOTICE", "SLACK_NOTICE",
+            CORE_ACTION + "SlackMessageAdapter.POST", "SLACK_POST");
+
+    /**
+     * The outbox action kinds that post learner-visible text, and the classes that may name them. A class names a kind
+     * by its constant or by its stored name. A class that queues one of these actions names its kind, so no other class
+     * can queue it. The declaration of a tool names the kinds of the tool, and it queues nothing.
      */
     static final Map<String, Set<String>> LEARNER_ACTIONS = Map.of(
             "REVIEW_COMMAND_REPLY",
-            Set.of(CORE_ACTION + "ActionRequest", DELIVERY_ADAPTER + "ReviewCommandReplyAdapter"),
+            Set.of(
+                    DELIVERY_ADAPTER + "ReviewCommandReplyAdapter",
+                    PROVIDER_ACTIONS + "github.GitHubActions",
+                    PROVIDER_ACTIONS + "gitlab.GitLabActions"),
             "SLACK_NOTICE",
             Set.of(
-                    CORE_ACTION + "ActionRequest",
+                    CORE_ACTION + "SlackMessageAdapter",
+                    PROVIDER_ACTIONS + "slack.SlackActions",
                     SLACK + "conversation.SlackNoticeActions",
                     SLACK + "conversation.SlackMessageContent",
                     SLACK + "conversation.SlackMessageConfiguration",
                     SLACK + "retention.SlackDataEraser"),
             "SLACK_POST",
             Set.of(
-                    CORE_ACTION + "ActionRequest",
                     CONVERSATION + "ConversationSlackReplies",
                     CORE_ACTION + "SlackMessageAdapter",
-                    CORE_ACTION + "MessageRule",
+                    PROVIDER_ACTIONS + "slack.SlackActions",
                     SLACK + "conversation.SlackMessageContent",
                     SLACK + "conversation.SlackMessageConfiguration"));
 
@@ -270,11 +277,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         assertThat(actionReaders(FIXTURES, LEARNER_ACTIONS))
                 .isEqualTo(Map.of(
                         "SLACK_NOTICE",
-                        Set.of(
-                                QueuesASlackNotice.class.getName(),
-                                SwitchesToQueueANotice.class.getName(),
-                                SwitchesWithANullCase.class.getName(),
-                                MatchesANoticePattern.class.getName())));
+                        Set.of(QueuesASlackNotice.class.getName(), NamesANoticeByItsStoredName.class.getName())));
     }
 
     @Test
@@ -382,24 +385,15 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * The classes that read each guarded action kind, by kind. A nested class counts as the listed class that encloses
-     * it, so the result equals the owners exactly when no other class names a kind and every owner still does.
+     * The classes that name each guarded action kind, by kind. A class names a kind when it reads the constant that
+     * holds it, or when it holds the stored name as text, from which it could build the kind or look it up. A nested
+     * class counts as the listed class that encloses it, so the result equals the owners exactly when no other class
+     * names a kind and every owner still does.
      */
     static Map<String, Set<String>> actionReaders(JavaClasses scope, Map<String, Set<String>> owners) {
-        // A classic switch on the enum reads a synthetic map class, whose initializer reads the constants of its cases.
-        // ArchUnit drops the read of the map. A switch with a null case or a pattern names its cases only as arguments
-        // of an invokedynamic bootstrap, which ArchUnit does not show. So the class file tells which kinds a class
-        // switches on.
-        var mapKinds = new HashMap<String, Set<String>>();
-        for (var type : scope) {
-            if (type.getModifiers().contains(JavaModifier.SYNTHETIC)) mapKinds.put(type.getName(), kindsRead(type));
-        }
         var readers = new TreeMap<String, Set<String>>();
         for (var type : scope) {
-            if (type.getName().equals(ACTION_KIND) || type.getModifiers().contains(JavaModifier.SYNTHETIC)) continue;
-            var kinds = new TreeSet<>(kindsRead(type));
-            kinds.addAll(switchKinds(type, mapKinds));
-            for (var kind : kinds) {
+            for (var kind : kindsNamed(type)) {
                 if (!owners.containsKey(kind)) continue;
                 readers.computeIfAbsent(kind, name -> new TreeSet<>()).add(ownerOf(type, owners.get(kind)));
             }
@@ -417,55 +411,18 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         return type.getName();
     }
 
-    private static Set<String> kindsRead(JavaClass type) {
+    private static Set<String> kindsNamed(JavaClass type) {
         var kinds = new TreeSet<String>();
         for (var access : type.getFieldAccessesFromSelf()) {
-            if (access.getTargetOwner().getName().equals(ACTION_KIND)) kinds.add(access.getName());
+            String kind = KIND_CONSTANTS.get(access.getTargetOwner().getName() + "." + access.getName());
+            if (kind != null) kinds.add(kind);
+        }
+        // ArchUnit does not show the text constants of a class, so the class file tells them.
+        for (var entry : ClassFile.of().parse(classBytes(type)).constantPool()) {
+            if (entry instanceof StringEntry text && KIND_CONSTANTS.containsValue(text.stringValue()))
+                kinds.add(text.stringValue());
         }
         return kinds;
-    }
-
-    /** The kinds that the class's switches name: through a synthetic map class, or as labels of a switch bootstrap. */
-    private static Set<String> switchKinds(JavaClass type, Map<String, Set<String>> mapKinds) {
-        var kind = ClassDesc.of(ACTION_KIND);
-        var switchMap = "$SwitchMap$" + ACTION_KIND.replace('.', '$');
-        var kinds = new TreeSet<String>();
-        for (var method : ClassFile.of().parse(classBytes(type)).methods()) {
-            for (var element : method.code().map(CodeModel::elementList).orElse(List.of())) {
-                if (element instanceof FieldInstruction field && field.name().equalsString(switchMap))
-                    kinds.addAll(
-                            mapKinds.getOrDefault(field.owner().asInternalName().replace('/', '.'), Set.of()));
-                if (element instanceof InvokeDynamicInstruction indy
-                        && indy.bootstrapMethod().owner().equals(SWITCH_BOOTSTRAPS)) {
-                    boolean onKind =
-                            indy.typeSymbol().parameterList().getFirst().equals(kind);
-                    for (var label : indy.bootstrapArgs()) {
-                        if (onKind && label instanceof String name) kinds.add(name);
-                        enumLabel(label).ifPresent(kinds::add);
-                    }
-                }
-            }
-        }
-        return kinds;
-    }
-
-    /**
-     * The constant of an action-kind label of a pattern switch, which javac writes as
-     * {@code EnumDesc.of(ClassDesc.of(enum), constant)}.
-     */
-    private static Optional<String> enumLabel(ConstantDesc label) {
-        if (label instanceof Enum.EnumDesc<?> desc)
-            return desc.constantType().equals(ClassDesc.of(ACTION_KIND))
-                    ? Optional.of(desc.constantName())
-                    : Optional.empty();
-        if (!(label instanceof DynamicConstantDesc<?> desc) || desc.bootstrapArgs().length != 3)
-            return Optional.empty();
-        var args = desc.bootstrapArgs();
-        return args[1] instanceof DynamicConstantDesc<?> type
-                        && Arrays.asList(type.bootstrapArgs()).contains(ACTION_KIND)
-                        && args[2] instanceof String constant
-                ? Optional.of(constant)
-                : Optional.empty();
     }
 
     private static byte[] classBytes(JavaClass type) {
@@ -613,9 +570,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                 QueuesASlackNotice.class,
                 StatusTextWithinItsDoor.class,
                 StatusTextBeyondItsDoor.class,
-                SwitchesToQueueANotice.class,
-                SwitchesWithANullCase.class,
-                MatchesANoticePattern.class,
+                NamesANoticeByItsStoredName.class,
                 IssueLikeSurfaceInAField.class,
                 IssueLikeSurfaceFromAHolder.class,
                 SummaryBase.class,
@@ -680,21 +635,18 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         }
     }
 
-    /** Names {@code SLACK_NOTICE} only in a switch, which reads the constant through a synthetic map class. */
+    /** Names {@code SLACK_NOTICE} only by its stored name. */
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    static final class SwitchesToQueueANotice {
-        boolean queues(ActionKind kind) {
-            return switch (kind) {
-                case SLACK_NOTICE -> true;
-                default -> false;
-            };
+    static final class NamesANoticeByItsStoredName {
+        String kind() {
+            return "SLACK_NOTICE";
         }
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class QueuesASlackNotice {
         ActionKind kind() {
-            return ActionKind.SLACK_NOTICE;
+            return SlackMessageAdapter.NOTICE;
         }
     }
 
@@ -744,28 +696,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
 
         Set<CopyCapability> copyCapabilities() {
             return CAPABILITIES;
-        }
-    }
-
-    /** Names {@code SLACK_NOTICE} only in a switch with a null case, which javac writes as a bootstrap label. */
-    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    static final class SwitchesWithANullCase {
-        boolean queues(@Nullable ActionKind kind) {
-            return switch (kind) {
-                case SLACK_NOTICE -> true;
-                case null, default -> false;
-            };
-        }
-    }
-
-    /** Names {@code SLACK_NOTICE} only as a qualified constant of a pattern switch. */
-    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    static final class MatchesANoticePattern {
-        boolean queues(Object kind) {
-            return switch (kind) {
-                case ActionKind.SLACK_NOTICE -> true;
-                default -> false;
-            };
         }
     }
 

@@ -139,5 +139,4 @@ jobs:
           kubectl -n hephaestus logs -l app.kubernetes.io/component=server --tail=300 --prefix || true
           kubectl -n traefik logs -l app.kubernetes.io/name=traefik --tail=200 --prefix || true
           kubectl -n cert-manager logs -l app.kubernetes.io/instance=cert-manager --tail=200 --prefix || true
-          kubectl -n hephaestus-sandboxes get pods,jobs -o wide || true
           kubectl describe nodes | grep -A 12 "Allocated resources" || true

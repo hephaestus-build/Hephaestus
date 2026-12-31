@@ -22,7 +22,8 @@ public interface WorkEvents {
             Instant occurredAt,
             String foundBy,
             @Nullable Instant pinDueAt,
-            boolean merge) {}
+            boolean merge,
+            boolean timeUnknown) {}
 
     /**
      * One page of the events of all workspaces that Work recorded by {@code recordedBy}, in the order of their time and

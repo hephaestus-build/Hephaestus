@@ -5,11 +5,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReadableFeedback;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.Collection;
 import java.util.HashSet;
@@ -39,10 +38,9 @@ public class PrivateFeedbackCalls {
     private final ReviewStepRepository steps;
     private final ResultHistoryQuery results;
     private final FeedbackModeQuery modes;
-    private final AfterReview feedback;
+    private final ReadableFeedback feedback;
     private final Removals removals;
     private final JsonMapper json;
-    private final Results heldResults;
 
     // An account export already binds its transaction to the account. The journal requires a workspace binding.
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
@@ -94,8 +92,7 @@ public class PrivateFeedbackCalls {
         var earlier = calls.stream().flatMap(call -> call.earlier().stream()).collect(Collectors.toSet());
         var heldEarlier = removals.heldInSnapshot(Removals.Held.FEEDBACK, earlier);
         earlier.removeAll(heldEarlier);
-        var allowedEarlier =
-                earlier.isEmpty() ? Set.<UUID>of() : feedback.readableEarlierFeedback(workspaceId, accountId, earlier);
+        var allowedEarlier = earlier.isEmpty() ? Set.<UUID>of() : feedback.readable(workspaceId, accountId, earlier);
         return calls.stream()
                 .filter(call -> !heldJobs.contains(call.job())
                         && allowedResults.containsAll(call.results())
@@ -103,22 +100,6 @@ public class PrivateFeedbackCalls {
                         && allowedEarlier.containsAll(call.earlier()))
                 .map(Binding::id)
                 .collect(Collectors.toUnmodifiableSet());
-    }
-
-    boolean holdEarlierFeedback(long workspaceId, Set<UUID> ids) {
-        return feedback.holdEarlierFeedback(workspaceId, ids)
-                && removals.heldInSnapshot(Removals.Held.FEEDBACK, ids).isEmpty();
-    }
-
-    /** Holds what the private model will read while its journal call starts. */
-    boolean holdEarlierResults(long workspace, long account, JsonNode plan) {
-        var ids = priorResults(plan);
-        if (ids.isEmpty()) return true;
-        var held = heldResults.hold(workspace, ids);
-        return ids.stream().allMatch(id -> held.get(id) instanceof Results.Held.Stands)
-                && results.findAll(workspace, ids, account, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)
-                        .keySet()
-                        .containsAll(ids);
     }
 
     private record Binding(UUID id, UUID job, Set<UUID> results, Set<UUID> earlier, Set<UUID> priorResults) {}

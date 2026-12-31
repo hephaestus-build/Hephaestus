@@ -21,15 +21,23 @@ final class TableOwners {
     private TableOwners() {}
 
     /** The owner module of each table that no entity or association maps. */
-    static final Map<String, String> NATIVE_TABLES = Map.of(
-            "event_publication", "platform",
-            "shedlock", "platform",
-            "auth_rate_limit_bucket", "accounts",
-            "account_public_activity_hidden_by_default", "accounts",
-            "restore_barrier", "actions",
-            "review_history", "reviews",
-            "review_person", "reviews",
-            "card_command", "mentor");
+    static final Map<String, String> NATIVE_TABLES = Map.ofEntries(
+            Map.entry("event_publication", "platform"),
+            Map.entry("shedlock", "platform"),
+            Map.entry("auth_rate_limit_bucket", "accounts"),
+            Map.entry("account_public_activity_hidden_by_default", "accounts"),
+            Map.entry("restore_barrier", "actions"),
+            Map.entry("review_history", "reviews"),
+            Map.entry("review_person", "reviews"),
+            Map.entry("card_command", "mentor"),
+            // The change to the runtime copies these rows and then drops the tables.
+            Map.entry("attempt_public_key", "mentor"),
+            Map.entry("mentor_attempt", "mentor"),
+            Map.entry("mentor_attempt_basis", "mentor"),
+            Map.entry("mentor_attempt_basis_edge", "mentor"),
+            Map.entry("mentor_board_owner", "mentor"),
+            Map.entry("mentor_event", "mentor"),
+            Map.entry("mentor_request", "mentor"));
 
     /** Each mapped table and its owner module. */
     static Map<String, String> byTable(ApplicationModules modules) {

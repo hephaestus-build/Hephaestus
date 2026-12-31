@@ -54,19 +54,12 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
                             sources, definition.reads(), document.kind().value()))
                     .as(entry.slug())
                     .isNull();
-            var scan = definition.scan();
-            if (scan != null) {
-                assertThat(UncapturableReads.of(
-                                sources, scan.reads(), scan.itemKind().value()))
-                        .as(entry.slug())
-                        .isNull();
-            }
         }
     }
 
     @Test
     void shouldKeepTheReviewDigestWhenACosmeticChangeIsSavedOnEachWritePath() {
-        var document = scanning();
+        var document = withExtensions();
         var bundledDigest = digest.of(document.definition());
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace,
@@ -95,19 +88,20 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldKeepScanReadsWhenAnEditChangesItemSources() {
-        var document = scanning();
+    void shouldKeepExtensionsWhenAnEditChangesItemSources() {
+        var document = withExtensions();
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace, "sources", document.kind(), document.definition(), null, 0, null));
         var original = document.definition();
-        var fewer =
-                new PracticeReads(original.reads().sources().stream().limit(1).toList());
+        var fewer = new PracticeReads(
+                original.reads().sources().stream().limit(1).toList(),
+                original.reads().extensions());
         assertThat(fewer).isNotEqualTo(original.reads());
 
         var edited = versions.definitionOf(versions.append(practice, withReads(original, fewer), null));
 
         assertThat(edited.reads()).isEqualTo(fewer);
-        assertThat(edited.scan()).isEqualTo(original.scan());
+        assertThat(edited.reads().extensions()).isEqualTo(original.reads().extensions());
     }
 
     @Test
@@ -157,15 +151,15 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
     private CatalogPracticeDocument first() {
         return bundled.catalog().practices().stream()
                 .map(BundledPracticeCatalog.BundledEntry::definition)
-                .filter(document -> document.definition().scan() == null)
                 .findFirst()
                 .orElseThrow();
     }
 
-    private CatalogPracticeDocument scanning() {
+    private CatalogPracticeDocument withExtensions() {
         return bundled.catalog().practices().stream()
                 .map(BundledPracticeCatalog.BundledEntry::definition)
-                .filter(document -> document.definition().scan() != null)
+                .filter(document -> document.definition().reads().extensions() != null
+                        && document.definition().reads().sources().size() > 1)
                 .findFirst()
                 .orElseThrow();
     }
@@ -180,7 +174,6 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
                 definition.reviewedBy(),
                 definition.criteria(),
                 definition.script(),
-                definition.scan(),
                 definition.lineNotes(),
                 definition.guidance());
     }
@@ -195,7 +188,6 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
                 definition.reviewedBy(),
                 criteria,
                 definition.script(),
-                definition.scan(),
                 definition.lineNotes(),
                 definition.guidance());
     }

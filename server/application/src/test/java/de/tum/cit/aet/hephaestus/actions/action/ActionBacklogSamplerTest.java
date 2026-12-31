@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -16,14 +17,15 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
 
     private final AgentActionRepository repository = mock(AgentActionRepository.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final ActionKinds kinds = ActionKinds.of(ActionTestSupport.adapters(_ -> new ActionResult.Abandoned()));
     // Micrometer gauges hold their state object by weak reference. The fixture keeps the sampler, which owns that
     // state, for the meter's lifetime, as the Spring singleton does.
     private final ActionBacklogSampler sampler =
-            new ActionBacklogSampler(repository, new ActionUncertainty(repository), meters);
+            new ActionBacklogSampler(repository, new ActionUncertainty(repository), kinds, meters);
 
     @Test
     void shouldStartWithAnEmptyBacklogForEveryKindAndOpenState() {
-        for (ActionKind kind : ActionKind.values()) {
+        for (ActionKind kind : ActionTestSupport.KINDS) {
             for (String state : List.of("ADMITTED", "EXECUTING"))
                 assertThat(backlog(kind, state)).isZero();
             assertThat(oldestDue(kind)).isZero();
@@ -32,14 +34,14 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheLastValuesAndCountTheFailureWhenAPassFails() {
-        when(repository.backlog(ActionKind.names())).thenReturn(List.of(row("EMAIL", "ADMITTED", 4, 900)));
+        when(repository.backlog(kinds.names())).thenReturn(List.of(row("EMAIL", "ADMITTED", 4, 900)));
         sampler.sample();
 
-        when(repository.backlog(ActionKind.names())).thenThrow(new QueryTimeoutException("slow"));
+        when(repository.backlog(kinds.names())).thenThrow(new QueryTimeoutException("slow"));
         sampler.sample();
 
-        assertThat(backlog(ActionKind.EMAIL, "ADMITTED")).isEqualTo(4);
-        assertThat(oldestDue(ActionKind.EMAIL)).isEqualTo(900);
+        assertThat(backlog(EmailAdapter.KIND, "ADMITTED")).isEqualTo(4);
+        assertThat(oldestDue(EmailAdapter.KIND)).isEqualTo(900);
         assertThat(meters.get(CoreMetrics.ACTION_BACKLOG_SAMPLER_FAILURES)
                         .counter()
                         .count())
@@ -48,7 +50,7 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
 
     @Test
     void shouldPublishTheOldestOpenAgeOfAKindAcrossItsStates() {
-        when(repository.backlog(ActionKind.names()))
+        when(repository.backlog(kinds.names()))
                 .thenReturn(List.of(row("EMAIL", "ADMITTED", 1, 0, 200000), row("EMAIL", "EXECUTING", 1, 0, 30)));
 
         sampler.sample();
@@ -62,12 +64,12 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
 
     @Test
     void shouldReadAKindWithNoOpenActionAsAnEmptyBacklogAgain() {
-        when(repository.backlog(ActionKind.names())).thenReturn(List.of(row("EMAIL", "EXECUTING", 2, 0)));
+        when(repository.backlog(kinds.names())).thenReturn(List.of(row("EMAIL", "EXECUTING", 2, 0)));
         sampler.sample();
-        when(repository.backlog(ActionKind.names())).thenReturn(List.of());
+        when(repository.backlog(kinds.names())).thenReturn(List.of());
         sampler.sample();
 
-        assertThat(backlog(ActionKind.EMAIL, "EXECUTING")).isZero();
+        assertThat(backlog(EmailAdapter.KIND, "EXECUTING")).isZero();
     }
 
     @Test

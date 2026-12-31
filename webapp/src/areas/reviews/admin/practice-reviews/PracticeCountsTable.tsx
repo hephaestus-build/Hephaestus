@@ -99,7 +99,7 @@ const { minimumResults, neverAppliesShare, oftenUndecidedShare } = PRACTICE_MARK
 /** How each column's count is reached, for its (i). */
 const COLUMN_INFO = {
 	results:
-		"Every observation about this practice in the range from operational reviews, such as scans: met, not met, does not apply and could not determine.",
+		"Every observation about this practice in the range from operational reviews: met, not met, does not apply and could not determine.",
 	notMet:
 		"The observations of this practice whose outcome was not met, out of all its observations.",
 	doesNotApply: `The observations where the practice did not apply to the work, out of all its observations. From ${minimumResults} observations, a practice where ${Math.round(neverAppliesShare * 100)}% or more do not apply is marked "${PRACTICE_MARKER_DEFS.NEVER_APPLIES.label}".`,
@@ -209,7 +209,7 @@ export function PracticeCountsTable({ state, practices, filter }: PracticeCounts
 			<EmptyState
 				icon={<ScanSearchIcon />}
 				title="No practice figures in this range"
-				description="Practices appear here once an operational review, such as a scan, records an observation about them. Personal reviews are not counted."
+				description="Practices appear here once an operational review records an observation about them. Personal reviews are not counted."
 			/>
 		);
 	}

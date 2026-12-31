@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRep
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackIngestService.MessageChange;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.identity.SlackRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal.Fact;
@@ -125,6 +126,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
                         mock(SlackChannelMembers.class),
                         mock(ConversationEntryService.class),
                         mock(ConversationContextFence.class),
+                        mock(ToolDisconnects.class),
                         events::add,
                         journal),
                 conversationIngestEnabled,

@@ -8,9 +8,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,7 +72,7 @@ class FeedbackSendQueueTest {
         return new ActionAttempt(
                 UUID.randomUUID(),
                 1L,
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 "feedback:" + UUID.randomUUID() + ":1:POST",
                 "v0:key",
                 payload,

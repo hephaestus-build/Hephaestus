@@ -15,7 +15,6 @@ import {
 
 const artifacts = [
 	"server/openapi.yaml",
-	"server/agent-gateway.yaml",
 	"webapp/src/api/sdk.gen.ts",
 	"extension/src/api/index.ts",
 	"docs/admin/configuration-reference.mdx",

@@ -48,8 +48,6 @@ class ItemReadRuleTest {
     private static final ItemReadRule RULE = new ItemReadRule(Map.of(
             ScmItemEvents.REPOSITORY,
             Kind.REPOSITORY,
-            ScmItemEvents.FILE,
-            Kind.FILE,
             ScmItemEvents.ISSUE,
             Kind.ISSUE,
             ScmItemEvents.PULL_REQUEST,
@@ -63,12 +61,12 @@ class ItemReadRuleTest {
             new ItemKind(ItemKind.CAPTURED_BOARD),
             Kind.BOARD));
 
-    private static final Indexed ROOT = new Indexed(new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null, null), false);
+    private static final Indexed ROOT = new Indexed(new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null), false);
     private static final Repository REPOSITORY = new Repository(ROOT, true);
-    private static final Indexed PULL = new Indexed(new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, 5L, 2L, null), false);
+    private static final Indexed PULL = new Indexed(new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, 5L, 2L), false);
     private static final WorkRow ROW = new WorkRow(PULL, REPOSITORY, false, 3L);
     private static final Indexed REVIEW =
-            new Indexed(new ItemRef(1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, 7L, 4L, null), false);
+            new Indexed(new ItemRef(1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, 7L, 4L), false);
     private static final Profile NO_AI = new Profile(Account.Status.ACTIVE, AiChoice.NO_AI);
     private static final Writers NONE = new Writers(PROCESSING, 0, List.of());
     private static final DocumentSource SOURCE =
@@ -76,7 +74,7 @@ class ItemReadRuleTest {
 
     @Test
     void shouldRefuseUnknownKindsAndMissingFacts() {
-        var unknown = new ItemRef(1, 2, new ItemKind("other.kind"), 3L, null, null);
+        var unknown = new ItemRef(1, 2, new ItemKind("other.kind"), 3L, null);
         assertThat(RULE.decide(new Repository(new Indexed(unknown, false), true)))
                 .isEqualTo(Refusal.UNKNOWN_KIND);
         var unknownWork = new WorkRow(new Indexed(unknown, false), REPOSITORY, false, 3L);
@@ -93,18 +91,11 @@ class ItemReadRuleTest {
     }
 
     @Test
-    void shouldRequireTheCurrentRepositoryForFilesAndWork() {
-        var file = new ItemRef(1, 4, ScmItemEvents.FILE, null, 2L, "a.txt");
+    void shouldRequireTheCurrentRepositoryForWork() {
         assertThat(RULE.decide(REPOSITORY).allowed()).isTrue();
-        assertThat(RULE.decide(new ItemReadRule.File(file, REPOSITORY)).allowed())
-                .isTrue();
-        assertThat(RULE.decide(new ItemReadRule.File(file, new Repository(ROOT, false))))
-                .isEqualTo(Refusal.NO_ACCESS);
-        var foreignFile = new ItemRef(9, 4, ScmItemEvents.FILE, null, 2L, "a.txt");
-        assertThat(RULE.decide(new ItemReadRule.File(foreignFile, REPOSITORY))).isEqualTo(Refusal.WRONG_PARENT);
         assertThat(RULE.decide(new Repository(new Indexed(ROOT.item(), true), true)))
                 .isEqualTo(Refusal.REMOVED);
-        var issue = new Indexed(new ItemRef(1, 4, ScmItemEvents.ISSUE, 5L, 2L, null), false);
+        var issue = new Indexed(new ItemRef(1, 4, ScmItemEvents.ISSUE, 5L, 2L), false);
         for (var item : List.of(issue, PULL)) {
             assertThat(RULE.decide(new Work(new WorkRow(item, REPOSITORY, false, 3L), NONE))
                             .allowed())
@@ -175,7 +166,7 @@ class ItemReadRuleTest {
 
     @Test
     void shouldCheckTheTeamBeforeProjectionOrVisibleTurnCounts() {
-        var item = new ItemRef(1, 2, ThreadEvents.THREAD, 3L, null, null);
+        var item = new ItemRef(1, 2, ThreadEvents.THREAD, 3L, null);
         var source = new ThreadSource(item, "a", "a");
         assertThat(RULE.decide(new ProjectedThread(source, true)).allowed()).isTrue();
         assertThat(RULE.decide(new ProjectedThread(source, false))).isEqualTo(Refusal.NO_VISIBLE_TURNS);
@@ -190,7 +181,7 @@ class ItemReadRuleTest {
 
     @Test
     void shouldRequireAStandingBoardAndOneOfItsTwoUses() {
-        var item = new ItemRef(1, 2, new ItemKind(ItemKind.CAPTURED_BOARD), 3L, null, null);
+        var item = new ItemRef(1, 2, new ItemKind(ItemKind.CAPTURED_BOARD), 3L, null);
         var standing = Set.of(ItemKind.CAPTURED_BOARD);
         assertThat(RULE.decide(new Board(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, standing))
                         .allowed())

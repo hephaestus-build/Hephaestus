@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.Freshness;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeGroupStandingService;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
+import de.tum.cit.aet.hephaestus.reviews.result.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
@@ -96,7 +97,15 @@ class PracticesAcrossWorkspaceServiceTest {
     private final EvidenceAuthorization evidence = mock(EvidenceAuthorization.class);
     private final PracticeTrendService trends = new PracticeTrendService(new TrendProperties(), clock);
     private final PracticeStandingService standings = new PracticeStandingService(
-            views, new JsonMapper(), results, currentDeveloper, visibility, practices, trends, clock);
+            views,
+            new JsonMapper(),
+            results,
+            currentDeveloper,
+            visibility,
+            practices,
+            trends,
+            clock,
+            mock(QuotesInText.class));
     private final PracticeGroupStandingService groupStandings =
             new PracticeGroupStandingService(standings, trends, clock, practices);
     private final PracticesAcrossWorkspaceService service = new PracticesAcrossWorkspaceService(
@@ -131,7 +140,7 @@ class PracticesAcrossWorkspaceServiceTest {
             Instant since = i.getArgument(1);
             return data.stream()
                     .filter(v -> !v.result().recordedAt().isBefore(since))
-                    .map(v -> v.result().developerId())
+                    .map(v -> v.result().about().accountId())
                     .distinct()
                     .toList();
         });
@@ -141,7 +150,7 @@ class PracticesAcrossWorkspaceServiceTest {
                     Instant since = i.getArgument(2);
                     return data.stream()
                             .map(ResultView::result)
-                            .filter(r -> developers.contains(r.developerId())
+                            .filter(r -> developers.contains(r.about().accountId())
                                     && !r.recordedAt().isBefore(since))
                             .toList();
                 });
@@ -349,10 +358,10 @@ class PracticesAcrossWorkspaceServiceTest {
                 .practiceId(practice.id())
                 .practiceVersionId(practice.current().id())
                 .itemId(recorded.itemId())
-                .itemVersion(recorded.itemVersion())
-                .developerId(developer)
+                .revision(recorded.revision())
+                .aboutAccountId(developer)
+                .aboutRole("AUTHOR")
                 .outcome(recorded.outcome())
-                .severity(recorded.severity())
                 .recordedAt(recorded.recordedAt())
                 .evidenceVersion(earlierReview ? EvidenceVersion.MIGRATED : EvidenceVersion.CAPTURED)
                 .build();
@@ -386,7 +395,6 @@ class PracticesAcrossWorkspaceServiceTest {
                         new ReviewedBy(by, null, List.of()),
                         definition.criteria(),
                         definition.script(),
-                        definition.scan(),
                         definition.lineNotes(),
                         definition.guidance()));
         return new PracticeFacts(1, id, slug, practice.kind(), position, group, practice.current(), false, null);

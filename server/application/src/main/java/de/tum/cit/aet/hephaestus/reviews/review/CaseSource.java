@@ -44,12 +44,9 @@ class CaseSource {
         return permits(item) ? Access.AVAILABLE : Access.ENDED;
     }
 
-    /** A trial of a pinned tree skips freshness checks. Ordinary reviews check their sources at practice start. */
     State live(Review review) {
         var kind = new ItemKind(review.getItemKind());
-        if (kind.isCapturedWork()
-                || (kind.isRepositoryWork() && (review.getKind() != ReviewKind.TRIAL || !items.isScanScope(kind))))
-            return State.READY;
+        if (kind.isCapturedWork() || kind.isRepositoryWork()) return State.READY;
         var item = items.find(review.getWorkspaceId(), review.getItemId()).orElse(null);
         if (item == null) return State.GONE;
         if (items.toolPaused(item)) return State.LIVE_PAUSED;

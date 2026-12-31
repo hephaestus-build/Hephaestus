@@ -6,6 +6,7 @@ import { GitHubIcon } from "@/stories/tool-marks";
 import { LevelActions } from "./LevelActions";
 
 const showOnly = fn();
+const ask = fn();
 
 const meta = preview.meta({
 	component: LevelActions,
@@ -68,11 +69,19 @@ export const Person = meta.story({
 	},
 });
 
-/** An item has its page. Its own header in the body holds the link to the tool. */
-export const PageOnly = meta.story({
-	args: { work: undefined, only: undefined, tool: undefined, page: <a href="#page" /> },
+/** An item has its page and a question about it. Its own header in the body holds the link to the tool. */
+export const Item = meta.story({
+	args: {
+		onAsk: ask,
+		work: undefined,
+		only: undefined,
+		tool: undefined,
+		page: <a href="#page" />,
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Open as page" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Ask Hephaestus" }));
+		await expect(ask).toHaveBeenCalledOnce();
 	},
 });
 

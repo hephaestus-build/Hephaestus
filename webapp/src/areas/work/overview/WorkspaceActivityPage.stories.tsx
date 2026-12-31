@@ -105,7 +105,6 @@ const meta = preview.meta({
 		onRepoChange: fn(),
 		people: readyPeople(NORMAL_PEOPLE),
 		overview: overviewOf({
-			people: NORMAL_PEOPLE,
 			summary: CHAT_SUMMARY,
 			years: CHAT_YEAR,
 		}),
@@ -119,9 +118,6 @@ const meta = preview.meta({
 		overview: { control: false },
 		listLink: { control: false },
 		table: { control: false },
-		placeLink: { control: false },
-		itemLink: { control: false },
-		placesLink: { control: false },
 	},
 	render: (args, { id }) => (
 		<StatefulPatch
@@ -250,7 +246,6 @@ export const OneTool = meta.story({
 		),
 		facets: { teams: TEAMS, repositories: REPOSITORIES },
 		overview: overviewOf({
-			people: NORMAL_PEOPLE,
 			sources: codeSources.slice(0, 1).map(({ provider }) => ({ provider, people: NORMAL_PEOPLE })),
 		}),
 	},
@@ -280,7 +275,7 @@ export const PartialHistory = meta.story({
 			...NORMAL_PEOPLE,
 			coverage: { since: daysBefore(40), completeRepositories: 1, totalRepositories: 2 },
 		};
-		return { people: readyPeople(people), overview: overviewOf({ people }) };
+		return { people: readyPeople(people), overview: overviewOf({}) };
 	})(),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/^Data since /u)).toBeVisible();
@@ -293,7 +288,7 @@ export const PartialHistory = meta.story({
 export const Empty = meta.story({
 	args: {
 		people: readyPeople(peopleOf([])),
-		overview: overviewOf({ people: peopleOf([]) }),
+		overview: overviewOf({}),
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "Work" })).toBeVisible();
@@ -336,7 +331,7 @@ export const Failed = meta.story({
 /** A read of the charts failed, so some are missing. The page says that, and the table stays. */
 export const OverviewReadFailed = meta.story({
 	args: {
-		overview: overviewOf({ people: NORMAL_PEOPLE }),
+		overview: overviewOf({}),
 		overviewError: { pending: false, onRetry: fn(), error: new Error("Unavailable") },
 	},
 	play: async ({ canvas }) => {

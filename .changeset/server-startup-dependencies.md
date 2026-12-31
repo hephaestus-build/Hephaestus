@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-At startup, the server can prepare data erasure without waiting for services that read scan evidence.
+This change applied only to repository reviews. The release removes them.

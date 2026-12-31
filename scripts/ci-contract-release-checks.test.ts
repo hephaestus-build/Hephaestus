@@ -58,29 +58,33 @@ const BROKE = {
 		"scripts/check-release-sbom.ts",
 		"scripts/generate-release-evidence.ts",
 	],
-	// #4841 confined the file tools to the workspace, and the qualification did not know the new
-	// refusal (#4849).
-	"sandbox-qualification": [
-		"server/application/src/main/resources/agent/pi-agent-sandbox.ts",
-		"server/application/src/main/resources/agent/turn.ts",
-		"server/application/src/test/resources/agent/tool-environment.spec.ts",
-	],
 } as const;
 
-const CHECKS = ["chart-upgrade", "release-evidence", "sandbox-qualification"] as const;
+const CHECKS = ["chart-upgrade", "release-evidence", "runtime-qualification"] as const;
 
 void test("each release-only check is selected by the change that broke it", () => {
 	assert.ok(selects("chart-upgrade", BROKE["chart-upgrade"]));
 	assert.ok(selects("release-evidence", BROKE["release-evidence"]), "#4637");
 	assert.ok(selects("release-evidence", ["scripts/check-release-sbom.ts"]), "#4848");
-	assert.ok(selects("sandbox-qualification", BROKE["sandbox-qualification"]));
-	// The qualification's own corpus and script select it too, and so does the drill for the upgrade.
-	assert.ok(selects("sandbox-qualification", ["scripts/sandbox-security.ts"]));
-	assert.ok(
-		selects("sandbox-qualification", [
-			"server/application/src/test/resources/agent/sandbox-security-fixtures.ts",
-		]),
-	);
+	for (const file of [
+		"runtime/Dockerfile",
+		"runtime/Dockerfile.dockerignore",
+		"runtime/engine.capnp",
+		"runtime/loader.capnp",
+		"runtime/src/engine.ts",
+		"runtime/supervisor.ts",
+		"runtime/build.ts",
+		"runtime/package.json",
+		"package.json",
+		"pnpm-lock.yaml",
+		"pnpm-workspace.yaml",
+		"patches/fix.patch",
+	]) {
+		assert.ok(selects("runtime-image", [file]), file);
+		assert.ok(selects("release-evidence", [file]), file);
+		assert.ok(selects("runtime-qualification", [file]), file);
+	}
+	assert.ok(selects("runtime-qualification", ["scripts/qualify-runtime-image.ts"]));
 	assert.ok(selects("chart-upgrade", ["scripts/chart-upgrade-drill.ts"]));
 });
 
@@ -101,7 +105,7 @@ void test("a selected check runs on the change's own run and feeds the gate", as
 	// A pull request builds this head's images for the chart upgrade and the qualification.
 	for (const name of ["head-images", "images"]) {
 		const expression = String(cicd.getIn(["jobs", "detect-changes", "outputs", name]));
-		for (const check of ["chart-upgrade", "sandbox-qualification"]) {
+		for (const check of ["chart-upgrade", "runtime-qualification"]) {
 			assert.ok(
 				expression.includes(`steps.filter.outputs.${check} == 'true'`),
 				`${name}: ${check}`,
@@ -119,12 +123,12 @@ void test("a selected check runs on the change's own run and feeds the gate", as
 		/needs\.detect-changes\.outputs\.chart-upgrade == 'true'/u,
 	);
 	assert.match(
-		String(cicd.getIn(["jobs", "Sandbox-qualification", "if"])),
-		/needs\.detect-changes\.outputs\.sandbox-qualification == 'true'/u,
+		String(cicd.getIn(["jobs", "Runtime-qualification", "if"])),
+		/needs\.detect-changes\.outputs\.runtime-qualification == 'true'/u,
 	);
 	const needs = cicd.getIn(["jobs", "all-ci-passed", "needs"]);
 	assert.ok(isSeq(needs));
-	for (const name of ["Chart-upgrade", "Sandbox-qualification", "Release-preflight"]) {
+	for (const name of ["Chart-upgrade", "Runtime-qualification", "Release-preflight"]) {
 		assert.ok(needs.items.map(String).includes(name), `the gate needs ${name}`);
 	}
 	// CI/CD is the one place a change runs the drill, so the drill's own pull request trigger is gone.
@@ -156,7 +160,7 @@ async function gateFails(
 				"rename-only": "false",
 				"release-preflight": "false",
 				"chart-upgrade": "false",
-				"sandbox-qualification": "false",
+				"runtime-qualification": "false",
 				"advisory-snapshot": "false",
 				images: "true",
 				draft: "false",
@@ -202,7 +206,7 @@ void test("a merge group fails when a stage that its change selects was skipped"
 // The scan and the signature run beside the tests of an image. So the gate asks for both stages itself, also
 // when every test passed.
 void test("an image that is built but not scanned and signed fails the gate, and so does one that is not built", async () => {
-	for (const image of ["server-image", "agent-images", "postgres-image", "docker-config"]) {
+	for (const image of ["server-image", "runtime-image", "postgres-image", "docker-config"]) {
 		const selected = { [image]: "true" };
 		assert.equal(await gateFails({}, selected, "merge_group"), false, image);
 		for (const result of ["skipped", "failure", "cancelled"]) {
@@ -238,7 +242,7 @@ void test("a selected release check that did not pass fails the gate, a skipped 
 			`chart ${result}`,
 		);
 		assert.ok(
-			await gateFails({ "Sandbox-qualification": result }, { "sandbox-qualification": "true" }),
+			await gateFails({ "Runtime-qualification": result }, { "runtime-qualification": "true" }),
 			`qualification ${result}`,
 		);
 		// A manual run may ask for the preflight, which then holds the only scan of its images.
@@ -274,9 +278,9 @@ void test("a selected release check that did not pass fails the gate, a skipped 
 				Docker: "skipped",
 				Kubernetes: "skipped",
 				"Chart-upgrade": "skipped",
-				"Sandbox-qualification": "skipped",
+				"Runtime-qualification": "skipped",
 			},
-			{ kubernetes: "true", "chart-upgrade": "true", "sandbox-qualification": "true" },
+			{ kubernetes: "true", "chart-upgrade": "true", "runtime-qualification": "true" },
 		),
 		false,
 	);
@@ -292,17 +296,17 @@ void test("a selected release check that did not pass fails the gate, a skipped 
 		await gateFails(
 			{
 				"Chart-upgrade": "skipped",
-				"Sandbox-qualification": "skipped",
+				"Runtime-qualification": "skipped",
 				"Release-preflight": "skipped",
 			},
 			{},
 		),
 		false,
 	);
-	// A run that generates release evidence qualifies the sandbox on the same images.
+	// A run that generates release evidence qualifies the runtime on the same digest.
 	assert.ok(
 		await gateFails(
-			{ "Sandbox-qualification": "skipped" },
+			{ "Runtime-qualification": "skipped" },
 			{ "release-preflight": "true" },
 			"merge_group",
 		),

@@ -2,7 +2,10 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { openSubject } from "@/areas/mentor/lib/question-subject";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { openConversationPanel } from "@/test/open-conversation-panel";
+import { toWire } from "@/test/to-wire";
 
 import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { currentUser } from "@/mocks/fixtures/auth";
@@ -65,6 +68,7 @@ function mockWorkspace({
 			HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 		),
 		http.get("*/workspaces/:workspaceSlug/onboarding/me", () => HttpResponse.json(onboarding)),
+		http.get("*/workspaces/:workspaceSlug/my-reviews", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/:workspaceSlug/practices/standings", () =>
 			HttpResponse.json([focusedChanges]),
 		),
@@ -194,20 +198,19 @@ describe("Ask Hephaestus from the search", () => {
 		expect(conversation.submissions).toStrictEqual([]);
 	});
 
-	it("appends to the open panel, focuses the draft and keeps the page excluded", async () => {
+	it("appends to the open panel, focuses the draft and keeps the open work excluded", async () => {
 		const conversation = mockWorkspace();
 		const user = userEvent.setup();
+		onTestFinished(openSubject("acme", { about: { itemId: "18" }, label: "#18" }));
 		renderRouteAtWithRouter("/w/acme/people");
 		await openConversationPanel(user);
 		await user.type(
 			await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
 			"About my review:",
 		);
-		screen.getByText("From People");
-		await user.click(
-			screen.getByRole("button", { name: "Do not send this page with your message" }),
-		);
-		expect(screen.queryByText("From People")).toBeNull();
+		screen.getByText("About #18");
+		await user.click(screen.getByRole("button", { name: "Do not ask about this work" }));
+		expect(screen.queryByText("About #18")).toBeNull();
 		// Search gives focus back to the control that had it. The question then still takes it to the draft.
 		screen.getByRole("button", { name: "Close Ask Hephaestus" }).focus();
 
@@ -222,7 +225,7 @@ describe("Ask Hephaestus from the search", () => {
 		);
 		const composer = screen.getByRole("textbox", { name: "Message Hephaestus" });
 		await waitFor(() => expect(document.activeElement).toBe(composer));
-		expect(screen.queryByText("From People")).toBeNull();
+		expect(screen.queryByText("About #18")).toBeNull();
 		expect(conversation.submissions).toStrictEqual([]);
 	});
 
@@ -443,4 +446,46 @@ describe("Ask Hephaestus in the search without an AI choice that answers", () =>
 			expect(writes).toStrictEqual([]);
 		},
 	);
+});
+
+it("opens a matching personal review over the current workspace page", async () => {
+	mockWorkspace({ practicesEnabled: true });
+	const reviewId = "6c2a1585-8d81-46d4-b8f4-224736b680d7";
+	const reference = exampleReference({
+		provider: "GITHUB",
+		kind: "scm.pull_request",
+		id: "42",
+		title: "Retry a timed out payment",
+		path: "acme/api",
+	});
+	server.use(
+		http.get("*/workspaces/acme/practices/reviewed", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/practice-groups/standings", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/my-reviews", () =>
+			HttpResponse.json({
+				content: [
+					{
+						reviewId,
+						itemId: "42",
+						createdAt: "2026-03-21T08:20:00Z",
+						reference: toWire(reference),
+						status: "COMPLETE",
+					},
+				],
+			}),
+		),
+		http.get("*/workspaces/acme/teams", () => new HttpResponse(null, { status: 503 })),
+		http.get("*/workspaces/acme/my-reviews/:id", () => new HttpResponse(null, { status: 404 })),
+		http.get("*/workspaces/acme/practice-profile/*", () => new HttpResponse(null, { status: 404 })),
+	);
+	const user = userEvent.setup();
+	const { router } = renderRouteAtWithRouter("/w/acme/people");
+	await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
+	await user.type(await openPalette(), "payment");
+	const matches = await screen.findByRole("group", { name: "My reviews" }, ROUTE_RENDER_WAIT);
+	await user.click(within(matches).getByRole("option", { name: /payment/iu }));
+	await waitFor(() =>
+		expect(router.state.location.maskedLocation?.pathname).toBe(`/w/acme/reviews/${reviewId}`),
+	);
+	expect(router.state.location.pathname).toBe("/w/acme/people");
 });

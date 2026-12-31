@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
@@ -10,23 +11,31 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository.
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Keyset-paged work for the Activity and Workspace activity pages. */
+/**
+ * Keyset-paged work for the Activity and Workspace activity pages. The pages are read in one snapshot. The reader's
+ * reviews are added after it, because that read can ask the tools of the work.
+ */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -38,28 +47,43 @@ public class ActivityService {
     private final ActivityWorkAssembler workAssembler;
     private final ActivityPeopleService people;
     private final ActivityPeopleQueryRepository peopleQueries;
+    private final ActivityOutcomes outcomes;
+    private final Snapshot snapshot;
     private final Clock clock;
 
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Component
+    @ConditionalOnServerRole
+    static class Snapshot {
+        @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+        public <T> T read(Supplier<T> read) {
+            return read.get();
+        }
+    }
+
+    @Transactional(propagation = Propagation.NEVER)
     public CursorPageDTO<ActivityWorkDTO> ownWork(
             long workspaceId,
             ActivityPeopleRangeParams params,
             @Nullable String team,
             Set<String> repositoryKeys,
             ActivityWorkFilterParams page) {
-        var scope = ownScope(workspaceId, team, repositoryKeys);
-        return work(scope, page.range(params, clock, () -> peopleQueries.findEarliest(scope)), page, true);
+        return withOutcomes(workspaceId, snapshot.read(() -> {
+            var scope = ownScope(workspaceId, team, repositoryKeys);
+            return work(scope, page.range(params, clock, () -> peopleQueries.findEarliest(scope)), page);
+        }));
     }
 
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Transactional(propagation = Propagation.NEVER)
     public ActivityWorkListDTO ownWorkList(
             long workspaceId,
             ActivityPeopleRangeParams params,
             @Nullable String team,
             Set<String> repositoryKeys,
             @Nullable Set<ActivityKind> kinds) {
-        var scope = ownScope(workspaceId, team, repositoryKeys);
-        return workList(scope, params.resolve(clock, () -> peopleQueries.findEarliest(scope)), kinds, true);
+        return withOutcomes(workspaceId, snapshot.read(() -> {
+            var scope = ownScope(workspaceId, team, repositoryKeys);
+            return workList(scope, params.resolve(clock, () -> peopleQueries.findEarliest(scope)), kinds);
+        }));
     }
 
     /** The combined page orders ties by admitted item id. The ledger orders them by mirror group. */
@@ -135,11 +159,8 @@ public class ActivityService {
                         .encode();
         var selected = new TreeSet<>(SOURCE_ORDER);
         do {
-            var batch = work(
-                    scope,
-                    query.range(),
-                    new ActivityWorkFilterParams(null, cursor, Math.max(query.limit(), 30)),
-                    false);
+            var batch =
+                    work(scope, query.range(), new ActivityWorkFilterParams(null, cursor, Math.max(query.limit(), 30)));
             for (var row : batch.content()) {
                 var at = row.lastOccurredAt();
                 if (selected.size() == query.limit()
@@ -177,7 +198,7 @@ public class ActivityService {
         return people.filters(workspaceId).all();
     }
 
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Transactional(propagation = Propagation.NEVER)
     public CursorPageDTO<ActivityWorkDTO> personWork(
             long workspaceId,
             long userId,
@@ -185,16 +206,13 @@ public class ActivityService {
             @Nullable String team,
             Set<String> repositoryKeys,
             ActivityWorkFilterParams page) {
-        var scope = personScope(workspaceScope(workspaceId, team, repositoryKeys), userId);
-        return work(
-                scope,
-                page.range(params, clock, () -> peopleQueries.findEarliest(scope)),
-                page,
-                CurrentScmIdentityHolder.getAccountActorIds().contains(userId));
+        var rows = snapshot.read(
+                () -> personPage(personScope(workspaceScope(workspaceId, team, repositoryKeys), userId), params, page));
+        return isReader(userId) ? withOutcomes(workspaceId, rows) : rows;
     }
 
     /** All of a person's work in the range at once. */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Transactional(propagation = Propagation.NEVER)
     public ActivityWorkListDTO personWorkList(
             long workspaceId,
             long userId,
@@ -202,21 +220,26 @@ public class ActivityService {
             @Nullable String team,
             Set<String> repositoryKeys,
             @Nullable Set<ActivityKind> kinds) {
-        var scope = personScope(workspaceScope(workspaceId, team, repositoryKeys), userId);
-        return workList(
-                scope,
-                params.resolve(clock, () -> peopleQueries.findEarliest(scope)),
-                kinds,
-                CurrentScmIdentityHolder.getAccountActorIds().contains(userId));
+        var list = snapshot.read(() -> {
+            var scope = personScope(workspaceScope(workspaceId, team, repositoryKeys), userId);
+            return workList(scope, params.resolve(clock, () -> peopleQueries.findEarliest(scope)), kinds);
+        });
+        return isReader(userId) ? withOutcomes(workspaceId, list) : list;
+    }
+
+    private CursorPageDTO<ActivityWorkDTO> personPage(
+            ActivityScope person, ActivityPeopleRangeParams params, ActivityWorkFilterParams page) {
+        return work(person, page.range(params, clock, () -> peopleQueries.findEarliest(person)), page);
+    }
+
+    /** Reviews never join a list of one other person's work. */
+    private static boolean isReader(long userId) {
+        return CurrentScmIdentityHolder.getAccountActorIds().contains(userId);
     }
 
     private ActivityScope personScope(ActivityScope selected, long userId) {
         long workspaceId = selected.workspaceId();
-        peopleQueries.contributor(
-                selected.page(references.page(workspaceId)),
-                selected,
-                userId,
-                CurrentScmIdentityHolder.getAccountActorIds().contains(userId));
+        peopleQueries.contributor(selected.page(references.page(workspaceId)), selected, userId, isReader(userId));
         return selected.of(Set.of(userId));
     }
 
@@ -224,7 +247,7 @@ public class ActivityService {
      * One page of activity grouped by the pull request or issue it happened on, latest first, starting after the
      * page's cursor.
      */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Transactional(propagation = Propagation.NEVER)
     public CursorPageDTO<ActivityWorkDTO> work(
             long workspaceId,
             @Nullable String login,
@@ -232,35 +255,66 @@ public class ActivityService {
             Set<String> repositoryKeys,
             ActivityPeopleRangeParams params,
             ActivityWorkFilterParams page) {
-        var scope = login == null && allSources(team, repositoryKeys)
-                ? allReadable(workspaceId)
-                : workspaceScope(workspaceId, team, repositoryKeys);
         if (login != null) {
-            long userId = scopes.member(scope, login).getId();
-            var person = personScope(scope, userId);
-            return work(
-                    person,
-                    page.range(params, clock, () -> peopleQueries.findEarliest(person)),
-                    page,
-                    CurrentScmIdentityHolder.getAccountActorIds().contains(userId));
+            var ofPerson = snapshot.read(() -> {
+                var scope = workspaceScope(workspaceId, team, repositoryKeys);
+                long userId = scopes.member(scope, login).getId();
+                return new PersonPage(userId, personPage(personScope(scope, userId), params, page));
+            });
+            return isReader(ofPerson.userId()) ? withOutcomes(workspaceId, ofPerson.rows()) : ofPerson.rows();
         }
-        var range = page.range(params, clock, () -> peopleQueries.findEarliest(scope));
-        return work(scope.of(actors(scope, range)), range, page, true);
+        return withOutcomes(workspaceId, snapshot.read(() -> {
+            var scope = selectedScope(workspaceId, team, repositoryKeys);
+            var range = page.range(params, clock, () -> peopleQueries.findEarliest(scope));
+            return work(scope.of(actors(scope, range)), range, page);
+        }));
     }
 
+    private record PersonPage(long userId, CursorPageDTO<ActivityWorkDTO> rows) {}
+
     /** All work of the workspace or the team in the range at once. */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Transactional(propagation = Propagation.NEVER)
     public ActivityWorkListDTO workList(
             long workspaceId,
             @Nullable String team,
             Set<String> repositoryKeys,
             ActivityPeopleRangeParams params,
             @Nullable Set<ActivityKind> kinds) {
-        var scope = allSources(team, repositoryKeys)
+        return withOutcomes(workspaceId, snapshot.read(() -> {
+            var scope = selectedScope(workspaceId, team, repositoryKeys);
+            var range = params.resolve(clock, () -> peopleQueries.findEarliest(scope));
+            return workList(scope.of(actors(scope, range)), range, kinds);
+        }));
+    }
+
+    private CursorPageDTO<ActivityWorkDTO> withOutcomes(long workspaceId, CursorPageDTO<ActivityWorkDTO> page) {
+        return new CursorPageDTO<>(withOutcomes(workspaceId, page.content()), page.nextCursor());
+    }
+
+    private ActivityWorkListDTO withOutcomes(long workspaceId, ActivityWorkListDTO list) {
+        return new ActivityWorkListDTO(
+                list.from(), list.to(), list.coverage(), list.tooLong(), withOutcomes(workspaceId, list.content()));
+    }
+
+    private List<ActivityWorkDTO> withOutcomes(long workspaceId, List<ActivityWorkDTO> rows) {
+        var items = rows.stream()
+                .map(ActivityWorkDTO::itemId)
+                .filter(Objects::nonNull)
+                .map(Long::valueOf)
+                .toList();
+        if (items.isEmpty()) return rows;
+        var reviews = SecurityUtils.getCurrentAccountId()
+                .map(reader -> outcomes.forReader(workspaceId, reader, items))
+                .orElseGet(Map::of);
+        return rows.stream()
+                .map(row -> row.itemId() == null ? row : row.withOutcome(reviews.get(Long.valueOf(row.itemId()))))
+                .toList();
+    }
+
+    private ActivityScope selectedScope(long workspaceId, @Nullable String team, Set<String> repositoryKeys) {
+        return allSources(team, repositoryKeys)
                 ? allReadable(workspaceId)
                 : workspaceScope(workspaceId, team, repositoryKeys);
-        var range = params.resolve(clock, () -> peopleQueries.findEarliest(scope));
-        return workList(scope.of(actors(scope, range)), range, kinds, true);
     }
 
     private ActivityScope workspaceScope(long workspaceId, @Nullable String team, Set<String> repositoryKeys) {
@@ -271,17 +325,14 @@ public class ActivityService {
         return Set.copyOf(peopleQueries.findActorIds(scope, range));
     }
 
-    private ActivityWorkListDTO workList(
-            ActivityScope scope, TimeRange range, @Nullable Set<ActivityKind> kinds, boolean includeOwnOutcomes) {
-        var list = work(
-                scope, range, new ActivityWorkFilterParams(kinds, null, ActivityWorkListDTO.LIMIT), includeOwnOutcomes);
+    private ActivityWorkListDTO workList(ActivityScope scope, TimeRange range, @Nullable Set<ActivityKind> kinds) {
+        var list = work(scope, range, new ActivityWorkFilterParams(kinds, null, ActivityWorkListDTO.LIMIT));
         boolean tooLong = list.nextCursor() != null;
         return new ActivityWorkListDTO(
                 range.from(), range.to(), peopleQueries.coverage(scope), tooLong, tooLong ? List.of() : list.content());
     }
 
-    private CursorPageDTO<ActivityWorkDTO> work(
-            ActivityScope scope, TimeRange range, ActivityWorkFilterParams page, boolean includeOwnOutcomes) {
+    private CursorPageDTO<ActivityWorkDTO> work(ActivityScope scope, TimeRange range, ActivityWorkFilterParams page) {
         ActivityWorkCursor after = page.position(range);
         if (scope.actorIds().isEmpty() || scope.imports().isEmpty()) {
             return CursorPageDTO.empty();
@@ -301,8 +352,8 @@ public class ActivityService {
                 workAssembler.assemble(
                         scope,
                         content,
-                        recent.stream().collect(Collectors.groupingBy(ActivityQueryRepository.Occurrence::getGroupKey)),
-                        includeOwnOutcomes),
+                        recent.stream()
+                                .collect(Collectors.groupingBy(ActivityQueryRepository.Occurrence::getGroupKey))),
                 hasNext ? ActivityWorkCursor.after(range, content.getLast()).encode() : null);
     }
 }

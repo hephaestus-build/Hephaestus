@@ -7,7 +7,6 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.WorkspacePurgeAdmission;
-import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -127,7 +126,6 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // ServerSchedulingConfig silences the @Scheduled tick off-server, but an ungated BEAN still
             // registers its gauges — permanent zeros in agent.run.* / conversation.in_flight.* from pods that
             // never sample. Gate the bean, not just the tick.
-            Map.entry("de.tum.cit.aet.hephaestus.agentruns.run.AgentRunSampler", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.platform.persistence.WalArchiveMonitor", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
@@ -179,9 +177,6 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackService",
-                    RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnQueueSampler",
                     RuntimeRole.SERVER_PROPERTY),
             // The config-audit viewer and retention sweep are server-only; the recorder deliberately is
             // not, because every role writes to the trail.
@@ -247,37 +242,6 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     RuntimeRole.SERVER_PROPERTY));
 
     /**
-     * The agent runtime: the sandboxes, their gateway, the LLM proxy (ADR 0006: it runs beside the sandboxes, on the
-     * server, and only there) and the conversation turns that every server hands to the conversation loop. Each runs
-     * only on a server with agent jobs on.
-     */
-    private static final List<String> EXPECTED_AGENT_RUNTIME = List.of(
-            "de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatchConfiguration",
-            "de.tum.cit.aet.hephaestus.agentruns.sandbox.kubernetes.KubernetesSandboxConfiguration",
-            "de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxRuntimeConfiguration",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnConfiguration",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnSandboxRunKind",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnContexts",
-            "de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenConfiguration",
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController",
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxySecurityConfig",
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting",
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyCallLedger");
-
-    @Test
-    void expectedAgentRuntimeGatesArePresent() {
-        AllowlistEntries.assertEachNamesAClass("EXPECTED_AGENT_RUNTIME", EXPECTED_AGENT_RUNTIME, classes);
-        List<String> ungated = classes.stream()
-                .filter(c -> EXPECTED_AGENT_RUNTIME.contains(c.getFullName()))
-                .filter(c -> !c.isAnnotatedWith(ConditionalOnAgentRuntime.class))
-                .map(JavaClass::getFullName)
-                .toList();
-        assertThat(ungated).as("must be gated by @ConditionalOnAgentRuntime").isEmpty();
-    }
-
-    /**
      * Beans that must wire <em>unconditionally</em> (no {@code @ConditionalOnProperty}): Hephaestus is
      * offered to every member of an active workspace, and whether it can answer is the workspace's
      * conversation model binding in the DB, not a capability flag.
@@ -285,7 +249,6 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
     private static final List<String> UNCONDITIONAL_CONVERSATION_BEANS = List.of(
             "de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission",
             "de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter",
             "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService");
 
     @Test
@@ -309,15 +272,13 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * A role gate is written once, as {@code @ConditionalOnServerRole} or {@code @ConditionalOnAgentRuntime}, so its default cannot be dropped on one bean. A further condition sits
+     * A role gate is written once, as {@code @ConditionalOnServerRole}, so its default cannot be dropped on one bean. A further condition sits
      * beside the composed annotation, since Boot requires every property condition on an element to match. The
-     * exceptions are the composed annotations themselves. Each exception must still carry an inline gate, so one that
-     * no longer needs exempting fails here.
+     * only exception is the composed annotation itself, which must still carry an inline gate.
      */
     @Test
     void runtimeRoleGatesUseTheComposedAnnotations() {
-        Set<String> exceptions =
-                Set.of(ConditionalOnServerRole.class.getName(), ConditionalOnAgentRuntime.class.getName());
+        Set<String> exceptions = Set.of(ConditionalOnServerRole.class.getName());
         List<String> gated = classes.stream()
                 .filter(c -> c.getFullName().startsWith("de.tum.cit.aet.hephaestus."))
                 .flatMap(c -> Stream.concat(
@@ -333,7 +294,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                 .as("Every exemption still carries an inline role gate; remove one that no longer does")
                 .containsAll(exceptions);
         assertThat(gated.stream().filter(element -> !exceptions.contains(element)))
-                .as("Gate on @ConditionalOnServerRole or @ConditionalOnAgentRuntime, not on "
+                .as("Gate on @ConditionalOnServerRole, not on "
                         + "a property condition or expression naming a RuntimeRole property")
                 .isEmpty();
     }
@@ -487,36 +448,11 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
      * @EnableScheduling lives on the SERVER-gated ServerSchedulingConfig, so off-server no @Scheduled
      * method fires, gated or not; the gate protects bean-construction side effects (meter
      * registration), not the tick. Every formulation of the rule needs an exemption list as long as
-     * EXPECTED_GATES: @Bean-built sandbox classes that Spring never evaluates @ConditionalOnProperty on,
+     * EXPECTED_GATES: @Bean-built classes that Spring never evaluates @ConditionalOnProperty on,
      * @Service classes whose schedule is secondary to their API (gating those deletes the service from
      * pods that call its other methods), and the rate-limit trackers, which must observe limits on
      * whichever role makes the API call.
      */
-
-    @Test
-    void noBeanIsGatedOnTheRetiredSandboxEnabledFlag() {
-        // The Kubernetes sandbox is the agent runtime and Hephaestus is always offered, so no capability flag may
-        // gate either, through @ConditionalOnProperty or @ConditionalOnExpression.
-        List<String> violations = classes.stream()
-                .filter(c -> c.getFullName().startsWith("de.tum.cit.aet.hephaestus."))
-                .filter(clazz -> referencesRetiredSandboxFlag(clazz))
-                .map(JavaClass::getFullName)
-                .collect(Collectors.toList());
-
-        assertThat(violations)
-                .as("No bean may be gated on the retired hephaestus.sandbox.enabled flag")
-                .isEmpty();
-    }
-
-    private static boolean referencesRetiredSandboxFlag(JavaClass clazz) {
-        boolean viaProperty = conditionalOnPropertyAnnotations(clazz)
-                .map(ann -> new ConditionalRef(clazz, ann))
-                .anyMatch(ref -> ref.propertyNames().anyMatch(name -> name.equals("hephaestus.sandbox.enabled")));
-        if (viaProperty) {
-            return true;
-        }
-        return expressions(clazz).anyMatch(expr -> expr.contains("hephaestus.sandbox.enabled"));
-    }
 
     private static boolean hasInlineRoleGate(HasAnnotations<?> element) {
         return expressions(element).anyMatch(expr -> expr.contains(RuntimeRole.PROPERTY_PREFIX))
@@ -533,8 +469,9 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                 .map(ann -> String.valueOf(ann.getProperties().get("value")));
     }
 
+    /** The flag of a role. The other properties below the prefix say where the agent runtime is, and have no default. */
     private static boolean isRoleProperty(String name) {
-        return name.startsWith(RuntimeRole.PROPERTY_PREFIX);
+        return name.startsWith(RuntimeRole.PROPERTY_PREFIX) && name.endsWith(".enabled");
     }
 
     /**

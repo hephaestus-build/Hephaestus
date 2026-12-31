@@ -72,7 +72,7 @@ public interface ReviewPracticeQueries {
         }
     }
 
-    /** Scans and standings consider every practice in use, including stopped ones and those with feedback off. */
+    /** Standings consider every practice in use, including stopped ones and those with feedback off. */
     List<PracticeFacts> inUse(long workspaceId);
 
     /** An item review can select only practices for its kind. */

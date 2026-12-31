@@ -1,27 +1,19 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -31,11 +23,9 @@ import org.junit.jupiter.api.Test;
 
 class ReviewUsageBulkReadTest extends BaseUnitTest {
     private static final long WORKSPACE = 7;
-    private final ReviewRuntimeRepository runtime = mock(ReviewRuntimeRepository.class);
-    private final AgentRuns runs = mock(AgentRuns.class);
     private final RunModelUsage modelUsage = mock(RunModelUsage.class);
-    private final ReviewRuntimeQueryAdapter adapter = new ReviewRuntimeQueryAdapter(
-            mock(ReviewJobRepository.class), runtime, runs, modelUsage, mock(ReviewTimingFactsQuery.class));
+    private final ReviewRuntimeQueryAdapter adapter =
+            new ReviewRuntimeQueryAdapter(mock(RunStatistics.class), modelUsage, mock(ReviewTimingFactsQuery.class));
 
     @Test
     void shouldKeepEveryAttemptAndUnknownPricingWithoutCountingReasoningTwice() {
@@ -102,11 +92,11 @@ class ReviewUsageBulkReadTest extends BaseUnitTest {
     @Test
     void shouldNotReadTheLedgerWhenNoReviewsWereRequested() {
         assertThat(adapter.usageByReview(WORKSPACE, Set.of())).isEmpty();
-        verifyNoInteractions(runtime, modelUsage);
+        verifyNoInteractions(modelUsage);
     }
 
     @Test
-    void shouldListAClaimWithoutCallsInTheDatabasesOrderOfJobsAndAttempts() {
+    void shouldListTheAttemptsInTheDatabasesOrderOfSourcesAndAttempts() {
         var review = UUID.randomUUID();
         var early = UUID.fromString("10000000-0000-0000-0000-000000000000");
         // Java compares the halves of a UUID as signed numbers, so it puts this one first.
@@ -115,31 +105,8 @@ class ReviewUsageBulkReadTest extends BaseUnitTest {
         var other = attempt(early, 2, 1, 10, 5, 0, BigDecimal.ONE, UsagePricingState.PRICED);
         when(modelUsage.reviewUsage(WORKSPACE, Set.of(review)))
                 .thenReturn(called(review, List.of(other, first)).toList());
-        var runId = UUID.randomUUID();
-        when(runtime.currentRuns(eq(WORKSPACE), any()))
-                .thenReturn(List.of(new ReviewRuntimeRepository.RunOfJob(review, late, runId)));
-        when(runs.facts(WORKSPACE, List.of(runId)))
-                .thenReturn(Map.of(
-                        runId,
-                        new AgentRunFacts(
-                                runId,
-                                AgentRunKind.REVIEW,
-                                AgentRunBand.BATCH,
-                                "review:" + review,
-                                AgentRunState.LEASED,
-                                ReviewRunKind.epoch(1),
-                                1,
-                                Instant.EPOCH,
-                                null,
-                                null,
-                                Instant.EPOCH,
-                                Instant.EPOCH)));
 
-        assertThat(adapter.usage(WORKSPACE, review).attempts())
-                .containsExactly(
-                        other,
-                        first,
-                        attempt(late, 1, 0, 0, 0, 0, new BigDecimal("0.000000"), UsagePricingState.NO_CHARGE));
+        assertThat(adapter.usage(WORKSPACE, review).attempts()).containsExactly(other, first);
     }
 
     private static Stream<ReviewCallUsage> called(UUID review, List<ReviewUsageAttempt> attempts) {

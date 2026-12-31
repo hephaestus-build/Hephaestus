@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRunnerProfile;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnswerUses.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnswerUses.ToolUse;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationUsedSourceDTO.ContextDocument;
@@ -36,7 +35,7 @@ class ConversationAnswerUsesTest {
                 .map(use -> new Outcome(use.callId(), use.tool(), false, false))
                 .toList();
 
-        var used = ConversationAnswerUses.of(true, uses, outcomes, true, true, List.of());
+        var used = ConversationAnswerUses.of(true, uses, outcomes, true, List.of());
 
         assertThat(used.recorded()).isTrue();
         assertThat(used.read())
@@ -48,7 +47,6 @@ class ConversationAnswerUsesTest {
                         new ConversationUsedSourceDTO(Kind.CONVERSATION_SEARCH, null, 2));
         assertThat(used.couldNotCheck()).isEmpty();
         assertThat(used.cited()).isTrue();
-        assertThat(used.askedFromPage()).isTrue();
         assertThat(used.toString())
                 .doesNotContain("acme")
                 .doesNotContain("repos/")
@@ -60,7 +58,7 @@ class ConversationAnswerUsesTest {
         var uses = List.of(new ToolUse("1", "read", "INDEX.md"), new ToolUse("2", "read", "inputs/../INDEX.md"));
         var outcomes = List.of(new Outcome("1", "read", false, false), new Outcome("2", "read", false, false));
 
-        var used = ConversationAnswerUses.of(true, uses, outcomes, false, false, List.of());
+        var used = ConversationAnswerUses.of(true, uses, outcomes, false, List.of());
 
         assertThat(used.read()).containsExactly(new ConversationUsedSourceDTO(Kind.FILES, null, 1));
     }
@@ -72,12 +70,12 @@ class ConversationAnswerUsesTest {
                 new ToolUse("2", "read", "@INDEX.md"),
                 new ToolUse("3", "read", "@/workspace/work/INDEX.md"),
                 new ToolUse("4", "read", "~/notes.md"),
-                new ToolUse("5", "read", PiRunnerProfile.AGENT_HOME + "/notes.md"));
+                new ToolUse("5", "read", "/tmp/home/notes.md"));
         var outcomes = uses.stream()
                 .map(use -> new Outcome(use.callId(), use.tool(), false, false))
                 .toList();
 
-        var used = ConversationAnswerUses.of(true, uses, outcomes, false, false, List.of());
+        var used = ConversationAnswerUses.of(true, uses, outcomes, false, List.of());
 
         assertThat(used.read()).containsExactly(new ConversationUsedSourceDTO(Kind.FILES, null, 2));
     }
@@ -94,7 +92,6 @@ class ConversationAnswerUsesTest {
                         new Outcome("1", "search_conversation", false, true),
                         new Outcome("2", "search_conversation", true, true)),
                 false,
-                false,
                 List.of());
 
         assertThat(used.read()).isEmpty();
@@ -106,7 +103,7 @@ class ConversationAnswerUsesTest {
         var uses = List.of(new ToolUse("read", "read", "inputs/context/missing.json"));
 
         var used = ConversationAnswerUses.of(
-                true, uses, List.of(new Outcome("read", "read", true, false)), false, false, List.of());
+                true, uses, List.of(new Outcome("read", "read", true, false)), false, List.of());
 
         assertThat(used.read()).isEmpty();
         assertThat(used.couldNotCheck()).containsExactly(new ConversationUsedSourceDTO(Kind.CONTEXT_DOCUMENT, null, 1));
@@ -124,7 +121,6 @@ class ConversationAnswerUsesTest {
                 uses,
                 List.of(new Outcome("1", "load_context", true, false), new Outcome("2", "read", false, false)),
                 false,
-                false,
                 List.of());
 
         assertThat(used.read())
@@ -141,7 +137,7 @@ class ConversationAnswerUsesTest {
         var uses = List.of(new ToolUse("1", "read", "inputs/context/user.json"));
 
         var used = ConversationAnswerUses.of(
-                true, uses, List.of(new Outcome("1", "bash", false, false)), false, false, List.of());
+                true, uses, List.of(new Outcome("1", "bash", false, false)), false, List.of());
 
         assertThat(used.read()).isEmpty();
         assertThat(used.couldNotCheck())
@@ -155,7 +151,6 @@ class ConversationAnswerUsesTest {
                 List.of(new ToolUse("1", "read", "inputs/context/user.json")),
                 List.of(),
                 true,
-                false,
                 List.of(new Source(AnswerSourceKind.GOAL, true)));
 
         assertThat(used.recorded()).isFalse();
@@ -172,7 +167,6 @@ class ConversationAnswerUsesTest {
                 List.of(),
                 List.of(),
                 false,
-                false,
                 List.of(
                         new Source(AnswerSourceKind.WORK_ITEM, true),
                         new Source(AnswerSourceKind.GOAL, false),
@@ -187,7 +181,7 @@ class ConversationAnswerUsesTest {
 
     @Test
     void shouldListNoSourceWhenTheAttemptRecordedNone() {
-        assertThat(ConversationAnswerUses.of(true, List.of(), List.of(), false, false, List.of())
+        assertThat(ConversationAnswerUses.of(true, List.of(), List.of(), false, List.of())
                         .refs())
                 .isEmpty();
     }

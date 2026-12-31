@@ -127,23 +127,6 @@ export const issueRecordSchema = z.object({
 	assignees: z.array(z.string()),
 });
 
-export const repositoryRecordSchema = z.strictObject({
-	repositoryId: z.string().regex(/^[1-9][0-9]*$/u),
-	providerId: z.string().regex(/^[1-9][0-9]*$/u),
-	commitId: z.string().regex(COMMIT),
-});
-export const fileRecordSchema = z.strictObject({
-	repositoryId: z.string().regex(/^[1-9][0-9]*$/u),
-	providerId: z.string().regex(/^[1-9][0-9]*$/u),
-	path: z.string().min(1).max(4096),
-	blobId: z.string().regex(COMMIT),
-	commitId: z.string().regex(COMMIT),
-});
-export type ScmFileRecord = z.infer<typeof fileRecordSchema>;
-
 export const pull_request = { file: "metadata.json", schema: pullRequestRecordSchema };
 export const pull_request_review = pull_request;
 export const issue = { file: "metadata.json", schema: issueRecordSchema };
-// A scan gives each file its own frozen record. The metadata in the shared tree describes the repository.
-export const file = { file: null, schema: fileRecordSchema };
-export const repository = { file: "item.json", schema: repositoryRecordSchema };

@@ -14,15 +14,15 @@ const ARM_DIGEST = `sha256:${"b".repeat(64)}`;
 void describe("planSubjects", () => {
 	void test("names every inventory image at the requested registry and tag", () => {
 		const subjects = planSubjects(
-			{ images: ["agent", "postgres"] },
+			{ images: ["runtime", "postgres"] },
 			"ghcr.io/hephaestus-build",
 			"main",
 		);
 		assert.deepEqual(subjects, [
 			{
-				image: "agent",
-				reference: "ghcr.io/hephaestus-build/agent:main",
-				repository: "ghcr.io/hephaestus-build/agent",
+				image: "runtime",
+				reference: "ghcr.io/hephaestus-build/runtime:main",
+				repository: "ghcr.io/hephaestus-build/runtime",
 			},
 			{
 				image: "postgres",
@@ -39,8 +39,8 @@ void describe("planSubjects", () => {
 		// not built here and have no `:main` tag, so they are scanned by their pinned digest in
 		// scan-upstream-images.ts instead.
 		assert.deepEqual(subjects.map((subject) => subject.image).toSorted(), [
-			"agent",
 			"postgres",
+			"runtime",
 			"server",
 		]);
 	});

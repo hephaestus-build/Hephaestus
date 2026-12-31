@@ -20,10 +20,7 @@ This page lists the fields and the events.
 | `context.event.name`                              | Stable name on structured application events. Do not parse the message to identify these events  |
 | `trace.id`, `span.id`                             | The active trace scope, when there is one: the W3C trace ID and span ID, as ECS names them        |
 | `context.job.id`, `context.workspace.id`          | Thread-scoped context, when available                                                            |
-| `context.run.id`, `context.run.epoch`, `context.subject.key` | The [agent run](#agent-run-and-outbox-events) whose holder writes the record, the epoch of its claim, and its subject, such as `review:<id>`. Two records of one run with different epochs come from different claims |
-| `context.sandbox.name`                            | The agent sandbox that made a gateway request: its claim, Sandbox and Pod name. Each gateway request also names its subject, workspace and review when its subject is a review. A request for one run also names `run.id` and `run.epoch`, after the gateway checks that the run is the sandbox's own |
 | `context.installation.id`                         | The GitHub App installation of a sync run, when it has one                                      |
-| `context.proxy.principal`, `context.proxy.api_protocol` | The proxy caller's scope ID and selected API protocol. These contain no credential |
 | `context.action.id`, `context.action.kind`, `context.action.attempt` | The outbox action, kind, and attempt count. Logs inside an attempt carry these fields according to the context rules below. A workspace action also carries `workspace.id` |
 | `context.integration.route`, `context.integration.delivery` | On `integration.event.attempt_failed`: provider and event (`github.push`), and the delivery count. `integration.event.retry` also has the delivery count. It is a warning when a provider event waits for a lock in as many deliveries as a failing handler can have |
 | `context.*`                                       | Every other event field and thread-scoped value                                                  |
@@ -156,15 +153,6 @@ The record is a warning, except for `reason=featureDisabled`.
 That reason means that the repository switched its issues or its pull requests off, which is an expected state, so the record is informational.
 It also does not give the reconciliation job a warning. The sweep's summary counts these repositories.
 
-When the server cannot read the quotas of the sandbox namespace, it logs `sandbox.quota.unreadable` as a warning, and reviews wait.
-When it can read them again, it logs `sandbox.quota.readable` with `duration.ms`, the time that reviews waited.
-A short gap also occurs when the watch of the namespace cache reconnects.
-
-When a review sandbox fails, the log records the size of its transcript as `sandbox.transcript.withheld`, not its content.
-The transcript holds what the run was asked, what it read and the provider errors that it saw.
-No log level writes it.
-For a next-day investigation, use the server's bounded debug session transcripts ([ADR 0090, decisions 9, 12 and 13](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md)).
-
 The formatter masks secret field names (for example `token`, `authorization`, `PRIVATE-TOKEN`, `X-Gitlab-Token` and `privateKey`) and known credential formats.
 These formats are:
 
@@ -212,27 +200,7 @@ It carries only the kind in `item.kind`.
 Each server logs it once for each kind after it starts.
 No alert covers it: [Privacy jobs](./production-operations-runbook#privacy-jobs) in the runbook gives the action.
 
-## Agent-job lifecycle
-
-Lifecycle records contain `event.name`, `job.id`, `workspace.id`, `review.id`, `job.phase`,
-`job.outcome`, and `duration.ms`.
-
-| `event.name`         | Emitted when                  | `job.phase` | `job.outcome`                                   | `duration.ms`                 |
-| -------------------- | ----------------------------- | ----------- | ----------------------------------------------- | ----------------------------- |
-| `agent.job.queued`   | A new job transaction commits | `queue`     | `queued`                                        | `0`                           |
-| `agent.job.started`  | A server starts a claimed job | `queue`     | `started`                                       | Creation to start             |
-| `agent.job.terminal` | A terminal transition commits | `total`     | `completed`, `failed`, `timed_out`, `cancelled` | Creation to terminal emission |
-
-An attempt that fails before its sandbox starts, or whose sandbox cannot prepare its workspace, logs `agent.job.preparation_failed` at `WARN`.
-It has no phase, outcome or duration.
-`job.preparation.stage` names the stage that failed.
-`job.preparation.kind` and `job.preparation.reason` name the kind and the reason of the failure.
-
-`job.preparation.capture_code` names the capture failure, or is `none`.
-`item_not_visible` means that this server may not read the work. The record then names no more about the cause.
-`source_too_large` means that the source is larger than its capture limit, and the attempt does not run again.
-`exception.type` and `exception.cause.types` name the exception classes.
-`job.result` names what the job does next.
+## Repository snapshots
 
 A repository snapshot over `server.gitCache.snapshotLimit` logs `scm.snapshot.too_large` at `WARN`, before it writes anything.
 It has `workspace.id` and `repository.id`.
@@ -246,22 +214,12 @@ Each record has an `event.name`.
 
 | `event.name` | Emitted when | Fields |
 | --- | --- | --- |
-| `practice_review.stage.ended` | A stage of a review attempt ends | `review.stage.name`, `review.stage.outcome`, `duration.ms` |
-| `practice_review.ended` | A review reaches its terminal status | `review.id`, `review.kind`, `review.status`, `review.reason` |
-| `practice_review.item_removed` | A repository review ended because Hephaestus found its repository removed from the workspace. The review ends as `CANCELLED`, as when a person cancels it, so this record tells the two apart. It is information. It never names the repository | `workspace.id`, `review.id` |
-| `practice_review.scan_load_failed` | A repository review could not be read, or a review whose repository was removed could not be ended. The other repository reviews go on, and a later pass tries this one again. It is a warning | `workspace.id`, `review.id`, `error.type` |
-| `practice_review.result.withheld` | A seal ended a practice without an admitted result, after the seal commits. Admission refused the result, or the practice stopped before it had one. Each such practice has its own record. The record never holds the text of a result | `review.id`, `job.id`, `job.attempt`, `practice.id`, `review.withheld.reason` (the reason code that the admission answer also carries: a refusal, such as `quote_unverified` or `COPY_AUTHORITY_UNAVAILABLE`, or a stop, such as `BUDGET` or `VERSION_UNAVAILABLE`) |
-| `mentoring.review.event.taken` | The mentor's intake opened a request for a sealed review, or recorded why it opened none | `job.id`, `review.id`, `mentor.event.disposition`, `mentor.event.reason` |
+| `practice_review.ended` | A review reaches its terminal status | `review.id`, `review.status`, `review.reason` |
 | `feedback.package.not_sent` | A writer stops before it sends a package or confirms that it discarded the drafts | `integration.kind`, `workspace.id`, `item.id`, `feedback.reason` |
 | `feedback.copy.settled` | Feedback reaches a destination's final state | `feedback.id`, `review.id`, `feedback.destination`, `feedback.state`, `feedback.reason` |
 | `conversation.turn.ended` | An attempt of a conversation turn ends | `turn.id`, `turn.attempt`, `turn.outcome`, `turn.surface` (`app`, `slack`, `system`) |
 | `slack.message_not_answered` | Hephaestus does not answer a direct message in Slack because the person wrote it before the current connection became active. For an edit, it means that the fixed support reply is not sent. It is information. The record names no person and no channel, and it never carries the words | `workspace.id`, `slack.message.reason` (`EARLIER_CONNECTION`) |
-| `mentor.review.call_refused` | The model gateway refused the mentor's call for a board's review. A final refusal ends the attempt and its request, unless the attempt lost its lease first. It is a warning when it ends the attempt, except for a changed authorization. The call guard's refusal (`REVIEW_UNAVAILABLE`) is then a warning too. A final refusal that stored nothing is information. A passing refusal is information: a later claim can call again. A call whose captured inputs can no longer be used has no record. `mentor_review_call_refused_total` counts it | `workspace.id`, `review.id`, `mentor.attempt.id`, `mentor.attempt.epoch`, `mentor.call.reason` (the gateway's rule, such as `BUDGET`, or `STATUS_` and the HTTP status), `mentor.attempt.end_reason` (the end reason that the attempt stored, such as `LIMIT_REACHED`. A reason that is private to a person reads `AUTHORIZATION_CHANGED`. `NONE`: this refusal stored nothing, so the record does not tell whether the request is open) |
-| `mentor.review.board_reply_refused` | The mentor's check refused every reply for a board, so it writes no feedback and the review records `ANSWER_INVALID`. It is a warning. It never holds the text of a reply | `workspace.id`, `review.id`, `mentor.attempt.id`, `mentor.attempt.epoch`, `mentor.reply.reasons` (the reason of each refused reply in call order, separated by commas, such as `NO_CALL,MALFORMED`. The reasons are the ones of `mentor_review_board_reply_refused_total`), `mentor.reply.shapes` (the schema path and the rule of each `MALFORMED` reply in call order, separated by commas, such as `body:WRONG_TYPE`. For a key that is unknown or missing, the path names the object that holds the key. The rules are the ones of `mentor_review_board_reply_shape_total`. It is empty when no refused reply was `MALFORMED`) |
-| `mentor.review.board_source_gone` | A row that a board's feedback rests on stopped standing during its commit. The row went or lost its text. The commit rolls back and the attempt ends with `BASIS_CHANGED`. It is information. It never holds the feedback's text | `workspace.id`, `mentor.attempt.id`, `mentor.attempt.epoch` |
 | `work.lookup.failed` | A read of a piece of work across the caller's workspaces fails in one workspace. Or the feedback of a review cannot be read for its trace. The answer then names what is unavailable | `work.lookup.part` (`workspace`, `trace`, `feedback`), `error.type` |
-
-`practice_review.stage.ended` takes `workspace.id`, `job.id`, `job.attempt`, `review.id`, `run.id`, `run.epoch`, `subject.key` and the trace ID from the log context of its attempt. `job.attempt` starts at zero. `run.epoch` identifies the lease claim and starts at one. Join stages by `job.id` and `job.attempt`. Use `review.id` to join attempts of one review, and `run.id` with `run.epoch` to identify the holder.
 
 ## Erasure events
 
@@ -283,21 +241,10 @@ A database restore brings the erased data back.
 Keep these records for as long as your oldest backup, so that the erasure recovery can erase the data again.
 [Reapply erasures after a restore](./erasure-recovery) describes the recovery.
 
-## Agent run and outbox events
-
-A review attempt runs under an agent run.
-Each record that the attempt writes carries `run.id`, `run.epoch` and `subject.key` in its thread-scoped context, next to `job.id`.
-Join the records of one run by `run.id`, and the records of one claim by `run.id` and `run.epoch`.
-These are fields, not metric labels.
+## Outbox events [#agent-run-and-outbox-events]
 
 | `event.name` | Emitted when | Fields |
 | --- | --- | --- |
-| `agent.review.preparation_restarted` | A replica finds an interrupted publication and requeues it for a fresh epoch | `run.id`, `run.epoch`, `subject.key`, `workspace.id`, `review.id`, `job.id`, `job.attempt` |
-| `agent.run.continued` | A successor continues the work after a run passes its deadline or its lease expires | `run.id`, `run.epoch`, `subject.key`, `workspace.id`, `run.kind`, `run.next_id` |
-| `agent.run.deferred` | A claim could not start its run and deferred it. The run waits and keeps its place | `run.id`, `run.epoch`, `subject.key`, `workspace.id`, `run.kind`, `run.deferral.reason`, `run.due_seconds` |
-| `agent.run.requeued` | The reaper takes back an expired lease, and the run has retries left | `run.id`, `run.epoch`, `subject.key`, `workspace.id`, `run.kind` |
-| `agent.run.ended` | The reaper ends a run: its lease expired at its retry limit, or it passed its deadline | The same, and `run.stop_reason` |
-| `agent.run.reaper.failed` | The reaper cannot take back a run. After an hour the level changes from WARN to ERROR | The same, and `error.type`. A stored retry adds `run.failed_at` (Unix seconds), `run.failures` (count) and `run.retry_at` (next try) |
 | `event.publication.unreadable` | This release cannot read a stored event, because an upgrade or a rollback removed or changed its type. The attempt is spent, and the work is not done. [Replay exhausted durable work](./production-operations-runbook#replay-exhausted-durable-work) has the steps | `event.publication.id`, `event.publication.type`, `event.publication.listener`, `error.type` |
 | `action.attempt.failed` | An outbox attempt threw | `action.id`, `action.kind`, `action.attempt`, `error.type`, `error.root_type` (the class of the innermost exception), and `workspace.id` when the action has a workspace |
 | `action.result.late` | An attempt ended after another claim took its action, or after an erasure deleted it. Its result changes nothing | `action.id`, `action.kind`, `action.attempt`, and `workspace.id` when the action has a workspace |
@@ -305,38 +252,8 @@ These are fields, not metric labels.
 | `slack.write.refused` | Slack refused a post, a delete or a channel join of the outbox for good. If Slack limits the write, the action waits and writes no such record. The record never carries the words or the channel | `action.id`, `action.kind`, `workspace.id`, `slack.error` (Slack's error code, or `other` for a text that is not a code) |
 | `action.attempt.outlived` | An outbox attempt ran longer than its lease. It keeps running without a slot, and its late result changes nothing | `action.id`, `action.kind`, and `workspace.id` when the action has a workspace |
 
-If `agent.review.preparation_restarted` repeats for one review, check server restarts, deploys and capture-stage failures.
-The old snapshot stays immutable.
-Do not delete or rewrite its input rows to force it through.
-The [preparation protocol](/contributor/agent-runs#review-preparation-recovery) owns the recovery rule.
-
 An outbox event names no person and no payload.
 An account email has no workspace, so its events have no `workspace.id`.
-
-## Sandbox ends
-
-When the server deletes a sandbox's claim and its row, it logs `agent.sandbox.ended` at `INFO`, and counts it in `agent_sandbox_ended_total`.
-Before the deletion, it reads the status of the sandbox's Pod.
-Each end has one line: when two servers delete the same sandbox, only the server that deletes its row logs it.
-The line holds no output of the sandbox: no log line, transcript, tool result or file.
-
-| Field | Value |
-| --- | --- |
-| `sandbox.name`, `subject.key`, `workspace.id`, `sandbox.kind` | The sandbox, as in its other events |
-| `run.id` | The latest run that the sandbox served: a run of its subject that started while the sandbox lived. Absent when it served no run |
-| `sandbox.reason` | `completed`, `error`, `oom_killed`, `evicted`, `running`, `deleted`, `unread` or `other`, as in the counter |
-| `sandbox.termination_reason` | The Kubernetes reason, such as `OOMKilled`, `Error`, `Completed`, `Evicted` or `DeadlineExceeded`. Another reason shows as `other`. Absent when the Pod has no reason |
-| `sandbox.exit_code` | The exit code of the container's current termination, else of its last one. Absent when the container did not stop |
-| `sandbox.restart_count` | How often the kubelet restarted the container |
-| `sandbox.oom` | `true` when the kernel killed the container for its memory |
-| `error.type` | The error when the server could not read the Pod's status. `sandbox.reason` is then `unread` |
-| `http.response.status_code` | The Kubernetes API's HTTP status for that read, such as `403` when the server's Role does not grant `get` on Pods. Absent when the API did not answer |
-
-`running` means that the container still ran when the server ended the sandbox, which is the usual end of an idle sandbox.
-A Pod that is being deleted also shows as `running`, unless its container ended before the deletion.
-The stop signal of the deletion is not the sandbox's own end.
-`deleted` means that the Pod was gone, or that the claim was gone before the server ended the sandbox.
-A container that the kernel killed and the kubelet started again shows as `oom_killed`, with its restart count.
 
 ## Database logs
 
@@ -367,10 +284,3 @@ A record never holds the provider's answer or a key.
 | --- | --- | --- |
 | `llm.model.tool_choice_test.not_finished` | A test did not finish, so the model keeps its earlier result. It is a warning | `error.type` (`PROBE_UNAVAILABLE`, `BUDGET`, `AUTH`, `TIMEOUT`, `PROVIDER_ERROR`, `NO_CALL`, or the class of an unexpected exception), `trigger` (`connection_key`) |
 | `llm.review_models.tool_choice_gauge_failed` | A read of `llm_review_models_unforced_tool_choice` failed. The gauge keeps its last values. It is a warning | `error.type` |
-
-## Review drain deadline
-
-`agent.review.drain.expired` means the server reached its configured shutdown bound with leased reviews.
-`run.count` gives their count. The run reaper recovers leases after shutdown.
-If upgrades repeatedly reach this bound, increase `server.drainTimeoutSeconds` and the Helm timeout.
-[Graceful drain](./runtime-roles#graceful-drain) gives the shutdown order.

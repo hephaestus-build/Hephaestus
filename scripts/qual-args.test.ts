@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { commonFrom } from "./lib/qual-args.ts";
-import { isRow } from "./lib/qual-state.ts";
+import { isRow, runOutcomes } from "./lib/qual-state.ts";
 
 const usage = "usage";
 const exec = { QUAL_STAGING_EXEC: "ssh staging-host" };
@@ -40,4 +40,30 @@ await test("a row is read only when every declared column has its type", () => {
 	assert.equal(isRow({ id: "r", attempt: null, ended_at: null }, shape), false);
 	assert.equal(isRow({ id: "r", attempt: "1", ended_at: null }, shape), false);
 	assert.equal(isRow({ id: "r", ended_at: null }, shape), false);
+});
+
+await test("recovery requires the same workspace, review and run, with no position regression", () => {
+	const run = {
+		id: "a",
+		review_id: "r",
+		workspace_id: 1,
+		workspace: "one",
+		position: 4,
+		state: "RUNNING",
+		started_at: "now",
+		ended_at: null,
+		available_at: "now",
+	};
+	const ended = { ...run, state: "ENDED", position: 5, ended_at: "later" };
+	assert.equal(runOutcomes([run], { runs: [ended] })[0]?.lost, false);
+	for (const change of [
+		{ workspace_id: 2 },
+		{ review_id: "other" },
+		{ id: "b" },
+		{ position: 3 },
+		{ state: "FAILED" },
+		{ state: "MISSING_EVENT" },
+	]) {
+		assert.equal(runOutcomes([run], { runs: [{ ...ended, ...change }] })[0]?.lost, true);
+	}
 });

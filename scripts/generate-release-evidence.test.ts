@@ -171,10 +171,10 @@ void describe("the release evidence generator", () => {
 	void test("evidences both platforms of every image, first-party and upstream alike", async () => {
 		const images = await evidenceImages();
 		assert.deepEqual(images.map(({ image }) => image).toSorted(), [
-			"agent",
 			"alertmanager",
 			"postgres",
 			"postgres-exporter",
+			"runtime",
 			"server",
 			"victoria-metrics",
 			"vmalert",

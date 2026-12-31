@@ -996,7 +996,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 CHANNEL);
         assertNotNull(threadId);
         var item = items.importRoot(
-                new ItemRegistration(workspaceId, ThreadEvents.THREAD, threadId, null, null), connection.getId());
+                new ItemRegistration(workspaceId, ThreadEvents.THREAD, threadId, null), connection.getId());
         BoundConversation conversation = SlackThreadTestSupport.seedBoundConversation(
                 reviews, assignments, reviewItems, item, results, feedbacks, bases, workspaceId, practice, memberId);
         assertThat(results.findById(conversation.resultId())).isPresent();

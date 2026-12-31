@@ -10,11 +10,6 @@ import type {
 	MarkConversationReadResponses,
 } from "../types.gen.js";
 
-/**
- * Mark the conversation read
- *
- * Records how far the developer read, for every device. The marker keeps the latest time: an earlier one changes nothing.
- */
 export const markConversationRead = <ThrowOnError extends boolean = false>(
 	options: Options<MarkConversationReadData, ThrowOnError>,
 ): RequestResult<MarkConversationReadResponses, MarkConversationReadErrors, ThrowOnError> =>

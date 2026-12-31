@@ -1,12 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -21,22 +17,11 @@ import org.springframework.stereotype.Component;
 public class ReviewBatchScopeQuery {
     private final WorkItems items;
     private final ReviewBatchTargetRepository targets;
-    private final PracticeReviewCoverageService coverage;
-    private final WorkspaceQueries workspaces;
-    private final MonitoredRepositoryQuery monitored;
-    private final ScanScopes scanScopes;
 
-    public List<Long> select(long ws, String kind, @Nullable Instant from, @Nullable Instant to, int limit) {
+    public List<Long> select(long ws, String kind, Instant from, Instant to, int limit) {
         // A board is reviewed only when a member asks (ADR 0167 decision 1).
-        if (new ItemKind(kind).isCapturedWork()) return List.of();
-        if (scanScopes.contains(kind)) {
-            var workspace = workspaces.findById(ws).orElseThrow();
-            return monitored.repositories(ws).keySet().stream()
-                    .sorted()
-                    .filter(id -> coverage.admitsRepositoryItem(workspace, id))
-                    .limit(limit)
-                    .toList();
-        }
+        var requested = new ItemKind(kind);
+        if (requested.isCapturedWork() || requested.isRepository()) return List.of();
         return items.scopeItems(ws, kind, from, to, limit);
     }
 

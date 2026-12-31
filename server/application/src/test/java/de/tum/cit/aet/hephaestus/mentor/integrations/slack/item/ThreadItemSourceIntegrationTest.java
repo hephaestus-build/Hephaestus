@@ -41,8 +41,8 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRow
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.review.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewDue;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewedItemListener;
@@ -85,6 +85,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -101,7 +102,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -264,7 +264,6 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 ThreadEvents.THREAD,
                 original.sourceId(),
                 null,
-                null,
                 Long.MAX_VALUE,
                 "SLACK");
         assertThat(source.permits(original, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
@@ -296,7 +295,6 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                         fixture.item().itemId(),
                         ThreadEvents.THREAD,
                         fixture.item().sourceId(),
-                        null,
                         null),
                 ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
@@ -649,7 +647,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         private PracticeVersionService practices;
 
         @Autowired
-        private ApplicationEventPublisher publisher;
+        private ReviewDue driver;
 
         @ParameterizedTest
         @ValueSource(booleans = {false, true})
@@ -801,7 +799,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(PostgreSQLTestContainer.ownerJdbc()
                             .queryForList(
                                     "SELECT event_id FROM review_occasion WHERE workspace_id=? AND event_id=?"
-                                            + " AND wake_id IS NOT NULL AND wake_retry_at IS NOT NULL",
+                                            + " AND waiting_since IS NOT NULL AND retry_at IS NOT NULL",
                                     UUID.class,
                                     recording.item().workspaceId(),
                                     recording.eventId()))
@@ -898,7 +896,6 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                             definition.reviewedBy(),
                             definition.criteria(),
                             definition.script(),
-                            definition.scan(),
                             definition.lineNotes(),
                             definition.guidance()),
                     null,
@@ -947,9 +944,12 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
 
         private void offer(Recording recording) {
             var item = recording.item();
-            new TransactionTemplate(transactions)
-                    .executeWithoutResult(status -> publisher.publishEvent(
-                            new ItemEventOffered(item.workspaceId(), recording.eventId(), item.itemId())));
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            "UPDATE review_occasion SET retry_at=? WHERE id=? AND retry_at IS NOT NULL",
+                            Timestamp.from(clock.instant().minusSeconds(1)),
+                            recording.eventId());
+            driver.run(item.workspaceId(), item.itemId(), recording.eventId(), clock.instant(), true, Instant.EPOCH);
         }
 
         private List<@Nullable UUID> incompletePublication(Recording recording) {
@@ -1021,7 +1021,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             message(workspaceId, teamId, second, "U2", "1700000003.000000", "Fourth turn");
         }
         var item = items.importRoot(
-                new ItemRegistration(workspaceId, ThreadEvents.THREAD, thread.getId(), null, null), connection.getId());
+                new ItemRegistration(workspaceId, ThreadEvents.THREAD, thread.getId(), null), connection.getId());
         return new Fixture(item, second, Objects.requireNonNull(provider.getId()), teamId);
     }
 

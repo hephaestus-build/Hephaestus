@@ -11,12 +11,10 @@ import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewScheduleInputDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewCadence;
 import java.time.Clock;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -29,44 +27,19 @@ class ReviewScheduleServiceTest extends BaseUnitTest {
     final ProductReferenceQuery references = mock(ProductReferenceQuery.class);
     final AuditLog audit = mock(AuditLog.class);
     final ReviewScheduleService service = new ReviewScheduleService(
-            schedules,
-            batches,
-            references,
-            audit,
-            Clock.systemUTC(),
-            mock(ReviewBatchRepository.class),
-            ScanScopesFixtures.repositories());
+            schedules, batches, references, audit, Clock.systemUTC(), mock(ReviewBatchRepository.class));
     final WorkspaceContext context = new WorkspaceContext(1L, "ws", "Workspace", AccountType.ORG, null, Set.of());
 
     @Test
-    void repositoryRequiresBudgetAndNoLookback() {
+    void datedWorkRequiresALookbackWithinTheCadence() {
         assertThatThrownBy(() -> service.create(
-                        context, new ReviewScheduleInputDTO("scm.repository", ReviewCadence.DAILY, 1, true, "1")))
+                        context, new ReviewScheduleInputDTO("scm.pull_request", ReviewCadence.DAILY, 0, true)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.create(
-                        context, new ReviewScheduleInputDTO("scm.repository", ReviewCadence.DAILY, null, true, null)))
+                        context, new ReviewScheduleInputDTO("scm.pull_request", ReviewCadence.DAILY, 3, true)))
                 .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void budgetBoundsAndPrecisionAreValidated() {
-        for (String budget : List.of("0", "100000.0001", "0.12345", "-1"))
-            assertThatThrownBy(() -> service.create(
-                            context,
-                            new ReviewScheduleInputDTO("scm.repository", ReviewCadence.DAILY, null, true, budget)))
-                    .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void datedWorkTakesLookbackWithoutScanBudget() {
-        assertThatThrownBy(() -> service.create(
-                        context, new ReviewScheduleInputDTO("scm.pull_request", ReviewCadence.DAILY, 1, true, "1")))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.create(
-                        context, new ReviewScheduleInputDTO("scm.pull_request", ReviewCadence.DAILY, 3, true, null)))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.create(
-                        context, new ReviewScheduleInputDTO("scm.issue", ReviewCadence.WEEKLY, 8, true, null)))
+        assertThatThrownBy(() ->
+                        service.create(context, new ReviewScheduleInputDTO("scm.issue", ReviewCadence.WEEKLY, 8, true)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

@@ -14,8 +14,7 @@ By default, the server's `networkPolicy.externalEgress` rule allows TCP port 443
 The rule checks the destination IP address and port.
 Use the site firewall to enforce the allowlist by host name.
 
-Sandboxes have no internet access.
-Review and conversation sandboxes reach only the sandbox gateway of the server.
+The private runtime connects to the server and to the configured model and storage endpoints.
 The [threat model](./threat-model#boundary-3-outbound-egress) gives the controls that limit the destinations below.
 
 ## Host
@@ -28,7 +27,6 @@ The host needs these destinations for DNS, installation, upgrades, and each run 
 | `ghcr.io` and `docker.io` | Pull the release images by digest. Registry authentication and download redirects use more hosts of these registries, so an allowlist of the two names alone is not sufficient. |
 | `github.com`, `api.github.com`, and the GitHub release-asset download hosts | Download the signed release lock and its assets. |
 | `fulcio.sigstore.dev`, `rekor.sigstore.dev`, and `tuf-repo-cdn.sigstore.dev` | Verify the keyless signatures of the release lock. |
-| `registry.k8s.io` and the hosts that it redirects to | Pull the agent-sandbox controller image by digest, on a cluster that runs practice reviews. |
 
 ## One host on k3s
 
@@ -38,7 +36,6 @@ A [one-host install on k3s](./k3s) also needs these destinations:
 | --- | --- |
 | `github.com`, `raw.githubusercontent.com`, and the GitHub release-asset download hosts | Download the k3s installer, k3s, and the release assets. |
 | `charts.jetstack.io` | Download the cert-manager chart. |
-| `storage.googleapis.com` | Download the pinned gVisor release, which runs the sandboxes. |
 | `traefik.github.io` | Download the Traefik chart. |
 | `quay.io` | Pull the cert-manager images by digest. |
 | `docker.io` | Pull the Traefik image by digest, and the images that k3s ships. |

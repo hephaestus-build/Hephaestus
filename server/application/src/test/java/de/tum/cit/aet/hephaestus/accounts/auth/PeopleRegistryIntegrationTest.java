@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -70,6 +71,9 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MembershipRoster roster;
+
+    @Autowired
+    private ResultRepository results;
 
     @Autowired
     private PracticeModelTestFixtures fixtures;
@@ -257,7 +261,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldPreserveDeliveredReceiptsAndRerankClaimsWhenUnclaimedAttributionIsAbsorbed() {
+    void shouldPreserveDeliveredReceiptsAndReplaceTheOlderResultWhenUnclaimedAttributionIsAbsorbed() {
         var targetIdentity = identity(null);
         long targetId = people.ensureHuman(targetIdentity, "Claimed developer").requireAccountId();
         people.claim(targetIdentity);
@@ -271,8 +275,14 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         workspace = workspaces.saveAndFlush(workspace);
         var work =
                 fixtures.work(workspace, "merge-" + UUID.randomUUID().toString().substring(0, 8), "chat.thread", 1L);
-        var older = fixtures.result(work, targetId, "Older claim");
-        var newer = fixtures.result(fixtures.forkReview(work), sourceId, "Newer claim");
+        var older = fixtures.result(work, targetId, "Older result");
+        var newer = fixtures.result(fixtures.forkReview(work), sourceId, "Newer result");
+        // The review of the newer result also judged the other account of the same person, in the same moment.
+        var twin = new UUID(0, newer.getId().getLeastSignificantBits());
+        jdbc.update("""
+                INSERT INTO result SELECT (jsonb_populate_record(r, jsonb_build_object('id',?::text,'about_account_id',?))).*
+                FROM result r WHERE id=?
+                """, twin.toString(), targetId, newer.getId());
         var feedback =
                 fixtures.feedback(newer, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Confirmed copy words");
         UUID copyId = FeedbackIds.copy(feedback.getId(), FeedbackCopyKind.SUMMARY, 0);
@@ -302,12 +312,12 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
             WHERE workspace_id = ? AND account_id = ? ORDER BY copy_lane
             """, Integer.class, workspace.getId(), targetId))
                 .containsExactly(12, 4);
-        assertThat(jdbc.queryForObject("SELECT person_account_id FROM result WHERE id=?", Long.class, newer.getId()))
+        assertThat(jdbc.queryForObject("SELECT about_account_id FROM result WHERE id=?", Long.class, newer.getId()))
                 .isEqualTo(targetId);
-        assertThat(jdbc.queryForObject("SELECT ended_at IS NULL FROM result WHERE id=?", Boolean.class, newer.getId()))
-                .isTrue();
-        assertThat(jdbc.queryForObject("SELECT end_reason FROM result WHERE id=?", String.class, older.getId()))
-                .isEqualTo("OUTRANKED");
+        assertThat(results.findReplacedIds(
+                        Objects.requireNonNull(workspace.getId()), new UUID[] {older.getId(), twin, newer.getId()}))
+                .as("both results of the review stay, and one of them holds")
+                .containsExactlyInAnyOrder(older.getId(), twin);
         assertThat(jdbc.queryForObject(
                         "SELECT person_account_id FROM feedback WHERE id=?", Long.class, feedback.getId()))
                 .isEqualTo(targetId);

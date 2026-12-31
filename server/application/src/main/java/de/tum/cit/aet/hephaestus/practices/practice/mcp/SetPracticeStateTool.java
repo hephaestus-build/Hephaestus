@@ -54,8 +54,7 @@ class SetPracticeStateTool implements McpTool {
                         "Stop or resume a practice",
                         "Stops a practice in use, or resumes a stopped one. A stopped practice starts no review and"
                                 + " sends no feedback, and a queued review runs without it. A review that already runs"
-                                + " finishes, and a scan that already runs skips the practice in the files that it has"
-                                + " not started. The practice keeps its definition, results, feedback mode and group. A"
+                                + " finishes. The practice keeps its definition, results, feedback mode and group. A"
                                 + " resume starts nothing by itself: a review queued before the stop leaves the practice"
                                 + " out, and feedback that waited stays unsent. Undo it with this tool and"
                                 + " the other state. A repeated call changes nothing. use_practice_version puts a draft"

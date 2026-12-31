@@ -23,6 +23,9 @@ public interface LlmModelRepository extends JpaRepository<LlmModel, Long> {
     @Query("SELECT m.callPoolId FROM LlmModel m WHERE m.id = :id AND m.connection.id = :connectionId")
     Optional<Long> findCallPoolId(@Param("id") Long id, @Param("connectionId") Long connectionId);
 
+    @Query("SELECT m.connection.slug FROM LlmModel m WHERE m.id = :id")
+    Optional<String> findConnectionSlug(@Param("id") long id);
+
     @Query("SELECT m FROM LlmModel m JOIN FETCH m.connection ORDER BY m.id")
     List<LlmModel> findAllWithConnection();
 

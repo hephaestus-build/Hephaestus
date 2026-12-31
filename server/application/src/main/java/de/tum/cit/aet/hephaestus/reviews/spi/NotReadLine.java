@@ -11,9 +11,6 @@ import org.jspecify.annotations.Nullable;
 /**
  * The one line that tells a reader what a capture left out, such as "Hidden layers and images were not read." Hephaestus
  * says it, never the model. Only this class puts a limitation code in the words of a result's reader.
- *
- * <p>The line never shows that a person refused AI processing, because {@link ReviewCaptureDecision#leftOutCodes} records
- * an ordinary gap of the source in place of the refusal.
  */
 final class NotReadLine {
     private static final String MESSAGES = "some messages";
@@ -41,8 +38,7 @@ final class NotReadLine {
             Map.entry("CHECK_RUNS_INCOMPLETE", "some check results"),
             Map.entry("CHANGED_FILE_NOT_CAPTURED", "some changed files"),
             Map.entry("SUBMODULE_EXCLUDED", "submodules"),
-            Map.entry("UNSAFE_PATH_EXCLUDED", FILES),
-            Map.entry("SCAN_PATH_UNAVAILABLE", FILES));
+            Map.entry("UNSAFE_PATH_EXCLUDED", FILES));
 
     /** The capture could not prove that it read everything, which does not show that something is missing. */
     private static final Map<String, String> NOT_PROVEN = Map.of(

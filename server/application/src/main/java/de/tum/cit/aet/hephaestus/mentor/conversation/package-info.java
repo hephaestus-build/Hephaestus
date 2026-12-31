@@ -11,7 +11,7 @@
  *   <li>{@link ConversationService}: main conversations and threads</li>
  *   <li>{@link ConversationEntryService}: appends, votes, edits, redaction, search</li>
  *   <li>{@link ConversationTurnService}: submission, claim, lease, end, stop</li>
- *   <li>{@link ConversationContextPathBuilder}: the Pi session path of a turn</li>
+ *   <li>{@link ConversationContextPathBuilder}: the entries that a summary replaces</li>
  *   <li>{@link ConversationLedgerEvents}: what changed, published inside the write</li>
  * </ul>
  */

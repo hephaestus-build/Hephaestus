@@ -17,9 +17,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
@@ -79,6 +79,7 @@ class ReviewOccasionWorkerCaptureTest {
     private final ReviewStart starts = mock(ReviewStart.class);
     private final ReviewFreshness freshness = mock(ReviewFreshness.class);
     private final UUID occasion = UUID.randomUUID();
+    private final ReviewRequest.OccasionClaim claim = new ReviewRequest.OccasionClaim(occasion, UUID.randomUUID());
 
     private final ReviewOccasionWorker listener = new ReviewOccasionWorker(
             new ReviewStarts(true),
@@ -88,7 +89,6 @@ class ReviewOccasionWorkerCaptureTest {
             workspaces,
             reviews,
             reviewRows,
-            mock(ResultCurrentness.class),
             Clock.fixed(NOW, ZoneOffset.UTC),
             transactions,
             new ReviewReplacement(
@@ -107,7 +107,7 @@ class ReviewOccasionWorkerCaptureTest {
             ItemCaptureCode code, ReviewRequestReason reason) {
         offer(code);
 
-        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
 
         verify(events).decide(WORKSPACE, occasion, ItemEventState.RECORDED, ItemEventState.WITHHELD, reason);
@@ -123,7 +123,7 @@ class ReviewOccasionWorkerCaptureTest {
         when(freshness.capturedCurrentness(WORKSPACE, stale)).thenReturn(Currentness.STALE);
         when(transactions.tryShareContext(WORKSPACE)).thenReturn(shared);
 
-        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM));
+        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim);
 
         verify(starts, times(shared ? 1 : 0)).replaceByNewerOccasion(WORKSPACE, stale);
     }
@@ -132,7 +132,7 @@ class ReviewOccasionWorkerCaptureTest {
     void shouldReportAnInvalidStoredRecordWhenItWithholdsTheOccasion() {
         offer(ItemCaptureCode.STORED_RECORD_INVALID);
 
-        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM));
+        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim);
 
         verify(events)
                 .reportInvalidRecord(
@@ -149,7 +149,7 @@ class ReviewOccasionWorkerCaptureTest {
     void shouldReportNoRecordForAnotherWithheldOccasion(ItemCaptureCode code) {
         offer(code);
 
-        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM));
+        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim);
 
         verify(events, never()).reportInvalidRecord(anyLong(), anyLong(), any(), any());
     }
@@ -161,7 +161,7 @@ class ReviewOccasionWorkerCaptureTest {
     void shouldFailThePublicationOfACaptureFaultAndDecideNothing(ItemCaptureCode code) {
         offer(code);
 
-        assertThatThrownBy(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatThrownBy(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .isInstanceOf(ItemCaptureException.class);
 
         verify(events, never()).decide(anyLong(), any(), any(), any(), any());
@@ -171,10 +171,9 @@ class ReviewOccasionWorkerCaptureTest {
     @Test
     void shouldCompleteThePublicationAndDecideNothingWhileTheToolRefusesTheWork() {
         offer(ItemCaptureCode.SOURCE_NOT_READY);
-        when(items.refusedForNow(new ItemRef(WORKSPACE, ITEM, KIND, 1L, null, null)))
-                .thenReturn(true);
+        when(items.refusedForNow(new ItemRef(WORKSPACE, ITEM, KIND, 1L, null))).thenReturn(true);
 
-        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
 
         verify(events, never()).decide(anyLong(), any(), any(), any(), any());
@@ -184,10 +183,9 @@ class ReviewOccasionWorkerCaptureTest {
     @Test
     void shouldCompleteThePublicationAndDecideNothingWhileTheProviderPausesTheTool() {
         offer(ItemCaptureCode.SOURCE_NOT_READY);
-        when(items.toolPaused(new ItemRef(WORKSPACE, ITEM, KIND, 1L, null, null)))
-                .thenReturn(true);
+        when(items.toolPaused(new ItemRef(WORKSPACE, ITEM, KIND, 1L, null))).thenReturn(true);
 
-        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
 
         doThrow(new ReviewRequestRejected(
@@ -197,7 +195,7 @@ class ReviewOccasionWorkerCaptureTest {
                 .when(reviews)
                 .request(any());
 
-        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
 
         verify(events, never()).decide(anyLong(), any(), any(), any(), any());
@@ -210,7 +208,7 @@ class ReviewOccasionWorkerCaptureTest {
         var missing = new EntityNotFoundException("Review dependency");
         doThrow(missing).when(reviews).request(any());
 
-        assertThatThrownBy(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatThrownBy(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .isSameAs(missing);
 
         verify(events, never()).decide(anyLong(), any(), any(), any(), any());
@@ -223,7 +221,7 @@ class ReviewOccasionWorkerCaptureTest {
         var open = new ReviewOccasions.Open(occasion, PUSHED, "head", ItemEventState.RECORDED, null, NOW, NOW);
         when(events.ready(WORKSPACE, ITEM)).thenReturn(List.of(open)).thenReturn(List.of());
 
-        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
 
         verify(events, never()).decide(anyLong(), any(), any(), any(), any());
@@ -235,7 +233,7 @@ class ReviewOccasionWorkerCaptureTest {
         // The workspace withdrew the repository: its pull request left the index, and it can still exist.
         when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.empty());
 
-        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
 
         verify(events)
@@ -255,7 +253,7 @@ class ReviewOccasionWorkerCaptureTest {
         when(events.find(WORKSPACE, occasion))
                 .thenReturn(Optional.of(new ReviewOccasions.View(PUSHED, "head", ItemEventState.STARTED, NOW)));
 
-        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
 
         verify(events, never()).decide(anyLong(), any(), any(), any(), any());
@@ -265,7 +263,7 @@ class ReviewOccasionWorkerCaptureTest {
     void shouldWithholdOnlyTheOccasionWhoseCaptureStoppedAndKeepTheOlderOneEligible() {
         var older = twoOccasionWindow(ItemCaptureCode.OCCASION_EVIDENCE_UNAVAILABLE);
 
-        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
 
         verify(events)
@@ -282,7 +280,7 @@ class ReviewOccasionWorkerCaptureTest {
     void shouldWaitOnlyOnTheOccasionWhosePinRefusedConsent() {
         var older = twoOccasionWindow(ItemCaptureCode.CONSENT_WITHHELD);
 
-        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
 
         verify(events)
@@ -312,7 +310,7 @@ class ReviewOccasionWorkerCaptureTest {
                         NOW)));
         doReturn(UUID.randomUUID()).when(reviews).request(any());
 
-        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM));
+        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim);
 
         verify(windows, never()).windowCloses(any(), any());
         verify(reviews)
@@ -338,7 +336,7 @@ class ReviewOccasionWorkerCaptureTest {
         var closes = NOW.plusSeconds(60);
         doReturn(closes).when(windows).windowCloses(KIND, List.of(newest));
 
-        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM));
+        listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim);
 
         verify(events).hold(WORKSPACE, ITEM, List.of(newest), ReviewRequestReason.QUIET_WINDOW, closes);
         verify(reviews, never()).request(any());
@@ -350,7 +348,7 @@ class ReviewOccasionWorkerCaptureTest {
         // Recorded or replayed: the review's own transaction decided its window.
         doReturn(UUID.randomUUID()).when(reviews).request(any());
 
-        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
 
         verify(events, never()).decide(anyLong(), any(), any(), any(), any());
@@ -371,7 +369,7 @@ class ReviewOccasionWorkerCaptureTest {
                 .when(reviews)
                 .request(any());
 
-        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
 
         verify(events)
@@ -395,7 +393,7 @@ class ReviewOccasionWorkerCaptureTest {
                 .when(reviews)
                 .request(any());
 
-        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
 
         for (var id : List.of(older, occasion))
@@ -419,7 +417,7 @@ class ReviewOccasionWorkerCaptureTest {
                 .when(reviews)
                 .request(any());
 
-        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
 
         for (var id : List.of(older, occasion))
@@ -434,7 +432,7 @@ class ReviewOccasionWorkerCaptureTest {
                 .when(reviews)
                 .request(any());
 
-        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
 
         verify(events)
@@ -465,7 +463,7 @@ class ReviewOccasionWorkerCaptureTest {
     void shouldCompleteAPublicationWhoseOccasionTheLedgerNoLongerHolds() {
         when(events.find(WORKSPACE, occasion)).thenReturn(Optional.empty());
 
-        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
 
         verify(reviews, never()).request(any());
@@ -474,6 +472,7 @@ class ReviewOccasionWorkerCaptureTest {
     /** One recorded occasion at its readiness edge, whose review request fails to pin with {@code code}. */
     @SuppressWarnings("unchecked")
     private void offer(ItemCaptureCode code) {
+        when(events.owns(WORKSPACE, ITEM, claim)).thenReturn(true);
         when(events.find(WORKSPACE, occasion))
                 .thenReturn(Optional.of(new ReviewOccasions.View(PUSHED, "head", ItemEventState.RECORDED, NOW)));
         when(transactions.write(any())).thenAnswer(call -> ((Supplier<Object>) call.getArgument(0)).get());
@@ -485,7 +484,7 @@ class ReviewOccasionWorkerCaptureTest {
                 .run(any());
         when(workspaces.findByIdForUpdate(WORKSPACE))
                 .thenReturn(Optional.of(mock(WorkspaceQueries.ReviewWorkspace.class)));
-        when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.of(new ItemRef(WORKSPACE, ITEM, KIND, 1L, null, null)));
+        when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.of(new ItemRef(WORKSPACE, ITEM, KIND, 1L, null)));
         when(itemOptions.occasion(KIND, PUSHED)).thenReturn(OccasionKind.IMMEDIATE);
         when(events.ready(WORKSPACE, ITEM))
                 .thenReturn(List.of(

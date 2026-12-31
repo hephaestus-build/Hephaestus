@@ -1,18 +1,34 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.BoardElementsAdapter;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkSource;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +54,7 @@ public class BoardStorageData {
     private final JdbcClient jdbc;
     private final ItemIndexService index;
     private final ReviewIntegrationData data;
+    private final StoredResults storedResults;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
     public record BoardReview(
@@ -50,8 +67,7 @@ public class BoardStorageData {
 
     /** The Practice Review item of a captured board: the board's id is its source. */
     public long item(Workspace workspace, long boardId) {
-        return index.upsert(
-                        new ItemRegistration(id(workspace), new ItemKind(ItemKind.CAPTURED_BOARD), boardId, null, null))
+        return index.upsert(new ItemRegistration(id(workspace), new ItemKind(ItemKind.CAPTURED_BOARD), boardId, null))
                 .itemId();
     }
 
@@ -158,16 +174,46 @@ public class BoardStorageData {
             UUID version,
             String marker,
             Instant recordedAt) {
-        String citation = """
-                [{"sourceKind":"design.work.elements","anchor":{"versionId":"%s","snapshotKey":"main",
-                  "elementId":"%s","kind":"figma.sticky","labelAtCapture":"Sticky note"}}]
-                """.formatted(version, ELEMENT);
-        UUID result = resultWithProblemCitations(scenario, item, version, recordedAt, citation);
+        var quote = new EvidenceCitation(
+                CapturedWorkSource.ELEMENTS,
+                "inputs/" + BoardElementsAdapter.CITED_PATH,
+                BoardElementsAdapter.CITED_PATH,
+                null,
+                null,
+                1,
+                1,
+                marker,
+                new CitationProof(
+                        CitationVerificationStatus.VERIFIED, "a".repeat(64), CitationVerification.quoteDigest(marker)),
+                new ElementAnchor(version.toString(), "main", ELEMENT, "figma.sticky", "Sticky note"));
+        var problem = new ProblemCandidate(
+                0,
+                "problem-1",
+                Severity.MAJOR,
+                marker,
+                marker,
+                List.of(quote),
+                new IntroducedBasis(0, "The board introduces this problem."),
+                marker);
+        var answer = new ResultCandidate(
+                Objects.requireNonNull(scenario.practice().getId()),
+                Objects.requireNonNull(scenario.practice().getCurrentVersion().getId()),
+                item,
+                version.toString(),
+                About.WORK,
+                ResultOutcome.NOT_MET,
+                marker,
+                marker,
+                new ResultEvidence(List.of(), null, null, List.of()),
+                null,
+                WorkflowFacts.empty(),
+                List.of(problem));
+        UUID result = copy(scenario, answer, ReviewAudience.BOARD, "SUBMITTED_VERSION", recordedAt);
         UUID review = reviewOf(result);
         Timestamp at = Timestamp.from(recordedAt);
-        // A result and the requester of a review never change, so the guards refuse these fixture writes.
+        // The requester of a review never changes, so the guards refuse these fixture writes.
         jdbc.sql("SET LOCAL session_replication_role = replica").update();
-        jdbc.sql("UPDATE review SET requested_by_id = :requester, status = 'COMPLETE', sealed_at = :at,"
+        jdbc.sql("UPDATE review SET requested_by_id = :requester, status = 'COMPLETE',"
                         + " completed_at = :at WHERE id = :review")
                 .param("requester", requester)
                 .param("at", at)
@@ -178,16 +224,6 @@ public class BoardStorageData {
                   jsonb_build_object('complete', true, 'refused', false, 'repositoryIds', '[]'::jsonb,
                     'sourceJobIds', '[]'::jsonb)) WHERE review_id = :review
                 """).param("review", review).update();
-        jdbc.sql("UPDATE result SET summary = :marker, explanation = :marker, ended_at = NULL, end_reason = NULL"
-                        + " WHERE id = :result")
-                .param("marker", marker)
-                .param("result", result)
-                .update();
-        jdbc.sql("UPDATE problem SET summary = :marker, explanation = :marker, next_step = :marker"
-                        + " WHERE result_id = :result")
-                .param("marker", marker)
-                .param("result", result)
-                .update();
         jdbc.sql("SET LOCAL session_replication_role = origin").update();
         return result;
     }
@@ -255,21 +291,10 @@ public class BoardStorageData {
     }
 
     /**
-     * A result with no problem on {@code itemId} at {@code itemVersion}, from a review with this audience: a copy of a
-     * personal result of the scenario, its review, its pinned practice and its frozen assignment. The copy is ended, so
-     * several copies on one item and practice are not current at once; a link does not depend on it.
+     * A result with no problem on {@code itemId} at {@code itemVersion}, recorded at {@code recordedAt} by a review with
+     * this audience: the review, its pinned practice and its frozen assignment are copies of those of a personal result
+     * of the scenario.
      */
-    public UUID result(
-            ReviewIntegrationData.Scenario scenario,
-            ReviewAudience audience,
-            String versionKind,
-            long itemId,
-            String itemVersion,
-            @Nullable Long person) {
-        return result(scenario, audience, versionKind, itemId, itemVersion, person, Instant.now());
-    }
-
-    /** The same, recorded at {@code recordedAt}: its seal. */
     public UUID result(
             ReviewIntegrationData.Scenario scenario,
             ReviewAudience audience,
@@ -278,139 +303,61 @@ public class BoardStorageData {
             String itemVersion,
             @Nullable Long person,
             Instant recordedAt) {
+        var answer = ReviewIntegrationData.answer(
+                scenario,
+                itemVersion,
+                ResultOutcome.DOES_NOT_APPLY,
+                person == null ? About.WORK : data.about(person, scenario.practice()),
+                WorkflowFacts.empty());
         return copy(
                 scenario,
-                ResultOutcome.DOES_NOT_APPLY,
+                new ResultCandidate(
+                        answer.practiceId(),
+                        answer.practiceVersionId(),
+                        itemId,
+                        answer.revision(),
+                        answer.about(),
+                        answer.outcome(),
+                        answer.summary(),
+                        answer.explanation(),
+                        answer.evidence(),
+                        answer.example(),
+                        answer.facts(),
+                        answer.problems()),
                 audience,
                 versionKind,
-                itemId,
-                itemVersion,
-                person,
-                recordedAt,
-                false,
-                null,
-                null);
+                recordedAt);
     }
 
-    /** A submitted version's observation with the given evidence already admitted. */
-    @Transactional
-    public UUID resultWithEvidence(
-            ReviewIntegrationData.Scenario scenario, long item, UUID version, Instant at, String evidence) {
-        return copy(
-                scenario,
-                ResultOutcome.MET,
-                ReviewAudience.BOARD,
-                "SUBMITTED_VERSION",
-                item,
-                version.toString(),
-                null,
-                at,
-                false,
-                evidence,
-                null);
-    }
-
-    /**
-     * A board review's observation that is not met, about nobody, with its citations on its one problem. The review's
-     * requester is the scenario's account.
-     */
-    @Transactional
-    public UUID resultWithProblemCitations(
-            ReviewIntegrationData.Scenario scenario, long item, UUID version, Instant at, String problemCitations) {
-        return copy(
-                scenario,
-                ResultOutcome.NOT_MET,
-                ReviewAudience.BOARD,
-                "SUBMITTED_VERSION",
-                item,
-                version.toString(),
-                null,
-                at,
-                false,
-                "{\"citations\":[]}",
-                problemCitations);
-    }
-
-    /** A board review's result on {@code itemVersion} whose review is still running: it has no seal and no close. */
-    public UUID openResult(ReviewIntegrationData.Scenario scenario, long itemId, String itemVersion) {
-        return copy(
-                scenario,
-                ResultOutcome.DOES_NOT_APPLY,
-                ReviewAudience.BOARD,
-                "SUBMITTED_VERSION",
-                itemId,
-                itemVersion,
-                null,
-                Instant.now(),
-                true,
-                null,
-                null);
-    }
-
-    /**
-     * The same, but the result is not met and has one problem, a copy of the scenario's problem. One transaction
-     * writes both, because a result that is not met must have a problem when it commits.
-     */
-    @Transactional
-    public UUID resultWithProblem(
-            ReviewIntegrationData.Scenario scenario,
-            ReviewAudience audience,
-            String versionKind,
-            long itemId,
-            String itemVersion,
-            @Nullable Long person,
-            Instant recordedAt) {
-        return copy(
-                scenario,
-                ResultOutcome.NOT_MET,
-                audience,
-                versionKind,
-                itemId,
-                itemVersion,
-                person,
-                recordedAt,
-                false,
-                null,
-                null);
-    }
-
-    /** The one problem of a result. */
+    /** The one problem that a result saw. */
     public UUID problemOf(UUID result) {
-        return jdbc.sql("SELECT id FROM problem WHERE result_id = :result")
+        return jdbc.sql("SELECT problem_id FROM sighting WHERE result_id = :result AND seen")
                 .param("result", result)
                 .query(UUID.class)
                 .single();
     }
 
+    /** Stores {@code answer} as the result of a copy of a personal review of the scenario. */
     private UUID copy(
             ReviewIntegrationData.Scenario scenario,
-            ResultOutcome outcome,
+            ResultCandidate answer,
             ReviewAudience audience,
             String versionKind,
-            long itemId,
-            String itemVersion,
-            @Nullable Long person,
-            Instant recordedAt,
-            boolean open,
-            @Nullable String evidence,
-            @Nullable String problemCitations) {
-        Result base = data.result(scenario, outcome, recordedAt, recordedAt, itemVersion);
+            Instant recordedAt) {
+        Result base = data.result(scenario, answer.outcome(), recordedAt, recordedAt, answer.revision());
         long ws = id(scenario.workspace());
         UUID review = UUID.randomUUID();
-        UUID result = UUID.randomUUID();
-        // A running review has neither a close nor a seal.
-        String running = open ? ", 'status', 'RUNNING', 'completed_at', NULL, 'sealed_at', NULL" : "";
         jdbc.sql("""
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
                   'id', CAST(:review AS text), 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL,
                   'item_id', CAST(:item AS bigint), 'audience', CAST(:audience AS text),
                   'item_kind', (SELECT kind FROM item WHERE id = :item),
                   'requested_by_id', CASE WHEN :audience = 'BOARD' THEN CAST(:requester AS bigint)
-                    ELSE v.requested_by_id END, 'version_kind', CAST(:kind AS text)%s))).*
+                    ELSE v.requested_by_id END, 'version_kind', CAST(:kind AS text)))).*
                 FROM review v WHERE v.id = :base AND v.workspace_id = :ws
-                """.formatted(running))
+                """)
                 .param("review", review.toString())
-                .param("item", itemId)
+                .param("item", answer.itemId())
                 .param("audience", audience.name())
                 .param("requester", scenario.account().getId())
                 .param("kind", versionKind)
@@ -433,45 +380,18 @@ public class BoardStorageData {
                 FROM review_item m WHERE m.review_id = :base AND m.workspace_id = :ws
                 """)
                 .param("review", review.toString())
-                .param("item", itemId)
+                .param("item", answer.itemId())
                 .param("base", base.getReviewId())
                 .param("ws", ws)
                 .update();
-        jdbc.sql("""
-                INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
-                  'id', CAST(:result AS text), 'review_id', CAST(:review AS text), 'item_id', CAST(:item AS bigint),
-                  'person_account_id', CAST(:person AS bigint), 'ended_at', r.recorded_at,
-                  'end_reason', 'REPLACED') || CASE WHEN CAST(:evidence AS jsonb) IS NULL THEN '{}'::jsonb
-                    ELSE jsonb_build_object('evidence', CAST(:evidence AS jsonb), 'source_kinds', NULL) END)).*
-                FROM result r WHERE r.id = :base AND r.workspace_id = :ws
-                """)
-                .param("result", result.toString())
-                .param("review", review.toString())
-                .param("item", itemId)
-                .param("person", person)
-                .param("evidence", evidence)
-                .param("base", base.getId())
+        String itemKind = jdbc.sql("SELECT kind FROM item WHERE id = :item AND workspace_id = :ws")
+                .param("item", answer.itemId())
                 .param("ws", ws)
-                .update();
-        jdbc.sql("""
-                INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p) || jsonb_build_object(
-                  'id', CAST(gen_random_uuid() AS text), 'result_id', CAST(:result AS text))
-                  || CASE WHEN CAST(:citations AS jsonb) IS NULL THEN '{}'::jsonb
-                    ELSE jsonb_build_object('citations', CAST(:citations AS jsonb)) END)).*
-                FROM problem p WHERE p.result_id = :base AND p.workspace_id = :ws
-                """)
-                .param("result", result.toString())
-                .param("citations", problemCitations)
-                .param("base", base.getId())
-                .param("ws", ws)
-                .update();
-        // The personal original ends, so the next copy's original is the current result of its practice and item.
-        jdbc.sql("UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = :base AND workspace_id"
-                        + " = :ws")
-                .param("base", base.getId())
-                .param("ws", ws)
-                .update();
-        return result;
+                .query(String.class)
+                .single();
+        return storedResults
+                .store(ws, review, itemKind, answer, null, recordedAt)
+                .getId();
     }
 
     private static long id(Workspace workspace) {

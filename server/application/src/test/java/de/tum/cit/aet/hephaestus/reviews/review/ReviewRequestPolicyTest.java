@@ -50,7 +50,7 @@ class ReviewRequestPolicyTest {
     @Test
     void shouldRefuseDisabledRequestsBeforeConsentAndQuotaChecks() {
         workspace.getFeatures().setPracticeReviewRequestEnabled(false);
-        assertThat(policy.refusal(WorkspacePortFixtures.reviewWorkspace(workspace), 2, 3))
+        assertThat(policy.refusal(WorkspacePortFixtures.reviewWorkspace(workspace), 2, 3, false))
                 .contains(ReviewRequestReason.GATE_WITHHELD);
         verifyNoInteractions(coverage, reviews);
     }
@@ -58,7 +58,7 @@ class ReviewRequestPolicyTest {
     @Test
     void shouldKeepConsentRequiredWhenRequestsAreEnabled() {
         when(coverage.eligibleAccountIds(1)).thenReturn(Set.of());
-        assertThat(policy.refusal(WorkspacePortFixtures.reviewWorkspace(workspace), 2, 3))
+        assertThat(policy.refusal(WorkspacePortFixtures.reviewWorkspace(workspace), 2, 3, false))
                 .contains(ReviewRequestReason.MEMBER_AI_DECLINED);
         verifyNoInteractions(reviews);
     }
@@ -70,7 +70,7 @@ class ReviewRequestPolicyTest {
         when(reviews.countByWorkspaceIdAndRequestedByIdAndOriginAndCreatedAtGreaterThanEqual(
                         anyLong(), anyLong(), any(ReviewOrigin.class), any(Instant.class)))
                 .thenReturn(1L);
-        assertThat(policy.refusal(WorkspacePortFixtures.reviewWorkspace(workspace), 2, 3))
+        assertThat(policy.refusal(WorkspacePortFixtures.reviewWorkspace(workspace), 2, 3, false))
                 .contains(ReviewRequestReason.REQUESTER_QUOTA_EXHAUSTED);
     }
 
@@ -79,19 +79,22 @@ class ReviewRequestPolicyTest {
         when(coverage.eligibleAccountIds(1)).thenReturn(Set.of(3L));
         when(reviews.existsRequestSince(1L, 2L, Instant.parse("2026-10-16T11:45:00Z")))
                 .thenReturn(true);
-        assertThat(policy.refusal(WorkspacePortFixtures.reviewWorkspace(workspace), 2, 3))
+        assertThat(policy.refusal(WorkspacePortFixtures.reviewWorkspace(workspace), 2, 3, false))
                 .contains(ReviewRequestReason.REQUEST_COOLDOWN_ACTIVE);
+        assertThat(policy.refusal(WorkspacePortFixtures.reviewWorkspace(workspace), 2, 3, true))
+                .as("a question asks for something new")
+                .isEmpty();
     }
 
     @Test
     void shouldKeepConcurrentDuplicateProtectionAndAllowAnEligibleRequest() {
         when(coverage.eligibleAccountIds(1)).thenReturn(Set.of(3L));
-        assertThat(policy.refusal(WorkspacePortFixtures.reviewWorkspace(workspace), 2, 3))
+        assertThat(policy.refusal(WorkspacePortFixtures.reviewWorkspace(workspace), 2, 3, false))
                 .isEmpty();
         when(reviews.existsByWorkspaceIdAndItemIdAndStatusInAndKindNot(
                         1, 2, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING), ReviewKind.TRIAL))
                 .thenReturn(true);
-        assertThat(policy.refusal(WorkspacePortFixtures.reviewWorkspace(workspace), 2, 3))
+        assertThat(policy.refusal(WorkspacePortFixtures.reviewWorkspace(workspace), 2, 3, false))
                 .contains(ReviewRequestReason.CONCURRENT_DUPLICATE);
     }
 }

@@ -46,8 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * How many reads one retained run's attribution and its reviews' recorded states cost, that a run's selection is all
- * or nothing, and that counts are never partly read. The persisted scope of the queries is proven against PostgreSQL in
- * {@code ReviewAttemptsContentSourceIntegrationTest}.
+ * or nothing, and that counts are never partly read.
  */
 class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
     private static final long WORKSPACE = 1;
@@ -55,7 +54,7 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
     private static final long DEVELOPER = 5;
     private static final UUID REVIEW = UUID.fromString("20000000-0000-4000-8000-000000000001");
     private static final UUID JOB = UUID.fromString("20000000-0000-4000-8000-000000000002");
-    private static final ItemRef REF = new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 70L, null, null);
+    private static final ItemRef REF = new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 70L, null);
 
     private final JsonMapper json = new JsonMapper();
     private final ReviewRepository reviews = mock(ReviewRepository.class);

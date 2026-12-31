@@ -124,7 +124,6 @@ public class ScmSourceFingerprints implements ItemFingerprintReader {
                 records,
                 ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE,
                 3,
-                null,
                 records,
                 read);
         if (!capture.readsClone(item.kind(), request)) return;

@@ -22,12 +22,6 @@ public class ReviewMethodVerifier {
     private final RunModelAdmission models;
     private final PracticeReviewProperties properties;
 
-    public static boolean programsOnly(List<ReviewAssignmentSnapshot> assignments) {
-        return !assignments.isEmpty()
-                && assignments.stream()
-                        .allMatch(a -> a.practice().method().models().isEmpty());
-    }
-
     public FrozenModel freeze(ModelRoute route) {
         return freeze(route, models.pin(route));
     }
@@ -47,7 +41,6 @@ public class ReviewMethodVerifier {
         if (model.maxOutputTokens() != null) options.put("maxOutputTokens", nodes.numberNode(model.maxOutputTokens()));
         if (properties.samplingTemperature() != null)
             options.put("temperature", nodes.numberNode(properties.samplingTemperature()));
-        options.put("practiceModelCalls", nodes.numberNode(properties.practiceModelCalls()));
         options.put("practiceOutputTokens", nodes.numberNode(properties.practiceOutputTokens()));
         return new FrozenModel(
                 ref.scope().name().toLowerCase(Locale.ROOT) + ":" + ref.modelId(),

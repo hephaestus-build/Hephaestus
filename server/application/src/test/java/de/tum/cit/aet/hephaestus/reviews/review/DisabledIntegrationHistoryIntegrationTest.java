@@ -173,7 +173,7 @@ class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     private ItemRef historyItem(ItemKind kind, long sourceId) {
-        return index.upsert(new ItemRegistration(scenario.workspace().getId(), kind, sourceId, null, null));
+        return index.upsert(new ItemRegistration(scenario.workspace().getId(), kind, sourceId, null));
     }
 
     private Scenario history(ItemRef ref) {

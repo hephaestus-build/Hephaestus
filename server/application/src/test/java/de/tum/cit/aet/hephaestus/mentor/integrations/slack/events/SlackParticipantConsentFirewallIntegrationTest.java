@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.identity.SlackRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -222,6 +223,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         mock(SlackChannelMembers.class),
                         mock(ConversationEntryService.class),
                         contextFence,
+                        mock(ToolDisconnects.class),
                         event -> {},
                         (kind, refs) -> {}),
                 /* conversationIngestEnabled */ true,
@@ -464,7 +466,9 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         mock(GitProviderRegistry.class),
                         contextFence,
                         event -> {},
-                        subjects),
+                        subjects,
+                        mock(SlackChannelConsentEventRepository.class),
+                        mock(ToolDisconnects.class)),
                 removals,
                 subjects,
                 mock(SlackChannelMembers.class));

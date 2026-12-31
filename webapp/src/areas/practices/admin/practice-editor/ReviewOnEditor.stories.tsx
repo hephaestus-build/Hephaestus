@@ -11,7 +11,6 @@ import { expectUnavailable } from "@/test/controls";
 import {
 	mockDocumentItemType,
 	mergeRequestOption,
-	mockFileItemType,
 	mockIssueItemType,
 	mockPullRequestItemType,
 	mockPullRequestReviewItemType,
@@ -106,7 +105,7 @@ export const NoEventChosen = meta.story({
 });
 
 export const AnItemWithoutEvents = meta.story({
-	args: { itemType: mockFileItemType, reviewOn: { events: [], state: {} } },
+	args: { itemType: { ...mockDocumentItemType, events: [] }, reviewOn: { events: [], state: {} } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(

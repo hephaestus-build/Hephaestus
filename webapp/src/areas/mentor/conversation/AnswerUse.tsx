@@ -86,8 +86,8 @@ const REF_LINES: Readonly<Record<string, string>> = {
 
 function refLine(ref: ConversationAnswerRef): string {
 	if (ref.kind === "GOAL" && !ref.available) {
-		// Only Forget makes the goal unavailable.
-		return "A goal that you have since forgotten";
+		// Only a deletion makes the goal unavailable.
+		return "A goal that you have since deleted";
 	}
 	const line = definitionFor(REF_LINES, ref.kind, "A source");
 	return ref.available ? line : `${line}, no longer available`;
@@ -117,13 +117,10 @@ function Sources({ refs }: { refs: readonly ConversationAnswerRef[] }) {
 }
 
 function closingLine(used: ConversationAnswerUse): string {
-	const also = used.askedFromPage
-		? "this conversation and the page you asked from"
-		: "this conversation";
 	if (used.refs.length === 0 && used.read.length === 0 && used.couldNotCheck.length === 0) {
-		return `Hephaestus opened nothing beyond ${also}.`;
+		return "Hephaestus opened nothing beyond this conversation.";
 	}
-	return `This list shows what Hephaestus opened, not everything that it read. It also read ${also}.`;
+	return "This list shows what Hephaestus opened, not everything that it read. It also read this conversation.";
 }
 
 export interface AnswerUseProps {

@@ -13,6 +13,7 @@ function entry(
 	return {
 		id,
 		conversationId: "main",
+		position: 1,
 		seq: Number(id.replaceAll(/\D/gu, "")),
 		surface: "APP",
 		text: id,
@@ -35,6 +36,7 @@ function turn(
 		status,
 		attempt: status === "QUEUED" ? 0 : 1,
 		maxAttempts: 2,
+		position: 1,
 		scopeEpoch: 0,
 		surface: "APP",
 		createdAt: new Date(`${DAY}T09:00:00`),

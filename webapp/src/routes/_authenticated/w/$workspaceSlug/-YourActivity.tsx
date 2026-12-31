@@ -47,7 +47,7 @@ import {
 } from "@/areas/work/overview/overview-reads";
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
-import { itemLevel, listLevel, placeLevel } from "@/integrations/levels/level-kinds";
+import { listLevel } from "@/integrations/levels/level-kinds";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { useArtworks, workType } from "@/integrations/registry";
 
@@ -123,10 +123,6 @@ export function YourActivity() {
 				attention={<YourAttention workspaceSlug={workspaceSlug} />}
 				table={<WorkTablePart workspaceSlug={workspaceSlug} />}
 				listLink={(query) => <WorkLevelLink level={listLevel(query)} />}
-				placeLink={(key) => <WorkLevelLink level={placeLevel(key)} />}
-				itemLink={(id, at, type) => (
-					<WorkLevelLink level={itemLevel(id, type)} levelSearch={{ at }} />
-				)}
 				toolFilter={toolFilter}
 				groups={groups}
 				itemsOnly={selection.readOther && (!selection.readCode || account.status === "none")}

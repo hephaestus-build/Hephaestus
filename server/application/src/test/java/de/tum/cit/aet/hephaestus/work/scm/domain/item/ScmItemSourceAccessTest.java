@@ -51,53 +51,43 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
             ScmItemEvents.REPOSITORY,
             3L,
             null,
-            null,
-            GRANT.connectionId(),
-            GRANT.kind().name());
-    private static final ItemRef FILE = new ItemRef(
-            1,
-            4,
-            ScmItemEvents.FILE,
-            null,
-            ROOT.itemId(),
-            "src/a.ts",
             GRANT.connectionId(),
             GRANT.kind().name());
     private static final SourceUsePurpose PURPOSE = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
 
     @Test
-    void shouldAuthorizeAnIndexedFileThroughItsCurrentRepositoryWithoutCapturingIt() {
+    void shouldAuthorizeAnIndexedRepositoryWithoutCapturingIt() {
         var fixture = fixture();
-        assertThat(fixture.service().permits(FILE, PURPOSE)).isTrue();
+        assertThat(fixture.service().permits(ROOT, PURPOSE)).isTrue();
     }
 
     @Test
     void shouldRejectRemovedOrForeignCanonicalItems() {
         var fixture = fixture();
-        when(fixture.index().find(FILE.workspaceId(), FILE.itemId()))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(FILE, true, GRANT.connectionId())));
-        assertThat(fixture.service().permits(FILE, PURPOSE)).isFalse();
-        var foreign = new ItemRef(9, FILE.itemId(), FILE.kind(), FILE.sourceId(), FILE.parentId(), FILE.path());
+        when(fixture.index().find(ROOT.workspaceId(), ROOT.itemId()))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, true, GRANT.connectionId())));
+        assertThat(fixture.service().permits(ROOT, PURPOSE)).isFalse();
+        var foreign = new ItemRef(9, ROOT.itemId(), ROOT.kind(), ROOT.sourceId(), ROOT.parentId());
         assertThat(fixture.service().permits(foreign, PURPOSE)).isFalse();
     }
 
     @Test
-    void shouldRefuseAFileWhenAnotherConnectionMonitorsTheSameRepository() {
+    void shouldRefuseARepositoryWhenOnlyAnotherConnectionMonitorsIt() {
         var fixture = fixture();
-        assertThat(fixture.service().permits(FILE, PURPOSE)).isTrue();
+        assertThat(fixture.service().permits(ROOT, PURPOSE)).isTrue();
         when(fixture.access().authorize(eq(1L), eq(41L), same(fixture.repository()), any()))
                 .thenReturn(
                         new WorkspaceConnectionRef(GRANT.kind(), GRANT.workspaceId(), GRANT.providerAccountId(), 42));
         for (var audience : SourceReadAudience.values())
-            assertThat(fixture.service().permits(FILE, PURPOSE, audience)).isFalse();
+            assertThat(fixture.service().permits(ROOT, PURPOSE, audience)).isFalse();
     }
 
     @Test
-    void shouldRefuseAFileWhenTheGrantNamesAnotherTool() {
+    void shouldRefuseARepositoryWhenTheGrantNamesAnotherTool() {
         var fixture = fixture();
         when(fixture.access().authorize(eq(1L), eq(41L), same(fixture.repository()), any()))
                 .thenReturn(new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 41L));
-        assertThat(fixture.service().permits(FILE, PURPOSE)).isFalse();
+        assertThat(fixture.service().permits(ROOT, PURPOSE)).isFalse();
     }
 
     @Test
@@ -106,7 +96,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         doThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Changed origin"))
                 .when(fixture.access())
                 .authorize(eq(1L), eq(41L), same(fixture.repository()), any());
-        assertThat(fixture.service().permits(FILE, PURPOSE)).isFalse();
+        assertThat(fixture.service().permits(ROOT, PURPOSE)).isFalse();
     }
 
     @Test
@@ -217,7 +207,6 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 ScmItemEvents.PULL_REQUEST_REVIEW,
                 13L,
                 pullRequestRef.itemId(),
-                null,
                 GRANT.connectionId(),
                 GRANT.kind().name());
         fixture.store(pullRequestRef);
@@ -375,7 +364,6 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 ScmItemEvents.PULL_REQUEST,
                 sourceId,
                 ROOT.itemId(),
-                null,
                 GRANT.connectionId(),
                 GRANT.kind().name());
     }
@@ -394,10 +382,9 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var accounts = mock(People.class);
         var repository = new Repository();
         repository.setId(3L);
-        for (var item : List.of(ROOT, FILE))
-            lenient()
-                    .when(index.find(item.workspaceId(), item.itemId()))
-                    .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false, GRANT.connectionId())));
+        lenient()
+                .when(index.find(ROOT.workspaceId(), ROOT.itemId()))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, false, GRANT.connectionId())));
         lenient()
                 .when(access.authorize(eq(1L), eq(41L), same(repository), any()))
                 .thenReturn(GRANT);

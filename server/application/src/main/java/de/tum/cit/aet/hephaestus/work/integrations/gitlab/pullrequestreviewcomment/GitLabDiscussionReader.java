@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -64,30 +66,42 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
                 return ScmDiscussionRead.of(Outcome.NOTE_NOT_STORED);
             }
         }
-        ClientGraphQlResponse response;
-        try {
-            response = ScmGraphQlRead.execute(
-                    clients.forConnection(workspaceId, read.connection().fencingToken(), properties.graphqlTimeout())
-                            .documentName("GetIssueNotes")
-                            .variable("fullPath", target.repositoryPath())
-                            .variable("iid", String.valueOf(target.number()))
-                            .variable("first", 50));
-        } catch (ProviderReply.ThrottleException limited) {
-            return ScmDiscussionRead.failed(limited);
-        }
-        if (response == null) return ScmDiscussionRead.providerError("no response");
-        String refusal = ScmGraphQlRead.refusal(response);
-        if (refusal != null) return ScmDiscussionRead.providerError(refusal);
-        if (!("gid://gitlab/Issue/" + work.getNativeId())
-                .equals(response.field("project.issue.id").getValue()))
-            return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
+        var nodes = new ArrayList<Map<String, Object>>();
+        var seen = new HashSet<String>();
         String path = "project.issue.notes";
-        if (!(response.field(path + ".pageInfo.hasNextPage").getValue() instanceof Boolean more))
-            return ScmDiscussionRead.providerError("unreadable notes.pageInfo.hasNextPage");
-        if (more) return ScmDiscussionRead.of(Outcome.PARTIAL_MORE_PAGES);
-        var field = response.field(path + ".nodes");
-        if (!(field.getValue() instanceof List<?>)) return ScmDiscussionRead.providerError("unreadable notes.nodes");
-        var nodes = field.toEntityList(new ParameterizedTypeReference<Map<String, Object>>() {});
+        ClientGraphQlResponse response;
+        String cursor = null;
+        do {
+            try {
+                var request = clients.forConnection(
+                                workspaceId, read.connection().fencingToken(), properties.graphqlTimeout())
+                        .documentName("GetIssueNotes")
+                        .variable("fullPath", target.repositoryPath())
+                        .variable("iid", String.valueOf(target.number()))
+                        .variable("first", 50);
+                response = ScmGraphQlRead.execute(cursor == null ? request : request.variable("after", cursor));
+            } catch (ProviderReply.ThrottleException limited) {
+                return ScmDiscussionRead.failed(limited);
+            }
+            if (response == null) return ScmDiscussionRead.providerError("no response");
+            String refusal = ScmGraphQlRead.refusal(response);
+            if (refusal != null) return ScmDiscussionRead.providerError(refusal);
+            if (!("gid://gitlab/Issue/" + work.getNativeId())
+                    .equals(response.field("project.issue.id").getValue()))
+                return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
+            if (!(response.field(path + ".pageInfo.hasNextPage").getValue() instanceof Boolean more))
+                return ScmDiscussionRead.providerError("unreadable notes.pageInfo.hasNextPage");
+            var field = response.field(path + ".nodes");
+            if (!(field.getValue() instanceof List<?>))
+                return ScmDiscussionRead.providerError("unreadable notes.nodes");
+            nodes.addAll(field.toEntityList(new ParameterizedTypeReference<Map<String, Object>>() {}));
+            cursor = null;
+            if (more) {
+                if (!(response.field(path + ".pageInfo.endCursor").getValue() instanceof String next)
+                        || !seen.add(next)) return ScmDiscussionRead.of(Outcome.PARTIAL_MORE_PAGES);
+                cursor = next;
+            }
+        } while (cursor != null);
         if (!(response.field(path + ".count").getValue() instanceof Integer count) || count != nodes.size())
             return ScmDiscussionRead.of(Outcome.COUNT_MISMATCH);
         return ScmDiscussionRead.of(admission

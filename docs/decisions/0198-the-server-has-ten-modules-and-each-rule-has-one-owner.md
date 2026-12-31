@@ -57,7 +57,7 @@ The modules, from the lowest to the highest. A module may use each module above 
 | Workspaces | Who belongs to a workspace, in which role, and if the workspace runs, pauses or closes |
 | Connections | If Hephaestus may use an account at a provider now, and with which credential |
 | Delivery | If and when a message leaves, and if it arrived |
-| AI | Which run starts, with which model, and if a call may be paid |
+| AI | Which model a run can use and how much a call can cost |
 | Work | What an item is, in which version, and who may see it |
 | Practices | What a practice says, which version is in use, and where its feedback may go |
 | Reviews | What the work shows about the practices, and if a result is true now |
@@ -72,9 +72,17 @@ The platform holds mechanisms only. It has no endpoint and no product noun, and 
    A list that must join the data of two modules can read a database view that the owner publishes.
 2. A lower module that needs a decision of a higher one declares an interface. The higher module implements it.
 3. A module publishes interfaces, records, enumerations, annotations, exceptions and events. It never publishes an entity, a repository, a controller or a bean.
-4. AI asks the owner of a run before it starts the run or pays for a call. Delivery asks the owner of a message before it sends it. The owner answers go, wait or end. The one that acts locks its own row last.
-5. Reviews ends when its results are stored. If a result changes, falls or is deleted, Reviews calls one interface of the Mentor in the same transaction.
-6. A stored text can only name a result that is true at this moment. The Mentor holds the results with a shared lock while it stores the text.
+4. The owner of a run decides when to start it. AI checks permission before each purchase.
+   It records dispatch and settles the charge before the workflow uses the answer.
+   If dispatch is uncertain, AI keeps the reserved amount and prevents another purchase.
+   Delivery checks permission before sending a message and owns the receipt.
+5. Reviews locks the people in account order before it locks the review.
+   If the recipients changed, it starts the check again.
+   Reviews stores each accepted result and the notification for each eligible recipient in one transaction.
+   When Reviews withdraws a result, it invalidates dependent text in the same transaction.
+6. The Mentor processes each result once per recipient and decides what to say.
+   It checks current access and holds a shared lock on each cited result while it stores the text.
+   It checks the sources again before delivery.
 7. One question of Workspaces decides if work for a person, a team or a workspace may go on. No module keeps a list of its own for it.
 8. A setting is stored by the module that obeys it.
 9. Each owner of personal data implements one erasure interface of Accounts. A new table without an owner fails the build.

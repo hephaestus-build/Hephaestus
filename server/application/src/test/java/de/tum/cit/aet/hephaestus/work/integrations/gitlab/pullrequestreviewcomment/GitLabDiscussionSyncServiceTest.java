@@ -636,6 +636,47 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), false, null, null);
     }
 
+    @Test
+    void shouldReadEveryPageOfALongDiscussion() {
+        GitLabDiscussionSyncService pages = pageDrivenService();
+        var first = Map.<String, Object>of(
+                "id",
+                "gid://gitlab/Discussion/a1",
+                "resolved",
+                false,
+                "notes",
+                Map.of(
+                        "pageInfo",
+                        Map.of("hasNextPage", true, "endCursor", "more"),
+                        "nodes",
+                        List.of(note("601", null))));
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new IssueComment());
+        scriptedResponses.add(discussionPage(List.of(first), false));
+        scriptedResponses.add(GraphQlResponses.of(
+                Map.of(
+                        "note",
+                        Map.of(
+                                "discussion",
+                                Map.of(
+                                        "id",
+                                        "gid://gitlab/Discussion/a1",
+                                        "notes",
+                                        Map.of(
+                                                "pageInfo",
+                                                Map.of("hasNextPage", false),
+                                                "nodes",
+                                                List.of(note("602", null)))))),
+                List.of()));
+
+        assertThat(pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
+                .isEqualTo(2);
+
+        verify(requestSpec).variable("note", "gid://gitlab/Note/601");
+        verify(requestSpec).variable("after", "more");
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE, null);
+    }
+
     /** The conflict ended the read on its page: the next page stays unread, no resolution is recorded, and GitLab is not blamed. */
     private void assertConflictStoppedTheRead() {
         assertThat(scriptedResponses).hasSize(1);

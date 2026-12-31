@@ -112,7 +112,10 @@ await test("a released chart's values.yaml pins the release, and changes nothing
 	assert.equal(validate(merge(values, operator)), true, JSON.stringify(validate.errors));
 	assert.equal(
 		validate(
-			merge(values, merge(operator, { images: { agent: "ghcr.io/hephaestus-build/agent:1.2.3" } })),
+			merge(
+				values,
+				merge(operator, { images: { runtime: "ghcr.io/hephaestus-build/runtime:1.2.3" } }),
+			),
 		),
 		false,
 	);
@@ -165,12 +168,12 @@ await test("a lock that does not cover exactly the release image inventory is re
 			chartValues(
 				lockWith(
 					rawLock.images.map((image) =>
-						image.image === "agent" ? { ...image, provenance: "upstream" } : image,
+						image.image === "runtime" ? { ...image, provenance: "upstream" } : image,
 					),
 				),
 				inventory,
 			),
-		/agent has the wrong provenance class/u,
+		/runtime has the wrong provenance class/u,
 	);
 	assert.throws(
 		() =>
@@ -208,7 +211,7 @@ await test("a commit lock names the chart images by digest, its upstream images 
 		return `${entry.repository}@${entry.digest}`;
 	};
 	const images = {
-		HEPHAESTUS_IMAGE_AGENT: `ghcr.io/hephaestus-build/agent@${digest("1")}`,
+		HEPHAESTUS_IMAGE_RUNTIME: `ghcr.io/hephaestus-build/runtime@${digest("1")}`,
 		HEPHAESTUS_IMAGE_ALERTMANAGER: pin("alertmanager"),
 		HEPHAESTUS_IMAGE_SERVER: `ghcr.io/hephaestus-build/server@${digest("2")}`,
 		HEPHAESTUS_IMAGE_VICTORIA_METRICS: pin("victoria-metrics"),
@@ -224,10 +227,10 @@ await test("a commit lock names the chart images by digest, its upstream images 
 	// A followed commit reports the commit as its version, which the promotion verifies.
 	assert.equal(values.release.version, commit);
 
-	const { HEPHAESTUS_IMAGE_AGENT: _agent, ...withoutAgent } = images;
+	const { HEPHAESTUS_IMAGE_RUNTIME: _runtime, ...withoutRuntime } = images;
 	assert.throws(
-		() => commitChartValues(withoutAgent, inventory, commit, chartImages),
-		/no agent digest/u,
+		() => commitChartValues(withoutRuntime, inventory, commit, chartImages),
+		/no runtime digest/u,
 	);
 	assert.throws(
 		() =>
@@ -248,12 +251,12 @@ await test("a commit lock names the chart images by digest, its upstream images 
 	assert.throws(
 		() =>
 			commitChartValues(
-				{ ...images, HEPHAESTUS_IMAGE_AGENT: "ghcr.io/hephaestus-build/agent:main" },
+				{ ...images, HEPHAESTUS_IMAGE_RUNTIME: "ghcr.io/hephaestus-build/runtime:main" },
 				inventory,
 				commit,
 				chartImages,
 			),
-		/no agent digest/u,
+		/no runtime digest/u,
 	);
 });
 
@@ -336,12 +339,7 @@ await test("every profile installs from the same templates with only the operato
 		}
 		const values = install(profile, prepared, operator);
 		assert.equal(validate(values), true, `${name}: ${JSON.stringify(validate.errors)}`);
-		// The small profile runs reviews; the operator states the sandbox namespace and API endpoint.
-		assert.equal(
-			at(values, ["sandbox", "enabled"]),
-			name === "small.yaml" || name === "cluster.yaml",
-			`${name} sandboxes`,
-		);
+		assert.equal(at(values, ["images", "runtime"]), prepared.images.runtime);
 	}
 });
 
@@ -415,11 +413,9 @@ await test("the schema refuses settings the chart does not own", () => {
 			"existing classes without all three names",
 			{ priorityClasses: { create: false, roles: "high", conversations: "middle" } },
 		],
-		["a sandbox namespace that is no DNS label", { sandbox: { namespace: "Sandboxes" } }],
-		["a third sandbox namespace", { sandbox: { other: { quota: {} } } }],
+		["a retired sandbox setting", { sandbox: { enabled: false } }],
 		["a git cache on a volume claim", { server: { gitCache: { size: "5Gi" } } }],
-		["a probe more often than every minute", { sandbox: { runtime: { probeInterval: "30s" } } }],
-		["a node selector of numbers", { sandbox: { runtime: { nodeSelector: { pool: 1 } } } }],
+		["a second runtime switch", { runtime: { enabled: false } }],
 		["a backup without its bucket's settings", { postgresql: { backup: { s3: null } } }],
 		["every pod of the Gateway namespace", { networkPolicy: { gateway: { podLabels: null } } }],
 		["a Gateway parent without a name", { route: { parentRefs: [{ name: "" }] } }],
@@ -468,11 +464,7 @@ await test("no template grants host or Docker access, or adds a migration owner"
 	assert.match(source("server.yaml"), /SPRING_PROFILES_ACTIVE\n\s*value: prod\n/u);
 	// The server receives provider deliveries itself: no role flag splits it.
 	assert.doesNotMatch(source("server.yaml"), /HEPHAESTUS_RUNTIME_\w+_ENABLED/u);
-	// The server runs the agent runtime exactly when it runs the sandboxes.
-	assert.match(
-		source("server.yaml"),
-		/AGENT_ENABLED\n\s*value: \{\{ \$sandbox\.enabled \| quote \}\}/u,
-	);
+	assert.match(source("server.yaml"), /HEPHAESTUS_RUNTIME_URL/u);
 });
 
 await test("network policy is always rendered", () => {
@@ -530,14 +522,10 @@ await test("the server serves the operator's legal pages from a read-only Config
 	);
 });
 
-await test("sandbox identities and other roles do not receive an API token", () => {
-	// No ServiceAccount mounts a token by default. Only the server Pod mounts one, and only with sandboxes, backups or
-	// a stated API endpoint (the rendered cases: kubernetes-chart-render-database.test.ts).
+await test("no ServiceAccount mounts an API token by default", () => {
 	for (const { name, source: text } of templates) {
 		const accounts = text.split(/^---$/mu).filter((part) => /^kind: ServiceAccount$/mu.test(part));
-		for (const account of accounts.filter(
-			(value) => !value.includes(`"component" "agent-sandbox-controller"`),
-		)) {
+		for (const account of accounts) {
 			assert.match(account, /automountServiceAccountToken: false/u, name);
 		}
 	}

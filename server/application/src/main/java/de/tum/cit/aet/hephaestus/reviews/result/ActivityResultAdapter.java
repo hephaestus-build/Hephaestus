@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.OpenEvidence.Snapshot;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
@@ -31,17 +32,20 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.ErrorResponseException;
 
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@Transactional(propagation = Propagation.NEVER)
 class ActivityResultAdapter implements ActivityOutcomes, WorkResults {
     private final CurrentDeveloperLookup developer;
     private final StandingWorkspaceAccess access;
     private final ResultRepository results;
+    private final ResultReaders readers;
+    private final Snapshot snapshot;
     private final ReviewPracticeQueries practices;
     private final ResultVisibilityPolicy visibility;
     private final WorkspaceAccessService roles;
@@ -53,25 +57,23 @@ class ActivityResultAdapter implements ActivityOutcomes, WorkResults {
     private record Group(List<Result> results, @Nullable ReviewedPersonDTO person) {}
 
     @Override
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Map<Long, ActivityOutcomeDTO> forReader(long workspaceId, long readerAccountId, Collection<Long> itemIds) {
         var outcomes = new HashMap<Long, ActivityOutcomeDTO>();
-        admitted(workspaceId, readerAccountId, itemIds).forEach((item, group) -> outcomes.put(item, outcome(group)));
+        admitted(workspaceId, readerAccountId, itemIds)
+                .forEach((item, group) -> outcomes.put(item, outcome(group, readerAccountId)));
         return Map.copyOf(outcomes);
     }
 
     @Override
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Optional<Review> forItem(long workspaceId, long accountId, long itemId) {
         var visible = admitted(workspaceId, accountId, List.of(itemId)).get(itemId);
         if (visible == null) return Optional.empty();
-        if (visible.person() != null) return Optional.of(new Review(outcome(visible), List.of()));
+        if (visible.person() != null) return Optional.of(new Review(outcome(visible, accountId), List.of()));
         var group = visible.results();
-        var versions = practices.versions(
-                workspaceId,
-                group.stream()
-                        .map(row -> Objects.requireNonNull(row.getPracticeVersionId()))
-                        .collect(Collectors.toSet()));
+        var versionIds = group.stream()
+                .map(row -> Objects.requireNonNull(row.getPracticeVersionId()))
+                .collect(Collectors.toSet());
+        var versions = snapshot.read(() -> practices.versions(workspaceId, versionIds));
         var details = new ArrayList<WorkResultDTO>();
         for (var row : group) {
             var pin = PracticeVersionFacts.pinned(versions, row.getPracticeId(), row.getPracticeVersionId());
@@ -82,7 +84,7 @@ class ActivityResultAdapter implements ActivityOutcomes, WorkResults {
                     row.getOutcome().name(),
                     row.getExplanation()));
         }
-        return Optional.of(new Review(outcome(visible), List.copyOf(details)));
+        return Optional.of(new Review(outcome(visible, accountId), List.copyOf(details)));
     }
 
     private Map<Long, Group> admitted(long workspaceId, long reader, Collection<Long> itemIds) {
@@ -98,25 +100,23 @@ class ActivityResultAdapter implements ActivityOutcomes, WorkResults {
                 if (denied.getStatusCode().value() != 403) throw denied;
                 return Map.of();
             }
-            var staff = results.latestStaffActivityResults(workspaceId, reader, itemIds);
-            // A withheld review of another member cannot fall back to the administrator's personal results.
-            if (!staff.isEmpty()) {
-                visible.putAll(staff(workspaceId, reader, candidates, staff));
-                staff.forEach(row -> candidates.remove(row.getItemId()));
-            }
+            snapshot.read(() -> {
+                var staff = results.latestStaffActivityResults(workspaceId, reader, itemIds);
+                // A withheld review of another member cannot fall back to what the administrator reads as a member.
+                if (!staff.isEmpty()) {
+                    visible.putAll(staff(workspaceId, reader, candidates, staff));
+                    staff.forEach(row -> candidates.remove(row.getItemId()));
+                }
+                return visible;
+            });
         }
         if (candidates.isEmpty()) return visible;
-        var ids = results.latestOwnActivityResults(workspaceId, reader, List.copyOf(candidates));
-        if (ids.isEmpty()) return visible;
-        var rows = results.findByWorkspaceIdAndIdIn(workspaceId, ids);
-        if (rows.size() == ids.size()) {
-            groups(workspaceId, rows, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)
-                    .forEach((item, group) -> {
-                        if (candidates.contains(item)
-                                && Objects.equals(group.getFirst().getDeveloperId(), reader))
-                            visible.put(item, new Group(group, null));
-                    });
-        }
+        var readable = readers.onItems(workspaceId, reader, candidates).values().stream()
+                .flatMap(List::stream)
+                .toList();
+        if (readable.isEmpty()) return visible;
+        snapshot.read(() -> groups(workspaceId, readable, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .forEach((item, group) -> visible.put(item, new Group(group, null)));
         return visible;
     }
 
@@ -137,14 +137,15 @@ class ActivityResultAdapter implements ActivityOutcomes, WorkResults {
         var people = references.developers(
                 ws,
                 groups.values().stream()
-                        .map(group -> group.getFirst().getDeveloperId())
+                        .map(group -> group.getFirst().getAboutAccountId())
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet()));
         var visible = new HashMap<Long, Group>();
         groups.forEach((item, group) -> {
             var row = group.getFirst();
-            var subject = row.getDeveloperId();
+            var subject = row.getAboutAccountId();
             if (subject == null || subject == reader || !item.equals(allowed.get(row.getReviewId()))) return;
+            if (!group.stream().allMatch(other -> subject.equals(other.getAboutAccountId()))) return;
             var person = people.get(subject);
             if (person == null
                     || person.displayName() == null
@@ -163,7 +164,6 @@ class ActivityResultAdapter implements ActivityOutcomes, WorkResults {
             var first = group.getFirst();
             return !group.stream()
                     .allMatch(row -> row.getWorkspaceId() == workspaceId
-                            && Objects.equals(row.getDeveloperId(), first.getDeveloperId())
                             && row.getReviewId().equals(first.getReviewId())
                             && row.isAdmissibleProof()
                             && admitted.contains(row.getId()));
@@ -174,12 +174,18 @@ class ActivityResultAdapter implements ActivityOutcomes, WorkResults {
         return byItem;
     }
 
-    private static ActivityOutcomeDTO outcome(Group visible) {
+    private static ActivityOutcomeDTO outcome(Group visible, long reader) {
         var group = visible.results();
         return new ActivityOutcomeDTO(
                 group.getFirst().getReviewId(),
                 group.getLast().getRecordedAt(),
                 visible.person() == null ? group.stream().map(Result::getId).toList() : List.of(),
+                visible.person() == null
+                        ? group.stream()
+                                .filter(row -> ResultRule.isAbout(row, reader))
+                                .map(Result::getId)
+                                .toList()
+                        : List.of(),
                 group.stream()
                         .collect(
                                 Collectors.groupingBy(row -> row.getOutcome().name(), Collectors.summingInt(row -> 1))),

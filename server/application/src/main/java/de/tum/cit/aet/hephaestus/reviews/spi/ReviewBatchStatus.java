@@ -13,28 +13,24 @@ import java.util.Set;
  * <caption>Legal state changes</caption>
  * <tr><th>Current state</th><th>Next states</th></tr>
  * <tr><td>AWAITING_CONFIRMATION</td><td>RUNNING, PAUSED, CANCELLED</td></tr>
- * <tr><td>RUNNING</td><td>PAUSED, COMPLETED, CANCELLED, BUDGET_EXHAUSTED</td></tr>
- * <tr><td>PAUSED</td><td>RUNNING, COMPLETED, CANCELLED, BUDGET_EXHAUSTED</td></tr>
- * <tr><td>COMPLETED, CANCELLED, BUDGET_EXHAUSTED</td><td>None</td></tr>
+ * <tr><td>RUNNING</td><td>PAUSED, COMPLETED, CANCELLED</td></tr>
+ * <tr><td>PAUSED</td><td>RUNNING, COMPLETED, CANCELLED</td></tr>
+ * <tr><td>COMPLETED, CANCELLED</td><td>None</td></tr>
  * </table>
- *
- * <p>Only a scheduled batch whose verified spend exhausted its fixed cap enters BUDGET_EXHAUSTED.
  */
 public enum ReviewBatchStatus implements Lifecycle<ReviewBatchStatus> {
     AWAITING_CONFIRMATION,
     RUNNING,
     PAUSED,
     COMPLETED,
-    CANCELLED,
-    BUDGET_EXHAUSTED;
+    CANCELLED;
 
     private static final Map<ReviewBatchStatus, Set<ReviewBatchStatus>> LEGAL = Map.of(
             AWAITING_CONFIRMATION, Set.of(AWAITING_CONFIRMATION, RUNNING, PAUSED, CANCELLED),
-            RUNNING, Set.of(RUNNING, PAUSED, COMPLETED, CANCELLED, BUDGET_EXHAUSTED),
-            PAUSED, Set.of(PAUSED, RUNNING, COMPLETED, CANCELLED, BUDGET_EXHAUSTED),
+            RUNNING, Set.of(RUNNING, PAUSED, COMPLETED, CANCELLED),
+            PAUSED, Set.of(PAUSED, RUNNING, COMPLETED, CANCELLED),
             COMPLETED, Set.of(),
-            CANCELLED, Set.of(),
-            BUDGET_EXHAUSTED, Set.of());
+            CANCELLED, Set.of());
 
     @Override
     public boolean canTransitionTo(ReviewBatchStatus next) {
@@ -42,6 +38,6 @@ public enum ReviewBatchStatus implements Lifecycle<ReviewBatchStatus> {
     }
 
     public boolean isTerminal() {
-        return this == COMPLETED || this == CANCELLED || this == BUDGET_EXHAUSTED;
+        return this == COMPLETED || this == CANCELLED;
     }
 }

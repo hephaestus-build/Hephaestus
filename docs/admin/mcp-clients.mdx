@@ -24,7 +24,7 @@ A published version changes no review. `use_practice_version` makes it the one t
 `list_practice_versions` lists the versions of a practice with their state, test state and workflow. Versions that wait for their first use come first, then the newest use.
 Each of these calls names the version that the client read. If the practice changed since then, the call changes nothing.
 A client without the scope to publish can only save and try a version. An admin then puts it in use in the web app, or a client with the scope to publish does.
-For a practice in use, a change to the name, **Why it matters**, criteria, evidence, applicability, attribution, scans or who reviews it saves the whole edit as a proposal.
+For a practice in use, a change to the name, **Why it matters**, criteria, evidence, applicability, attribution or who reviews it saves the whole edit as a proposal.
 Other guidance, the line notes and when a review starts can change directly.
 Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
 [Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
@@ -35,10 +35,8 @@ A trial still counts after a change that does not touch what Hephaestus checks, 
 A proposal stays in the list until its first use, until the practice's definition matches it again, or until you dismiss it. Another change to the practice keeps it.
 `remove_practice_proposal` dismisses a proposal. Its version and its trials stay, and saving the same definition again brings it back.
 The client can try a draft on any work of the kind that the practice reviews.
-For a repository, pass `repositoryItemId` from `list_repositories` as `itemId`.
 For a Slack thread or a document, pass `item.id` from an earlier review in `list_reviews`.
 Without an earlier review, the client cannot find that ID. The tool does not accept an address for these kinds of work.
-A practice that reviews the files of a repository cannot be tried yet, also not on one file.
 A practice for boards cannot be tried.
 
 Give the client `practices:publish` only if it may decide what future reviews check.
@@ -146,7 +144,7 @@ The policy refuses each of its calls, and the client must be approved again.
 | Scope | The client may |
 |---|---|
 | `practices:read` | Read the practice configuration, review status, review health, the review queue, review timing, results, review calls, feedback and answers open to admins. |
-| `practices:write` | Change practices, stop or resume them, set feedback modes, change the review scope and pause or resume feedback. For a practice in use, edits to line notes, review triggers and guidance can take effect immediately. If any part of the edit needs a proposal, the whole edit becomes a proposal. Also save a draft practice and read what a trial found. Try a practice on a pull request, merge request, issue, Slack thread, document or repository. |
+| `practices:write` | Change practices, stop or resume them, set feedback modes, change the review scope and pause or resume feedback. For a practice in use, edits to line notes, review triggers and guidance can take effect immediately. If any part of the edit needs a proposal, the whole edit becomes a proposal. Also save a draft practice and read what a trial found. Try a practice on a pull request, merge request, issue, Slack thread or document. |
 | `practices:publish` | Publish a practice version, even without a test, and choose the version for new reviews. Also add practices and groups from the catalog, accept or decline catalog updates, and reset a practice to the catalog. |
 
 The client asks for its scopes. Check the permissions on the consent page before you approve.
@@ -171,7 +169,7 @@ Its `type` tells practice conflicts apart, such as a changed version or a slug t
 | Review tool | What the client reads |
 | --- | --- |
 | `get_review_health` | Current problems with review operation or workspace configuration. Start here to see what needs attention. Each problem names a tool for more detail. If a problem stops the reviews of practices, such as a missing review model, the report counts the practices and names up to 20 of them. |
-| `get_review_queue` | What runs, waits, or is held for budget now. The tool shows the first five jobs and how many reviews finished in the last hour and day. |
+| `get_review_queue` | What runs or waits now. The tool shows the first five jobs and how many reviews finished in the last hour and day. |
 | `get_review_timing` | How long each review stage took over the last 7, 30, or 90 UTC days. The default is 7 days. Figures based on 1 to 4 reviews are withheld. A timing group can also be withheld when a part is withheld in the same response. |
 | `list_reviews` | Reviews that match a status, queue state, item, practice, or time range, 8 to a page. By default, the client gets the fields of the **All reviews** list. `practiceCounts` gives the number of practices in each status in place of the list of practices. With `signal`, `reviewId` or `practiceVersionId`, the client gets matching attempts. With `daily=true`, it gets counts by day. |
 | `get_review_feedback` | One piece of feedback, the latest answer if it is open to admins, and the results and problems behind the feedback. |
