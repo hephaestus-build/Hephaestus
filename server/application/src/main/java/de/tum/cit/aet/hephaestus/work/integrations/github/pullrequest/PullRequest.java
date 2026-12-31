@@ -45,10 +45,7 @@ import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Represents a pull request from a Git provider (e.g., GitHub).
- * <p>
- * Extends {@link Issue} using SINGLE_TABLE inheritance (discriminator: "PULL_REQUEST").
- * All PR-specific fields are nullable at the database level since Issues don't populate them.
+ * A pull request of GitHub, stored in {@code github.pull_request}.
  * <p>
  * <b>PR-specific Relationships:</b>
  * <ul>

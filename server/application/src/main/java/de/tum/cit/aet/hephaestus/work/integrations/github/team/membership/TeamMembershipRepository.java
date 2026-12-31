@@ -40,9 +40,8 @@ public interface TeamMembershipRepository extends JpaRepository<TeamMembership, 
      * Collect distinct user IDs of every member of a team of the given organization.
      * <p>
      * Used to reconcile workspace memberships from the team graph — e.g., tutors
-     * who are subgroup maintainers and therefore appear in {@code team_membership}
-     * but not in {@code organization_membership}, and students who are members only of a project, whom the team
-     * of the project's group lists.
+     * who maintain a child team and appear in {@code github.team_member} but not in
+     * {@code github.organization_member}.
      *
      * @return distinct user IDs of all members of teams of that organization
      */
