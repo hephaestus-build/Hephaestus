@@ -115,7 +115,7 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
     // and
     // then a discussion on the changes.
     @NativeQuery("WITH remark AS (" + REMARK + """
-        ), review AS (
+        ), verdict AS (
           SELECT work_id, user_id, CASE WHEN bool_or(approved) THEN 'APPROVED' ELSE 'COMMENTED' END AS state
           FROM (SELECT merge_request_id AS work_id, user_id, true AS approved FROM gitlab.approval
               WHERE merge_request_id IN (:sourceIds) AND withdrawn_at IS NULL
@@ -126,14 +126,14 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
           FROM gitlab.reviewer WHERE merge_request_id IN (:sourceIds)
         )
         SELECT w.id,
-          CASE WHEN asked.user_id IS NULL THEN review.state
+          CASE WHEN asked.user_id IS NULL THEN verdict.state
             WHEN asked.review_state = 'REVIEWED' THEN 'COMMENTED'
             WHEN asked.review_state = 'APPROVED' THEN 'APPROVED'
             WHEN asked.review_state = 'REQUESTED_CHANGES' THEN 'CHANGES_REQUESTED'
-            WHEN asked.review_state IS NULL AND review.state IS NOT NULL THEN review.state
+            WHEN asked.review_state IS NULL AND verdict.state IS NOT NULL THEN verdict.state
             ELSE 'REQUESTED' END,
           asked.requested_at, a.id, a.login, a.name, a.avatar_url, a.html_url, b.id, b.login, b.name, b.avatar_url, b.html_url
-        FROM review FULL JOIN asked USING (work_id, user_id)
+        FROM verdict FULL JOIN asked USING (work_id, user_id)
         JOIN gitlab.merge_request w ON w.id = work_id
         JOIN "user" a ON a.id = user_id AND a.provider_id = w.provider_id AND a.type = 'USER' AND a.login IS NOT NULL
           AND a.id IS DISTINCT FROM w.author_id
