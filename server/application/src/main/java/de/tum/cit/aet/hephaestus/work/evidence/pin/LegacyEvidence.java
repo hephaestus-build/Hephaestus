@@ -143,7 +143,8 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace, LegacyReviewEvidence re
         } else {
             var imports = jdbc.query(
                     """
-                SELECT s.connection_id,i.source_tool FROM item i JOIN item_source s ON s.item_id=i.id
+                SELECT s.connection_id,i.source_tool FROM item i
+                JOIN item_source s ON s.item_id=i.id AND s.workspace_id=i.workspace_id
                 WHERE i.workspace_id=? AND i.id=? AND i.removed_at IS NULL
                 """,
                     (rs, n) -> {

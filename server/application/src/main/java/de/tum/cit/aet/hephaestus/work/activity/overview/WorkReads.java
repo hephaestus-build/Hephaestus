@@ -224,7 +224,8 @@ public class WorkReads {
                     if (!covered
                             && (asked == null
                                     || asked.stream()
-                                            .anyMatch(type -> type.tool().equals(tool)))) incomplete.add(connection.origin());
+                                            .anyMatch(type -> type.tool().equals(tool))))
+                        incomplete.add(connection.origin());
                 }
         });
         for (var origin : found.incomplete()) {

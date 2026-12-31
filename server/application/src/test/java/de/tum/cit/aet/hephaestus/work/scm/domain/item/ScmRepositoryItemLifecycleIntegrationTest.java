@@ -460,6 +460,16 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(named(issue)).isEqualTo("#1 Mirrored issue");
         assertThat(items.findByIdAndWorkspaceId(issue, space).orElseThrow().getConnectionId())
                 .isEqualTo(second.getConnectionId());
+        // The first connection stays on record as one that read the work before. That opens nothing.
+        assertThat(jdbc.queryForList(
+                        "SELECT connection_id FROM item_reader WHERE item_id=? AND ended_at IS NOT NULL",
+                        Long.class,
+                        issue))
+                .containsExactly(first.getConnectionId());
+        assertThatThrownBy(() -> access.authorize(space, first.getConnectionId(), repository))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        denied -> assertThat(denied.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
 
         stop(second, repository);
 
