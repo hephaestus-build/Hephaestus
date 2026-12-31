@@ -54,6 +54,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -176,10 +177,17 @@ public class FeedbackGate {
                 .build();
     }
 
-    /** As {@link #hold(Feedback)}, for a text on the work that is not stored as feedback. */
+    /**
+     * Holds what decides whether a text on the work may reach this developer until the caller's transaction ends, so
+     * that the next {@link #evaluateComposition} still holds at the commit. False when somebody changes it now: ask
+     * again later.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean holdForWork(ReviewSnapshot review, long developerId) {
-        return hold(candidate(review, developerId, FeedbackDestination.ON_WORK));
+        var text = candidate(review, developerId, FeedbackDestination.ON_WORK);
+        return reviews.sendFacts(text.getWorkspaceId(), List.of(text.getReviewId())).stream()
+                .map(facts -> members.mayServeHeld(workFor(text, facts, clock.instant())))
+                .noneMatch(new ServingAnswer.Wait(ServingAnswer.WaitReason.BUSY)::equals);
     }
 
     @Transactional(readOnly = true)
