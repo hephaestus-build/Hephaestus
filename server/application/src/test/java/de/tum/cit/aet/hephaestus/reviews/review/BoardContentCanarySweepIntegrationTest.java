@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -82,7 +81,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ReflectionUtils;
@@ -495,10 +493,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
 
     @Autowired
     private ReviewAdmissionData admissions;
-
-    /** Real for every review but the standing's, whose one running job the seed admits a result from. */
-    @MockitoSpyBean
-    private ReviewRuntimeQuery runtime;
 
     /** Only a sandbox's write asks for its job's owner, and no sandbox runs here. */
     @BeforeEach

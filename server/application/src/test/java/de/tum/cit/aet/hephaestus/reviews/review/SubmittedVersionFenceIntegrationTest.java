@@ -169,13 +169,6 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
         return Boolean.TRUE.equals(transactions.execute(status -> guard.holdsEndedVersion(workspace, review)));
     }
 
-    private long count(String table, String condition, UUID review) {
-        return jdbc.sql("SELECT count(*) FROM " + table + " WHERE " + condition + " AND review_id = :review")
-                .param("review", review)
-                .query(Long.class)
-                .single();
-    }
-
     private static void await(CountDownLatch latch) {
         try {
             if (!latch.await(60, TimeUnit.SECONDS)) throw new IllegalStateException("The latch stayed closed");
