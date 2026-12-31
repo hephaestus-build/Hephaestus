@@ -137,7 +137,10 @@ function DocumentLine({
 				{formatNumber(document.revisions)}
 			</TableCell>
 			<TableCell numeric label="Unresolved comments">
-				{formatNumber(document.unresolvedComments)}
+				{/* The label takes two lines in a stacked row, and the row does not grow with a label. */}
+				<span className="block @max-2xl/table:min-h-10">
+					{formatNumber(document.unresolvedComments)}
+				</span>
 			</TableCell>
 		</TableRow>
 	);
