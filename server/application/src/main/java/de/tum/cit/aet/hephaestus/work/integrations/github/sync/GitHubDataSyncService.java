@@ -266,7 +266,7 @@ public class GitHubDataSyncService {
                 syncTargetProvider.beginReadersProof(scopeId, syncTarget.id(), syncTarget.nativeId(), providerId);
         boolean repositoryCreatedDuringSync = false;
 
-        // PAT workspaces start with only a RepositoryToMonitor entry — fetch and create the
+        // PAT workspaces start with only a ConnectedRepository entry — fetch and create the
         // repository from GitHub on first sync.
         if (repository == null) {
             log.debug(

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.Reposito
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.Credential;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.PublicProofs;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.RepositoryReads;
 import jakarta.persistence.EntityManager;
@@ -77,7 +76,7 @@ public class RepositoryObservationStore {
     public record Result(boolean applied, @Nullable Repository repository) {}
 
     private final RepositoryObservationQueries queries;
-    private final PublicProofs publicProofs;
+    private final ConnectedRepositoryRepository connected;
     private final RepositorySources sources;
     private final RepositorySourceLocks locks;
 
@@ -89,13 +88,13 @@ public class RepositoryObservationStore {
 
     RepositoryObservationStore(
             RepositoryObservationQueries queries,
-            PublicProofs publicProofs,
+            ConnectedRepositoryRepository connected,
             RepositorySources sources,
             RepositorySourceLocks locks,
             ObjectMapper mapper,
             ApplicationEventPublisher events) {
         this.queries = queries;
-        this.publicProofs = publicProofs;
+        this.connected = connected;
         this.sources = sources;
         this.locks = locks;
         this.mapper = mapper;
@@ -254,10 +253,10 @@ public class RepositoryObservationStore {
 
     /** Ends the running turns of each workspace for which this write ends the proof that the repository is public. */
     private long endingPublicTurns(long providerId, long nativeId, LongSupplier write) {
-        var before = publicProofs.workspacesWithPublicProof(providerId, nativeId);
+        var before = connected.findWorkspaceIdsWithPublicProof(providerId, nativeId);
         long result = write.getAsLong();
         if (before.isEmpty()) return result;
-        var after = Set.copyOf(publicProofs.workspacesWithPublicProof(providerId, nativeId));
+        var after = Set.copyOf(connected.findWorkspaceIdsWithPublicProof(providerId, nativeId));
         before.stream()
                 .filter(workspaceId -> !after.contains(workspaceId))
                 .forEach(workspaceId -> events.publishEvent(new AgentContextChangedEvent(workspaceId)));

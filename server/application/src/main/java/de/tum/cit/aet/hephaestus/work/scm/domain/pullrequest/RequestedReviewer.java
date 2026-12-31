@@ -73,8 +73,7 @@ public class RequestedReviewer {
      * approval or a request for changes. A comment is not one, so a reviewer who only commented is still asked.
      * Where GitLab stated the review, the stated state decides; GitHub lists only the reviewers it is waiting for; a
      * GitLab request stored without a state waits until the reviewer has a standing verdict. The review's
-     * {@code pullRequest.deletedAt} check repeats {@code work}'s because {@code MirrorQueryPredicateGuardTest} requires
-     * it on every review a query reads.
+     * {@code pullRequest.deletedAt} check repeats {@code work}'s.
      */
     public static final String AWAITING_REVIEW =
             "((:gitLab = false AND request.reviewState IS NULL) OR " + AWAITING_GITLAB_REVIEW + ")";

@@ -274,6 +274,23 @@ class GitHubOwnWorkIntegrationTest extends BaseIntegrationTest {
         assertThat(counts(withGrant)).isEqualTo(new ConversationUserCounts(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L));
     }
 
+    @Test
+    void shouldShowNoWorkThatGitHubDeleted() {
+        long issue = issue(1, me);
+        assign(issue, me);
+        long change = pullRequest(3, me);
+        comment("issue_id", issue, me, "On my issue.");
+        jdbc.update("UPDATE github.issue SET deleted_at = now() WHERE id = ?", issue);
+        jdbc.update("UPDATE github.pull_request SET deleted_at = now() WHERE id = ?", change);
+
+        assertThat(work.assignedOpenIssues(workspaceId, withGrant)).isEmpty();
+        assertThat(work.recentIssues(workspaceId, withGrant, 5)).isEmpty();
+        assertThat(work.recentChanges(workspaceId, withGrant, 5)).isEmpty();
+        assertThat(work.issue(workspaceId, withGrant, issue, LIMITS)).isEmpty();
+        assertThat(work.change(workspaceId, withGrant, change)).isEmpty();
+        assertThat(counts(withGrant)).isEqualTo(new ConversationUserCounts(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L));
+    }
+
     private ConversationUserCounts counts(Reader reader) {
         var now = Instant.now().plus(Duration.ofMinutes(1));
         return work.counts(workspaceId, reader, now.minus(Duration.ofDays(14)), now.minus(Duration.ofDays(7)), now);

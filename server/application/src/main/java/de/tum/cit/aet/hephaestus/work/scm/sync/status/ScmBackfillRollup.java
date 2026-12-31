@@ -7,12 +7,11 @@ import java.util.List;
 /**
  * Connection-level backfill rollup shared by both SCM providers (GitHub, GitLab).
  *
- * <p>Both vendors' historical backfill writes the <em>same</em> {@code repository_to_monitor} columns
+ * <p>Both vendors' historical backfill writes the same progress
  * (issue/PR high-water-mark, checkpoint, initialized/complete flags) — GitHub via
  * {@code GitHubHistoricalBackfillService}, GitLab via {@code GitLabHistoricalBackfillService} — so the
  * "how far back have we gone" summary is computed identically. Kept as one pure function rather than
- * copied into each provider, mirroring how {@link ScmResourceCountReader} is shared for the per-class
- * mirror counts.
+ * copied into each provider.
  *
  * <p><b>Cost contract.</b> Operates purely on an already-loaded {@code findByWorkspaceId} list — no
  * per-target {@code getProgress} re-fetch (which would be an N+1 over the monitor set) and no live

@@ -134,24 +134,6 @@ work.scm.domain.pullrequest.PullRequestWriter#write -> PullRequestRepository#fin
 work.scm.domain.pullrequest.PullRequestWriter#write -> PullRequestRepository#upsertCore | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.pullrequestreview.ErasedGitLabReviews#among -> PullRequestReviewRepository#findAuthorlessIds | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.pullrequestreviewthread.ReviewThreadStateListener#changed -> ReviewThreadStateRepository#find | NO_REQUEST a provider event names the thread; each row carries its own workspace
-work.scm.domain.repository.RepositoryObservationStore#apply -> EntityManager#find | NO_REQUEST a sync or webhook records what the provider reported about the repository
-work.scm.domain.repository.RepositoryObservationStore#apply -> EntityManager#getReference | HELD the deletion locks the mirror by provider and native id before removing it
-work.scm.domain.repository.RepositoryObservationStore#apply -> RepositoryObservationQueries#lockForDeletion | NO_REQUEST a provider observation names the mirror to delete
-work.scm.domain.repository.RepositoryObservationStore#apply -> RepositoryObservationQueries#applyObservation | NO_REQUEST a sync or webhook records what the provider reported about the repository
-work.scm.domain.repository.RepositoryObservationStore#databaseTime -> RepositoryObservationQueries#databaseTime | NO_REQUEST a sync or webhook records what the provider reported about the repository
-work.scm.domain.repository.RepositoryObservationStore#featureAccess -> RepositoryObservationQueries#storeFeatureAccess | NO_REQUEST the GitLab repository sync records the access levels of the project that it just read
-work.scm.domain.repository.RepositoryObservationStore#invalidateReaderListings -> RepositoryObservationQueries#invalidateReaderListings | NO_REQUEST a sync or webhook records what the provider reported about the repository
-work.scm.domain.repository.RepositoryObservationStore#isPublic -> EntityManager#find | NO_REQUEST only the GitLab repository sync asks, for the repository that it just read
-work.scm.domain.repository.RepositoryObservationStore#readersListed -> RepositoryObservationQueries#markReadersListed | NO_REQUEST a sync or webhook records what the provider reported about the repository
-work.scm.domain.repository.RepositoryObservationStore#readersUnlisted -> RepositoryObservationQueries#clearReadersListed | NO_REQUEST a sync or webhook records what the provider reported about the repository
-work.scm.domain.repository.RepositoryObservationStore#restrictPublicAccess -> RepositoryObservationQueries#nativeIdOf | NO_REQUEST the GitLab sync or webhook names the repository of the monitor that it just read; the answer is only the id at GitLab
-work.scm.domain.repository.RepositoryObservationStore#restrictPublicAccess -> RepositoryObservationQueries#restrictPublicAccess | NO_REQUEST a sync or webhook records what the provider reported about the repository
-work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> CommitRepository#countGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
-work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> IssueCommentRepository#countGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
-work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> IssueRepository#countIssuesGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
-work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> IssueRepository#countPullRequestsGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
-work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> PullRequestReviewCommentRepository#countGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
-work.scm.sync.status.ScmResourceCountReader#countsByRepositoryId -> PullRequestReviewRepository#countGroupedByRepositoryIds | HELD the repositories come from the monitors of the workspace's connection; the answer is counts only
 work.scm.workspace.OrganizationMirrorEraser#erase -> OrganizationMembershipRepository#deleteByOrganizationId | HELD the erasure of the workspace holds its organization and its indexed repositories
 work.scm.workspace.OrganizationMirrorEraser#erase -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD the erasure of the workspace holds its organization and its indexed repositories
 work.scm.workspace.ScmMemberSearchRepository#findMembers -> TeamMembershipRepository#findMembersWithInherited | HELD WorkspaceMirror resolved the team

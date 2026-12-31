@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -12,11 +11,6 @@ import org.jspecify.annotations.Nullable;
  * since its read began and the monitor still names the same repository.
  */
 public interface RepositoryReaders {
-    interface PublicProofs {
-        /** The workspaces whose monitor holds a proof that the provider's repository is public, in id order. */
-        List<Long> workspacesWithPublicProof(long providerId, long nativeId);
-    }
-
     /**
      * The credential of one read, and the number of the access that the connection had when the read began.
      *

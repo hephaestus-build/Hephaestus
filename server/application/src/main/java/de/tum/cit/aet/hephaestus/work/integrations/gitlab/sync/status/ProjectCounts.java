@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.status;
 
-import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader.ScmResourceCounts;
+import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCounts;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
