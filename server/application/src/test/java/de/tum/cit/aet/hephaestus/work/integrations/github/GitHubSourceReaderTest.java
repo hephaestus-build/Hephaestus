@@ -65,7 +65,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
             List.of(),
             List.of(),
             List.of("Issues that GitHub links to this change and that Hephaestus has not read"),
-            List.of());
+            List.of(),
+            true);
     private final GitHubClosingInventory inventory = mock();
     private final GitHubSourceReader reader = new GitHubSourceReader(
             activity, identities, people, mapper, items, inventory, new ChangeSections(items, mapper));
@@ -259,7 +260,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         assertThat(unconfirmed.status()).isEqualTo("partial");
         assertThat(unconfirmed.omissions()).isEqualTo(NO_ISSUES.gaps());
 
-        when(inventory.empty(current.origin(), (GitHubActivity.Pull) current.detail(), check))
+        when(inventory.confirms(current.origin(), (GitHubActivity.Pull) current.detail(), check))
                 .thenReturn(true);
         assertThat(reader.read(access, pinned))
                 .filteredOn(section -> section.scope().equals("issues"))
@@ -531,7 +532,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     }
 
     @Test
-    void requiresAnExactAndExhaustedEmptyConnection() {
+    void confirmsOnlyTheSameWholeListOfTheSameVersion() {
         var ticket =
                 new GitHubActivity.Ticket(4L, 1, "Title", null, GitHubWork.State.OPEN, null, null, List.of(), null);
         var pull = new GitHubActivity.Pull(
@@ -552,10 +553,26 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         String json = """
                 {"number":1,"url":"https://example.org/o/r/pull/1","updatedAt":"1970-01-01T00:00:00Z",
                  "baseRefOid":"base","headRefOid":"head","closingIssuesReferences":{"totalCount":0,
-                 "nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}
+                 "nodes":[],"pageInfo":{"hasNextPage":false}}}
                 """;
-        assertThat(GitHubClosingInventory.matches(mapper.readTree(json), pull, check))
+        assertThat(GitHubClosingInventory.matches(mapper.readTree(json), "o/r", pull, Set.of(), check))
                 .isTrue();
+        String two = json.replace(":0,", ":2,").replace("[]", """
+                        [{"number":12,"repository":{"nameWithOwner":"O/r"}},
+                         {"number":13,"repository":{"nameWithOwner":"o/r"}}]""");
+        assertThat(GitHubClosingInventory.matches(mapper.readTree(two), "o/r", pull, Set.of(12, 13), check))
+                .isTrue();
+        // The record lacks an issue, has one too many, or has another one.
+        for (var closing : List.of(Set.<Integer>of(), Set.of(12), Set.of(12, 13, 14), Set.of(12, 14)))
+            assertThat(GitHubClosingInventory.matches(mapper.readTree(two), "o/r", pull, closing, check))
+                    .isFalse();
+        for (String invalid : List.of(
+                two.replace("O/r", "o/other"),
+                two.replace("nameWithOwner", "absent"),
+                two.replace("false", "true"),
+                two.replace("\"number\":13", "\"number\":12")))
+            assertThat(GitHubClosingInventory.matches(mapper.readTree(invalid), "o/r", pull, Set.of(12, 13), check))
+                    .isFalse();
         for (String invalid : List.of(
                 json.replace("headRefOid", "unknown"),
                 json.replace("baseRefOid", "unknown"),
@@ -568,9 +585,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 json.replace("[]", "[{}]"),
                 json.replace("nodes", "absent"),
                 json.replace("false", "true"),
-                json.replace("pageInfo", "missing"),
-                json.replace("null", "1"))) {
-            assertThat(GitHubClosingInventory.matches(mapper.readTree(invalid), pull, check))
+                json.replace("pageInfo", "missing"))) {
+            assertThat(GitHubClosingInventory.matches(mapper.readTree(invalid), "o/r", pull, Set.of(), check))
                     .isFalse();
         }
     }

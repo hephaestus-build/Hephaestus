@@ -331,7 +331,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         List.of(),
                         List.of(new LinkedIssues.Text(12, "# Read a file twice\n\nIt fails.", writer)),
                         List.of("1 issue that Hephaestus has not read"),
-                        List.of(4L, 77L)));
+                        List.of(4L, 77L),
+                        false));
 
         var proof = reader.authorize(review, ITEM, version.value()).orElseThrow();
         assertThat(proof.accounts()).containsExactlyInAnyOrder(10L, 11L, 12L);

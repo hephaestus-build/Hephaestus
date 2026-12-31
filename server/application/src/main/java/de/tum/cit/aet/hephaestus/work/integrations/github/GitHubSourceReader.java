@@ -125,7 +125,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         var result = new ArrayList<>(facts);
         var check = current.closingCheck();
         var linked = pull.issues();
-        if (check != null && linked != null && inventory.empty(current.origin(), pull, check)) {
+        if (check != null && linked != null && inventory.confirms(current.origin(), pull, check)) {
             result.removeIf(section -> section.scope().equals("issues"));
             result.add(change.issues(place(current), linked.withClosingConfirmed()));
         }

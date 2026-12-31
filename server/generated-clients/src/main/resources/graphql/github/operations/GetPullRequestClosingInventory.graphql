@@ -2,10 +2,10 @@ query GetPullRequestClosingInventory($owner:String!, $name:String!, $number:Int!
     repository(owner:$owner,name:$name) {
         pullRequest(number:$number) {
             number url updatedAt baseRefOid headRefOid
-            closingIssuesReferences(first:1) {
+            closingIssuesReferences(first:100) {
                 totalCount
-                nodes { number }
-                pageInfo { hasNextPage endCursor }
+                nodes { number repository { nameWithOwner } }
+                pageInfo { hasNextPage }
             }
         }
     }
