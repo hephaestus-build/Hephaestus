@@ -112,7 +112,6 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
                 monitors,
                 new WorkspaceScopeFilter(properties, new ConfiguredOrganizationFilter(properties), List.of()),
                 mock(),
-                mock(),
                 workspaces,
                 states);
     }

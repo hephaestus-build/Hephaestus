@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCommitsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ReviewedDiff;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows.Account;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -189,7 +189,7 @@ public class ScmWorkDetail {
         var work = new WorkItemDTO(
                 source,
                 pull ? WorkItemDTO.WorkItemType.PULL_REQUEST : WorkItemDTO.WorkItemType.ISSUE,
-                Issue.State.valueOf(row.state()),
+                StoredWork.State.valueOf(row.state()),
                 Boolean.TRUE.equals(row.draft()),
                 row.decision(),
                 // The checks belong to the code.
@@ -259,7 +259,7 @@ public class ScmWorkDetail {
                 mirror == null ? null : mirror.changes(),
                 pull && files ? commits(rows, source, row, page, reference, mirror) : null,
                 people.getOrDefault(ToolWorkRows.Role.ASSIGNEE, List.of()),
-                work.state() == Issue.State.OPEN ? null : row.closedAt(),
+                work.state() == StoredWork.State.OPEN ? null : row.closedAt(),
                 first(people.get(ToolWorkRows.Role.CLOSED_BY)),
                 pull
                         ? new Merge(

@@ -176,7 +176,7 @@ public class ContributorService {
 				source: `package de.tum.cit.aet.hephaestus.work.integrations.github.organization;
 public class GitHubOrganizationProcessor {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GitHubOrganizationProcessor.class);
-    public void created(de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization saved) {
+    public void created(de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization saved) {
         log.debug("Created organization: orgId={}, orgLogin={}", saved.getNativeId(), saved.getLogin());
     }
 }`,
