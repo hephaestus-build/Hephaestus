@@ -142,6 +142,8 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	},
 	"POST /workspaces/{workspaceSlug}/practice-trials": { itemId: "9999999999" },
 	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl": { itemId: undefined },
+	"POST /workspaces/{workspaceSlug}/calibration/test-cases": { itemId: "9999999999" },
+	"POST /workspaces/{workspaceSlug}/calibration/test-cases body itemUrl": { itemId: undefined },
 	"POST /workspaces/{workspaceSlug}/practices/review-schedules": schedule,
 	"PUT /workspaces/{workspaceSlug}/practices/review-schedules/{scheduleId}": schedule,
 	"PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug} body placement.groupSlug": {

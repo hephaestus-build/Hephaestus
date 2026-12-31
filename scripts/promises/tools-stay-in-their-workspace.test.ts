@@ -41,6 +41,7 @@ const NAMES: Readonly<Record<string, string>> = {
 	versionId: "draftVersion",
 	"delete_test_case caseId": "caseRef",
 	"set_expected_answer caseId": "caseRef",
+	"set_workflow_adoption id": "caseRef",
 	"set_expected_answer practiceVersion": "practiceVersion",
 	"get_review_call reviewId": "workReview",
 	"list_reviews reviewId": "workReview",
