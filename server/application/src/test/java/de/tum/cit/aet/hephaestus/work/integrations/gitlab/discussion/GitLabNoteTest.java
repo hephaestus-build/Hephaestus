@@ -648,7 +648,7 @@ class GitLabNoteTest extends BaseUnitTest {
                 Instant.parse("2026-02-01T09:00:00Z"),
                 position == null ? null : DISCUSSION,
                 position,
-                position == null ? null : position.headSha());
+                null);
     }
 
     private static Note stored(GitLabNoteProcessor.@Nullable Result result) {

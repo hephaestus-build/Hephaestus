@@ -181,9 +181,10 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         repository = repositories.saveAndFlush(repository);
         var monitor = monitors.saveAndFlush(
                 connectedRepository(workspace, repository.getNameWithOwner(), repository.getNativeId()));
-        items.importRoot(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
-                monitor.getConnectionId());
+        long repositoryItemId = items.importRoot(
+                        new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
+                        monitor.getConnectionId())
+                .itemId();
 
         readSetup(workspace)
                 .expectStatus()
@@ -195,7 +196,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         monitor.setIssuesSyncedAt(now);
         monitor.setPullRequestsSyncedAt(now);
         monitors.saveAndFlush(monitor);
-        reviewTargets.saveAndFlush(new ReviewScopeRepository(workspace.getId(), monitor.getId(), List.of("main")));
+        reviewTargets.saveAndFlush(new ReviewScopeRepository(workspace.getId(), repositoryItemId, List.of("main")));
 
         // A second source with no monitors cannot hide the first source's completed read.
         activate(new Connection(
