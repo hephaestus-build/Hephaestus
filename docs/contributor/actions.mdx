@@ -1,30 +1,30 @@
 ---
-title: Delivery
+title: Actions
 description: Where the server checks a write, keeps a message, chooses email recipients and calls a provider.
 page_type: explanation
 ---
 
-Delivery sends comments, replies and email. It also changes the state of a review thread.
+Actions sends comments, replies and email. It also changes the state of a review thread.
 The owner of a message decides what the message says and whether the recipient should still get it.
-For example, the Mentor decides whether to resolve a thread. Delivery makes the change at GitHub or GitLab.
+For example, the Mentor decides whether to resolve a thread. Actions makes the change at GitHub or GitLab.
 
 ## The four parts
 
-The left side of the diagram shows how the web app and other modules use Delivery.
+The left side of the diagram shows how the web app and other modules use Actions.
 The right side shows where a message leaves the server.
 A full circle marks the part that offers an interface. A half circle marks the part that uses it.
 The table names the other end of each interface on the frame.
 
-<SystemDiagram name="delivery" title="Component view: Delivery" alt="The Sending Guard, Outbox, Notices and Tool Writer in Delivery. The Outbox connects Notices to the Tool Writer.">
+<SystemDiagram name="actions" title="Component view: Actions" alt="The Sending Guard, Outbox, Notices and Tool Writer in Actions. The Outbox connects Notices to the Tool Writer.">
 
 | Interface | Offered by | Used by |
 | --- | --- | --- |
-| Delivery API | Sending Guard, Outbox, Notices | The web app |
-| Write Checks | Sending Guard | Mentor |
+| Actions API | Sending Guard, Outbox, Notices | The web app |
+| Write Checks | Sending Guard | Mentoring |
 | Restore Hold | Outbox | Accounts |
-| Messages | Outbox | Mentor, Work, Instance, Notices |
+| Messages | Outbox | Mentoring, Work, Operations, Notices |
 | Active Connections | Connections | Outbox |
-| Report Events | Instance | Notices |
+| Report Events | Operations | Notices |
 | Connection Events | Connections | Notices |
 | Account Events | Accounts | Notices |
 | Workspace Addresses | Workspaces | Notices |
@@ -45,9 +45,9 @@ The table names the other end of each interface on the frame.
 
 The Tool Writer uses the interfaces and receipts in `actions.spi`.
 The adapters in `actions.adapter` send replies to review commands and handle data export and erasure.
-The Mentor owns the responses in `mentor.feedback.dto` that tell the browser extension which feedback reached the work.
+The Mentor owns the responses in `mentoring.feedback.dto` that tell the browser extension which feedback reached the work.
 
-Instance publishes the report events. Delivery declares their types in `actions.notification.reports`.
+Operations publishes the report events. Actions declares their types in `actions.notification.reports`.
 Notices sends email and lists connection problems for workspace admins. There is no list of undelivered messages for admins.
 See [Outbox](./outbox.mdx) for the order of writes and recovery after a crash or restore.
 See [Transactions](./transactions.mdx) for the locks that protect a write.
@@ -60,27 +60,28 @@ See [Transactions](./transactions.mdx) for the locks that protect a write.
 4. Work also learns of changes from the provider. Its `ReviewThreadStateListener` sends a `ReviewThreadChangedEvent` to each workspace that indexes the work.
    In the Mentor, `FeedbackThreadStateListener` checks who made the change. It protects a change that Hephaestus cannot identify as its own.
 
-## Who uses Delivery
+## Who uses Actions
 
 The contract in `actions.contract` has three types. A caller uses `Messages` to request a change.
-`Message` describes a message. The owner implements `MessageOwner` so Delivery can ask about the destination and report the result.
+`Message` describes a message. The owner implements `MessageOwner` so Actions can ask about the destination and report the result.
 
 Other modules also use these packages outside the contract.
 The [module map](./modules/index.mdx) explains how the build assigns a type to a module.
 
 | Package outside the contract | Module | What it uses |
 | --- | --- | --- |
-| `actions.action` | Instance | File a report as an issue and check that issue after a restore. |
-| `actions.action` | Mentor | Queue feedback and Slack replies and record the result of a send. |
+| `actions.action` | Operations | File a report as an issue and check that issue after a restore. |
+| `actions.action` | Mentoring | Queue feedback and Slack replies and record the result of a send. |
 | `actions.action` | Work | Join Slack channels and send requests for consent. |
-| `actions.egress` | Mentor | Check whether a send can start and handle a refusal. |
-| `actions.notification.reports` | Instance | Announce a report or a change to it and supply its details for email. |
-| `actions.integrations.github.feedback` | Mentor | Supply replies for GitHub comments. |
-| `actions.integrations.gitlab.workspace` | Mentor | Supply replies for GitLab comments. |
-| `actions.spi` | Instance | Create or update an issue for a report. |
-| `actions.spi` | Mentor | Supply the destination and text of a comment and read the receipt. |
+| `actions.egress` | Mentoring | Check whether a send can start and handle a refusal. |
+| `actions.notification.reports` | Operations | Announce a report or a change to it and supply its details for email. |
+| `actions.integrations.github.feedback` | Mentoring | Supply replies for GitHub comments. |
+| `actions.integrations.gitlab.workspace` | Mentoring | Supply replies for GitLab comments. |
+| `actions.spi` | Operations | Create or update an issue for a report. |
+| `actions.spi` | Mentoring | Supply the destination and text of a comment and read the receipt. |
+| `actions.spi` | Work | Say which documents and repositories a workspace follows. |
 
-[The target for Delivery](./modules/delivery.mdx) shows which interfaces still have to change.
+[The target for Actions](./modules/actions.mdx) shows which interfaces still have to change.
 
 ## Where to make a change
 

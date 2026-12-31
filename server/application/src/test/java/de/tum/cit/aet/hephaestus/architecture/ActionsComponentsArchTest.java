@@ -13,11 +13,11 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
-/** The current view of Delivery. The target view describes a later boundary. */
-class DeliveryComponentsArchTest extends HephaestusArchitectureTest {
-    private static final Path PAGE = Path.of("../../docs/contributor/delivery.mdx");
-    private static final Path PICTURE = Path.of("../../docs/diagrams/delivery.hyl");
-    private static final Path USES = Path.of("src/test/resources/architecture/delivery-uses.tsv");
+/** The current view of Actions. The target view describes a later boundary. */
+class ActionsComponentsArchTest extends HephaestusArchitectureTest {
+    private static final Path PAGE = Path.of("../../docs/contributor/actions.mdx");
+    private static final Path PICTURE = Path.of("../../docs/diagrams/actions.hyl");
+    private static final Path USES = Path.of("src/test/resources/architecture/actions-uses.tsv");
 
     private record Use(String module, String type) {
         String row() {
@@ -32,9 +32,9 @@ class DeliveryComponentsArchTest extends HephaestusArchitectureTest {
         for (var edge : ModuleBordersArchTest.uses(classes.stream())) {
             if (!edge.used().startsWith(BASE_PACKAGE + ".actions.")
                     || edge.used().startsWith(BASE_PACKAGE + ".actions.contract.")
-                    || !modules.moduleOf(edge.used()).orElseThrow().equals("Delivery")) continue;
+                    || !modules.moduleOf(edge.used()).orElseThrow().equals("Actions")) continue;
             modules.moduleOf(edge.user())
-                    .filter(module -> !module.equals("Delivery"))
+                    .filter(module -> !module.equals("Actions"))
                     .ifPresent(module -> found.add(new Use(module, edge.used().substring(BASE_PACKAGE.length() + 1))));
         }
         var listed = new HashSet<Use>();
@@ -55,7 +55,7 @@ class DeliveryComponentsArchTest extends HephaestusArchitectureTest {
 
     private static void compare(Set<Use> found, Set<Use> listed) {
         assertThat(found)
-                .as("Check new uses of Delivery and remove unused types from delivery-uses.tsv")
+                .as("Check new uses of Actions and remove unused types from actions-uses.tsv")
                 .isEqualTo(listed);
     }
 
@@ -70,7 +70,7 @@ class DeliveryComponentsArchTest extends HephaestusArchitectureTest {
     void shouldDrawThePartsAndInterfacesOfThePage() throws IOException {
         var page = Files.readString(PAGE);
         var picture = Files.readString(PICTURE);
-        assertThat(page).contains("<SystemDiagram name=\"delivery\"");
+        assertThat(page).contains("<SystemDiagram name=\"actions\"");
         comparePicture(page, picture);
         assertThatThrownBy(() -> comparePicture(page, picture.replace("\"Messages\"", "\"Letters\"")))
                 .isInstanceOf(AssertionError.class);
@@ -81,7 +81,7 @@ class DeliveryComponentsArchTest extends HephaestusArchitectureTest {
         var parts = page.substring(page.indexOf("| Part |"));
         assertThat(labels(picture, "(?:provides|requires)")).isEqualTo(firstColumn(interfaces));
         var components = new HashSet<>(firstColumn(parts));
-        components.add("Delivery");
+        components.add("Actions");
         assertThat(labels(picture, "component")).isEqualTo(components);
     }
 

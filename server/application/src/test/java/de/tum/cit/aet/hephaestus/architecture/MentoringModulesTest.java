@@ -11,11 +11,11 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * The scope of the rules for the Mentor's own code, which {@code moved-mentor-packages.txt} and the package of the
+ * The scope of the rules for the Mentor's own code, which {@code moved-mentoring-packages.txt} and the package of the
  * privacy adapters narrow (ADR 0188).
  */
 class MentoringModulesTest extends HephaestusArchitectureTest {
-    private static final Set<String> ARRIVED = LegacyBoundaryBaseline.listed("moved-mentor-packages");
+    private static final Set<String> ARRIVED = LegacyBoundaryBaseline.listed("moved-mentoring-packages");
 
     /** The packages below the Mentor that the rules covered before the move. */
     private static final Set<String> COVERED_BEFORE = Set.of(

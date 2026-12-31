@@ -131,14 +131,14 @@ umlDiagram(showComponentKeyword = false) {
         height = 1050
     }
     apos(0, 36) -- apos(800, 36)
-    b0 = component("Instance: uses every module below") styles {
+    b0 = component("Operations: uses every module below") styles {
         class += "b0Box"
     } layout {
         pos = apos(400, 90)
         width = 720
         height = 60
     }
-    b1 = component("Mentor: uses every module below") styles {
+    b1 = component("Mentoring: uses every module below") styles {
         class += "b1Box"
     } layout {
         pos = apos(400, 180)
@@ -173,7 +173,7 @@ umlDiagram(showComponentKeyword = false) {
         width = 360
         height = 60
     }
-    b6 = component("Delivery") styles {
+    b6 = component("Actions") styles {
         class += "b6Box"
     } layout {
         pos = apos(410, 660)

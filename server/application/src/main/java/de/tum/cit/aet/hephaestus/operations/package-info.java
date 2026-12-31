@@ -10,7 +10,6 @@
             "accounts::identity",
             "accounts::person-data",
             "ai::contract",
-            "ai::contract",
             "ai::drafts",
             "connections::github",
             "connections::integrations",

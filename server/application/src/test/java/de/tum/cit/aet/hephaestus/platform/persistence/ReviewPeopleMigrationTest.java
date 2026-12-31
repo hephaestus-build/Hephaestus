@@ -47,7 +47,7 @@ class ReviewPeopleMigrationTest {
             case "before" -> PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
             default -> PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         }
-        PracticeMigrationFixture.execute(database, seed("seed"));
+        PracticeMigrationFixture.execute(database, PracticeMigrationFixture.withTheToolOfItems(database, seed("seed")));
 
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
 

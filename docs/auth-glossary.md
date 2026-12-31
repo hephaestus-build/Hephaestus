@@ -34,7 +34,7 @@ The implementation column gives exact code names for those separate concepts.
 - New `@RestController` without `@Tag`; new public mapping without `@Operation(summary, operationId)`.
 
 `com.auth0.jwt.*` is **not** banned: it signs and verifies the attempt tokens of sandboxes
-(`agentruns.attempt`) and the GitHub App installation token. Cookie-session JWTs are a separate path and do not use it.
+(`ai.attempt`) and the GitHub App installation token. Cookie-session JWTs are a separate path and do not use it.
 
 Login lookup never queries by email — the identity repository deliberately has no `findByEmail`, the
 nOAuth defence. `UserRepository.findAllByEmailAndProviderId` resolves a *commit author* to a

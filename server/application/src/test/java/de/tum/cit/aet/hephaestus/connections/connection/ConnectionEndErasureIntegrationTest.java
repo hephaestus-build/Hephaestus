@@ -129,23 +129,21 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 source.getId());
     }
 
-    /** The same repository and pull request can have two independent imports. */
+    /** Two connections read one repository. The end of one takes only what it stored itself. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldKeepTheOtherGitLabImportWhenSweepingOrRestoring(boolean restore) {
+    void shouldKeepTheWorkThatAnotherGitLabConnectionReadsWhenSweepingOrRestoring(boolean restore) {
         long ws = workspace.getId();
         var first = connection(IntegrationKind.GITLAB);
         var peer = new Connection(ws, IntegrationKind.GITLAB, new GitLabConfig(GITLAB, 43L, null));
         ConnectionFixtures.reachState(peer, ConnectionState.ACTIVE);
         connections.saveAndFlush(peer);
         monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, peer.getId(), "group/project", 9001L));
-        var root = new ItemRegistration(ws, new ItemKind("scm.repository"), repository, null);
-        long firstRoot = items.importRoot(root, first.getId()).itemId();
-        long peerRoot = items.importRoot(root, peer.getId()).itemId();
-        var other = importedWork(peer);
-        var otherResult =
-                data.result(other, ResultOutcome.NOT_MET, Instant.now()).getId();
-        var otherFeedback = feedbackOn(otherResult);
+        var registration = new ItemRegistration(ws, new ItemKind("scm.repository"), repository, null);
+        long root = items.importRoot(registration, first.getId()).itemId();
+        assertThat(items.importRoot(registration, peer.getId()).itemId()).isEqualTo(root);
+        long work = Objects.requireNonNull(scenario.item().getId());
+        items.reconnect(Objects.requireNonNull(items.findAll(ws, List.of(work)).get(work)), peer.getId());
         jdbc.update("""
                 INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at)
                 SELECT gen_random_uuid(),?,source,'same-key','PULL_REQUEST_OPENED',now()
@@ -153,9 +151,8 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 """, ws, first.getId(), peer.getId());
         jdbc.update("""
                 INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,evidence,evidence_expires_at)
-                SELECT gen_random_uuid(),?,id,'scm.pull_request.opened','v1',now(),'WEBHOOK','{"title":"review"}',now()+interval '1 day'
-                FROM item WHERE workspace_id=? AND id IN (?,?)
-                """, ws, ws, scenario.item().getId(), other.item().getId());
+                VALUES (gen_random_uuid(),?,?,'scm.pull_request.opened','v1',now(),'WEBHOOK','{"title":"review"}',now()+interval '1 day')
+                """, ws, work);
 
         if (restore) {
             transactions.executeWithoutResult(status ->
@@ -182,9 +179,9 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                         "SELECT id FROM item WHERE workspace_id=? AND id IN (?,?) AND removed_at IS NULL",
                         Long.class,
                         ws,
-                        firstRoot,
-                        peerRoot))
-                .containsExactly(peerRoot);
+                        root,
+                        work))
+                .containsExactlyInAnyOrder(root, work);
         assertThat(jdbc.queryForList(
                         "SELECT connection_id FROM activity_event WHERE workspace_id=? AND event_key='same-key'",
                         Long.class,
@@ -194,13 +191,9 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                         "SELECT item_id FROM item_event WHERE workspace_id=? AND evidence->>'title'='review'",
                         Long.class,
                         ws))
-                .containsExactly(other.item().getId());
-        assertThat(count("SELECT count(*) FROM result WHERE id = ?", result)).isZero();
+                .containsExactly(work);
+        assertThat(count("SELECT count(*) FROM result WHERE id = ?", result)).isOne();
         assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", feedback))
-                .isZero();
-        assertThat(count("SELECT count(*) FROM result WHERE id = ?", otherResult))
-                .isOne();
-        assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", otherFeedback))
                 .isOne();
     }
 

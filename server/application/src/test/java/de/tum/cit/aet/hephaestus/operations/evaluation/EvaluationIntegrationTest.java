@@ -471,8 +471,8 @@ class EvaluationIntegrationTest {
                 .expectBody()
                 .jsonPath("$.settled")
                 .isEqualTo(true)
-                .jsonPath("$.future[?(@.queue == 'review_occasion')].id")
-                .isEqualTo(List.of(id.toString()));
+                .jsonPath("$.future[?(@.id == '" + id + "')].queue")
+                .isEqualTo(List.of("review_occasion"));
 
         setClock(recordedAt.plus(Duration.ofDays(8)));
 
