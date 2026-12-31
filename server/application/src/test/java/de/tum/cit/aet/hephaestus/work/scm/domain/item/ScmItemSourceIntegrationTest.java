@@ -1754,6 +1754,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var mergedAt = Instant.parse("2026-10-14T10:00:00Z");
         change(jdbc, workOf(pullRef), Map.of("merged_at", Timestamp.from(mergedAt)));
         var pinned = refs.stream().map(ref -> sources.pin(ref, null)).toList();
+        confirmPublic(workspaceId);
+        assertThat(references.preview(workspaceId, 73L, refs)).containsOnlyKeys(pullRef.itemId(), issueRef.itemId());
         assertThat(sources.labels(workspaceId, refs)).containsOnlyKeys(pullRef.itemId(), issueRef.itemId());
         assertThat(mergeTimes.mergedAt(workspaceId, refs)).isEqualTo(Map.of(pullRef.itemId(), mergedAt));
         assertThat(refs)
@@ -1780,6 +1782,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     snapshot, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(source), "3.4.0", 3)));
             assertRowNotRead(ref.sourceId());
         }
+        assertThat(references.preview(workspaceId, 73L, refs)).isEmpty();
 
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
