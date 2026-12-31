@@ -11,7 +11,7 @@ import { requestFor, type Input, type Operation } from "./api-description.ts";
 import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
 import { Person } from "./server.ts";
-import { join } from "./state.ts";
+import { join, makeRunReadable } from "./state.ts";
 import { inAWorkspace, inputs, keyOf, NO_CONTROL, unnamedInputs } from "./workspace-inputs.ts";
 
 const HERE = "/workspaces/{workspaceSlug}";
@@ -96,6 +96,44 @@ const ask = async (pairs: readonly Pair[], who: ReturnType<typeof actorOf>) => {
 
 type Workspace = Awaited<ReturnType<typeof everyRecordWithClient>>;
 
+/** A refusal or a page of expired evidence could hide a broken isolation check. */
+async function readableRuns(home: Workspace) {
+	const {
+		people: { developer, owner },
+		place,
+		values,
+	} = home;
+	const { workReview, workRun, runTarget, review, personalRun } = values;
+	await makeRunReadable(home.workspace, developer, home.runs.own);
+	await makeRunReadable(home.workspace, owner, home.runs.operational);
+	const page = asRecord(await owner.json("GET", `${place}/runs?reviewId=${workReview}`), "runs");
+	assert.ok(asArray(page.content, "runs").some((row) => asRecord(row, "run").run === workRun));
+	const personal = `${place}/my-reviews/${review}/runs/${personalRun}`;
+	const operational = `${place}/runs/${workRun}`;
+	assert.equal(
+		asRecord(await developer.json("GET", `${personal}/page`), "page").availability,
+		"available",
+	);
+	for (const [reader, route, { detail, text }] of [
+		[owner, operational, home.runs.operational],
+		[developer, personal, home.runs.own],
+	] as const) {
+		const events = asRecord(await reader.json("GET", `${route}/events`), "events");
+		assert.ok(
+			asArray(events.content, "events").some((row) => asRecord(row, "event").detailId === detail),
+		);
+		const step = asRecord(await reader.json("GET", `${route}/steps/${detail}`), "step");
+		assert.equal(step.state, "available");
+		assert.equal(step.value, text);
+	}
+	const evidence = asRecord(
+		await owner.json("GET", `${operational}/evidence/${runTarget}`),
+		"evidence",
+	);
+	assert.equal(evidence.state, "available");
+	assert.ok(evidence.value);
+}
+
 /** What a read finds where the thing that the isolation probes name has nothing to show. */
 function controlFor({ route }: Operation, kind: string): Values {
 	// The developer submitted a board. The probes use the connection of the workspace.
@@ -151,6 +189,7 @@ void test("workspaces cannot see each other", async (t) => {
 	// The test asks nothing about such an input. `vp run gate:promise-inputs` says so sooner.
 	assert.deepEqual(unnamedInputs(inAWorkspace), []);
 	const [other, own] = await Promise.all([everyRecordWithClient(), everyRecordWithClient()]);
+	await Promise.all([readableRuns(own), readableRuns(other)]);
 	const before = await recordsOf(other, "present");
 	const theirs = other.values;
 	const unknown = unknownFor(theirs);
