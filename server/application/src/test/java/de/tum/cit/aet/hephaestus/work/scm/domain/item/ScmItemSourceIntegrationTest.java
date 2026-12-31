@@ -1684,12 +1684,18 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         id,
                         change,
                         reviewer);
-        }
 
-        assertThat(sources.pin(pullRef, null).version()).isEqualTo(pinned);
-        assertThat(sourceAccess.permits(pullRef, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
-                .isTrue();
-        assertThat(mergeTimes.mergedAt(pullRef.workspaceId(), List.of(pullRef))).isEmpty();
+            assertThat(sources.pin(pullRef, null).version()).isEqualTo(pinned);
+            assertThat(sourceAccess.permits(pullRef, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                    .isTrue();
+            assertThat(mergeTimes.mergedAt(pullRef.workspaceId(), List.of(pullRef)))
+                    .isEmpty();
+            // Both tools take their ids from one sequence, so no id names a review of each.
+            jdbc.update(
+                    "DELETE FROM " + (other == IdentityProviderType.GITHUB ? "github.review" : "gitlab.approval")
+                            + " WHERE id = ?",
+                    id);
+        }
     }
 
     /** The row of a pull request is shared by workspaces, so its real id must open nothing in another workspace. */

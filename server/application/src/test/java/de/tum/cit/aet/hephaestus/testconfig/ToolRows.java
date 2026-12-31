@@ -26,11 +26,14 @@ public final class ToolRows {
                 provider,
                 nativeId(),
                 login);
-        jdbc.update(
-                "INSERT INTO github.workspace_organization (workspace_id, connection_id, organization_id) VALUES (?, ?, ?)",
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
                 workspace,
-                connection,
-                id);
+                bound -> bound.update(
+                        "INSERT INTO github.workspace_organization (workspace_id, connection_id, organization_id) VALUES (?, ?, ?)",
+                        workspace,
+                        connection,
+                        id));
         return id;
     }
 
@@ -59,10 +62,10 @@ public final class ToolRows {
     }
 
     public void gitHubHides(long workspace, long team, boolean hidden) {
-        jdbc.update("""
+        WorkspaceTestFixtures.inWorkspace(jdbc, workspace, bound -> bound.update("""
                 INSERT INTO github.workspace_team (workspace_id, team_id, hidden) VALUES (?, ?, ?)
                 ON CONFLICT (workspace_id, team_id) DO UPDATE SET hidden = excluded.hidden
-                """, workspace, team, hidden);
+                """, workspace, team, hidden));
     }
 
     /** A private repository. */
@@ -87,11 +90,14 @@ public final class ToolRows {
     /** A group; one without a parent is the group that the workspace connected through {@code connection}. */
     public long gitLabRootGroup(long workspace, long connection, long provider, String path) {
         long id = gitLabGroup(provider, null, path);
-        jdbc.update(
-                "INSERT INTO gitlab.workspace_group (group_id, workspace_id, connection_id) VALUES (?, ?, ?)",
-                id,
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
                 workspace,
-                connection);
+                bound -> bound.update(
+                        "INSERT INTO gitlab.workspace_group (group_id, workspace_id, connection_id) VALUES (?, ?, ?)",
+                        id,
+                        workspace,
+                        connection));
         return id;
     }
 
@@ -114,10 +120,10 @@ public final class ToolRows {
     }
 
     public void gitLabHides(long workspace, long group, boolean hidden) {
-        jdbc.update("""
+        WorkspaceTestFixtures.inWorkspace(jdbc, workspace, bound -> bound.update("""
                 INSERT INTO gitlab.workspace_group_settings (workspace_id, group_id, hidden) VALUES (?, ?, ?)
                 ON CONFLICT (workspace_id, group_id) DO UPDATE SET hidden = excluded.hidden
-                """, workspace, group, hidden);
+                """, workspace, group, hidden));
     }
 
     /** A private project whose features only its members can open. */
@@ -155,10 +161,10 @@ public final class ToolRows {
     public void connect(Tool tool, long workspace, long connection, long repository, User... readers) {
         long connected =
                 insert("""
-                INSERT INTO %1$s (workspace_id, connection_id, provider_id, native_id, %2$s, visibility_class,
-                    proof_state, proof_reason, readers_synced_at, proof_connection_id, proof_access_generation)
-                SELECT s.workspace_id, s.connection_id, r.provider_id, r.native_id, r.%2$s, 'RESTRICTED', 'PROVEN',
-                    'READERS_LISTED', statement_timestamp(), s.connection_id, s.repository_access_generation
+                INSERT INTO %1$s (workspace_id, connection_id, provider_id, native_id, %2$s, generated_paths,
+                    visibility_class, proof_state, proof_reason, readers_synced_at, proof_connection_id, proof_access_generation)
+                SELECT s.workspace_id, s.connection_id, r.provider_id, r.native_id, r.%2$s, '[]'::jsonb, 'RESTRICTED',
+                    'PROVEN', 'READERS_LISTED', statement_timestamp(), s.connection_id, s.repository_access_generation
                 FROM %3$s r JOIN workspace_source_provider s ON s.provider_id = r.provider_id
                 WHERE r.id = ? AND s.workspace_id = ? AND s.connection_id = ? RETURNING id
                 """.formatted(tool.connected, tool.path, tool.repository), repository, workspace, connection);

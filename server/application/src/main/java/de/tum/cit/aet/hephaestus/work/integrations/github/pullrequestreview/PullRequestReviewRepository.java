@@ -36,6 +36,7 @@ public interface PullRequestReviewRepository extends JpaRepository<PullRequestRe
     List<PullRequestReview> findAllByIdWithPeople(@Param("ids") Collection<Long> ids);
 
     /** The submitted reviews with their author, newest first. */
+    @WorkspaceAgnostic("Reads the stored rows of an indexed item; its repository is authorized before use")
     @Query("""
         SELECT prr FROM PullRequestReview prr
         LEFT JOIN FETCH prr.author JOIN FETCH prr.pullRequest p LEFT JOIN FETCH p.author

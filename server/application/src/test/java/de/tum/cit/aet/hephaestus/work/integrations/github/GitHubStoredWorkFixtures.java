@@ -66,7 +66,22 @@ public final class GitHubStoredWorkFixtures {
     public static StoredIssue stored(Issue issue) {
         var issues = mock(IssueRepository.class, withSettings().strictness(Strictness.LENIENT));
         holds(issues, complete(issue).getId(), issue);
+        lenient()
+                .when(issues.countChildrenByParentIssueId(issue.getId(), GitHubWork.State.CLOSED))
+                .thenReturn(new NoChildren());
         return over(issues).issue(issue.getId()).orElseThrow();
+    }
+
+    private record NoChildren() implements IssueRepository.ChildRollup {
+        @Override
+        public long getTotal() {
+            return 0;
+        }
+
+        @Override
+        public long getCompleted() {
+            return 0;
+        }
     }
 
     /** The review needs its change; the other columns are filled as {@link #complete} does. */

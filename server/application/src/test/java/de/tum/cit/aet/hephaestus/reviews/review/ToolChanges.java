@@ -37,8 +37,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
+import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** The changes of both tools in the tables of their own tool, for a test that says the same of each. */
 final class ToolChanges {
@@ -116,20 +120,40 @@ final class ToolChanges {
     }
 
     Optional<Change> findById(long id) {
-        return beans.getBean(MergeRequestRepository.class)
+        return inTransaction(() -> beans.getBean(MergeRequestRepository.class)
                 .findById(id)
-                .<Change>map(OfGitLab::new)
+                .map(ToolChanges::loaded)
                 .or(() ->
-                        beans.getBean(PullRequestRepository.class).findById(id).map(OfGitHub::new));
+                        beans.getBean(PullRequestRepository.class).findById(id).map(ToolChanges::loaded)));
+    }
+
+    private <T> T inTransaction(Supplier<T> read) {
+        return Objects.requireNonNull(
+                new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)).execute(status -> read.get()));
+    }
+
+    /** With the repository and the people that {@link Change#data} names, which a test asks for later. */
+    private static Change loaded(MergeRequest row) {
+        Hibernate.initialize(row.getProject());
+        Hibernate.initialize(row.getAuthor());
+        Hibernate.initialize(row.getMergeUser());
+        return new OfGitLab(row);
+    }
+
+    private static Change loaded(PullRequest row) {
+        Hibernate.initialize(row.getRepository());
+        Hibernate.initialize(row.getAuthor());
+        Hibernate.initialize(row.getMergedBy());
+        return new OfGitHub(row);
     }
 
     Change saveAndFlush(Change change) {
-        return switch (change) {
+        return inTransaction(() -> switch (change) {
             case OfGitLab gitLab ->
-                new OfGitLab(beans.getBean(MergeRequestRepository.class).saveAndFlush(gitLab.row()));
+                loaded(beans.getBean(MergeRequestRepository.class).saveAndFlush(gitLab.row()));
             case OfGitHub gitHub ->
-                new OfGitHub(beans.getBean(PullRequestRepository.class).saveAndFlush(gitHub.row()));
-        };
+                loaded(beans.getBean(PullRequestRepository.class).saveAndFlush(gitHub.row()));
+        });
     }
 
     /** The row itself, for the checks, which only GitHub has. */
@@ -206,7 +230,9 @@ final class ToolChanges {
             var row = new MergeRequest();
             row.setNativeId(nativeId());
             row.setProviderId(repository.providerId());
-            row.setProject(beans.getBean(ProjectRepository.class).getReferenceById(repository.id()));
+            row.setProject(beans.getBean(ProjectRepository.class)
+                    .findById(repository.id())
+                    .orElseThrow());
             row.setIid(number);
             row.setTitle("A bounded change");
             row.setDescription("Describe this change");
@@ -225,7 +251,9 @@ final class ToolChanges {
         var row = new PullRequest();
         row.setNativeId(nativeId());
         row.setProviderId(repository.providerId());
-        row.setRepository(beans.getBean(RepositoryRepository.class).getReferenceById(repository.id()));
+        row.setRepository(beans.getBean(RepositoryRepository.class)
+                .findById(repository.id())
+                .orElseThrow());
         row.setNumber(number);
         row.setTitle("A bounded change");
         row.setBody("Describe this change");
@@ -340,8 +368,8 @@ final class ToolChanges {
                     Objects.requireNonNull(review.author()),
                     review.url(),
                     review.submittedAt());
-        return GitHubPayloads.reviewData(pullRequestReview(Objects.requireNonNull(review.id())))
-                .orElseThrow();
+        return inTransaction(() -> GitHubPayloads.reviewData(pullRequestReview(Objects.requireNonNull(review.id())))
+                .orElseThrow());
     }
 
     private ApprovalRepository approvals() {

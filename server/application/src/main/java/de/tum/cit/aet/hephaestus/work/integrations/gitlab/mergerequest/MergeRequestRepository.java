@@ -193,7 +193,7 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
 
     @Query("""
             SELECT m FROM MergeRequest m JOIN FETCH m.project LEFT JOIN FETCH m.author LEFT JOIN FETCH m.milestone
-            WHERE m.id = :id
+            LEFT JOIN FETCH m.mergeUser WHERE m.id = :id
             """)
     Optional<MergeRequest> findForEvidence(@Param("id") long id);
 
