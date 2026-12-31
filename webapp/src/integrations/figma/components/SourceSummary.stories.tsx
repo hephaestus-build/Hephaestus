@@ -1,11 +1,11 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { SourceActivity } from "@/api/types.gen";
+import type { WorkListItem } from "@/integrations/items/work-list-item";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { SourceSummary } from "./SourceSummary";
-import { boardDetail, boardWork } from "./work-example";
+import { boardWork } from "./work-example";
 
 const project = exampleReference({
 	provider: "FIGMA",
@@ -14,25 +14,32 @@ const project = exampleReference({
 	title: "Rider research",
 });
 const reference = { ...boardWork.item.reference, place: project };
-const activity = {
-	itemId: "7301",
+const author = exampleReference({
+	provider: "FIGMA",
+	kind: "person",
+	id: "member-7",
+	title: "Mina Park",
+});
+const listed = {
+	id: "7301",
+	tool: "figma",
+	kind: reference.kind,
 	reference,
-	actions: [],
-	occurrences: [
-		{ kind: "CREATED", occurredAt: minutesBefore(190) },
-		{ kind: "UPDATED", occurredAt: minutesBefore(41) },
+	labels: [],
+	people: [
+		{
+			role: "author",
+			person: { key: "member.7", name: "Mina Park", account: author },
+		},
 	],
-	omitted: 0,
-	hasLinkedWork: false,
-	author: boardDetail.submittedBy,
-	stickyCount: 7,
-} satisfies SourceActivity;
+	lastEventAt: minutesBefore(41),
+} satisfies WorkListItem;
 
 const meta = preview.meta({
 	component: SourceSummary,
 	args: {
 		reference,
-		activity,
+		listed,
 		size: "row",
 		link: <a href="#work-7301" />,
 	},
@@ -47,7 +54,6 @@ export const Default = meta.story({
 		).toHaveAttribute("href", "#work-7301");
 		await expect(canvas.getAllByRole("link")).toHaveLength(1);
 		await expect(canvas.getByText("Rider research")).toBeVisible();
-		await expect(canvas.getByText("7 sticky notes")).toBeVisible();
 		await expect(canvas.getByText("Mina Park")).toBeVisible();
 		await expect(canvas.getByText("41 minutes ago")).toBeVisible();
 		await expect(canvas.getByText("Mentioned in 2 reviews")).toBeVisible();
@@ -63,9 +69,9 @@ export const InPlace = meta.story({
 	},
 });
 
-/** Without activity, the row says only what the reference says. It claims no count and no time. */
+/** Without the facts of the list, the row says only what the reference says. It claims no author and no time. */
 export const ReferenceOnly = meta.story({
-	args: { activity: undefined },
+	args: { listed: undefined },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: "Closed stops: what riders need" }),

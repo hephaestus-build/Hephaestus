@@ -36,8 +36,8 @@ Judge whether a decision record says what else was seriously considered and why 
 This is a gate. The practice applies only when the document is recognisably a decision record: it names a single decision and takes a position on it. Evidence includes: a title or heading naming a decision; a status line (proposed, accepted, superseded); a section headed with words like decision, context, consequences, options, alternatives, trade-offs. Record DOES_NOT_APPLY, name the kind, and stop for a design overview, a runbook, a how-to guide, a meeting note, an index page, or a specification that decides nothing. Stay silent rather than asking such a document to be a decision record.
 
 ## Sources
-1. The document body (`context/document.md`): the whole authored text. It establishes whether an alternative is named and whether a reason is given for it. It never establishes whether the decision was right, whether the rejected options deserved rejection, or whether the document is still current.
-2. The document metadata (`context/document.json`): the title. It establishes only whether the title names a decision, for the applicability. It never establishes what the body says.
+1. The document body: the whole authored text. It establishes whether an alternative is named and whether a reason is given for it. It never establishes whether the decision was right, whether the rejected options deserved rejection, or whether the document is still current.
+2. The title of the document. It establishes only whether the title names a decision, for the applicability. It never establishes what the body says.
 Judge the text in front of you and nothing else. An image you cannot open: read its caption and the sentence around it. An external link: nothing. Two cases are not absence: a record that defers its options discussion to another document you were not given, and a body that visibly breaks off before any options section. If either reflects incomplete capture, report a collection gap and record no result. If the complete authored document itself ends without discussing alternatives, judge that omission; do not mistake unfinished writing for missing capture.
 
 ## Judge

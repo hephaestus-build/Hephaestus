@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
-import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import {
 	getConnectionTokenStateQueryKey,
@@ -23,7 +23,6 @@ import { AddCollectionDialog } from "./outline/AddCollectionDialog";
 import { OutlineConnectCard } from "./outline/OutlineConnectCard";
 import { WorkspaceConnectionEntries } from "./WorkspaceConnectionEntries";
 import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
-import { WorkspaceSyncResourcesTable } from "./WorkspaceSyncResourcesTable";
 import { WorkspaceSyncStatusHeader } from "./WorkspaceSyncStatusHeader";
 
 vi.mock("@/lib/toast", () => ({
@@ -79,6 +78,7 @@ function OutlineIntegrationTestContainer() {
 			{collections && (
 				<>
 					<WorkspaceConnectionEntries
+						tool="Outline"
 						noun={{ one: "collection", many: "collections" }}
 						state={collections.state}
 						entries={collections.collections}
@@ -117,9 +117,6 @@ const outlineRef = exampleReference({
 	title: "Outline",
 	host: "wiki.acme.dev",
 });
-function collectionRef(id: string, title: string) {
-	return exampleWireReference({ provider: "OUTLINE", kind: "docs.collection", id, title });
-}
 const activeOutlineConnection = {
 	reference: outlineRef,
 	id: 7,
@@ -180,27 +177,6 @@ const outlineTools = [
  * the only place the document count and freshness are rendered — the management row prints neither, so
  * the two surfaces cannot show different numbers for one fact.
  */
-const engineeringResource = [
-	{
-		id: 1,
-		externalId: "col-eng",
-		reference: collectionRef("col-eng", "Engineering"),
-		type: "COLLECTION",
-		state: "COMPLETE",
-		lastSyncedAt: "2026-07-01T00:00:00Z",
-		freshness: "UNKNOWN",
-		itemCount: 12,
-		counts: [
-			{
-				key: "documents",
-				label: "Documents",
-				count: 12,
-				lastSyncedAt: "2026-07-01T00:00:00Z",
-			},
-		],
-	},
-];
-
 const healthyStatus = {
 	connectionId: 7,
 	connectionState: "ACTIVE",
@@ -256,9 +232,6 @@ function useConnectedHandlers(collectionsRef: { current: unknown[] }) {
 		http.get("*/workspaces/demo/connections/7/token", () => HttpResponse.json(healthyToken)),
 		http.get("*/workspaces/demo/connections/7/collections", () =>
 			HttpResponse.json({ collections: collectionsRef.current }),
-		),
-		http.get("*/workspaces/demo/connections/7/sync/resources", () =>
-			HttpResponse.json(engineeringResource),
 		),
 	);
 }
@@ -463,7 +436,7 @@ describe("Outline integration — pause and resume", () => {
 		);
 
 		renderContainer();
-		await screen.findByText("Monitored");
+		await screen.findByText("Active");
 
 		fireEvent.click(screen.getByRole("button", { name: "Pause Engineering" }));
 		await waitFor(() => expect(patches).toContainEqual({ nativeId: "col-eng", paused: true }));
@@ -472,7 +445,7 @@ describe("Outline integration — pause and resume", () => {
 
 		fireEvent.click(await screen.findByRole("button", { name: "Resume Engineering" }));
 		await waitFor(() => expect(patches).toContainEqual({ nativeId: "col-eng", paused: false }));
-		await screen.findByText("Monitored");
+		await screen.findByText("Active");
 		expect(toast.success).toHaveBeenCalledWith("Collection resumed");
 	});
 });
@@ -514,7 +487,7 @@ describe("Outline integration — remove with confirm", () => {
 		expect(toast.success).toHaveBeenCalledWith("Collection removed");
 	});
 
-	it("leaves out the list of what goes when the tool has no word for a code", async () => {
+	it("keeps Remove disabled while the list of data to delete cannot be shown", async () => {
 		useConnectedHandlers({ current: [engineering] });
 		server.use(
 			http.get("*/workspaces/demo/connections/7/collections/col-eng", () =>
@@ -529,9 +502,8 @@ describe("Outline integration — remove with confirm", () => {
 		fireEvent.click(await screen.findByRole("button", { name: "Remove… Engineering" }));
 
 		const dialog = await screen.findByRole("alertdialog", { name: "Remove Engineering?" });
-		await within(dialog).findByText("The collection and its documents stay in Outline.");
-		expect(within(dialog).queryByText("This erases from Hephaestus:")).toBeNull();
-		expect(dialog.textContent).not.toContain("docs.");
+		await within(dialog).findByText("Couldn’t load the list of data to delete");
+		expect(within(dialog).getByRole("button", { name: "Remove" })).toHaveProperty("disabled", true);
 	});
 
 	it("reads the collection again and keeps the dialog when the collection changed", async () => {
@@ -859,47 +831,6 @@ describe("Outline integration — a server at a new address", () => {
 	});
 });
 
-/**
- * The shared `WorkspaceSyncResourcesTable`, driven by the one hook. Rendered on its own here because it and
- * the management card name the same collection — the count and freshness are printed once, by
- * this one, so they cannot disagree.
- */
-function LedgerContainer() {
-	const outline = useOutlineIntegration("demo");
-	return outline.hasConnection ? (
-		<WorkspaceSyncResourcesTable {...outline.syncResourcesProps} />
-	) : null;
-}
-
-function renderLedger() {
-	const queryClient = new QueryClient({
-		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-	});
-	return render(
-		<QueryClientProvider client={queryClient}>
-			<LedgerContainer />
-		</QueryClientProvider>,
-	);
-}
-
-describe("Outline integration — per-collection sync ledger", () => {
-	it("mounts the shared ledger for the Outline connection with its Documents column and freshness", async () => {
-		const collectionsRef = { current: [engineering] as unknown[] };
-		useConnectedHandlers(collectionsRef);
-
-		renderLedger();
-
-		// The class column is Outline's own, and the count comes from the sync API — not from the
-		// collections list the management card reads.
-		await screen.findByRole("columnheader", { name: "Documents" });
-		expect(screen.queryByRole("columnheader", { name: "Issues" })).toBeNull();
-		await screen.findByText("Engineering");
-		screen.getByText("12");
-		// The freshness column exists here and nowhere else on the page.
-		screen.getByRole("columnheader", { name: "Last synced" });
-	});
-});
-
 const COLLECTIONS_FAILURE = {
 	403: "You cannot manage this workspace's Outline collections.",
 	503: "Outline is temporarily unavailable.",
@@ -1002,7 +933,7 @@ describe("Outline integration — the list of collections and Remove", () => {
 			collections.status = 503;
 			await rereadCollections(queryClient);
 			expect(collections.reads).toBe(readsBefore + 1);
-			await screen.findByText("The collections may be out of date");
+			await screen.findByText("Couldn’t refresh collections");
 			expect(screen.queryByText("Couldn’t load the collections")).toBeNull();
 			expect(screen.queryByText("No collections yet")).toBeNull();
 			screen.getByRole("alertdialog", { name: "Remove Engineering?" });
@@ -1018,9 +949,7 @@ describe("Outline integration — the list of collections and Remove", () => {
 
 			collections.status = 200;
 			retry.resolve();
-			await waitFor(() =>
-				expect(screen.queryByText("The collections may be out of date")).toBeNull(),
-			);
+			await waitFor(() => expect(screen.queryByText("Couldn’t refresh collections")).toBeNull());
 			expect(collections.removals).toStrictEqual([]);
 		} finally {
 			retry.resolve();

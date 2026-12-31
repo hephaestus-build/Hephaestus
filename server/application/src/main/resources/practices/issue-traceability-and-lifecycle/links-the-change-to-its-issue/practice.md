@@ -43,9 +43,9 @@ If the change claims to implement an issue you cannot read and the captured work
 Record DOES_NOT_APPLY when the captured work is a release or version bump, a dependency update from a bot, a revert, or a merge of one long-lived branch into another. These changes answer no issue by convention. For other work, assess the reference and its captured target. An empty linked-work-item capture does not establish that the repository tracks no issues.
 
 ## Sources
-1. The title, source branch and body (`context/metadata.json`, `context/description.md`): the number references and closing keywords as written. They establish the reference the author made. They do not establish its target's type or whether the change fulfils it.
-2. The linked work items (`context/linked_work_items/<n>.md` and `context/linked_work_items.json`): the captured issue targets and their contents. `how: closesOnMerge` identifies a provider closing candidate; `how: mentions` identifies a mention. Either can establish a link. This capture is partial. An unresolved reference or an empty capture cannot prove that an issue does not exist.
-3. The commits (`context/commits.json`): another place an issue reference may appear. They establish a reference the author left in history. A matching number alone never identifies the same issue across repositories or providers.
+1. The title, source branch and body: the number references and closing keywords as written. They establish the reference the author made. They do not establish its target's type or whether the change fulfils it.
+2. The linked issues: the captured issue targets and their contents. `how: closesOnMerge` identifies a provider closing candidate; `how: mentions` identifies a mention. Either can establish a link. This capture is partial. An unresolved reference or an empty capture cannot prove that an issue does not exist.
+3. The commits: another place an issue reference may appear. They establish a reference the author left in history. A matching number alone never identifies the same issue across repositories or providers.
 For a local issue, if a reference needs target contents that were not captured, report a collection gap and record no result. If no captured source names an issue, report the missing prerequisite for assessing traceability and record no result. The available partial capture cannot prove an exhaustive absence or establish the repository's issue-tracking convention.
 
 ## Judge
