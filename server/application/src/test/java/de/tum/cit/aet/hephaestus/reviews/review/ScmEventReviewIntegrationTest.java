@@ -101,19 +101,15 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -854,27 +850,15 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 scenario.account().getId(),
                 prepared.version().value());
         running(newer);
-        var incumbent = resultStore
-                .admit(
-                        item.workspaceId(),
-                        newer.review().getId(),
-                        newer.jobId(),
-                        1,
-                        List.of(admissions.candidate(newer, ResultOutcome.MET)))
-                .resultIds()
+        var incumbent = admissions
+                .admit(newer, admissions.candidate(newer, ResultOutcome.MET))
                 .getFirst();
         jdbc.update("UPDATE issue SET base_ref_oid=NULL WHERE id=?", pull.getId());
         assertThatThrownBy(() -> source.pin(item, null)).isInstanceOf(ItemCaptureException.class);
         running(older);
 
-        var historical = resultStore
-                .admit(
-                        item.workspaceId(),
-                        older.review().getId(),
-                        older.jobId(),
-                        1,
-                        List.of(admissions.candidate(older, ResultOutcome.MET)))
-                .resultIds()
+        var historical = admissions
+                .admit(older, admissions.candidate(older, ResultOutcome.MET))
                 .getFirst();
 
         assertThat(lapsed(historical)).isEqualTo(NoLongerHolds.NEWER_RESULT);
@@ -1020,14 +1004,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private UUID admit(ReviewAdmissionData.Pending pending) {
-        return resultStore
-                .admit(
-                        pending.review().getWorkspaceId(),
-                        pending.review().getId(),
-                        pending.jobId(),
-                        1,
-                        List.of(admissions.candidate(pending, ResultOutcome.NOT_MET)))
-                .resultIds()
+        return admissions
+                .admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET))
                 .getFirst();
     }
 
@@ -1416,20 +1394,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         when(runtime.activeJobIds(
                         pending.review().getWorkspaceId(), pending.review().getId()))
                 .thenReturn(Set.of(pending.jobId()));
-        when(runtime.unsettledJobIds(
-                        pending.review().getWorkspaceId(), pending.review().getId()))
-                .thenReturn(Set.of());
-        when(runtime.runtime(pending.review().getWorkspaceId(), pending.review().getId()))
-                .thenReturn(Optional.of(new ReviewRuntimeSnapshot(List.of(new ReviewJobSnapshot(
-                        pending.jobId(),
-                        ReviewJobStatus.RUNNING,
-                        1,
-                        ProcessingStatus.PENDING,
-                        Instant.now(),
-                        Instant.now(),
-                        null,
-                        null,
-                        "late-capture")))));
     }
 
     @ParameterizedTest

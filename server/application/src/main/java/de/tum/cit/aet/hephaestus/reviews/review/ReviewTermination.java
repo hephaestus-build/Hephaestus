@@ -43,9 +43,9 @@ public class ReviewTermination {
         if (review.getStatus().isTerminal()) return;
         if (!completion.status().isTerminal())
             throw new IllegalArgumentException("Completion requires a terminal status.");
-        if (readinessEdge.hasUnsettledInvocation(workspaceId, reviewId))
+        if (readinessEdge.hasOpenRun(workspaceId, reviewId))
             throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The active invocation must settle before closure.");
+                    ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The open run must end before the review closes.");
         boolean incomplete = memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
                 workspaceId, reviewId, List.of(ReviewItemState.WITHHELD, ReviewItemState.LISTED));
         boolean cancellationRequested = review.isCancelRequested();
@@ -85,17 +85,9 @@ public class ReviewTermination {
         if (review.getStatus().isTerminal()) return false;
         if (!review.requestCancel()) return true;
         events.publishEvent(new ReviewCancellationRequested(reviewId, workspaceId, ReviewStopReason.CANCELLED));
-        if (!readinessEdge.hasUnsettledInvocation(workspaceId, reviewId))
+        if (!readinessEdge.hasOpenRun(workspaceId, reviewId))
             closure.close(review, ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED, clock.instant());
         return true;
-    }
-
-    /** Stops a resumed review whose work is erased or whose connection ended. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void stopResumed(long workspaceId, UUID reviewId) {
-        var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
-        if (review.stopResumed())
-            events.publishEvent(new ReviewCancellationRequested(reviewId, workspaceId, ReviewStopReason.CANCELLED));
     }
 
     /**

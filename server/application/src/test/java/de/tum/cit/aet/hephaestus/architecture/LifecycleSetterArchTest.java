@@ -43,7 +43,6 @@ class LifecycleSetterArchTest extends HephaestusArchitectureTest {
      */
     private static final Map<String, String> UNMODELED = Map.ofEntries(
             Map.entry("AccountExport.status", "core: export worker writes it directly"),
-            Map.entry("AgentSandbox.state", "agent: sandbox claims write it directly"),
             Map.entry("CommitIdentityResolution.state", "integration: resolver writes it directly"),
             Map.entry("Feedback.state", "practices: feedback store writes it directly"),
             Map.entry("GitHubInstallation.status", "integration: installation flow"),

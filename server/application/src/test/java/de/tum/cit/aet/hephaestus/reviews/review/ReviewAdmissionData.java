@@ -355,6 +355,7 @@ public class ReviewAdmissionData {
                 .param("id", pending.jobId())
                 .update();
         jdbc.sql("DELETE FROM agent_run WHERE id=:id").param("id", previous).update();
+        resultData.openRun(pending.review());
     }
 
     /** Stores answers that say nothing about the text of earlier problems. */

@@ -1,23 +1,15 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository.JobRow;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository.RunOfJob;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingStage;
@@ -36,7 +28,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -60,84 +51,22 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
             Comparator.comparing(ReviewUsageAttempt::jobId, UUID_ORDER).thenComparingInt(ReviewUsageAttempt::attempt);
 
     private final RunStatistics statistics;
-    private final ReviewJobRepository jobs;
-
-    private final ReviewRuntimeRepository runtime;
-    private final AgentRuns runs;
     private final RunModelUsage modelUsage;
     private final ReviewTimingFactsQuery timingFacts;
-
-    @Override
-    public Optional<ReviewRuntimeSnapshot> runtime(long workspaceId, UUID reviewId) {
-        var rows = withRuns(workspaceId, runtime.jobRows(workspaceId, reviewId), JobRow::runId, JobRow::id);
-        return rows.isEmpty()
-                ? Optional.empty()
-                : Optional.of(new ReviewRuntimeSnapshot(
-                        rows.stream().map(row -> snapshot(row.job(), row.run())).toList()));
-    }
-
-    private static ReviewJobSnapshot snapshot(JobRow job, AgentRunFacts run) {
-        return new ReviewJobSnapshot(
-                job.id(),
-                job.status(),
-                run.reviewAttempt(),
-                job.processingStatus(),
-                run.availableAt(),
-                job.startedAt(),
-                job.completedAt(),
-                job.errorMessage(),
-                job.traceId());
-    }
-
-    /** A job with what its run says. */
-    private record JobWithRun<T>(T job, AgentRunFacts run) {}
-
-    /**
-     * The jobs with what their runs say, in the order in which a claim was offered them, then by job. The jobs and the
-     * runs are read in two statements, each at its own moment. A job whose run was deleted in between is left out: the
-     * job was deleted, for example by retention.
-     */
-    private <T> List<JobWithRun<T>> withRuns(
-            long workspaceId, List<T> jobs, Function<T, UUID> runId, Function<T, UUID> id) {
-        var facts = runs.facts(workspaceId, jobs.stream().map(runId).toList());
-        return withRuns(jobs, facts, runId, id);
-    }
-
-    private static <T> List<JobWithRun<T>> withRuns(
-            List<T> jobs, Map<UUID, AgentRunFacts> facts, Function<T, UUID> runId, Function<T, UUID> id) {
-        return jobs.stream()
-                .flatMap(job -> Optional.ofNullable(facts.get(runId.apply(job))).stream()
-                        .map(run -> new JobWithRun<>(job, run)))
-                .sorted(Comparator.comparing((JobWithRun<T> row) -> row.run().availableAt())
-                        .thenComparing(row -> id.apply(row.job()), UUID_ORDER))
-                .toList();
-    }
 
     @Override
     public Map<UUID, Map<ReviewJobStatus, Long>> jobCounts(long workspaceId, Collection<UUID> reviewIds) {
         if (reviewIds.isEmpty()) return Map.of();
         Map<UUID, Map<ReviewJobStatus, Long>> counts = new HashMap<>();
-        runtime.jobCounts(workspaceId, reviewIds)
-                .forEach(row -> counts.computeIfAbsent(row.reviewId(), ignored -> new EnumMap<>(ReviewJobStatus.class))
-                        .put(row.status(), row.count()));
         for (var row : statistics.runCounts(workspaceId, reviewIds))
             counts.computeIfAbsent(row.review(), ignored -> new EnumMap<>(ReviewJobStatus.class))
-                    .merge(ReviewJobStatus.valueOf(row.status()), row.total(), Long::sum);
+                    .put(ReviewJobStatus.valueOf(row.status()), row.total());
         return counts;
     }
 
     @Override
     public Set<UUID> activeJobIds(long workspaceId, UUID reviewId) {
-        var active = statistics.activeRunsOf(workspaceId, reviewId);
-        if (!active.isEmpty()) return active;
-        return jobs.findActiveId(reviewId, workspaceId, Set.of(ReviewJobStatus.QUEUED, ReviewJobStatus.RUNNING))
-                .map(Set::of)
-                .orElseGet(Set::of);
-    }
-
-    @Override
-    public Set<UUID> unsettledJobIds(long workspaceId, UUID reviewId) {
-        return runtime.unsettledJobIds(workspaceId, reviewId);
+        return statistics.activeRunsOf(workspaceId, reviewId);
     }
 
     @Override
@@ -152,48 +81,15 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> summarizeUsage(entry.getValue())));
     }
 
-    /**
-     * Each review's attempts with their model calls, and its last claim even when it has no call. The
-     * claims are read before the ledger: a call that commits between the two reads is then counted, and no attempt is
-     * missing or listed twice. When a newer claim starts in between, the older one can stay as an attempt without calls.
-     */
+    /** Each review's attempts with their model calls. */
     private Map<UUID, List<ReviewUsageAttempt>> attempts(long workspaceId, Set<UUID> reviewIds) {
-        var claims = currentClaims(workspaceId, reviewIds);
-        var called = modelUsage.reviewUsage(workspaceId, reviewIds);
-        var calledClaims = called.stream()
-                .map(usage -> new ClaimedAttempt(usage.reviewId(), usage.sourceId(), usage.sourceAttempt()))
-                .collect(Collectors.toSet());
         Map<UUID, List<ReviewUsageAttempt>> attempts = new HashMap<>();
-        for (var usage : called)
+        for (var usage : modelUsage.reviewUsage(workspaceId, reviewIds))
             attempts.computeIfAbsent(usage.reviewId(), ignored -> new ArrayList<>())
                     .add(attempt(usage));
-        for (var claim : claims) {
-            if (calledClaims.contains(claim)) continue;
-            attempts.computeIfAbsent(claim.reviewId(), ignored -> new ArrayList<>())
-                    .add(withoutCalls(claim));
-        }
         attempts.values().forEach(list -> list.sort(BY_JOB_AND_ATTEMPT));
         return attempts;
     }
-
-    /**
-     * The last claim of each review's current run, whether or not it called a model. Its attempt is numbered
-     * as the ledger numbers a job's attempts.
-     */
-    private List<ClaimedAttempt> currentClaims(long workspaceId, Set<UUID> reviewIds) {
-        var jobRuns = runtime.currentRuns(workspaceId, reviewIds.toArray(UUID[]::new));
-        var facts =
-                runs.facts(workspaceId, jobRuns.stream().map(RunOfJob::runId).toList());
-        return jobRuns.stream()
-                .flatMap(job -> Optional.ofNullable(facts.get(job.runId())).stream()
-                        .filter(run ->
-                                run.kind() == AgentRunKind.REVIEW && run.startedAt() != null && run.leaseEpoch() > 0)
-                        .map(run -> new ClaimedAttempt(
-                                job.reviewId(), job.jobId(), ReviewAttemptNumber.ofEpoch(run.leaseEpoch()))))
-                .toList();
-    }
-
-    private record ClaimedAttempt(UUID reviewId, UUID jobId, int attempt) {}
 
     private static ReviewUsageAttempt attempt(ReviewCallUsage usage) {
         return new ReviewUsageAttempt(
@@ -208,13 +104,6 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 usage.costUsd(),
                 usage.pricingState(),
                 usage.includesUpperBound());
-    }
-
-    private static final BigDecimal NO_COST = new BigDecimal("0.000000");
-
-    private static ReviewUsageAttempt withoutCalls(ClaimedAttempt claim) {
-        return new ReviewUsageAttempt(
-                claim.jobId(), claim.attempt(), 0, 0, 0, 0, 0, 0, NO_COST, UsagePricingState.NO_CHARGE, false);
     }
 
     private static ReviewUsageSnapshot summarizeUsage(List<ReviewUsageAttempt> attempts) {

@@ -912,6 +912,21 @@ public class ReviewIntegrationData {
         return id;
     }
 
+    /** Gives a started review its open run. A review that has one keeps it. */
+    @Transactional
+    public void openRun(Review review) {
+        owners.ofWorkspaceJob(review.getWorkspaceId());
+        boolean open = jdbc.sql(
+                        "SELECT EXISTS(SELECT FROM review_assignment WHERE workspace_id=:ws AND review_id=:review AND ended_at IS NULL)")
+                .param("ws", review.getWorkspaceId())
+                .param("review", review.getId())
+                .query(Boolean.class)
+                .single();
+        if (open) return;
+        var now = Instant.now();
+        run(review.getWorkspaceId(), review.getId(), now, now, null);
+    }
+
     /** A run of the review that waits since {@code since}. */
     @Transactional
     public UUID waitingRun(Review review, Instant since) {

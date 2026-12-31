@@ -91,7 +91,6 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String RETENTION = "mentor.conversation.ConversationRetentionIntegrationTest#";
     private static final String CONTEXT = "mentor.conversation.ConversationContextChangesTest#";
     private static final String PERSON_ERASURE = "accounts.privacy.ConversationTurnPersonErasureIntegrationTest#";
-    private static final String SANDBOX_ERASURE = "accounts.privacy.ConversationSandboxErasureIntegrationTest#";
     private static final String SLACK =
             "mentor.integrations.slack.conversation.SlackConversationProjectorIntegrationTest#";
     private static final String DERIVED_RESULTS = "reviews.adapter.ProviderDerivedErasureIntegrationTest#";
@@ -145,9 +144,6 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String READS_AT_THE_CALL = "A turn that runs goes on. Each call that reads work or results"
             + " checks the access of the person again, and an answer that comes after the narrowing is dropped"
             + " (AdmittedSourceOperationsTest).";
-
-    private static final String NO_SANDBOX =
-            "No server runs a sandbox. A row that an earlier version left goes with the" + " person's erasure.";
 
     /** The gap of every stored dependent under a narrowing: #4907 owns the authorization generations of ADR 0134. */
     private static final String NARROWING_GAP =
@@ -353,7 +349,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.WAITING_SLACK_MESSAGE,
                     Action.KEEP,
                     List.of(),
-                    "No narrowing path changes a pending post: a narrowing revokes sandboxes only."),
+                    "No narrowing path changes a pending post."),
             // POSTED_SLACK_MESSAGE
             new Cell(CascadeCause.REMOVAL, CascadeDependent.POSTED_SLACK_MESSAGE, Action.KEEP, List.of(), POSTED),
             new Cell(
@@ -369,16 +365,6 @@ class CascadeTableTest extends BaseUnitTest {
                             + " erasure completes only after the administrator resolves it. Hephaestus's other answers in"
                             + " the person's own DM stay in Slack (#5842)."),
             new Cell(CascadeCause.NARROWING, CascadeDependent.POSTED_SLACK_MESSAGE, Action.KEEP, List.of(), POSTED),
-            // SANDBOX
-            new Cell(CascadeCause.REMOVAL, CascadeDependent.SANDBOX, Action.KEEP, List.of(), NO_SANDBOX),
-            new Cell(CascadeCause.SOURCE_ERASURE, CascadeDependent.SANDBOX, Action.KEEP, List.of(), NO_SANDBOX),
-            new Cell(
-                    CascadeCause.ERASURE,
-                    CascadeDependent.SANDBOX,
-                    Action.DELETE,
-                    List.of(SANDBOX_ERASURE + "shouldEraseTheRowsOfAnEarlierReleaseAndKeepOtherWorkspacesAndReviews"),
-                    ""),
-            new Cell(CascadeCause.NARROWING, CascadeDependent.SANDBOX, Action.KEEP, List.of(), NO_SANDBOX),
             // SESSION_STORE
             new Cell(
                     CascadeCause.REMOVAL,
@@ -544,7 +530,6 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("Container logs and support bundles", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL and filesystem backups", EnumSet.of(CascadeDependent.BACKUP)),
             Map.entry("S3 privacy journal objects", EnumSet.noneOf(CascadeDependent.class)),
-            Map.entry("Conversation sandboxes of an earlier release", EnumSet.of(CascadeDependent.SANDBOX)),
             Map.entry("Durable sessions", EnumSet.of(CascadeDependent.SESSION_STORE)));
 
     /**
