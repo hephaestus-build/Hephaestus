@@ -66,9 +66,10 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private final class OnGitHub {
         private final long provider = id(ensureGitHubProvider());
         private final long connection;
-        private final User reader = member("reader");
-        private final User peer = member("peer");
-        private final User outsider = member("outsider");
+        private final User reader = member("reader", WorkspaceRole.MEMBER);
+        private final User peer = member("peer", WorkspaceRole.MEMBER);
+        private final User outsider = member("outsider", WorkspaceRole.MEMBER);
+        private final User admin = member("admin", WorkspaceRole.ADMIN);
         private final long account = signedIn(reader);
         private final long course;
         private final long inside;
@@ -92,7 +93,7 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             rows.gitHubMember(course, peer);
             rows.gitHubMember(secret, peer);
             for (long repository : List.of(app, library))
-                rows.connect(Tool.GITHUB, space, connection, repository, reader);
+                rows.connect(Tool.GITHUB, space, connection, repository, reader, admin);
             ofPeer = rows.gitHubPullRequest(app, 1, "Peer", peer, DAY);
             ofOutsider = rows.gitHubPullRequest(app, 2, "Outsider", outsider, DAY);
             index(space, connection, app, ofPeer, ofOutsider);
@@ -128,6 +129,20 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         jdbc.update("DELETE FROM github.team_member WHERE user_id = ?", github.reader.getId());
         for (String base : BOTH) likeNoTeam(github.account, base + "team=" + github.course);
+    }
+
+    @Test
+    void shouldKeepASecretTeamFromAnAdminOfTheWorkspaceWhoIsNotInIt() {
+        var github = new OnGitHub();
+        long admin = signedIn(github.admin);
+        for (String base : BOTH) {
+            assertThat(titles(admin, base + "team=" + github.course)).containsExactly("Peer");
+            likeNoTeam(admin, base + "team=" + github.secret);
+        }
+
+        rows.gitHubMember(github.secret, github.admin);
+        for (String base : BOTH)
+            assertThat(titles(admin, base + "team=" + github.secret)).containsExactly("Peer");
     }
 
     @Test
@@ -302,9 +317,9 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             index.upsert(new ItemRegistration(target, ScmItemEvents.PULL_REQUEST, change, root.itemId()));
     }
 
-    private User member(String login) {
+    private User member(String login, WorkspaceRole role) {
         var user = persistUser(login);
-        ensureMembership(workspace, user, WorkspaceRole.MEMBER);
+        ensureMembership(workspace, user, role);
         return user;
     }
 
