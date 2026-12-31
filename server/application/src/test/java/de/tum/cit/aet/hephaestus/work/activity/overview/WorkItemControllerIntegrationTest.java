@@ -534,6 +534,46 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(asList(body(workspace, opened + "&by=person").get("groups"))).isEmpty();
     }
 
+    /** Two tools give the same number to a place and to a person, the same path, and the same number to their work. */
+    @Test
+    void shouldKeepTwoToolsApartWhenTheirPlacesPeopleAndWorkHaveTheSameNumbers() {
+        var gitHub = ensureGitHubProvider();
+        var gitLab = ensureGitLabProvider();
+        User onGitHub = persistUser("testuser");
+        User onGitLab = userRepository.save(TestUserFactory.createUser(onGitHub.getNativeId(), "same-number", gitLab));
+        Workspace workspace = createWorkspace("work-twins", "Twins", "work-twins", AccountType.ORG, onGitHub);
+        ensureMembership(workspace, onGitLab, WorkspaceRole.MEMBER);
+        var items = new HashMap<User, String>();
+        for (var tool : List.of(Map.entry(gitHub, onGitHub), Map.entry(gitLab, onGitLab))) {
+            connectActivitySource(workspace, tool.getKey());
+            Place place = StoredWorkFixtures.place(jdbc, tool.getKey(), "readers/twin", 4_711L, "PRIVATE");
+            connect(workspace, place);
+            if (tool.getKey().equals(gitLab)) access(place, "PRIVATE", "PRIVATE", "PRIVATE");
+            listed(workspace, place, tool.getValue());
+            items.put(
+                    tool.getValue(),
+                    pull(workspace, place, tool.getValue(), 7, "Twin", "2026-12-22T09:00:00Z", Map.of()));
+        }
+
+        for (User reader : List.of(onGitHub, onGitLab)) {
+            String own = Objects.requireNonNull(items.get(reader));
+            long account = signedIn(reader);
+            assertThat(listedIds(as(workspace, account, "/items?tool=github&tool=gitlab")))
+                    .containsExactly(own);
+            assertThat(listedIds(as(workspace, account, "/items?tool=github&tool=gitlab&person=me")))
+                    .containsExactly(own);
+            assertThat(asList(as(workspace, account, "/overview?from=2026-12-21&to=2026-12-28")
+                                    .get("tools"))
+                            .stream()
+                            .flatMap(tool -> asList(asMap(tool).get("counts")).stream())
+                            .map(WorkItemControllerIntegrationTest::asMap)
+                            .filter(count -> "PULL_REQUEST_OPENED".equals(count.get("activity")))
+                            .mapToInt(count -> ((Number) Objects.requireNonNull(count.get("total"))).intValue())
+                            .sum())
+                    .isOne();
+        }
+    }
+
     /** Both connections read the same server. Each lets the reader open a different part of it. */
     @ParameterizedTest
     @EnumSource(
