@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -70,6 +71,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
 
     static final String NO_BOARD_FEEDBACK = "NO_BOARD_FEEDBACK";
 
+    static final String HELD_BACK = "silent mode held this back, and what it held back is not sent later";
+
     /** Later, the reason that no review started may no longer be true, and nobody waits for it. */
     private static final Duration ANSWERABLE = Duration.ofMinutes(30);
 
@@ -99,8 +102,13 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     public View view(long workspaceId, long itemId, Picture plan) {
         var read = points.read(workspaceId, open(plan));
         Map<UUID, Finding> words = new LinkedHashMap<>();
-        read.allowed().forEach((key, point) -> words.put(key.problem(), finding(point)));
-        return new View(words, read.refused());
+        Map<EntryKey, String> blocked = new LinkedHashMap<>(read.refused());
+        // The session has to see this before it writes: a text with one such finding is refused as a whole.
+        read.allowed().forEach((key, point) -> {
+            if (actions.heldBack(point.said().reviewedAt())) blocked.put(key, HELD_BACK);
+            else words.put(key.problem(), finding(point));
+        });
+        return new View(words, blocked);
     }
 
     private static List<EntryKey> open(Picture plan) {
@@ -360,11 +368,26 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                         .distinct()
                         .toList(),
                 send.key(),
-                newest == null ? clock.instant() : newest.reviewedAt()));
+                cause(workspaceId, itemId, told, request)));
         return switch (proposed) {
             case Proposed.Accepted _ -> saved;
             case Proposed.Refused refused -> sends.refusedAtOnce(workspaceId, itemId, send.key(), refused.reason());
         };
+    }
+
+    /**
+     * The time of what the text is about. Of more results it is the oldest, because silent mode can have held back the
+     * text of that one. An answer to a person has the time of the request.
+     */
+    private Instant cause(long workspaceId, long itemId, List<Said> told, @Nullable String request) {
+        return told.stream()
+                .map(Said::reviewedAt)
+                .min(Comparator.naturalOrder())
+                .orElseGet(() -> refused.open(workspaceId, itemId).stream()
+                        .filter(refusal -> refusal.thread().equals(request))
+                        .map(Refusal::at)
+                        .findFirst()
+                        .orElseGet(clock::instant));
     }
 
     private Answer<Intent> no(long workspaceId, long itemId, Send send, String why) {

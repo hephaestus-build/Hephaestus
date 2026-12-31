@@ -49,6 +49,17 @@ public class SilentModeService implements SilentModeQuery {
         return read();
     }
 
+    /**
+     * Whether a new text may go out for something that happened at {@code cause}. What silent mode held back is not sent
+     * later, and a new text for a cause from before its end can repeat it.
+     */
+    @Transactional(readOnly = true)
+    public boolean allowsSendFor(Instant cause) {
+        SilentModeState state = read();
+        Instant changed = state.changedAt();
+        return !state.engaged() && (changed == null || changed.isBefore(cause));
+    }
+
     /** An admin stops every send. It needs no precondition, so a stale page can always do it. */
     @Transactional
     public SilentModeState turnOn(@Nullable String reason, long actor) {
@@ -74,10 +85,8 @@ public class SilentModeService implements SilentModeQuery {
                     HttpStatus.CONFLICT, "The emergency stop is on. Release it before you turn off silent mode.");
         SilentModeState read = read();
         EntityTagPrecondition.requireExact(precondition, read.tag());
-        Instant now = Instant.now();
-        int written = read.revision() == null
-                ? repository.insertOff(now, actor)
-                : repository.turnOff(read.revision(), now, actor);
+        int written =
+                read.revision() == null ? repository.insertOff(actor) : repository.turnOff(read.revision(), actor);
         if (written == 0) throw new PreconditionFailedException();
         return changed(false, null, actor);
     }

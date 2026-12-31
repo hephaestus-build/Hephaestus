@@ -83,6 +83,8 @@ The emergency stop and silent mode are two rows. Silent mode holds back only wha
 `EmergencyStopService` turns silent mode on in the transaction of the stop. While the stop is on, `SilentModeService` refuses to turn silent mode off, with status 409.
 The release ends only the stop. Silent mode stays on until an admin turns it off.
 
+Feedback that was queued before that is [not sent later](./outbox.mdx).
+
 While the emergency stop is on (`EmergencyStop`):
 
 - `RuntimeStarts` starts no review. The queue keeps its reviews, and each one passes the checks of its start after the release.

@@ -231,10 +231,15 @@ final class DeclaredActionAdapter implements ActionAdapter {
                 inputs);
     }
 
-    /** A session's action for a workspace that is not active is not sent, and a later resume does not send it. */
+    /**
+     * A session's action for a workspace that is not active is not sent, and a later resume does not send it. A text that
+     * the server takes back still has to go, so it waits.
+     */
     @Override
     public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
-        return InactiveWorkspace.WITHHELD;
+        return mapper.treeToValue(payload, Payload.class).serverAsked()
+                ? InactiveWorkspace.WAITS
+                : InactiveWorkspace.WITHHELD;
     }
 
     /**
@@ -314,7 +319,7 @@ final class DeclaredActionAdapter implements ActionAdapter {
             case NOT_CONFIGURED -> "The tool is not set up for the action.";
             case WITHDRAWN, SUPERSEDED -> "The action was no longer allowed or wanted.";
             case WORKSPACE_INACTIVE -> "The workspace is not active.";
-            case SILENCED -> "Silent Mode held the action back.";
+            case SILENCED -> "Silent mode held the action back.";
             case ATTEMPTS_EXHAUSTED -> "The tool did not take the action in any attempt.";
             case EXPIRED, RESTORE_HELD -> "The action was no longer timely.";
             case ABSENT -> "The action is not in the tool.";
