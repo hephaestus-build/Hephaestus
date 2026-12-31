@@ -64,7 +64,7 @@ class SlackChannelReaders implements ChannelReaders {
     /** A page waits for the answer about every channel together. */
     private static final Duration DEADLINE = Duration.ofSeconds(2);
 
-    /** A request can wait for other work much longer than it reads. An older answer is asked again. */
+    /** A request can wait for other work much longer than it reads, so it does not keep an answer until it ends. */
     private static final Duration KEPT = Duration.ofSeconds(5);
 
     private final MessageTeams teams;
@@ -260,8 +260,9 @@ class SlackChannelReaders implements ChannelReaders {
 
     /**
      * The channels that Slack opens for the reader now. An answer that is late, missing or a failure opens none. One
-     * HTTP request asks about a channel once and keeps the answer for {@link #KEPT} at most. Work outside a request
-     * keeps none.
+     * HTTP request keeps an answer for {@link #KEPT} at most, counted from the moment before Slack is asked, and then
+     * asks again. If Slack does not answer that question, the channel is unknown and opens nothing. Work outside a
+     * request keeps no answer.
      */
     private Answers ask(long workspaceId, Set<Reader> asked) {
         var kept = kept();
