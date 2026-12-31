@@ -537,9 +537,10 @@ An open erasure can withhold a review only because it selected such a job, and n
 Then the migration stops and names the request.
 You must then restore the backup and finish the erasure on the previous release.
 Thus, finish each erasure before this upgrade.
+The check below is stricter than the migration: it refuses each open erasure.
 
 Read the target release's migration guide.
-If it requires zero requests in `ERASING` or `FAILED`, run this query before the window.
+If the upgrade removes `agent_run`, or the guide requires zero requests in `ERASING` or `FAILED`, run this check before the window.
 Run it again after [the quiet check](#verify-that-all-writers-have-stopped) passes and before you take the final dump.
 
 ```bash
@@ -553,15 +554,26 @@ app_sql() (
 )
 with_tunnel app_sql -c 'SHOW default_transaction_read_only' \
   -c "SELECT id, state, created_at FROM person_data_request WHERE state IN ('ERASING', 'FAILED');"
+(
+  set -euo pipefail
+  open_erasures=$(with_tunnel app_sql -At \
+    -c "SELECT count(*) FROM person_data_request WHERE state IN ('ERASING', 'FAILED');")
+  if [[ "$open_erasures" != 0 ]]; then
+    printf 'Erasure requests that are not finished: %s\n' "$open_erasures" >&2
+    exit 1
+  fi
+)
 ```
 
 Require `on` from `SHOW`.
 Require zero rows from the query.
-If either check fails, stop before the dump or migration.
+The last part of the block fails and prints the number of open requests if there is one.
+If a check fails, stop before the dump or migration.
 
 For [external PostgreSQL](./external-database#connect-the-release), connect `psql` directly to the configured database as the app role.
 Set `PGOPTIONS='-c default_transaction_read_only=on'` for that session.
 Run the same `SHOW` and `SELECT` statements with `-v ON_ERROR_STOP=1`.
+Require a count of zero.
 
 #### Verify that all writers have stopped
 
@@ -706,6 +718,7 @@ Repeat the quiet check after that writer stops.
 
 1. [Verify that all writers have stopped](#verify-that-all-writers-have-stopped).
 2. Run the applicable [erasure check](#check-for-erasure-requests) again after the quiet check passes.
+   Do not take the dump until that check succeeds.
 3. Record the source inventory before the dump.
    Count the ordinary tables that the full dump includes.
    The count includes partition leaves and extension configuration tables.
