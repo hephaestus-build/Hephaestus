@@ -698,7 +698,7 @@ export async function storedRun(result: string, marker: string) {
 	return { run: String(found.run), target: String(found.target), detail };
 }
 
-/** An answered call of a review, in an ended run. The run keeps `text`, which can be private. */
+/** An answered call in the run that ended the review. The step of the call keeps `text`, which can be private. */
 export async function storedCall(
 	reviewId: string,
 	text = "The plan has no owner.",
@@ -712,13 +712,11 @@ export async function storedCall(
 	};
 	return insert(
 		`WITH run AS (
-			INSERT INTO review_assignment (workspace_id, review_id, run_id, workflow_version, dependencies, queued_at, ended_at,
-				last_position)
-			SELECT workspace_id, id, gen_random_uuid(), '{}', '[]', now(), now(), 1 FROM review WHERE id = $1
-			RETURNING workspace_id, review_id, run_id
+			UPDATE review_assignment SET last_position = last_position + 1 WHERE review_id = $1
+			RETURNING workspace_id, review_id, run_id, last_position
 		), event AS (
 			INSERT INTO run_event (workspace_id, run_id, position, digest, event)
-			SELECT workspace_id, run_id, 1, $3, $4::jsonb FROM run
+			SELECT workspace_id, run_id, last_position, $3, $4::jsonb FROM run
 		)
 		INSERT INTO llm_usage_event (id, workspace_id, job_type, source_type, source_id, review_id, model_kind, model,
 			started_at, dispatched_at, ended_at, occurred_at, runtime_call, runtime_attempt)
