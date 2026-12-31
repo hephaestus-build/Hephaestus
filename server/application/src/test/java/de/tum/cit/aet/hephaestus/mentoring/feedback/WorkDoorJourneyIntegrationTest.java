@@ -37,6 +37,8 @@ import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -106,6 +108,9 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private MeetingTransactions meetings;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -222,6 +227,29 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(tool.writes).hasValue(0);
         assertThat(intent("w1").state()).isEqualTo(Intent.State.NOT_ATTEMPTED);
         assertThat(entry()).extracting(Entry::state, Entry::held).containsExactly(Entry.State.PLANNED, null);
+    }
+
+    /** The server stopped before the write, and the owner deleted the workspace meanwhile. Nobody can resume it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldStartNoWriteAfterARestartWhenTheDeletionOfTheWorkspaceIsStored(boolean claimed) {
+        say("w1");
+        if (claimed) assertThat(jdbc.update("""
+                    UPDATE agent_action SET state = 'EXECUTING', lease_epoch = lease_epoch + 1, attempts = attempts + 1,
+                        leased_until = now() - interval '1 minute'
+                    WHERE workspace_id = ? AND idempotency_key = ?
+                    """, ws, "act:" + ws + ":w1")).isOne();
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED', deletion_requested_at = now() WHERE id = ?", ws);
+        String lane = "act:" + connection + ":" + StampIntegration.WIDGET + ":widget-1";
+        ActionTestSupport.due(jdbc, lane);
+
+        ActionTestSupport.runLane(context, ActionTestSupport.restarted(context), jdbc, lane);
+
+        assertThat(tool.writes).hasValue(0);
+        assertThat(intent("w1").state()).isEqualTo(Intent.State.NOT_ATTEMPTED);
+        assertThat(lifecycle.finishStoppedDeletion(ws, Instant.now().plusSeconds(60)))
+                .as("nothing uncertain holds the deletion")
+                .isTrue();
     }
 
     /** Both looked at the send before either could decide. The second one waits, and then it changes nothing. */
