@@ -920,6 +920,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(asMap(detail.get("item"))).containsEntry("id", shown);
         assertThat(detail.get("gitlab")).isNotNull();
         assertThat(detail.get("github")).isNull();
+        assertThat(asList(detail.get("history")))
+                .extracting(event -> asMap(event).get("kind"))
+                .contains("PULL_REQUEST_OPENED", "REVIEW_APPROVED", "CODE_COMMENTED");
         // The reader is a member there too, so each 404 below is about the item.
         assertThat(asList(as(other, account, "/items?tool=gitlab").get("content")))
                 .isEmpty();
@@ -931,6 +934,13 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectStatus()
                     .isNotFound();
         }
+        listed(workspace, open);
+        http.get()
+                .uri(WORK + "/items/" + shown, workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
     }
 
     @Test

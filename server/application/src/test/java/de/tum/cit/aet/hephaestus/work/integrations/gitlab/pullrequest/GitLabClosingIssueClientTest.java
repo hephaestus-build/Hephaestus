@@ -1,13 +1,19 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient.IssueRef;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient.Reviewed;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.LongStream;
@@ -25,6 +31,7 @@ class GitLabClosingIssueClientTest extends BaseUnitTest {
     private final GitLabCalls.Access access = mock(GitLabCalls.Access.class);
     private final GitLabClosingIssueClient client = new GitLabClosingIssueClient(gitlab);
     private final List<List<IssueRef>> pages = new ArrayList<>();
+    private RuntimeException missing = new IllegalStateException("unavailable");
 
     @BeforeEach
     void connect() {
@@ -37,7 +44,7 @@ class GitLabClosingIssueClientTest extends BaseUnitTest {
                         any(Object[].class)))
                 .thenAnswer(call -> {
                     int page = call.<Integer>getArgument(6);
-                    if (page > pages.size()) throw new IllegalStateException("unavailable");
+                    if (page > pages.size()) throw missing;
                     return ResponseEntity.ok(pages.get(page - 1));
                 });
     }
@@ -69,6 +76,42 @@ class GitLabClosingIssueClientTest extends BaseUnitTest {
     void shouldGiveNothingWhenAnIssueHasNoIdentity() {
         pages.add(List.of(new IssueRef(0, PROJECT, 41)));
         assertThat(closing()).isNull();
+    }
+
+    @Test
+    void shouldGiveAReviewTheListOnlyForTheHeadAndTheWordsThatItReviews() {
+        var reviewed = new Reviewed("a", "Close files", "Closes #41\nand more");
+        var issues = List.of(new IssueRef(1, PROJECT, 41));
+        pages.add(issues);
+
+        gitLabHas(new Reviewed("a", "Close files", "Closes #41\r\nand more"));
+        assertThat(client.closesIssues(1L, PROJECT, 5, reviewed)).isEqualTo(issues);
+        gitLabHas(new Reviewed("b", "Close files", "Closes #41\nand more"));
+        assertThat(client.closesIssues(1L, PROJECT, 5, reviewed)).isNull();
+        gitLabHas(new Reviewed("a", "Close more files", "Closes #41\nand more"));
+        assertThat(client.closesIssues(1L, PROJECT, 5, reviewed)).isNull();
+        gitLabHas(new Reviewed("a", "Close files", null));
+        assertThat(client.closesIssues(1L, PROJECT, 5, reviewed)).isNull();
+    }
+
+    @Test
+    void shouldStopOnlyAReviewWhenGitLabLimitsTheReadOrTheConnectionEnded() {
+        var reviewed = new Reviewed("a", "Close files", null);
+        pages.add(page(1));
+        assertThat(client.closesIssues(1L, PROJECT, 5, reviewed)).isNull();
+
+        for (var stop : List.of(
+                new ProviderReply.ThrottleException(Instant.parse("2026-06-08T11:20:00Z")),
+                new ConnectionEndedException(1))) {
+            missing = stop;
+            assertThatThrownBy(() -> client.closesIssues(1L, PROJECT, 5, reviewed))
+                    .isSameAs(stop);
+            assertThat(closing()).isNull();
+        }
+    }
+
+    private void gitLabHas(Reviewed now) {
+        when(access.read(any(), eq(Reviewed.class), any(), any(Object[].class))).thenReturn(ResponseEntity.ok(now));
     }
 
     private @Nullable List<IssueRef> closing() {
