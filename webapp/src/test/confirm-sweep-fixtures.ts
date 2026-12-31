@@ -1151,6 +1151,8 @@ export function workspaceHandlers() {
 		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/versions`, () =>
 			HttpResponse.json(VERSIONS),
 		),
+		http.get("*/workspaces/:workspaceSlug/activity/by-source", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/activity/me/by-source", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/work/items/101", () =>
 			HttpResponse.json({ ...WORK_ITEM_DETAIL, item: { ...WORK_ITEM_DETAIL.item, id: "101" } }),
 		),

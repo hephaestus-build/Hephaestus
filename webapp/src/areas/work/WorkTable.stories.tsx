@@ -2,7 +2,13 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { groupOptions, issueGroups, typeGroups, weekGroups } from "@/stories/work-groups";
+import {
+	groupOptions,
+	issueGroups,
+	statusGroups,
+	typeGroups,
+	weekGroups,
+} from "@/stories/work-groups";
 
 import { WorkTable } from "./WorkTable";
 
@@ -12,7 +18,7 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		groupBy: "type",
-		options: groupOptions.slice(1),
+		options: groupOptions.slice(1, 2),
 		state: { status: "ready", groups: typeGroups },
 		itemLink: (id, type, ids) => (
 			<a href={`#work-${id}`} data-type={type} data-order={ids.join(",")} />
@@ -60,6 +66,24 @@ export const OneTool = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Issues" })).toBeVisible();
 		await expect(canvas.queryByText("GitHub")).toBeNull();
+	},
+});
+
+/** The work of one type also groups by status, in the words of its tool. */
+export const ByStatus = meta.story({
+	args: {
+		groupBy: "status",
+		options: groupOptions,
+		state: { status: "ready", groups: statusGroups },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Status", current: "page" })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: "Status" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Review requested" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Pull requests 3" })).toHaveAttribute(
+			"href",
+			"#list:status=draft&type=github.pull_request",
+		);
 	},
 });
 
