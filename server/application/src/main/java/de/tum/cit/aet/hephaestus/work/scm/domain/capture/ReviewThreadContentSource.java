@@ -105,9 +105,8 @@ public class ReviewThreadContentSource {
                 Long aboutUserId = metadata.reviewerUserId();
                 for (StoredReview review : reviews) {
                     User author = review.author();
-                    if (reviewId != null
-                            && aboutUserId != null
-                            && reviewId == review.id()
+                    if (aboutUserId != null
+                            && reviewId.equals(review.id())
                             && author != null
                             && aboutUserId.equals(author.getId())) {
                         ObjectNode recipient = root.putObject("reviewRecipient");
