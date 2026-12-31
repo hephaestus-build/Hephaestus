@@ -135,13 +135,16 @@ final class DeclaredActionAdapter implements ActionAdapter {
                     ? new ActionResult.Defer(REREAD)
                     : new ActionResult.Cancelled(ActionStopReason.SILENCED);
         }
-        if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+        try {
+            if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+        } catch (RuntimeException e) {
+            // Nobody decided, for example because the workspace changes now. The performer was not called.
+            undecided(e);
+            return new ActionResult.NotWritten(REREAD);
+        }
         Performed performed;
         try {
-            performed = performer.perform(
-                    call,
-                    () -> store.mayPublish(workspaceId, payload.key())
-                            && attempt.fence().beginWrite());
+            performed = performer.perform(call, () -> mayPublish(workspaceId, payload, attempt));
         } catch (RuntimeException e) {
             // The call may have reached the tool, so the attempt does not say that nothing was written.
             log.warn(
@@ -167,6 +170,24 @@ final class DeclaredActionAdapter implements ActionAdapter {
                         ? new ActionResult.Reread(REREAD)
                         : new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
         };
+    }
+
+    /** A question that breaks off is a no for now: the performer takes its texts back, and a later attempt asks again. */
+    private boolean mayPublish(long workspaceId, Payload payload, ActionAttempt attempt) {
+        try {
+            return store.mayPublish(workspaceId, payload.key())
+                    && attempt.fence().beginWrite();
+        } catch (RuntimeException e) {
+            undecided(e);
+            return false;
+        }
+    }
+
+    private void undecided(RuntimeException e) {
+        log.warn(
+                "Nobody could decide whether a declared action may start: kind={}, exception={}",
+                kind,
+                e.getClass().getName());
     }
 
     private ActionResult done(long workspaceId, Payload payload, String nativeId) {

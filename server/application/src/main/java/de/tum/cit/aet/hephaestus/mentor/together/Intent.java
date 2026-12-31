@@ -40,7 +40,7 @@ public record Intent(
         UNCERTAIN;
 
         private static final Map<State, Set<State>> LEGAL = Map.of(
-                SAVED, Set.of(ATTEMPTING, CONFIRMED, NOT_ATTEMPTED, FAILED),
+                SAVED, Set.of(ATTEMPTING, CONFIRMED, NOT_ATTEMPTED, FAILED, UNCERTAIN),
                 ATTEMPTING, Set.of(CONFIRMED, NOT_ATTEMPTED, FAILED, UNCERTAIN),
                 UNCERTAIN, Set.of(CONFIRMED, NOT_ATTEMPTED),
                 NOT_ATTEMPTED, Set.of(CONFIRMED),

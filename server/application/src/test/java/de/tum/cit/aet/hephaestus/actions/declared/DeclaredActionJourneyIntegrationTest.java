@@ -106,6 +106,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
         receipts.losesNext = false;
         gate.stopped.clear();
         gate.asked.set(0);
+        gate.undecided = false;
         admin = persistUser("stamper");
         workspace = createWorkspace("declared-actions", "Declared actions", "declared-actions", AccountType.ORG, admin);
         workspaceId = workspace.getId();
@@ -373,6 +374,28 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
 
         assertThat(tool.writes).hasValue(0);
         assertThat(receipts.ended).extracting(Receipt::outcome).containsExactly(ActionOutcome.NOT_ATTEMPTED);
+    }
+
+    @Test
+    void shouldSendLaterWithoutASpentAttemptWhenTheOwnerCannotDecideNow() {
+        stamp("busy");
+        gate.undecided = true;
+
+        assertThat(run()).containsInstanceOf(ActionResult.NotWritten.class);
+
+        assertThat(tool.writes).hasValue(0);
+        assertThat(receipts.ended).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT attempts FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
+                        Integer.class,
+                        workspaceId,
+                        DeclaredActionAdapter.idempotencyKey(workspaceId, "busy")))
+                .isZero();
+
+        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
+
+        assertThat(tool.writes).hasValue(1);
+        assertThat(receipts.ended).extracting(Receipt::outcome).containsExactly(ActionOutcome.CONFIRMED);
     }
 
     @Test
