@@ -8,14 +8,7 @@ import { exportOf } from "../own-data.ts";
 import { boardTexts, reviewed, reviewedBoard } from "../reviewed-workspace.ts";
 import { eventually, marker, type Person } from "../server.ts";
 import { addProject } from "../stand-in.ts";
-import {
-	accountOf,
-	openMergeRequest,
-	places,
-	savedCheckIn,
-	storedRun,
-	teamReviewRequest,
-} from "../state.ts";
+import { accountOf, openMergeRequest, places, savedCheckIn, storedRun } from "../state.ts";
 
 type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 
@@ -126,7 +119,6 @@ export async function twoPeople(
 		return text.includes(titles.second) ? true : undefined;
 	});
 	for (const request of [base.mergeRequest, mergeRequest]) {
-		await teamReviewRequest(asString(base.values.teamAtProvider, "team"), request);
 		const { userId } = request;
 		const account = `gitlab.account.${userId}`;
 		const { content } = asRecord(await owner.json("GET", `${place}/people`), "people");

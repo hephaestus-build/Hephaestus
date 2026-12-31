@@ -24,16 +24,16 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationMemberRole;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembership;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -42,7 +42,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -177,7 +176,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
         for (var holder : List.of(team, secret))
             jdbc.update(
-                    "INSERT INTO team_repository_permission (team_id, repository_id, permission) VALUES (?, ?, 'WRITE')",
+                    "INSERT INTO github.team_repository (team_id, repository_id, permission) VALUES (?, ?, 'WRITE')",
                     holder.getId(),
                     readable.getId());
 
@@ -197,10 +196,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         for (var role : List.of("MEMBER", "ADMIN")) {
             organizationMemberships.upsertMembership(
-                    organization.getId(),
-                    admin.getId(),
-                    OrganizationMemberRole.valueOf(role),
-                    new OrganizationMembershipRepository.Grant(role, null, null, null));
+                    organization.getId(), admin.getId(), OrganizationMemberRole.valueOf(role));
             boolean owner = role.equals("ADMIN");
             var listed = ids(read(TEAMS, TestAuthUtils.withCurrentUser()));
             var colleagues = teamsOf(colleague, TestAuthUtils.withCurrentUser());
@@ -208,9 +204,9 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(colleagues.contains(id(secret))).as(role).isEqualTo(owner);
         }
 
-        jdbc.update("UPDATE organization_membership SET native_role = NULL WHERE user_id = ?", admin.getId());
+        organizationMemberships.deleteByOrganizationIdAndUserIdIn(organization.getId(), List.of(admin.getId()));
         assertThat(ids(read(TEAMS, TestAuthUtils.withCurrentUser())))
-                .as("a role that the tool did not say opens nothing")
+                .as("who left the organization is no owner of it")
                 .doesNotContain(id(secret));
     }
 
@@ -223,17 +219,18 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         openIssue(readable, author, 1);
         openIssue(readable, deleted, 2);
         long closed = Objects.requireNonNull(jdbc.queryForObject(
-                "UPDATE issue SET state = 'CLOSED' WHERE repository_id = ? AND number = 1 RETURNING id",
+                "UPDATE github.issue SET state = 'CLOSED' WHERE repository_id = ? AND number = 1 RETURNING id",
                 Long.class,
                 readable.getId()));
-        jdbc.update("UPDATE issue SET deleted_at = now() WHERE repository_id = ? AND number = 2", readable.getId());
         jdbc.update(
-                "INSERT INTO issue_comment (native_id, provider_id, issue_id, author_id, body) VALUES (?, ?, ?, ?, 'Done')",
+                "UPDATE github.issue SET deleted_at = now() WHERE repository_id = ? AND number = 2", readable.getId());
+        jdbc.update(
+                "INSERT INTO github.comment (native_id, provider_id, issue_id, author_id, body) VALUES (?, ?, ?, ?, 'Done')",
                 nativeIds.incrementAndGet(),
                 readable.getProviderId(),
                 closed,
                 commenter.getId());
-        jdbc.update("INSERT INTO issue_assignee (issue_id, user_id) VALUES (?, ?)", closed, assignee.getId());
+        jdbc.update("INSERT INTO github.issue_assignee (issue_id, user_id) VALUES (?, ?)", closed, assignee.getId());
 
         // An assignee stands on open work only. What somebody wrote stays theirs after the issue closed.
         assertThat(keys(read("/people", as(reader)), "$.content[*].key"))
@@ -634,7 +631,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     @WithAdminUser
     void shouldGiveTheToolOfAPlaceAlsoToAReaderWhoCanOpenNoWork() {
-        jdbc.update("DELETE FROM repository_collaborator WHERE repository_id = ?", readable.getId());
+        jdbc.update("DELETE FROM github.repository_collaborator WHERE repository_id = ?", readable.getId());
         teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
 
         assertThat(keys(read("/tools", as(reader)), "$[?(@.connected==true)].key"))
@@ -733,13 +730,11 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(keys(first, "$.content[*].person.key")).containsExactly(memberKey(colleague));
         assertThat(keys(second, "$.content[*].person.key")).containsExactly(memberKey(reader));
 
-        jdbc.update(
-                "UPDATE team_membership SET expires_at = now() - interval '1 day' WHERE team_id = ? AND user_id = ?",
-                team.getId(),
-                reader.getId());
+        teamMemberships.deleteById(new TeamMembership.Id(team.getId(), reader.getId()));
         assertThat(teamsOf(colleague, as(reader)))
-                .as("an ended membership opens nothing before the next sync removes it")
+                .as("who left a team no longer sees who is in it")
                 .isEmpty();
+        refused(members(team), as(reader), 404);
         assertThat(teamsOf(colleague, TestAuthUtils.withCurrentUser())).containsExactly(id(team));
     }
 
@@ -811,7 +806,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             teamMemberships.save(new TeamMembership(more, person, TeamMembership.Role.MEMBER));
             teamMemberships.save(new TeamMembership(team, person, TeamMembership.Role.MEMBER));
             jdbc.update(
-                    "INSERT INTO team_repository_permission (team_id, repository_id, permission) VALUES (?, ?, 'WRITE')",
+                    "INSERT INTO github.team_repository (team_id, repository_id, permission) VALUES (?, ?, 'WRITE')",
                     more.getId(),
                     repository(name).getId());
         }
@@ -824,12 +819,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     @WithAdminUser
     void shouldGiveTheRoleInTheWordsOfTheTool() {
-        organizationMemberships.upsertMembership(
-                organization.getId(),
-                reader.getId(),
-                OrganizationMemberRole.ADMIN,
-                new OrganizationMembershipRepository.Grant(
-                        "ADMIN", null, null, Instant.now().plus(Duration.ofDays(30))));
+        organizationMemberships.upsertMembership(organization.getId(), reader.getId(), OrganizationMemberRole.ADMIN);
 
         String mine = read("/work/github/memberships?person=" + memberKey(reader), as(reader));
 
@@ -1135,9 +1125,9 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void openIssue(Repository repository, User author, int number) {
         jdbc.update(
                 """
-                INSERT INTO issue (issue_type, native_id, provider_id, repository_id, number, state, is_locked,
-                    comments_count, author_id, title)
-                VALUES ('ISSUE', ?, ?, ?, ?, 'OPEN', false, 0, ?, ?)
+                INSERT INTO github.issue (native_id, provider_id, repository_id, number, state, is_locked, comments_count,
+                    author_id, title)
+                VALUES (?, ?, ?, ?, 'OPEN', false, 0, ?, ?)
                 """,
                 nativeIds.incrementAndGet(),
                 repository.getProviderId(),
