@@ -162,7 +162,7 @@ function Tools() {
 	if (!tools.data) {
 		return <p role="status">Loading tools…</p>;
 	}
-	const connected = tools.data.filter((tool) => tool.connected);
+	const connected = tools.data.filter((tool) => tool.connected === true);
 	if (connected.length === 0) {
 		return <p>No connected tools.</p>;
 	}

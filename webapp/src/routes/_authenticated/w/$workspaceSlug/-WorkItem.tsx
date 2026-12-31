@@ -401,7 +401,10 @@ function ObservationEvidence({
 }
 
 /** How a question names the open work. A part that the tool does not find here is not named. */
-function subjectIn(detail: GetWorkItemResponse | OwnItem | undefined, selected: string | undefined) {
+function subjectIn(
+	detail: GetWorkItemResponse | OwnItem | undefined,
+	selected: string | undefined,
+) {
 	const reference = detail?.item.reference;
 	if (!detail || !isAvailableReference(reference)) {
 		return {};
