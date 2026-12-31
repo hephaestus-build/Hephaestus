@@ -413,14 +413,17 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         return accountId(user);
     }
 
-    /** The erased person worked in this workspace before the Mentors looked. */
+    /** The erased person commented on the pull request of the teammate's feedback before the Mentors looked. */
     private void workOfTheErasedPerson() {
         jdbc.update(
-                "INSERT INTO activity_event(id,event_key,event_type,occurred_at,workspace_id,actor_id,target_type,"
-                        + "target_id,ingested_at) SELECT gen_random_uuid(),'export-pending-work','PULL_REQUEST_OPENED',?,?,"
-                        + "id,'pull_request',56221,now() FROM \"user\" WHERE provider_id=? AND native_id=5622",
+                "INSERT INTO issue(id,issue_type,native_id,provider_id,number,comments_count,is_locked)"
+                        + " VALUES (56221,'PULL_REQUEST',56221,?,1,1,false)",
+                erased.providerId());
+        jdbc.update(
+                "INSERT INTO issue_comment(native_id,provider_id,issue_id,author_id,body,created_at)"
+                        + " SELECT 56221,provider_id,56221,id,'Limit each retry.',? FROM \"user\""
+                        + " WHERE provider_id=? AND native_id=5622",
                 Timestamp.from(AT),
-                workspace.getId(),
                 erased.providerId());
     }
 
