@@ -35,7 +35,11 @@ public record StoredLineComment(
     }
 
     /** @param key the id that the tool gives the thread */
-    public record InThread(long id, @Nullable String key, boolean resolved) {}
+    public record InThread(
+            long id,
+            @Nullable String key,
+            boolean resolved,
+            @Nullable Instant resolvedAt) {}
 
     /** The comment that this one answers. */
     public record Parent(

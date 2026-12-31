@@ -109,9 +109,9 @@ work.scm.domain.commit.identity.CommitIdentityResolutionService#lock -> CommitId
 work.scm.domain.commit.identity.CommitIdentityResolutionService#lock -> CommitIdentityResolutionRepository#lockQuestionsBesideEmail | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#retryLater | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.item.ScmItemEventRecorder#onDeleted -> ScmItemSourceQuery#deletedItems | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
-work.scm.domain.item.ScmItemEventRecorder#onPullRequestDeleted -> ScmItemSourceQuery#deletedItems | NO_REQUEST the deletion sweep of a sync names the merge request; each item row carries its own workspace
-work.scm.domain.item.ScmItemEventRecorder#onReviewDeleted -> ScmItemSourceQuery#deletedItems | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemEventRecorder#onDeleted -> ScmItemQueryRepository#indexed | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemEventRecorder#onPullRequestDeleted -> ScmItemQueryRepository#indexed | NO_REQUEST the deletion sweep of a sync names the merge request; each item row carries its own workspace
+work.scm.domain.item.ScmItemEventRecorder#onReviewDeleted -> ScmItemQueryRepository#indexed | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmRangeAuthors#read -> ScmContributorQueryRepository#commitLinks | HELD the preparer returned the range after it checked that the workspace monitors the repository
 work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#addressOwners | HELD the addresses come from the commits of the prepared range; the answer is users of its provider only
 work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#providerOf | HELD the preparer returned the range after it checked that the workspace monitors the repository

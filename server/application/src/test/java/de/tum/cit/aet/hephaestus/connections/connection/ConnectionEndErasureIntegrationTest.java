@@ -122,6 +122,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         feedback = feedbackOn(result);
     }
 
+    /** Work of its own: a workspace holds one item for one piece of work, and the scenario already has an item. */
     private Scenario importedWork(Connection source) {
         return data.onOtherWork(
                 scenario,
@@ -145,6 +146,8 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(items.importRoot(registration, peer.getId()).itemId()).isEqualTo(root);
         long work = Objects.requireNonNull(scenario.item().getId());
         items.reconnect(Objects.requireNonNull(items.findAll(ws, List.of(work)).get(work)), peer.getId());
+        for (long shared : new long[] {root, work})
+            assertThat(readersOf(shared)).containsExactlyInAnyOrder(first.getId(), peer.getId());
         jdbc.update("""
                 INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,evidence,evidence_expires_at)
                 VALUES (gen_random_uuid(),?,?,'scm.pull_request.opened','v1',now(),'WEBHOOK','{"title":"review"}',now()+interval '1 day')
@@ -178,6 +181,8 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                         root,
                         work))
                 .containsExactlyInAnyOrder(root, work);
+        for (long shared : new long[] {root, work})
+            assertThat(readersOf(shared)).containsExactly(peer.getId());
         assertThat(jdbc.queryForList(
                         "SELECT item_id FROM item_event WHERE workspace_id=? AND evidence->>'title'='review'",
                         Long.class,
@@ -382,6 +387,15 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 SELECT ?, workspace_id, ?, id, about_account_id, 0 FROM result WHERE id = ?
                 """, UUID.randomUUID(), id, basis);
         return id;
+    }
+
+    /** The connections that read the import now. */
+    private List<Long> readersOf(long item) {
+        return jdbc.queryForList(
+                "SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=? AND ended_at IS NULL",
+                Long.class,
+                workspace.getId(),
+                item);
     }
 
     private long erasuresOf(Connection connection) {

@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Comments have no workspace item of their own. A deletion names what held the comment, and the comment. */
+/** Comments have no workspace item of their own. A deletion names our row of the pull request, and the comment by the number of its tool. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -37,7 +37,7 @@ public class CommentErasure {
     }
 
     /**
-     * @param parent our row of the issue or the change that held the comment
+     * @param parent our row of the pull request that held the comment
      * @param comment the number that the provider gave the comment
      * @param inline whether the comment was on a line
      */

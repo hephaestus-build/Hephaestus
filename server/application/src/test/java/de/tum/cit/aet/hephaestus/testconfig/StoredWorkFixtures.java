@@ -103,6 +103,19 @@ public final class StoredWorkFixtures {
     /** Open work with a title and a description. A change has a base and a head commit. */
     public static Work work(
             JdbcTemplate jdbc, Place place, boolean change, int number, String title, @Nullable String body) {
+        return work(jdbc, place, change, number, title, body, null, Instant.now());
+    }
+
+    /** As above, by an author who can be erased: the database then keeps neither the author nor the words. */
+    public static Work work(
+            JdbcTemplate jdbc,
+            Place place,
+            boolean change,
+            int number,
+            String title,
+            @Nullable String body,
+            @Nullable Long authorId,
+            Instant at) {
         long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         String url = place.workUrl(change, number);
         boolean gitHub = place.gitHub();
@@ -114,6 +127,9 @@ public final class StoredWorkFixtures {
         values.put("title", title);
         values.put(gitHub ? "body" : "description", body);
         values.put(gitHub ? "html_url" : "web_url", url);
+        values.put("author_id", authorId);
+        values.put("created_at", Timestamp.from(at));
+        values.put("updated_at", Timestamp.from(at));
         values.put("state", gitHub ? "OPEN" : "opened");
         if (change) {
             values.put("base_sha", "a".repeat(40));
@@ -127,9 +143,8 @@ public final class StoredWorkFixtures {
         String table = workTable(gitHub, change);
         long id = inserted(
                 jdbc,
-                "INSERT INTO " + table + " (" + String.join(", ", values.keySet())
-                        + ", created_at, updated_at) VALUES (" + "?, ".repeat(values.size())
-                        + "now(), now()) RETURNING id",
+                "INSERT INTO " + table + " (" + String.join(", ", values.keySet()) + ") VALUES (?"
+                        + ", ?".repeat(values.size() - 1) + ") RETURNING id",
                 values.values().toArray());
         return new Work(place, change, id, nativeId, number, url);
     }

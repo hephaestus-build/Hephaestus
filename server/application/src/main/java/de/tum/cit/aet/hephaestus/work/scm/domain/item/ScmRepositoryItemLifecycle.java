@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.work.contract.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryDeletedInToolEvent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories.Monitoring;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -127,8 +127,8 @@ public class ScmRepositoryItemLifecycle {
             stored.claimForIndex(repositoryId);
             var repository = access.require(repositoryId);
             // Empty when a removal committed since the check above. It has already unindexed the repository.
-            if (!stored.claimMonitors(repositoryId, workspaceId).contains(new Monitoring(workspaceId, connectionId)))
-                continue;
+            if (!stored.claimReaders(repository, workspaceId)
+                    .contains(new ToolStoredRepositories.Reader(workspaceId, connectionId))) continue;
             monitored.add(repository);
         }
         var providers = access.providersFor(monitored);

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -277,8 +278,11 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         // The redelivered delete finds no comment and announces nothing.
         var deleted = publications.inRepository(ScmDomainEvent.ReviewCommentDeleted.class, testRepository.getId());
         assertThat(deleted)
-                .extracting(ScmDomainEvent.ReviewCommentDeleted::providerCommentId)
-                .containsExactly(deleteEvent.comment().nodeId());
+                .extracting(
+                        ScmDomainEvent.ReviewCommentDeleted::pullRequestId,
+                        ScmDomainEvent.ReviewCommentDeleted::providerCommentId)
+                .containsExactly(
+                        tuple(testPullRequest.getId(), deleteEvent.comment().nodeId()));
 
         ObjectNode previous = objectMapper.valueToTree(deleted.getFirst());
         previous.remove("providerCommentId");

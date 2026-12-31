@@ -427,7 +427,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 removals,
                 sourceConnections,
                 connectionStatus,
-                stored,
                 pauses);
     }
 

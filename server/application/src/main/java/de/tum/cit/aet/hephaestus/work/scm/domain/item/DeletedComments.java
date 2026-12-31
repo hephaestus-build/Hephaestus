@@ -16,7 +16,6 @@ public class DeletedComments {
     private final ScmItemRows items;
     private final PostedComments comments;
 
-    /** @param parent our row of the issue or the change that held the comments */
     public void mark(long parent, List<String> refs) {
         for (var item : items.commented(parent)) {
             comments.removed(item.getWorkspaceId(), item.getId(), refs);

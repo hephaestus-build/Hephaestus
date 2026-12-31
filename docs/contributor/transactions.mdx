@@ -286,7 +286,7 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 - **The account row, by a departure.** A sync admits only the people whose keys it holds.
   To end the membership of a person that it does not hold, it share-locks the account row with `SKIP LOCKED`, and keeps that lock until it commits.
   It skips that departure if the row is busy or the person is being erased.
-- **The repository row, by an index run.** A transaction that indexes a repository claims the repository row and its monitors without a wait (`ScmItemSourceQuery#claimMonitoringWorkspaces`).
+- **The repository row, by an index run.** A transaction that indexes a repository claims the repository row and its monitors without a wait (`ToolStoredRepositories#claimReaders`).
   A removal that starts later waits for it, and then removes what it indexed.
   If a removal runs already, the claim fails and the caller tries again.
 - **The workspace row, by the review intake pass.** The pass tries the board event's workspace row in share mode.

@@ -21,7 +21,6 @@ public final class ScmEventPayload {
             StoredWork.@NonNull State state,
             @Nullable String stateReason,
             @Nullable String htmlUrl,
-            boolean isPullRequest,
             @NonNull RepositoryRef repository,
             @Nullable Long authorId,
             @Nullable String issueType,

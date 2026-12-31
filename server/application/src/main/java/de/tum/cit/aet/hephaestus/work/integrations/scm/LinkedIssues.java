@@ -35,6 +35,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class LinkedIssues {
     private static final int NUMBERS_PER_QUERY = 1000;
+    private static final String CLOSES = "closesOnMerge";
 
     private final StoredWorkReader stored;
     private final ChangeDiscussion discussions;
@@ -68,12 +69,18 @@ public class LinkedIssues {
 
         /** Whether the words of the change were all read, and the change closes and names no issue. */
         public boolean namesNothing() {
-            // The first gap is the list of the provider, which no copy proves whole.
+            // The one gap is the list of the provider, which nobody read for this copy.
             return gaps.size() == 1
                     && items.isEmpty()
                     && references.isEmpty()
                     && unresolved.isEmpty()
                     && otherRepositories.isEmpty();
+        }
+
+        /** This record after the provider itself said that a change that {@link #namesNothing} closes no issue. */
+        public Linked withClosingConfirmed() {
+            return new Linked(
+                    items, references, unresolved, otherRepositories, texts, gaps.subList(1, gaps.size()), related);
         }
 
         public List<PersonIdentity> writers() {
@@ -128,7 +135,9 @@ public class LinkedIssues {
         var item = pinned.item();
         String name = provider.type().displayName();
         List<String> gaps = new ArrayList<>();
-        gaps.add("Issues that " + name + " links to this change and that Hephaestus has not read");
+        Integer listed = issuesReadable ? closer.closingIssues() : null;
+        String unread = "that " + name + " links to this change and that Hephaestus has not read";
+        if (listed == null) gaps.add("Issues " + unread);
         var mentions = items.issueMentions(pinned, codeReadable)
                 .or(() -> items.issueMentions(pinned, false))
                 .orElse(null);
@@ -187,7 +196,7 @@ public class LinkedIssues {
             unresolved.remove(number);
             related.add(repositoryItem);
             related.add(ref.itemId());
-            String how = closing.contains(number) ? "closesOnMerge" : "mentions";
+            String how = closing.contains(number) ? CLOSES : "mentions";
             if (issue == null) {
                 linked.add(Item.numberOnly(number, how, true));
                 continue;
@@ -218,6 +227,10 @@ public class LinkedIssues {
                             ? null
                             : new PersonIdentity(provider.id(), Long.toString(author.getNativeId()), null)));
         }
+        // One number for each reason: an issue that this reader may not know of must look like one that nobody stored.
+        long closes = linked.stream().filter(row -> row.how().equals(CLOSES)).count();
+        if (listed != null && listed > closes)
+            gaps.add(ChangeDiscussion.plural(Math.toIntExact(listed - closes), "issue") + " " + unread);
         if (issuesReadable && !unresolved.isEmpty())
             gaps.add(ChangeDiscussion.plural(unresolved.size(), "issue")
                     + " that this change names and that Hephaestus has not read");

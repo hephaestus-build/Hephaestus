@@ -85,7 +85,10 @@ class GitHubStoredDiscussions implements ToolStoredDiscussions {
                 thread == null
                         ? null
                         : new StoredLineComment.InThread(
-                                Objects.requireNonNull(thread.getId()), thread.getNodeId(), resolved(thread)),
+                                Objects.requireNonNull(thread.getId()),
+                                thread.getNodeId(),
+                                resolved(thread),
+                                thread.getResolvedAt()),
                 parent == null
                         ? null
                         : new StoredLineComment.Parent(

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest;
 
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWord;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
@@ -152,6 +153,13 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
     @Column(length = 64)
     private @Nullable String commitsUnlistedHead;
 
+    /** How many issues were in GitLab's whole list of the issues that this closes, stored here or not. */
+    private @Nullable Integer closingIssuesListed;
+
+    /** The {@link #closingContent} that the list was read for. */
+    @Column(length = 64)
+    private @Nullable String closingIssuesReadFor;
+
     /** The database sets and keeps it. A writer cannot take it back. */
     @Column(nullable = false, insertable = false, updatable = false)
     @ColumnDefault("false")
@@ -207,6 +215,21 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
     @ToString.Exclude
     private Set<Commit> listedCommits = new HashSet<>();
 
+    /** How many issues GitLab lists for the content of now. Null if nobody read that list to its end. */
+    public @Nullable Integer currentClosingIssuesListed() {
+        return closingContent().equals(closingIssuesReadFor) ? closingIssuesListed : null;
+    }
+
+    /** GitLab finds the issues in the words and in the commits. Another target branch can make it close none. */
+    private String closingContent() {
+        return new CanonicalDigest()
+                .addNullable(headSha)
+                .addNullable(targetBranch)
+                .addNullable(title)
+                .addNullable(description)
+                .hex();
+    }
+
     public boolean isOpen() {
         return state != null && state.isOpen();
     }
@@ -249,9 +272,12 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
     /**
      * Replaces the issues that GitLab says the merge request closes. The set is GitLab's statement of now.
      *
+     * @param listed how many issues the whole list of GitLab had, also those of other projects and those not stored
      * @return whether the set changed
      */
-    public boolean replaceClosingIssues(Set<GitLabIssue> issues) {
+    public boolean replaceClosingIssues(Set<GitLabIssue> issues, int listed) {
+        closingIssuesListed = listed;
+        closingIssuesReadFor = closingContent();
         if (closingIssues.equals(issues)) return false;
         closingIssues.clear();
         closingIssues.addAll(issues);

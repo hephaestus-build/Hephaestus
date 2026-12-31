@@ -16,7 +16,8 @@ interface GitLabWorkRepository extends Repository<Item, Long> {
             String repository) {}
 
     @NativeQuery("""
-        SELECT p.id, p.provider_id, p.native_id AS project_id, w.native_id, w.iid, a.native_id AS author_id
+        SELECT p.id, p.provider_id, p.native_id AS project_id, w.native_id, w.iid, a.native_id AS author_id,
+               p.path_with_namespace AS repository
         FROM item i
         JOIN (SELECT id,'scm.issue' AS kind,provider_id,project_id,native_id,iid,author_id FROM gitlab.issue
               WHERE deleted_at IS NULL AND NOT confidential

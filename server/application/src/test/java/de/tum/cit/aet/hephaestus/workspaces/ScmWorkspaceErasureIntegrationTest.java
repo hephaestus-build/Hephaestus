@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryR
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -79,6 +80,9 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ItemIndexService items;
+
+    @Autowired
+    private ScmItemQueryRepository itemQueries;
 
     @Autowired
     private ConnectionRepository connectionRepository;
@@ -252,7 +256,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 locks,
                 layout,
                 monitorCommands,
-                items,
+                itemQueries,
                 properties,
                 new SimpleMeterRegistry());
     }

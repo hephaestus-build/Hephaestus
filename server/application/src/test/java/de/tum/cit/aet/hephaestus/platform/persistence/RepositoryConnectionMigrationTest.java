@@ -478,11 +478,18 @@ class RepositoryConnectionMigrationTest {
         PracticeMigrationFixture.execute(owner, "DELETE FROM item WHERE connection_id=981020");
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT i.id::text FROM item i JOIN item_reader r ON r.item_id=i.id AND r.ended_at IS NULL
+                SELECT i.id::text || '/' || r.connection_id FROM item i JOIN item_reader r ON r.item_id=i.id AND r.ended_at IS NULL
                 WHERE i.id BETWEEN 981001 AND 981081 AND i.source_tool='GITLAB' AND i.removed_at IS NULL ORDER BY i.id
                 """))
-                .as("an import of a proven owner is live and has its reader after every later change set")
-                .containsExactly("981001", "981002", "981005", "981021", "981041", "981042", "981060");
+                .as("an import of a proven owner is live and is read by that owner alone after every later change set")
+                .containsExactly(
+                        "981001/981001",
+                        "981002/981002",
+                        "981005/981005",
+                        "981021/981032",
+                        "981041/981002",
+                        "981042/981002",
+                        "981060/981002");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT i.id::text FROM item i WHERE i.id BETWEEN 981001 AND 981081 AND i.source_tool IS NULL
                     AND i.removed_at IS NOT NULL AND NOT i.listed
@@ -495,7 +502,7 @@ class RepositoryConnectionMigrationTest {
     }
 
     private static void seedResults(PostgreSQLTestContainer.TestDatabase owner) {
-        NativePracticeFixture.seedParent(owner);
+        NativePracticeFixture.seed(owner, "result-parent.sql");
         PracticeMigrationFixture.execute(owner, """
             BEGIN;
             INSERT INTO membership(workspace_id,account_id,role,role_source) VALUES (981002,981002,'MEMBER','PERSON');

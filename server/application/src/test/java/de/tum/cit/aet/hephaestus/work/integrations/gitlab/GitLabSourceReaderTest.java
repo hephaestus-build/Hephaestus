@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -43,10 +44,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -87,6 +90,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     private final ChangeDiscussion discussions = mock(ChangeDiscussion.class);
     private final LinkedIssues linked = mock(LinkedIssues.class);
     private final ClasspathSourceCatalogRegistry catalog = mock(ClasspathSourceCatalogRegistry.class);
+    private final GitLabClosingIssues closing = mock(GitLabClosingIssues.class);
     private final JsonMapper mapper = new JsonMapper();
     private final GitLabActivity activity = new GitLabActivity(
             work,
@@ -102,7 +106,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             Clock.fixed(NOW, ZoneOffset.UTC),
             new GitLabChanges(mergeRequests, stored, discussions, linked, items, permissions, catalog, mapper));
     private final GitLabSourceReader reader =
-            new GitLabSourceReader(activity, items, new ChangeSections(items, mapper), mapper);
+            new GitLabSourceReader(activity, items, new ChangeSections(items, mapper), closing, mapper);
 
     private void connect(String host) {
         connect(host, 5, 1);
@@ -127,8 +131,29 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(8, IdentityProviderType.GITLAB, HOST)));
     }
 
-    private StoredChange hold(MergeRequest pull) {
-        var work = new StoredWork(
+    private StoredChange hold(
+            MergeRequest pull, StoredWork.@Nullable State state, @Nullable Instant mergedAt, @Nullable User mergedBy) {
+        var change = new StoredChange(
+                work(state, null),
+                null,
+                null,
+                null,
+                null,
+                false,
+                mergedAt != null,
+                mergedAt,
+                mergedBy,
+                null,
+                null,
+                null,
+                List.of());
+        lenient().when(mergeRequests.findById(3L)).thenReturn(Optional.of(pull));
+        when(stored.change(3L)).thenReturn(Optional.of(change));
+        return change;
+    }
+
+    private static StoredWork work(StoredWork.@Nullable State state, @Nullable Instant closedAt) {
+        return new StoredWork(
                 3,
                 99L,
                 new StoredRepository(7, 8, 42, "acme/service", null, null),
@@ -136,21 +161,17 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 null,
                 null,
                 null,
-                null,
-                null,
+                state,
+                user(55),
                 List.of(),
                 List.of(),
                 null,
                 false,
                 null,
                 null,
-                null,
+                closedAt,
                 null,
                 null);
-        var change = new StoredChange(work, null, null, null, null, false, false, null, null, null, null, null);
-        when(mergeRequests.findById(3L)).thenReturn(Optional.of(pull));
-        when(stored.change(3L)).thenReturn(Optional.of(change));
-        return change;
     }
 
     private void revision(String head, @Nullable String branch, @Nullable String description) {
@@ -180,7 +201,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var sam = new People.AccountView(10, Account.Status.ACTIVE, "Sam", AiChoice.CLOUD, NOW, true);
         when(people.find(10)).thenReturn(Optional.of(sam));
         when(people.findAll(Set.of(10L))).thenReturn(Map.of(10L, sam));
-        hold(new MergeRequest());
+        hold(new MergeRequest(), StoredWork.State.OPEN, null, null);
         when(discussions.read(any(), any(), any(), any())).thenReturn(ChangeDiscussion.Said.NOTHING);
         when(items.currentVersion(ITEM)).thenReturn(Optional.of(version));
         assertThat(reader.authorize(ACCESS, ITEM, "old")).isEmpty();
@@ -274,8 +295,9 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         new HeadPipelineDetails.Job("e2e", "test", "RUNNING", NOW, null, null)),
                 true,
                 null));
-        var change = hold(pull);
-        var comment = new ChangeDiscussion.Comment(9, "kim", NOW, null, "Please add a test.", writer);
+        var author = user(55);
+        var change = hold(pull, StoredWork.State.MERGED, NOW, author);
+        var comment = new ChangeDiscussion.Comment(9, "kim", false, NOW, null, "Please add a test.", writer);
         var gap = "Internal notes that Hephaestus may not read";
         when(discussions.read(any(), any(), any(), any()))
                 .thenReturn(new ChangeDiscussion.Said(
@@ -329,6 +351,11 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         assertThat(sections.apply("discussion").entries().getFirst().writers()).containsExactly(writer);
         assertThat(sections.apply("record").entries().getFirst().writers())
                 .containsExactly(new PersonIdentity(8, "55", null));
+        var merged =
+                mapper.readTree(sections.apply("record").entries().getFirst().text());
+        assertThat(merged.path("state").asString()).isEqualTo("MERGED");
+        assertThat(merged.path("mergedAt").asString()).isEqualTo(NOW.toString());
+        assertThat(merged.path("mergedByAuthor").booleanValue()).isTrue();
         assertThat(sections.apply("discussion").omissions()).containsExactly(gap);
         assertThat(sections.apply("tests").omissions())
                 .containsExactly("The result of the check \"e2e\", which has not finished");
@@ -348,6 +375,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         .at("/unresolved/0")
                         .asInt())
                 .isEqualTo(404);
+        assertThat(issues.status()).isEqualTo("partial");
         var repository = sections.apply("repository");
         assertThat(repository.status()).isEqualTo("complete");
         assertThat(repository.tree()).isEqualTo(new Tree(RepositoryTreeContentSource.KIND, head));
@@ -371,6 +399,33 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         // The person who wrote the comment is being erased.
         when(people.findAll(Set.of(10L, 11L, 12L))).thenReturn(Map.of(10L, sam, 12L, lee));
         assertThat(reader.authorize(review, ITEM, version.value())).isEmpty();
+    }
+
+    @Test
+    void saysHowTheWorkEndedAndNotWhoTheMergerIs() {
+        var changes =
+                new GitLabChanges(mergeRequests, stored, discussions, linked, items, permissions, catalog, mapper);
+        var pull = new MergeRequest();
+        hold(pull, StoredWork.State.CLOSED, NOW, user(56));
+        assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(StoredWork.State.CLOSED, null, null, null, null));
+        hold(pull, StoredWork.State.MERGED, NOW, user(56));
+        assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(StoredWork.State.MERGED, null, null, NOW, false));
+        hold(pull, StoredWork.State.MERGED, NOW, null);
+        assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(StoredWork.State.MERGED, null, null, NOW, null));
+        hold(pull, null, null, null);
+        assertThat(changes.life(3)).isEmpty();
+        when(stored.change(3L)).thenReturn(Optional.empty());
+        when(stored.issue(3L))
+                .thenReturn(Optional.of(
+                        new StoredIssue(work(StoredWork.State.CLOSED, NOW), null, null, false, null, null)));
+        assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(StoredWork.State.CLOSED, null, NOW, null, null));
+    }
+
+    private static User user(long nativeId) {
+        var user = new User();
+        user.setNativeId(nativeId);
+        user.setProviderId(8L);
+        return user;
     }
 
     @Test

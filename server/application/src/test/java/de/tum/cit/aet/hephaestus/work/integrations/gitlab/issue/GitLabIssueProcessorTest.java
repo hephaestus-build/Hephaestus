@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
@@ -61,9 +60,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
     private static final Long PROVIDER_ID = 2L;
 
     @Mock
-    private ItemIndexService items;
-
-    @Mock
     private GitLabLabelProcessor labels;
 
     @Mock
@@ -86,7 +82,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         processor = new GitLabIssueProcessor(
                 gitLabUserService,
                 issueRepository,
-                items,
                 milestones,
                 mock(EntityManager.class),
                 mock(UserRepository.class),
@@ -133,7 +128,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                 .isTrue();
         assertThat(issue.isConfidential()).isTrue();
         assertThat(issue.getDeletedAt()).isNotNull();
-        verify(items).refresh(issue.itemKind(), List.of(issue.getId()));
     }
 
     @Test

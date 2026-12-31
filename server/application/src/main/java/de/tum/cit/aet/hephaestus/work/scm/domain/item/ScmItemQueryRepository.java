@@ -93,6 +93,12 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             + " ORDER BY i.workspace_id, i.id")
     List<Node> inEachWorkspace(long sourceId);
 
+    record Indexed(long workspaceId, long itemId) {}
+
+    @WorkspaceAgnostic("A tool deleted one stored row, which has an item in each workspace that reads it")
+    @NativeQuery("SELECT i.workspace_id, i.id FROM item i WHERE i.kind=:kind AND i.source_id=:sourceId")
+    List<Indexed> indexed(String kind, long sourceId);
+
     record Reader(long itemId, long connectionId) {}
 
     /** Each connection that reads these items now. */

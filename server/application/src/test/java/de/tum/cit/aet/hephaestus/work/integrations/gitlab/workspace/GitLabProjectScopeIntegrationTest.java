@@ -176,9 +176,6 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ScmWorkspaceContentEraser eraser;
 
     @Autowired
-    private ItemIndexService itemIndex;
-
-    @Autowired
     private WorkspaceRepositoryMonitorService monitorService;
 
     @Autowired
@@ -1321,7 +1318,6 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                 """;
         // GitLab answers only for #1; the other issues fail their read and stay as they are.
         var dependencies = new GitLabIssueDependencySyncService(
-                itemIndex,
                 issues,
                 projects,
                 GitLabCallsFixture.answeredBy(
@@ -1441,7 +1437,6 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
     private GitLabIssueDependencySyncService dependencyLinks(
             Workspace reader, IdentityProvider source, long projectId, @Nullable String links) {
         return new GitLabIssueDependencySyncService(
-                itemIndex,
                 issues,
                 projects,
                 GitLabCallsFixture.answeredBy(

@@ -274,16 +274,6 @@ public class ItemIndexService {
         return removed;
     }
 
-    /**
-     * Brings the items of these sources up to date in each workspace: what lists show of them, and their people. A tool
-     * calls it after each change of its stored work, in the same transaction and before {@link #lock}.
-     */
-    @WorkspaceAgnostic("One stored source has an item in each workspace that imports it, and each shows the same words")
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void refresh(ItemKind kind, Collection<Long> sourceIds) {
-        if (!sourceIds.isEmpty()) repository.refreshSources(kind.value(), sourceIds.toArray(Long[]::new));
-    }
-
     /** Keeps the source's ID in its tool with the item, for {@link #idsOfNativeSource} once the source row is gone. */
     public void keepNativeId(long workspaceId, long itemId, long providerId, long nativeId) {
         repository.keepNativeId(workspaceId, itemId, providerId, nativeId);
