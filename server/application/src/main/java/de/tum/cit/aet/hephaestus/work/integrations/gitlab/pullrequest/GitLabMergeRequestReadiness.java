@@ -1,38 +1,35 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.events.GitLabPayloads;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ApprovalRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Reviewer;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ReviewerRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor.SyncReviewerData;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUtils;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.MergeStateStatus;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestDiffBase;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.ReviewAttribution;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ThreadLocalRandom;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,41 +39,24 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Records what GitLab says about merging a stored merge request: its reviewers and approvals, the review decision,
- * mergeability and merge status that follow them, and the facts of a completed merge. It also maps GitLab's merge
- * request state and detailed merge status to the stored values. An approval is stored as an APPROVED
- * {@link PullRequestReview} for each merge request and approver.
+ * Records what GitLab says about merging a stored merge request: its reviewers and approvals, GitLab's answer whether
+ * the required approvals are there, its merge status, and the facts of a completed merge. An approval is one row for
+ * each merge request and person. It is reported as a submitted review when it is given, and as a dismissed one when
+ * its author takes it back.
  */
 @Component
+@RequiredArgsConstructor
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 public class GitLabMergeRequestReadiness {
-
     private static final Logger log = LoggerFactory.getLogger(GitLabMergeRequestReadiness.class);
 
-    private final PullRequestRepository pullRequestRepository;
-    private final PullRequestDiffBase diffBases;
-    private final PullRequestReviewRepository reviewRepository;
-    private final GitLabApprovalRepository approvals;
+    private final MergeRequestRepository mergeRequests;
+    private final ApprovalRepository approvals;
+    private final ReviewerRepository reviewers;
     private final GitLabUserService gitLabUserService;
     private final ApplicationEventPublisher eventPublisher;
     private final Removals removals;
-
-    public GitLabMergeRequestReadiness(
-            PullRequestRepository pullRequestRepository,
-            PullRequestReviewRepository reviewRepository,
-            GitLabApprovalRepository approvals,
-            GitLabUserService gitLabUserService,
-            ApplicationEventPublisher eventPublisher,
-            PullRequestDiffBase diffBases,
-            Removals removals) {
-        this.pullRequestRepository = pullRequestRepository;
-        this.diffBases = diffBases;
-        this.reviewRepository = reviewRepository;
-        this.approvals = approvals;
-        this.gitLabUserService = gitLabUserService;
-        this.eventPublisher = eventPublisher;
-        this.removals = removals;
-    }
+    private final ItemIndexService items;
 
     /**
      * Records what GitLab said about merging merge request {@code iid}, read after a webhook with the read begun at
@@ -86,9 +66,9 @@ public class GitLabMergeRequestReadiness {
      * <p>Mutable readiness is recorded only when GitLab names this repository's project and this merge request, both
      * open or both merged, at the head stored now, and not at an older version: a push stored meanwhile is
      * read again after its own event, and the answer never moves the head. The head pipeline is recorded as observed
-     * ({@link GitLabHeadPipeline}) under its own clock. The reviewers, approvals, review decision, mergeability and
-     * merge status — which follow the approvals — are recorded together, only when no webhook or read received after
-     * {@code requestedAt} is stored ({@link PullRequest#takesReviewSnapshotAt}); mergeability and approvals stay unknown
+     * ({@link GitLabHeadPipeline}) under its own clock. The reviewers, approvals, GitLab's answer on the approvals and its
+     * merge status are recorded together, only when no webhook or read received after
+     * {@code requestedAt} is stored ({@link MergeRequest#takesReviewSnapshotAt}); mergeability and approvals stay unknown
      * while GitLab is still settling them ({@link #isSettling}), and the approvals come only from a whole list.
      * An older GraphQL version can date already-standing merged approvals only through
      * {@link #recoverStandingApprovalDates}, without changing mutable readiness or membership. A read at the webhook
@@ -98,159 +78,154 @@ public class GitLabMergeRequestReadiness {
      */
     @Transactional
     public boolean applyReadiness(
-            Repository repository,
+            Project project,
             int iid,
             GitLabMergeRequestReadinessReader.Facts facts,
             Instant requestedAt,
             ProcessingContext context) {
-        long repositoryId = repository.getId();
-        PullRequest pr = pullRequestRepository
-                .findForUpdateByRepositoryIdAndNumber(repositoryId, iid)
-                .orElse(null);
-        if (pr == null) {
-            return false;
-        }
-        Issue.State expected = pr.getState() == Issue.State.MERGED ? Issue.State.MERGED : Issue.State.OPEN;
-        String reason = readinessMismatch(repository, pr, facts, expected);
+        MergeRequest mergeRequest = mergeRequests.lock(project.getId(), iid).orElse(null);
+        if (mergeRequest == null) return false;
+        boolean merged = mergeRequest.isMerged();
+        String reason = readinessMismatch(project, mergeRequest, facts, merged);
+        ProcessingContext read = context.withObservedAt(requestedAt);
         if (reason != null) {
-            log.debug("Skipped merge request readiness: prId={}, reason={}", pr.getId(), reason);
+            log.debug("Skipped merge request readiness: mergeRequestId={}, reason={}", mergeRequest.getId(), reason);
             if (!"olderVersion".equals(reason)) return false;
             boolean filled = fillMissingDiffBase(
-                    repositoryId,
-                    iid,
+                    mergeRequest,
                     facts.mergeRequestNativeId(),
-                    expected,
+                    facts.state(),
                     facts.updatedAt(),
                     facts.diffRefs(),
-                    context.withObservedAt(requestedAt));
-            return (!isSettling(facts.detailedMergeStatus())
-                            && recoverStandingApprovalDates(
-                                    pr, facts.headSha(), facts.approvers(), facts.approvalRows(), requestedAt))
-                    || filled;
+                    read);
+            boolean dated = !isSettling(facts.detailedMergeStatus())
+                    && recoverStandingApprovalDates(
+                            mergeRequest, facts.headSha(), facts.approvers(), facts.approvalRows(), requestedAt);
+            if (filled || dated) refresh(mergeRequest);
+            return filled || dated;
         }
-        Long providerId = repository.getProviderId();
         boolean settling = isSettling(facts.detailedMergeStatus());
-        facts.headPipeline().observeOn(pr, requestedAt);
-        if (pr.takesReviewSnapshotAt(requestedAt)) {
-            // Accept diff refs only from a current read; an absent pair cannot replace the stored pair.
-            var pair = facts.diffRefs();
-            boolean basePaired = false;
-            if (pair != null && pair.head().equals(pr.getHeadRefOid())) {
-                basePaired = !pair.base().equals(pr.getBaseRefOid());
-                pr.setBaseRefOid(pair.base());
-            }
-            ProcessingContext read = context.withObservedAt(requestedAt);
-            updateSyncReviewers(facts.reviewers(), pr, providerId, read);
-            recordReviewSnapshot(
-                    pr,
-                    reviewDecision(facts.detailedMergeStatus(), facts.approved(), facts.reviewers(), facts.approvers()),
-                    settling ? null : facts.mergeable(),
-                    mapDetailedMergeStatus(facts.detailedMergeStatus()));
-            pr = pullRequestRepository.save(pr);
-            if (!settling) {
-                reconcileApprovals(facts.approvers(), pr, providerId, read, facts.approvalRows());
-            }
-            if (basePaired) {
-                // The change lets occasions recorded at this head pin their version.
-                eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
-                        ScmEventPayload.PullRequestData.from(pr), Set.of("baseRefOid"), EventContext.from(read)));
-            }
-        } else {
-            log.debug("Kept reviews stored after the readiness read began: prId={}", pr.getId());
-            pullRequestRepository.save(pr);
+        facts.headPipeline().observeOn(mergeRequest, requestedAt);
+        if (!mergeRequest.takesReviewSnapshotAt(requestedAt)) {
+            log.debug("Kept reviews stored after the readiness read began: mergeRequestId={}", mergeRequest.getId());
+            refresh(mergeRequest);
+            return true;
+        }
+        // Accept diff refs only from a current read; an absent pair cannot replace the stored pair.
+        var pair = facts.diffRefs();
+        boolean basePaired = false;
+        if (pair != null && pair.head().equals(mergeRequest.getHeadSha())) {
+            basePaired = !pair.base().equals(mergeRequest.getBaseSha());
+            mergeRequest.setBaseSha(pair.base());
+        }
+        updateSyncReviewers(facts.reviewers(), mergeRequest, read);
+        recordReviewSnapshot(mergeRequest, settling ? null : facts.approved(), facts.detailedMergeStatus());
+        if (!settling) reconcileApprovals(facts.approvers(), mergeRequest, read, facts.approvalRows());
+        refresh(mergeRequest);
+        if (basePaired) {
+            // The change lets occasions recorded at this head pin their version.
+            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
+                    GitLabPayloads.pullRequest(mergeRequest), Set.of("baseRefOid"), read.event()));
         }
         return true;
     }
 
     /** Fills the base of a pending occasion after the project admission check. */
+    @Transactional
     public void completeDiffBase(
-            long repositoryId,
-            long projectNativeId,
-            int iid,
-            GitLabMergeRequestReadinessReader.Facts facts,
-            ProcessingContext context) {
-        if (facts.projectNativeId() != projectNativeId) return;
-        fillMissingDiffBase(
-                repositoryId,
-                iid,
-                facts.mergeRequestNativeId(),
-                convertState(facts.state()),
-                facts.updatedAt(),
-                facts.diffRefs(),
-                context);
+            Project project, int iid, GitLabMergeRequestReadinessReader.Facts facts, ProcessingContext context) {
+        if (facts.projectNativeId() != project.getNativeId()) return;
+        mergeRequests
+                .lock(project.getId(), iid)
+                .filter(mergeRequest -> fillMissingDiffBase(
+                        mergeRequest,
+                        facts.mergeRequestNativeId(),
+                        facts.state(),
+                        facts.updatedAt(),
+                        facts.diffRefs(),
+                        context))
+                .ifPresent(this::refresh);
     }
 
+    /**
+     * Records a missing base while the read still describes the stored merge request. The caller holds its row.
+     *
+     * @param state GitLab's word for the state that the read saw
+     */
     boolean fillMissingDiffBase(
-            long repositoryId,
-            int iid,
+            MergeRequest mergeRequest,
             long nativeId,
-            Issue.State state,
+            @Nullable String state,
             Instant updatedAt,
             GitLabMergeRequestReadinessReader.@Nullable DiffRefs pair,
             ProcessingContext context) {
         if (pair == null || pair.targetBranch() == null) return false;
+        var read = MergeRequest.State.of(state);
+        if (mergeRequest.getBaseSha() != null
+                || mergeRequest.getNativeId() != nativeId
+                || (mergeRequest.getState() != read && !(mergeRequest.isOpen() && read.isOpen()))
+                || !pair.head().equals(mergeRequest.getHeadSha())
+                || !pair.targetBranch().equals(mergeRequest.getTargetBranch())) return false;
         // GitLab GraphQL gives only seconds. The diff can fill a hole on the mirror within that second.
         Instant versionThrough = updatedAt.equals(updatedAt.truncatedTo(ChronoUnit.SECONDS))
                 ? updatedAt.plusSeconds(1).minusNanos(1)
                 : updatedAt;
-        return diffBases.fillMissing(
-                repositoryId,
-                iid,
-                new PullRequestDiffBase.ObservedDiffBase(
-                        nativeId, state, versionThrough, pair.head(), pair.base(), pair.targetBranch()),
-                context);
+        Instant storedAt = mergeRequest.getUpdatedAt();
+        if (storedAt != null && versionThrough.isBefore(storedAt)) return false;
+        Instant lastWrite = mergeRequest.getLastSyncAt();
+        if (lastWrite != null && context.observedAt().isBefore(lastWrite)) return false;
+        mergeRequest.setBaseSha(pair.base());
+        eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
+                GitLabPayloads.pullRequest(mergeRequest), Set.of("baseRefOid"), context.event()));
+        return true;
     }
 
     /**
-     * A merged approval date can be read at the native material version even when GraphQL's second precision cannot
-     * order its mutable readiness against a millisecond webhook. Only already-standing rows are dated; the exact
-     * native version and content, current head and whole matching actor sets do not authorize membership changes.
-     * Missing native metadata or null description cannot bind this path; ordinary version-accepted reads are separate.
+     * The date of an approval on a merged merge request can be read at the exact version of GitLab's own answer, also
+     * when GraphQL's seconds cannot order its other facts against a webhook's milliseconds. Only approvals that stand
+     * are dated. The exact version and words, the current head and the same set of people give no right to change who
+     * approved. An answer without its own facts, or without a description, cannot take this path.
      */
     boolean recoverStandingApprovalDates(
-            PullRequest pr,
+            MergeRequest mergeRequest,
             @Nullable String head,
             @Nullable List<GitLabUserLookup> approvers,
             GitLabApprovalClient.@Nullable Snapshot rows,
             Instant requestedAt) {
-        Repository repository = pr.getRepository();
-        if (pr.getState() != Issue.State.MERGED
-                || repository == null
+        Project project = mergeRequest.getProject();
+        if (!mergeRequest.isMerged()
                 || approvers == null
                 || rows == null
                 || rows.id() == null
-                || !Objects.equals(rows.id(), pr.getNativeId())
+                || !Objects.equals(rows.id(), mergeRequest.getNativeId())
                 || rows.iid() == null
-                || rows.iid() != pr.getNumber()
+                || rows.iid() != mergeRequest.getIid()
                 || rows.projectId() == null
-                || !Objects.equals(rows.projectId(), repository.getNativeId())
+                || !Objects.equals(rows.projectId(), project.getNativeId())
                 || !"merged".equalsIgnoreCase(rows.state())
                 || head == null
-                || !head.equals(pr.getHeadRefOid())
+                || !head.equals(mergeRequest.getHeadSha())
                 || rows.updatedAt() == null
-                || !rows.updatedAt().equals(pr.getUpdatedAt())
+                || !rows.updatedAt().equals(mergeRequest.getUpdatedAt())
                 || rows.title() == null
-                || !Objects.equals(PostgresStringUtils.sanitize(rows.title()), pr.getTitle())
+                || !Objects.equals(PostgresStringUtils.sanitize(rows.title()), mergeRequest.getTitle())
                 || rows.description() == null
-                || !Objects.equals(PostgresStringUtils.sanitize(rows.description()), pr.getBody())) {
+                || !Objects.equals(PostgresStringUtils.sanitize(rows.description()), mergeRequest.getDescription())) {
             return false;
         }
-        var dates = rows.datesFor(repository.getNativeId(), pr.getNativeId(), pr.getNumber(), approvers);
+        var dates = rows.datesFor(project.getNativeId(), mergeRequest.getNativeId(), mergeRequest.getIid(), approvers);
         if (dates == null) return false;
-        Long providerId = repository.getProviderId();
-        // Only after the whole provider answer is verified: an erased approver, or one whose erasure is running, is
-        // left out on both sides. Its row, attributed or not, is no one's proof and is never dated (#6209).
-        Map<Long, PullRequestReview> standing = new HashMap<>();
-        for (var review : pr.getReviews()) {
-            if (review.getState() != PullRequestReview.State.APPROVED || review.isDismissed()) continue;
-            if (review.getProviderId() == null || !providerId.equals(review.getProviderId())) return false;
-            var author = review.getAuthor();
-            if (author == null) continue;
-            long authorId = author.getNativeId();
-            if (erased(providerId, authorId)) continue;
-            if (author.getProviderId() == null
-                    || !providerId.equals(author.getProviderId())
-                    || standing.put(authorId, review) != null) return false;
+        long providerId = project.getProviderId();
+        // Only after the whole answer is verified: an erased approver, or one whose erasure runs, is left out on both
+        // sides. Their row is no proof and is never dated (#6209).
+        Map<Long, Approval> standing = new HashMap<>();
+        for (Approval approval : approvals.findByMergeRequest_Id(mergeRequest.getId())) {
+            if (approval.getWithdrawnAt() != null) continue;
+            User user = approval.getUser();
+            long userId = user.getNativeId();
+            if (erased(providerId, userId)) continue;
+            if (!Objects.equals(providerId, user.getProviderId()) || standing.put(userId, approval) != null)
+                return false;
         }
         Set<Long> expected = new HashSet<>();
         for (var approver : approvers) {
@@ -258,16 +233,8 @@ public class GitLabMergeRequestReadiness {
             long approverId = GitLabSyncConstants.extractNumericId(Objects.requireNonNull(approver.globalId()));
             if (!erased(providerId, approverId)) expected.add(approverId);
         }
-        if (!standing.keySet().equals(expected) || !pr.takesReviewSnapshotAt(requestedAt)) return false;
-        for (var entry : standing.entrySet()) {
-            var review = entry.getValue();
-            Instant date = dates.get(entry.getKey());
-            if (!Objects.equals(review.getSubmittedAt(), date)) {
-                review.setSubmittedAt(date);
-                reviewRepository.save(review);
-            }
-        }
-        pullRequestRepository.save(pr);
+        if (!standing.keySet().equals(expected) || !mergeRequest.takesReviewSnapshotAt(requestedAt)) return false;
+        standing.forEach((userId, approval) -> approval.setApprovedAt(dates.get(userId)));
         return true;
     }
 
@@ -278,30 +245,20 @@ public class GitLabMergeRequestReadiness {
 
     /** Why GitLab's answer does not describe the stored merge request, or {@code null} when it does. */
     private static @Nullable String readinessMismatch(
-            Repository repository,
-            PullRequest pr,
-            GitLabMergeRequestReadinessReader.Facts facts,
-            Issue.State expected) {
-        if (facts.projectNativeId() != repository.getNativeId()) {
-            return "otherProject";
-        }
-        if (facts.mergeRequestNativeId() != pr.getNativeId()) {
-            return "otherMergeRequest";
-        }
-        if (pr.getState() != expected || convertState(facts.state()) != expected) {
-            return "not" + expected;
-        }
-        if (!facts.headSha().equals(pr.getHeadRefOid())) {
-            return "otherHead";
-        }
-        if (pr.getUpdatedAt() != null && facts.updatedAt().isBefore(pr.getUpdatedAt())) {
+            Project project, MergeRequest mergeRequest, GitLabMergeRequestReadinessReader.Facts facts, boolean merged) {
+        if (facts.projectNativeId() != project.getNativeId()) return "otherProject";
+        if (facts.mergeRequestNativeId() != mergeRequest.getNativeId()) return "otherMergeRequest";
+        var read = MergeRequest.State.of(facts.state());
+        if (merged ? read != MergeRequest.State.MERGED : !(mergeRequest.isOpen() && read.isOpen()))
+            return merged ? "notMerged" : "notOpen";
+        if (!facts.headSha().equals(mergeRequest.getHeadSha())) return "otherHead";
+        if (mergeRequest.getUpdatedAt() != null && facts.updatedAt().isBefore(mergeRequest.getUpdatedAt()))
             return "olderVersion";
-        }
         return null;
     }
 
     /**
-     * Why GitLab's report of a merge is not about the merge of {@code pr}, or {@code null} when it is: this merge
+     * Why GitLab's report of a merge is not about the merge of {@code mergeRequest}, or {@code null} when it is: this merge
      * request, merged in GitLab and as stored, at the stored head, with the stored merge commit where both know one.
      * No version is compared. A merged merge request's title or description can still change, but who merged it, when
      * and into which commit are facts of the completed merge that do not; so they hold whatever version GitLab dated
@@ -309,64 +266,53 @@ public class GitLabMergeRequestReadiness {
      * of a merge is dated before the merge webhook it follows.
      */
     static @Nullable String mergeMismatch(
-            PullRequest pr,
+            MergeRequest mergeRequest,
             long mergeRequestNativeId,
             @Nullable String state,
             @Nullable String head,
             @Nullable String commit) {
-        if (mergeRequestNativeId != pr.getNativeId()) {
-            return "otherMergeRequest";
-        }
-        if (pr.getState() != Issue.State.MERGED || convertState(state) != Issue.State.MERGED) {
-            return "notMerged";
-        }
-        if (head == null || !head.equals(pr.getHeadRefOid())) {
-            return "otherHead";
-        }
-        if (commit != null && pr.getMergeCommitSha() != null && !commit.equals(pr.getMergeCommitSha())) {
-            return "otherMergeCommit";
-        }
+        if (mergeRequestNativeId != mergeRequest.getNativeId()) return "otherMergeRequest";
+        if (!mergeRequest.isMerged() || MergeRequest.State.of(state) != MergeRequest.State.MERGED) return "notMerged";
+        if (head == null || !head.equals(mergeRequest.getHeadSha())) return "otherHead";
+        if (commit != null
+                && mergeRequest.getMergeCommitSha() != null
+                && !commit.equals(mergeRequest.getMergeCommitSha())) return "otherMergeCommit";
         return null;
     }
 
     /**
-     * Records what is unknown about the merge of {@code pr} from GitLab's report of it, which {@link #mergeMismatch}
-     * accepted: a merger, merge commit or merge time already stored stays, and one GitLab does not name stays unknown.
+     * Records what is unknown about the merge from GitLab's report of it, which {@link #mergeMismatch} accepted: a
+     * merger, merge commit or merge time already stored stays, and one GitLab does not name stays unknown.
      *
      * @return whether anything was recorded
      */
     boolean fillUnknownMerge(
-            PullRequest pr,
+            MergeRequest mergeRequest,
             @Nullable GitLabUserLookup merger,
             @Nullable Instant mergedAt,
-            @Nullable String commit,
-            Long providerId) {
+            @Nullable String commit) {
+        long providerId = mergeRequest.getProviderId();
         boolean changed = false;
-        if (pr.getMergedBy() == null && merger != null) {
+        if (mergeRequest.getMergeUser() == null && merger != null) {
             // An erased merger is linked to nothing again (#6188); the merge request keeps no merger.
             User user = gitLabUserService.isErased(merger, providerId)
                     ? null
                     : gitLabUserService.findOrCreateUser(merger, providerId);
             if (user != null) {
-                pr.setMergedBy(user);
+                mergeRequest.setMergeUser(user);
                 changed = true;
             }
         }
-        if (pr.getMergeCommitSha() == null && commit != null) {
-            pr.setMergeCommitSha(commit);
+        if (mergeRequest.getMergeCommitSha() == null && commit != null) {
+            mergeRequest.setMergeCommitSha(commit);
             changed = true;
         }
-        if (pr.getMergedAt() == null && mergedAt != null) {
-            pr.setMergedAt(mergedAt);
-            if (pr.getClosedAt() == null) {
-                pr.setClosedAt(mergedAt);
-            }
+        if (mergeRequest.getMergedAt() == null && mergedAt != null) {
+            mergeRequest.setMergedAt(mergedAt);
+            if (mergeRequest.getClosedAt() == null) mergeRequest.setClosedAt(mergedAt);
             changed = true;
         }
-        if (changed) {
-            pullRequestRepository.save(pr);
-            log.debug("Recorded merge facts from GitLab: prId={}", pr.getId());
-        }
+        if (changed) log.debug("Recorded merge facts from GitLab: mergeRequestId={}", mergeRequest.getId());
         return changed;
     }
 
@@ -382,116 +328,64 @@ public class GitLabMergeRequestReadiness {
      * @return whether anything was recorded
      */
     @Transactional
-    public boolean applyTerminalFacts(Repository repository, int iid, GitLabMergeRequestReadinessReader.Facts facts) {
-        PullRequest pr = pullRequestRepository
-                .findForUpdateByRepositoryIdAndNumber(repository.getId(), iid)
-                .orElse(null);
-        if (pr == null) {
-            return false;
-        }
+    public boolean applyTerminalFacts(Project project, int iid, GitLabMergeRequestReadinessReader.Facts facts) {
+        MergeRequest mergeRequest = mergeRequests.lock(project.getId(), iid).orElse(null);
+        if (mergeRequest == null) return false;
         GitLabMergeRequestReadinessReader.Merge merge = facts.merge();
-        String reason = facts.projectNativeId() != repository.getNativeId()
+        String reason = facts.projectNativeId() != project.getNativeId()
                 ? "otherProject"
-                : mergeMismatch(pr, facts.mergeRequestNativeId(), facts.state(), facts.headSha(), merge.commitSha());
+                : mergeMismatch(
+                        mergeRequest, facts.mergeRequestNativeId(), facts.state(), facts.headSha(), merge.commitSha());
         if (reason != null) {
-            log.debug("Skipped merge facts: prId={}, reason={}", pr.getId(), reason);
+            log.debug("Skipped merge facts: mergeRequestId={}, reason={}", mergeRequest.getId(), reason);
             return false;
         }
-        return fillUnknownMerge(pr, merge.user(), merge.mergedAt(), merge.commitSha(), repository.getProviderId());
+        boolean changed = fillUnknownMerge(mergeRequest, merge.user(), merge.mergedAt(), merge.commitSha());
+        if (changed) refresh(mergeRequest);
+        return changed;
     }
 
-    /** Keeps readiness unknown after a review event until an authoritative snapshot is read. */
-    public void forgetReviewReadiness(PullRequest pr) {
-        if (forgetReadiness(pr)) {
-            pullRequestRepository.save(pr);
-        }
+    /** The index of items reads the rows, so they are written first. */
+    private void refresh(MergeRequest mergeRequest) {
+        mergeRequests.flush();
+        items.refresh(mergeRequest.itemKind(), List.of(mergeRequest.getId()));
+    }
+
+    /** Keeps readiness unknown after a review event until a read gives the whole of it. */
+    public void forgetReviewReadiness(MergeRequest mergeRequest) {
+        forgetReadiness(mergeRequest);
     }
 
     /**
-     * Records one read's review decision with the mergeability and merge status GitLab computed from the same approvals:
-     * the caller has accepted the read as the newest about the reviews ({@link PullRequest#takesReviewSnapshotAt}).
+     * Records one read's answer on the approvals with the merge status that GitLab computed from the same approvals.
+     * The caller has accepted the read as the newest about the reviews ({@link MergeRequest#takesReviewSnapshotAt}).
      *
-     * @param mergeStateStatus the {@link MergeStateStatus} name, as {@link #mapDetailedMergeStatus} gives it
+     * @param approved GitLab's answer, or null where it did not say or still works it out
+     * @param detailedMergeStatus GitLab's word, in any case
      * @return whether anything changed
      */
     static boolean recordReviewSnapshot(
-            PullRequest pr,
-            @Nullable ReviewDecision decision,
-            @Nullable Boolean mergeable,
-            @Nullable String mergeStateStatus) {
-        MergeStateStatus status = mergeStateStatus == null ? null : MergeStateStatus.valueOf(mergeStateStatus);
-        boolean changed = pr.getReviewDecision() != decision
-                || !Objects.equals(pr.getMergeable(), mergeable)
-                || pr.getMergeStateStatus() != status;
-        pr.setReviewDecision(decision);
-        pr.setMergeable(mergeable);
-        pr.setMergeStateStatus(status);
+            MergeRequest mergeRequest, @Nullable Boolean approved, @Nullable String detailedMergeStatus) {
+        String status = detailedMergeStatus == null ? null : detailedMergeStatus.toLowerCase(Locale.ROOT);
+        boolean changed = !Objects.equals(mergeRequest.getApproved(), approved)
+                || !Objects.equals(mergeRequest.getDetailedMergeStatus(), status);
+        mergeRequest.setApproved(approved);
+        mergeRequest.setDetailedMergeStatus(status);
         return changed;
     }
 
     /**
-     * Leaves what GitLab said about merging unknown: the review decision, and the mergeability and merge status that
-     * follow the approvals. For new commits, or an approval, withdrawal or reset of approvals. The approvals themselves
-     * stay as recorded — a project can keep them across a push, and a reset does not say whose went; the readiness
-     * read after the event, or the next sync, says which still stand.
+     * Leaves what GitLab said about merging unknown: for new commits, or an approval, a withdrawal or a reset of
+     * approvals. The approvals themselves stay as recorded. A project can keep them across a push, and a reset does not
+     * say whose went. The read after the event, or the next sync, says which still stand.
      *
      * @return whether anything changed
      */
-    static boolean forgetReadiness(PullRequest pr) {
-        boolean changed =
-                pr.getReviewDecision() != null || pr.getMergeable() != null || pr.getMergeStateStatus() != null;
-        pr.setReviewDecision(null);
-        pr.setMergeable(null);
-        pr.setMergeStateStatus(null);
+    static boolean forgetReadiness(MergeRequest mergeRequest) {
+        boolean changed = mergeRequest.getApproved() != null || mergeRequest.getDetailedMergeStatus() != null;
+        mergeRequest.setApproved(null);
+        mergeRequest.setDetailedMergeStatus(null);
         return changed;
-    }
-
-    static Issue.State convertState(@Nullable String state) {
-        if (state == null) return Issue.State.OPEN;
-        return switch (state.toLowerCase(Locale.ROOT)) {
-            case "opened" -> Issue.State.OPEN;
-            case "closed" -> Issue.State.CLOSED;
-            case "merged" -> Issue.State.MERGED;
-            // GitLab locks a merge request while it merges it. If the merge fails, it is open again.
-            case "locked" -> Issue.State.OPEN;
-            default -> {
-                log.warn("Unknown GitLab MR state '{}', defaulting to OPEN", state);
-                yield Issue.State.OPEN;
-            }
-        };
-    }
-
-    /**
-     * The merge request's review decision from what its reviewers did, or none where the sync did not read that whole.
-     *
-     * <p>A standing request for changes decides it, over any approval: GitLab's {@code REQUESTED_CHANGES} merge status
-     * where the project blocks merging on one (Premium), and a reviewer's {@code REQUESTED_CHANGES} review state on any
-     * tier. Otherwise it is approved only when someone approved and GitLab's {@code approved} says the approval rules
-     * are met: that flag alone is also true when a project requires no approval and nobody gave one
-     * (<a href="https://gitlab.com/gitlab-org/gitlab/-/blob/v18.4.0-ee/ee/app/models/approval_state.rb">approval_state.rb</a>).
-     * A reviewer or approver list GitLab did not return whole could hide either, so it leaves the decision unknown, as
-     * does an {@code approved} it did not return and a status GitLab is still settling ({@link #isSettling}).
-     * {@code approvalsRequired} is not read: GitLab's Community Edition schema has no such field.
-     */
-    static @Nullable ReviewDecision reviewDecision(
-            @Nullable String detailedMergeStatus,
-            @Nullable Boolean approved,
-            @Nullable List<SyncReviewerData> reviewers,
-            @Nullable List<GitLabUserLookup> approvers) {
-        if (isSettling(detailedMergeStatus)) {
-            return null;
-        }
-        boolean changesRequested = "REQUESTED_CHANGES".equalsIgnoreCase(detailedMergeStatus)
-                || (reviewers != null
-                        && reviewers.stream()
-                                .anyMatch(reviewer -> "REQUESTED_CHANGES".equalsIgnoreCase(reviewer.reviewState())));
-        if (changesRequested) {
-            return ReviewDecision.CHANGES_REQUESTED;
-        }
-        if (reviewers == null || approvers == null || approved == null) {
-            return null;
-        }
-        return approved && !approvers.isEmpty() ? ReviewDecision.APPROVED : ReviewDecision.REVIEW_REQUIRED;
     }
 
     /**
@@ -507,58 +401,31 @@ public class GitLabMergeRequestReadiness {
                 || "approvals_syncing".equalsIgnoreCase(detailedMergeStatus);
     }
 
-    @Nullable
-    static String mapDetailedMergeStatus(@Nullable String detailedStatus) {
-        if (detailedStatus == null) return null;
-        return switch (detailedStatus.toLowerCase(Locale.ROOT)) {
-            case "mergeable" -> "CLEAN";
-            case "broken_status", "ci_must_pass", "ci_still_running" -> "UNSTABLE";
-            case "checking" -> "UNKNOWN";
-            case "conflict", "need_rebase" -> "DIRTY";
-            case "not_approved", "blocked_status", "policies_denied", "requested_changes" -> "BLOCKED";
-            case "not_open" -> "BEHIND";
-            default -> "UNKNOWN";
-        };
-    }
-
-    /** First choice for storage, compatible with existing rows. It truncates both IDs and cannot identify an approval. */
-    public static long generateApprovalNativeId(long mrNativeId, long userNativeId) {
-        return ((mrNativeId << 32) | (userNativeId & 0xFFFFFFFFL)) & Long.MAX_VALUE;
-    }
-
-    private PullRequestReview createApprovalReview(PullRequest pr, User approver, @Nullable Instant submittedAt) {
-        long candidate = generateApprovalNativeId(pr.getNativeId(), approver.getNativeId());
-        // Negative IDs belong to erased reviews. Only an inserted row owns a positive key.
-        for (int attempt = 0; attempt < 8; attempt++) {
-            if (candidate != 0) {
-                var inserted = approvals.insertApproval(
-                        pr.getProviderId(),
-                        candidate,
-                        pr.getId(),
-                        approver.getId(),
-                        pr.getHtmlUrl() + "#approvals",
-                        submittedAt);
-                if (inserted.isPresent()) return inserted.get();
-                log.warn("Assigned another GitLab approval key: reason=foreignKeyHit, prId={}", pr.getId());
-            }
-            candidate = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
-        }
-        throw new IllegalStateException("Could not allocate a GitLab approval key");
-    }
-
+    /**
+     * Makes the approvals those that GitLab lists. A person who is new on the list gets a row, or their withdrawn row
+     * stands again. A person who is no longer on it has withdrawn. An erased person is left out on both sides.
+     *
+     * @param syncApprovers the whole list, or null when it is unknown. The approvals then stay.
+     * @param context null for a caller that must report nothing
+     */
     void reconcileApprovals(
             @Nullable List<GitLabUserLookup> syncApprovers,
-            PullRequest pr,
-            Long providerId,
-            @Nullable ProcessingContext ctx,
+            MergeRequest mergeRequest,
+            @Nullable ProcessingContext context,
             GitLabApprovalClient.@Nullable Snapshot approvalRows) {
         if (syncApprovers == null) return;
-        Repository repository = pr.getRepository();
-        var nativeDates = pr.getState() == Issue.State.MERGED && approvalRows != null && repository != null
-                ? approvalRows.datesFor(repository.getNativeId(), pr.getNativeId(), pr.getNumber(), syncApprovers)
+        Project project = mergeRequest.getProject();
+        long providerId = project.getProviderId();
+        var nativeDates = mergeRequest.isMerged() && approvalRows != null
+                ? approvalRows.datesFor(
+                        project.getNativeId(), mergeRequest.getNativeId(), mergeRequest.getIid(), syncApprovers)
                 : null;
+        Instant now = context != null ? context.observedAt() : Instant.now();
+        Map<Long, Approval> stored = new LinkedHashMap<>();
+        for (Approval approval : approvals.findByMergeRequest_Id(mergeRequest.getId()))
+            stored.put(approval.getUser().getNativeId(), approval);
 
-        Set<Long> expectedApprovers = new HashSet<>();
+        Set<Long> listed = new HashSet<>();
         for (GitLabUserLookup approver : syncApprovers) {
             var globalId = approver.globalId();
             if (globalId == null || approver.username() == null) continue;
@@ -566,115 +433,148 @@ public class GitLabMergeRequestReadiness {
             try {
                 approverId = GitLabSyncConstants.extractNumericId(globalId);
             } catch (IllegalArgumentException invalidId) {
-                log.warn("Skipped approval review: reason=invalidApproverId");
+                log.warn("Skipped approval: reason=invalidApproverId");
                 continue;
             }
             if (erased(providerId, approverId)) continue;
             User user = gitLabUserService.findOrCreateUser(approver, providerId);
-            if (user == null) continue;
+            if (user == null || !listed.add(approverId)) continue;
 
-            if (!expectedApprovers.add(approverId)) continue;
-
-            PullRequestReview existingReview = pr.getReviews().stream()
-                    .filter(r -> providerId.equals(r.getProviderId()))
-                    .filter(r -> r.getState() == PullRequestReview.State.APPROVED
-                            || r.getState() == PullRequestReview.State.DISMISSED)
-                    .filter(r -> ReviewAttribution.approvedBy(r, user))
-                    .findFirst()
-                    .orElse(null);
-            if (existingReview != null) {
-                boolean changed = false;
-                // A renewed standing approval is a new act whose time the approver list does not
-                // name: it does not inherit the withdrawn one's.
-                if (existingReview.getState() != PullRequestReview.State.APPROVED || existingReview.isDismissed()) {
-                    existingReview.setState(PullRequestReview.State.APPROVED);
-                    existingReview.setDismissed(false);
-                    existingReview.setSubmittedAt(null);
-                    existingReview.setUpdatedAt(ctx != null ? ctx.observedAt() : Instant.now());
-                    changed = true;
-                    log.debug("Updated review to APPROVED from sync: prId={}, reviewerId={}", pr.getId(), user.getId());
-                }
-                var submittedAt = pr.getState() == Issue.State.MERGED && nativeDates == null
-                        ? existingReview.getSubmittedAt()
-                        : nativeDates == null ? null : nativeDates.get(user.getNativeId());
-                boolean dateChanged = !Objects.equals(existingReview.getSubmittedAt(), submittedAt);
-                if (dateChanged) existingReview.setSubmittedAt(submittedAt);
-                if (changed || dateChanged) {
-                    reviewRepository.save(existingReview);
-
-                    if (changed && ctx != null) {
-                        ScmEventPayload.ReviewData.from(existingReview)
-                                .ifPresent(reviewData -> eventPublisher.publishEvent(
-                                        new ScmDomainEvent.ReviewSubmitted(reviewData, EventContext.from(ctx))));
-                    }
-                }
-            } else {
-                PullRequestReview review =
-                        createApprovalReview(pr, user, nativeDates == null ? null : nativeDates.get(approverId));
-                pr.addReview(review);
-                log.debug("Created approval review from sync: prId={}, reviewerId={}", pr.getId(), user.getId());
-
-                if (ctx != null) {
-                    ScmEventPayload.ReviewData.from(review)
-                            .ifPresent(reviewData -> eventPublisher.publishEvent(
-                                    new ScmDomainEvent.ReviewSubmitted(reviewData, EventContext.from(ctx))));
-                }
+            Approval approval = stored.get(approverId);
+            boolean given = approval == null || approval.getWithdrawnAt() != null;
+            if (approval == null) {
+                approval = new Approval();
+                approval.setMergeRequest(mergeRequest);
+                approval.setUser(user);
             }
+            Instant date = nativeDates == null ? null : nativeDates.get(approverId);
+            if (given) {
+                // An approval that stands again is a new act. The list does not name its time, so it does not take
+                // the time of the withdrawn one.
+                approval.setWithdrawnAt(null);
+                approval.setApprovedAt(date);
+            } else if (nativeDates != null || !mergeRequest.isMerged()) {
+                approval.setApprovedAt(date);
+            }
+            approval = approvals.save(approval);
+            if (given && context != null) eventPublisher.publishEvent(submitted(approval, mergeRequest, user, context));
         }
 
-        var staleReviews = pr.getReviews().stream()
-                .filter(r -> r.getState() == PullRequestReview.State.APPROVED)
-                .filter(r -> r.getProviderId() != null && r.getProviderId().equals(providerId))
-                .filter(r -> ReviewAttribution.withdrawnFrom(r, expectedApprovers, id -> erased(providerId, id)))
-                .toList();
-
-        for (PullRequestReview stale : staleReviews) {
-            stale.setState(PullRequestReview.State.DISMISSED);
-            stale.setDismissed(true);
-            stale.setUpdatedAt(ctx != null ? ctx.observedAt() : Instant.now());
-            reviewRepository.save(stale);
-            log.debug("Dismissed stale review from sync: prId={}, reviewId={}", pr.getId(), stale.getId());
-
-            if (ctx != null) {
-                ScmEventPayload.ReviewData.from(stale)
-                        .ifPresent(reviewData -> eventPublisher.publishEvent(
-                                new ScmDomainEvent.ReviewDismissed(reviewData, EventContext.from(ctx))));
+        for (Approval approval : stored.values()) {
+            User user = approval.getUser();
+            long userId = user.getNativeId();
+            if (approval.getWithdrawnAt() != null || listed.contains(userId) || erased(providerId, userId)) continue;
+            approval.setWithdrawnAt(now);
+            log.debug("Approval withdrawn: mergeRequestId={}, approvalId={}", mergeRequest.getId(), approval.getId());
+            if (context != null) {
+                eventPublisher.publishEvent(new ScmDomainEvent.ReviewDismissed(
+                        GitLabPayloads.review(
+                                approval.getId(),
+                                PullRequestReview.State.DISMISSED,
+                                mergeRequest,
+                                user,
+                                approvalsUrl(mergeRequest),
+                                approval.getApprovedAt()),
+                        context.event()));
             }
         }
     }
 
-    boolean updateSyncReviewers(
-            @Nullable List<SyncReviewerData> syncReviewers,
-            PullRequest pr,
-            Long providerId,
-            ProcessingContext context) {
-        if (syncReviewers == null) return false;
+    private static ScmDomainEvent.ReviewSubmitted submitted(
+            Approval approval, MergeRequest mergeRequest, User user, ProcessingContext context) {
+        return new ScmDomainEvent.ReviewSubmitted(
+                GitLabPayloads.review(
+                        approval.getId(),
+                        PullRequestReview.State.APPROVED,
+                        mergeRequest,
+                        user,
+                        approvalsUrl(mergeRequest),
+                        approval.getApprovedAt()),
+                context.event());
+    }
 
-        Map<User, RequestedReviewer.@Nullable ReviewState> reviewers = new HashMap<>();
+    private static @Nullable String approvalsUrl(MergeRequest mergeRequest) {
+        return mergeRequest.getWebUrl() == null ? null : mergeRequest.getWebUrl() + "#approvals";
+    }
+
+    /**
+     * Makes the reviewers those that GitLab lists, each with the state that GitLab gives them. A reviewer already
+     * listed keeps their row, with who asked them and when. The list is a dated snapshot: one received before the
+     * stored one changes nothing.
+     *
+     * @param syncReviewers the whole list, or null when it is unknown. The reviewers then stay.
+     * @return whether anything changed
+     */
+    boolean updateSyncReviewers(
+            @Nullable List<SyncReviewerData> syncReviewers, MergeRequest mergeRequest, ProcessingContext context) {
+        if (syncReviewers == null) return false;
+        long providerId = mergeRequest.getProviderId();
+        Map<User, @Nullable String> listed = new LinkedHashMap<>();
         for (SyncReviewerData reviewer : syncReviewers) {
             GitLabUserLookup lookup = reviewer.user();
             // An erased person is asked for no review again (#6188).
             if (gitLabUserService.isErased(lookup, providerId)) continue;
             User user = gitLabUserService.findOrCreateUser(lookup, providerId);
-            if (user != null) reviewers.put(user, reviewState(reviewer.reviewState(), pr, user));
+            if (user != null) listed.put(user, reviewer.reviewState());
         }
-        return pr.replaceRequestedReviewers(reviewers, context.observedAt());
+        return replaceReviewers(mergeRequest, listed, context.observedAt());
     }
 
     /**
-     * Where GitLab says {@code user}'s review stands. Where it sent no state, the stored one stands: see
-     * {@link GitLabMergeRequestReviewerDTO} for when a webhook sends none, and a reviewer who lost access to the merge
-     * request has none in GraphQL. A state Hephaestus does not know clears the stored one.
+     * @param listed each reviewer with the state that GitLab sent. Where it sent none, the stored one stands: a
+     *     webhook can send none, and a reviewer who lost access to the merge request has none in GraphQL. A state that
+     *     Hephaestus does not know clears the stored one.
      */
-    static RequestedReviewer.@Nullable ReviewState reviewState(@Nullable String sent, PullRequest pr, User user) {
-        if (sent != null) {
-            return GitLabMergeRequestReviewerDTO.reviewState(sent);
-        }
-        for (RequestedReviewer listed : pr.getRequestedReviewers()) {
-            if (listed.getUser().getId().equals(user.getId())) {
-                return listed.getReviewState();
+    boolean replaceReviewers(MergeRequest mergeRequest, Map<User, @Nullable String> listed, Instant observedAt) {
+        if (!mergeRequest.takesReviewSnapshotAt(observedAt)) return false;
+        Map<Long, Reviewer> stored = new HashMap<>();
+        for (Reviewer reviewer : reviewers.findByMergeRequest_Id(mergeRequest.getId()))
+            stored.put(reviewer.getUser().getId(), reviewer);
+        boolean changed = false;
+        for (var entry : listed.entrySet()) {
+            User user = entry.getKey();
+            String sent = entry.getValue();
+            Reviewer reviewer = stored.remove(user.getId());
+            if (reviewer == null) {
+                reviewer = new Reviewer(mergeRequest, user);
+                reviewer.setState(sent == null ? null : state(sent));
+                reviewers.save(reviewer);
+                changed = true;
+            } else if (sent != null && reviewer.getState() != state(sent)) {
+                reviewer.setState(state(sent));
+                // The list does not say when. A note of GitLab dates a request for changes.
+                reviewer.setStateChangedAt(null);
+                changed = true;
             }
         }
-        return null;
+        if (!stored.isEmpty()) {
+            reviewers.deleteAll(stored.values());
+            changed = true;
+        }
+        return changed;
+    }
+
+    /**
+     * Records who asked each of {@code people} for a review, and when. A person who is no reviewer now gets no row,
+     * and a later request stays.
+     */
+    void recordRequests(MergeRequest mergeRequest, List<User> people, Instant at, @Nullable User by) {
+        Map<Long, Reviewer> stored = new HashMap<>();
+        for (Reviewer reviewer : reviewers.findByMergeRequest_Id(mergeRequest.getId()))
+            stored.put(reviewer.getUser().getId(), reviewer);
+        for (User person : people) {
+            Reviewer reviewer = stored.get(person.getId());
+            if (reviewer == null
+                    || (reviewer.getRequestedAt() != null
+                            && reviewer.getRequestedAt().isAfter(at))) continue;
+            reviewer.setRequestedAt(at);
+            reviewer.setRequestedBy(by);
+        }
+    }
+
+    private static Reviewer.@Nullable State state(String sent) {
+        Reviewer.State state = Reviewer.State.of(sent);
+        if (state == null) log.warn("Stored the reviewer without a state: reason=unknownGitLabState");
+        return state;
     }
 }

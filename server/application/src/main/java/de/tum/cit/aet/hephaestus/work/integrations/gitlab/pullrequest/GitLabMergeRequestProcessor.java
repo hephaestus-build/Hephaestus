@@ -1,53 +1,47 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
-import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness.convertState;
 import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness.forgetReadiness;
 import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness.isSettling;
-import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness.mapDetailedMergeStatus;
 import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness.mergeMismatch;
 import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness.recordReviewSnapshot;
-import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness.reviewDecision;
-import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness.reviewState;
 
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.events.GitLabPayloads;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestBefore;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestWriter;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItem;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItems;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.WorkActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestBefore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestWriter;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
-import java.util.HashMap;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -62,8 +56,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Stores GitLab merge requests from webhooks and GraphQL sync as {@link PullRequest}s.
- * {@link GitLabMergeRequestReadiness} records what GitLab says about merging them, the approvals included.
+ * Stores GitLab merge requests from webhooks and GraphQL sync. {@link GitLabMergeRequestReadiness} records what GitLab
+ * says about merging them, the approvals included.
  */
 @Service
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
@@ -71,50 +65,52 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabMergeRequestProcessor.class);
 
-    private final PullRequestRepository pullRequestRepository;
-    private final PullRequestWriter writer;
+    private final MergeRequestRepository mergeRequests;
+    private final MergeRequestWriter writer;
     private final GitLabMergeRequestReadiness readiness;
     private final GitLabMilestoneProcessor milestones;
-    private final IssueRepository issueRepository;
+    private final GitLabLabelProcessor labels;
+    private final GitLabIssueRepository issues;
     private final ApplicationEventPublisher eventPublisher;
     private final GitLabItemIdentity identity;
-    private final DeletedItems deletedItems;
-    private final WorkActors actors;
+    private final GitLabDeletedItems deletedItems;
+    private final ItemIndexService items;
 
     public GitLabMergeRequestProcessor(
             GitLabUserService gitLabUserService,
-            PullRequestRepository pullRequestRepository,
-            PullRequestWriter writer,
+            UserRepository userRepository,
+            MergeRequestRepository mergeRequests,
+            MergeRequestWriter writer,
             GitLabMergeRequestReadiness readiness,
             GitLabMilestoneProcessor milestones,
-            IssueRepository issueRepository,
-            UserRepository userRepository,
-            LabelRepository labelRepository,
+            GitLabLabelProcessor labels,
+            GitLabIssueRepository issues,
             ApplicationEventPublisher eventPublisher,
             GitLabItemIdentity identity,
-            DeletedItems deletedItems,
-            WorkActors actors) {
-        super(gitLabUserService, userRepository, labelRepository);
-        this.pullRequestRepository = pullRequestRepository;
+            GitLabDeletedItems deletedItems,
+            ItemIndexService items) {
+        super(gitLabUserService, userRepository);
+        this.mergeRequests = mergeRequests;
         this.writer = writer;
         this.readiness = readiness;
         this.milestones = milestones;
-        this.issueRepository = issueRepository;
+        this.labels = labels;
+        this.issues = issues;
         this.eventPublisher = eventPublisher;
         this.identity = identity;
         this.deletedItems = deletedItems;
-        this.actors = actors;
+        this.items = items;
     }
 
     /**
-     * Whether the sync has to read what the merge request closes: on first sight, and whenever the
-     * merge request moved since the stored record — the link set changes only with the merge request.
+     * Whether the sync has to read what the merge request closes: on first sight, and whenever the merge request moved
+     * since the stored row. The set of links changes only with the merge request.
      */
     @Transactional(readOnly = true)
-    public boolean closingIssuesStale(Repository repository, int iid, @Nullable String updatedAt) {
+    public boolean closingIssuesStale(Project project, int iid, @Nullable String updatedAt) {
         Instant seen = parseGitLabTimestamp(updatedAt);
-        return pullRequestRepository
-                .findByRepositoryIdAndNumber(repository.getId(), iid)
+        return mergeRequests
+                .findByProject_IdAndIidAndDeletedAtIsNull(project.getId(), iid)
                 .map(stored -> seen == null || !seen.equals(stored.getUpdatedAt()))
                 .orElse(true);
     }
@@ -126,11 +122,11 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
      * belongs to the stored one ({@link GitLabItemIdentity}).
      */
     @Transactional
-    public Optional<StoredVersion> storedVersion(Repository repository, int iid, long nativeId) {
-        return pullRequestRepository
-                .findForUpdateByRepositoryIdAndNumber(repository.getId(), iid)
-                .filter(pr -> pr.getDeletedAt() == null && pr.getNativeId() == nativeId)
-                .map(pr -> new StoredVersion(nativeId, pr.getHeadRefOid(), pr.getUpdatedAt()));
+    public Optional<StoredVersion> storedVersion(Project project, int iid, long nativeId) {
+        return mergeRequests
+                .lock(project.getId(), iid)
+                .filter(stored -> stored.getNativeId() == nativeId)
+                .map(stored -> new StoredVersion(nativeId, stored.getHeadSha(), stored.getUpdatedAt()));
     }
 
     /** A stored merge request's identity, head and GitLab {@code updated_at}, as {@link #storedVersion} captured them. */
@@ -144,49 +140,45 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
      * changes nothing once another event or a sync stored a newer version, which reads the links itself.
      *
      * <p>The accepted local update retains the initiating delivery's source and actor. Its event time follows
-     * {@link EventContext#from}, and its stored version still fences a late read.
+     * the context, and its stored version still fences a late read.
      */
     @Transactional
     public void replaceClosingIssues(
-            Repository repository,
+            Project project,
             int iid,
             List<GitLabClosingIssueClient.IssueRef> closingIssues,
             StoredVersion readFor,
             ProcessingContext context) {
-        pullRequestRepository
-                .findForUpdateByRepositoryIdAndNumber(repository.getId(), iid)
-                .filter(pr -> pr.getNativeId() == readFor.nativeId()
-                        && pr.getDeletedAt() == null
-                        && Objects.equals(pr.getHeadRefOid(), readFor.head())
-                        && Objects.equals(pr.getUpdatedAt(), readFor.updatedAt()))
-                .ifPresent(pr -> {
-                    if (pr.replaceClosingIssues(resolveLocalIssues(repository, closingIssues))) {
-                        PullRequest stored = pullRequestRepository.save(pr);
+        mergeRequests
+                .lock(project.getId(), iid)
+                .filter(stored -> stored.getNativeId() == readFor.nativeId()
+                        && Objects.equals(stored.getHeadSha(), readFor.head())
+                        && Objects.equals(stored.getUpdatedAt(), readFor.updatedAt()))
+                .ifPresent(stored -> {
+                    if (stored.replaceClosingIssues(resolveLocalIssues(project, closingIssues))) {
+                        MergeRequest saved = store(stored);
                         eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
-                                ScmEventPayload.PullRequestData.from(stored),
+                                GitLabPayloads.pullRequest(saved),
                                 Set.of("relationships", ScmItemEvents.CLOSING_ISSUES_FIELD),
-                                EventContext.from(context)));
+                                context.event()));
                     }
                 });
     }
 
-    private Set<Issue> resolveLocalIssues(Repository repository, List<GitLabClosingIssueClient.IssueRef> references) {
+    private Set<GitLabIssue> resolveLocalIssues(Project project, List<GitLabClosingIssueClient.IssueRef> references) {
         if (references.isEmpty()) return Set.of();
         var ids = references.stream().map(GitLabClosingIssueClient.IssueRef::id).toList();
         var expected = Set.copyOf(references);
-        Set<Issue> issues = new HashSet<>();
-        for (var issue : issueRepository.findAllIssuesByProviderIdAndNativeIdIn(repository.getProviderId(), ids)) {
-            var owner = issue.getRepository();
-            if (owner == null
-                    || !Objects.equals(repository.getId(), owner.getId())
+        Set<GitLabIssue> found = new HashSet<>();
+        for (var issue : issues.findByProviderIdAndNativeIdIn(project.getProviderId(), ids)) {
+            if (!Objects.equals(project.getId(), issue.getProject().getId())
                     || issue.getDeletedAt() != null
-                    || issue.isRetired()
-                    || issue.isHiddenAsConfidential()) continue;
-            var target = new GitLabClosingIssueClient.IssueRef(
-                    issue.getNativeId(), repository.getNativeId(), issue.getNumber());
-            if (expected.contains(target)) issues.add(issue);
+                    || issue.isConfidential()) continue;
+            var target =
+                    new GitLabClosingIssueClient.IssueRef(issue.getNativeId(), project.getNativeId(), issue.getIid());
+            if (expected.contains(target)) found.add(issue);
         }
-        return issues;
+        return found;
     }
 
     /** A reviewer in sync data, with GitLab's {@code MergeRequestReviewState} for them when it gave one. */
@@ -252,7 +244,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     /**
      * Process a GitLab merge request webhook event (open/update).
      * <p>
-     * Returns the existing entity if the webhook is stale (event's {@code updatedAt}
+     * Returns the stored row if the webhook is stale (event's {@code updatedAt}
      * is not newer than the stored value), changing at most its reviewers. This allows callers
      * to still publish lifecycle events while preventing stale data from
      * overwriting newer sync data or M:N relationships.
@@ -265,34 +257,59 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
      */
     @Transactional
     @Nullable
-    public PullRequest process(GitLabMergeRequestEventDTO event, ProcessingContext context) {
+    public MergeRequest process(GitLabMergeRequestEventDTO event, ProcessingContext context) {
         Processed processed = processInternal(event, context);
         if (processed == null) return null;
-        recordReviewRequests(event, processed.pr(), context);
-        return processed.pr();
+        recordReviewRequests(event, processed.mergeRequest(), context);
+        return processed.mergeRequest();
     }
 
     /** GitLab dates a request only by the merge request's own update. */
-    private void recordReviewRequests(GitLabMergeRequestEventDTO event, PullRequest pr, ProcessingContext context) {
+    private void recordReviewRequests(
+            GitLabMergeRequestEventDTO event, MergeRequest mergeRequest, ProcessingContext context) {
         var asked = event.askedReviewers();
         var attrs = event.objectAttributes();
         Instant at = attrs == null ? null : parseGitLabTimestamp(attrs.updatedAt());
         if (asked.isEmpty() || at == null) return;
-        Long providerId = Objects.requireNonNull(context.providerId());
+        long providerId = context.providerId();
         User by = event.user() == null ? null : findOrCreateUser(event.user(), providerId);
-        for (var reviewer : asked) {
-            User user = findOrCreateUser(reviewer, providerId);
-            if (user != null) actors.requestedPerson(pr.getId(), user.getId(), at, by == null ? null : by.getId());
+        List<User> people = new ArrayList<>();
+        for (var person : asked) {
+            User user = findOrCreateUser(person, providerId);
+            if (user != null) people.add(user);
         }
+        readiness.recordRequests(mergeRequest, people, at, by);
     }
 
     /**
      * What a webhook did to its merge request.
      *
-     * @param before the state the merge request was stored in before this webhook, read under its lock; null when none
-     *     was stored
+     * @param before the state in which the merge request was stored before this webhook, read under its lock. Null when
+     *     none was stored.
+     * @param silent the webhook filled a row that was only named. It reports nothing.
      */
-    private record Processed(PullRequest pr, Issue.@Nullable State before) {}
+    private record Processed(MergeRequest mergeRequest, MergeRequest.@Nullable State before, boolean silent) {}
+
+    /** The locked row of the merge request, and whether this transaction made it. */
+    private record Claim(@Nullable MergeRequest row, boolean created) {}
+
+    private Claim claim(Project project, int iid, long nativeId) {
+        var existing = locked(project.getId(), iid, nativeId);
+        if (existing.isPresent()) return new Claim(existing.get(), false);
+        boolean created = mergeRequests.insertIfAbsent(project.getProviderId(), nativeId, project.getId(), iid) == 1;
+        return new Claim(locked(project.getId(), iid, nativeId).orElse(null), created);
+    }
+
+    /** The row that has the number now. If none has it, the deleted row of this merge request. */
+    private Optional<MergeRequest> locked(long projectId, int iid, long nativeId) {
+        return mergeRequests.lock(projectId, iid).or(() -> mergeRequests.lockHidden(projectId, iid, nativeId));
+    }
+
+    private MergeRequest store(MergeRequest mergeRequest) {
+        MergeRequest saved = mergeRequests.saveAndFlush(mergeRequest);
+        items.refresh(saved.itemKind(), List.of(saved.getId()));
+        return saved;
+    }
 
     /** Null when the webhook is skipped, or refused because its number holds another merge request. */
     @Nullable
@@ -306,211 +323,217 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             log.debug("Skipped confidential merge request: iid={}", attrs.iid());
             return null;
         }
-        if (deletedItems.contains(
-                Objects.requireNonNull(context.repository()).getId(), DeletedItemKind.MERGE_REQUEST, attrs.id())) {
+        Project project = context.project();
+        long providerId = context.providerId();
+        if (deletedItems.contains(project.getId(), GitLabDeletedItem.Kind.MERGE_REQUEST, attrs.id())) {
             log.debug("Skipped merge request event: reason=deletedOnGitLab, iid={}", attrs.iid());
             return null;
         }
 
-        // Stale webhook detection BEFORE upsert to avoid data regression.
-        // Returns existing entity so callers can still publish lifecycle events.
-        // Also determines isNew and captures old draft state for transition detection.
-        boolean isNew = true;
-        Boolean wasDraft = null;
-        String previousHead = null;
-        String previousTitle = null;
-        String previousBody = null;
-        Issue.State before = null;
-        if (attrs.iid() != null) {
-            Optional<PullRequest> existingOpt = pullRequestRepository.findForUpdateByRepositoryIdAndNumber(
-                    Objects.requireNonNull(context.repository()).getId(), attrs.iid());
-            if (existingOpt.isPresent()) {
-                isNew = false;
-                PullRequest existing = existingOpt.get();
-                // Identity before version and before any reviewer, push or approval: those belong to the stored one.
-                if (identity.refuses(
-                        GitLabItemIdentity.Path.MERGE_REQUEST_WEBHOOK,
-                        Objects.requireNonNull(context.repository()).getId(),
-                        attrs.iid(),
-                        existing.getNativeId(),
-                        attrs.id())) {
-                    return null;
+        // The row lock makes the compare and the write after it one step.
+        Claim claim = claim(project, attrs.iid(), attrs.id());
+        MergeRequest stored = claim.row();
+        if (stored == null) {
+            log.debug("Skipped merge request event: reason=noRowForIdentity, iid={}", attrs.iid());
+            return null;
+        }
+        // Identity before version and before any reviewer, push or approval: those belong to the stored one.
+        if (identity.refuses(
+                GitLabItemIdentity.Path.MERGE_REQUEST_WEBHOOK,
+                project.getId(),
+                attrs.iid(),
+                stored.getNativeId(),
+                attrs.id())) {
+            return null;
+        }
+        Instant eventUpdatedAt = parseGitLabTimestamp(attrs.updatedAt());
+        if (stored.getDeletedAt() != null && ListedItems.keepsHidden(stored.getDeletedAt(), eventUpdatedAt)) {
+            log.debug(
+                    "Skipped webhook of a deleted merge request: iid={}, eventUpdatedAt={}",
+                    attrs.iid(),
+                    eventUpdatedAt);
+            return null;
+        }
+        boolean isNew = claim.created();
+        // A row that was only named, or that an upgrade left without its words, takes the whole webhook.
+        boolean filling = !isNew && stored.getTitle() == null;
+        boolean known = !isNew && !filling;
+        MergeRequest.State before = known ? stored.getState() : null;
+        boolean wasDraft = stored.isDraft();
+        String previousHead = known ? stored.getHeadSha() : null;
+        String previousTitle = stored.getTitle();
+        String previousDescription = stored.getDescription();
+        String head = attrs.lastCommit() != null ? attrs.lastCommit().id() : null;
+        if (known) {
+            boolean continuesHead = "update".equals(attrs.action())
+                    && attrs.oldrev() != null
+                    && attrs.oldrev().equals(stored.getHeadSha())
+                    && head != null
+                    && eventUpdatedAt != null
+                    && eventUpdatedAt.equals(stored.getUpdatedAt());
+            if (!continuesHead && ProviderStateVersion.cannotReplace(eventUpdatedAt, stored.getUpdatedAt())) {
+                // The reviewer list still applies unless the payload is older, as
+                // sync-lifecycle.mdx § Reviewer lists are dated snapshots explains.
+                if (!ProviderStateVersion.isOlder(eventUpdatedAt, stored.getUpdatedAt())
+                        && updateRequestedReviewers(event.currentReviewers(), stored, context)) {
+                    stored = store(stored);
                 }
-                Instant eventUpdatedAt = parseGitLabTimestamp(attrs.updatedAt());
-                if (existing.getDeletedAt() != null
-                        && ListedItems.keepsHidden(existing.getDeletedAt(), eventUpdatedAt)) {
-                    log.debug(
-                            "Skipped webhook of a deleted merge request: iid={}, eventUpdatedAt={}",
-                            attrs.iid(),
-                            eventUpdatedAt);
-                    return null;
+                log.debug(
+                        "Skipped stale MR webhook: nativeId={}, existingUpdatedAt={}, eventUpdatedAt={}",
+                        attrs.id(),
+                        stored.getUpdatedAt(),
+                        eventUpdatedAt);
+                // A sync can store a push before its webhook arrives; the push is still this webhook's event.
+                if (attrs.oldrev() != null && head != null && head.equals(stored.getHeadSha())) {
+                    eventPublisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(
+                            GitLabPayloads.pullRequest(stored),
+                            context.event()
+                                    .withSourceKey(ScmEventIdentity.push(stored.getId(), attrs.oldrev(), head))));
                 }
-                before = existing.getState();
-                wasDraft = existing.isDraft();
-                previousHead = existing.getHeadRefOid();
-                previousTitle = existing.getTitle();
-                previousBody = existing.getBody();
-                boolean continuesHead = "update".equals(attrs.action())
-                        && attrs.oldrev() != null
-                        && attrs.oldrev().equals(existing.getHeadRefOid())
-                        && attrs.lastCommit() != null
-                        && attrs.lastCommit().id() != null
-                        && eventUpdatedAt != null
-                        && eventUpdatedAt.equals(existing.getUpdatedAt());
-                if (!continuesHead && ProviderStateVersion.cannotReplace(eventUpdatedAt, existing.getUpdatedAt())) {
-                    // The reviewer list still applies unless the payload is older, as
-                    // sync-lifecycle.mdx § Reviewer lists are dated snapshots explains.
-                    if (!ProviderStateVersion.isOlder(eventUpdatedAt, existing.getUpdatedAt())
-                            && updateRequestedReviewers(event.currentReviewers(), existing, context)) {
-                        existing = pullRequestRepository.save(existing);
-                    }
-                    log.debug(
-                            "Skipped stale MR webhook: nativeId={}, existingUpdatedAt={}, eventUpdatedAt={}",
-                            attrs.id(),
-                            existing.getUpdatedAt(),
-                            eventUpdatedAt);
-                    // A sync can store a push before its webhook arrives; the push is still this webhook's event.
-                    String head =
-                            attrs.lastCommit() != null ? attrs.lastCommit().id() : null;
-                    if (attrs.oldrev() != null && head != null && head.equals(existing.getHeadRefOid())) {
-                        eventPublisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(
-                                ScmEventPayload.PullRequestData.from(existing),
-                                EventContext.from(context)
-                                        .withSourceKey(ScmEventIdentity.push(existing.getId(), attrs.oldrev(), head))));
-                    }
-                    if ("open".equals(attrs.action())
-                            && before == Issue.State.OPEN
-                            && existing.getDeletedAt() == null) {
-                        eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(
-                                ScmEventPayload.PullRequestData.from(existing),
-                                EventContext.from(context).withoutReport()));
-                    }
-                    return new Processed(existing, before);
+                if ("open".equals(attrs.action())
+                        && before == MergeRequest.State.OPENED
+                        && stored.getDeletedAt() == null) {
+                    eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(
+                            GitLabPayloads.pullRequest(stored), context.event().withoutReport()));
                 }
+                return new Processed(stored, before, false);
             }
         }
 
-        User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
-        User mergedBy = resolveWebhookMergeUser(event, Objects.requireNonNull(context.providerId()));
-        Long milestoneId = milestones.storedId(attrs.milestoneId(), Objects.requireNonNull(context.repository()));
+        User author = findAuthor(attrs.authorId(), event.user(), providerId);
+        MergeRequest.State state = MergeRequest.State.of(attrs.state());
+        // GitLab webhooks give no closedAt for a merged merge request. The merge closed it.
+        Instant mergedAt = parseGitLabTimestamp(attrs.mergedAt());
+        Instant closedAt = parseGitLabTimestamp(attrs.closedAt());
+        if (closedAt == null && state == MergeRequest.State.MERGED) closedAt = mergedAt;
+        var result = writer.write(
+                stored,
+                new MergeRequestWriter.Change(
+                        project,
+                        attrs.id(),
+                        attrs.iid(),
+                        attrs.title(),
+                        attrs.description(),
+                        state,
+                        attrs.url(),
+                        parseGitLabTimestamp(attrs.createdAt()),
+                        eventUpdatedAt,
+                        closedAt,
+                        author,
+                        milestones.stored(attrs.milestoneId(), project),
+                        attrs.draft(),
+                        mergedAt,
+                        resolveWebhookMergeUser(event, providerId),
+                        attrs.mergeCommitSha(),
+                        attrs.sourceBranch(),
+                        attrs.targetBranch(),
+                        head,
+                        MergeRequestWriter.Counts.OMITTED,
+                        Instant.now()));
+        if (!result.applied()) return null;
+        MergeRequest mergeRequest = result.stored();
 
-        String headRefOid = attrs.lastCommit() != null ? attrs.lastCommit().id() : null;
-
-        PullRequest pr = upsertMergeRequest(
-                attrs.id(),
-                attrs.iid(),
-                attrs.title(),
-                attrs.description(),
-                attrs.state(),
-                attrs.sourceBranch(),
-                attrs.targetBranch(),
-                headRefOid,
-                attrs.draft(),
-                attrs.url(),
-                attrs.createdAt(),
-                attrs.updatedAt(),
-                attrs.closedAt(),
-                attrs.mergedAt(),
-                attrs.mergeCommitSha(),
-                author,
-                mergedBy,
-                milestoneId,
-                Objects.requireNonNull(context.repository()));
-
-        if (pr == null) return null;
-
-        boolean changed = updateLabels(event.labels(), pr.getLabels(), Objects.requireNonNull(context.repository()));
-        changed |= updateAssignees(
-                event.currentAssignees(), pr.getAssignees(), Objects.requireNonNull(context.providerId()));
-        changed |= updateRequestedReviewers(event.currentReviewers(), pr, context);
+        labels.replace(
+                mergeRequest.getLabels(),
+                event.labels() == null
+                        ? null
+                        : event.labels().stream().map(SyncLabelData::from).toList(),
+                project);
+        updateAssignees(event.currentAssignees(), mergeRequest.getAssignees(), providerId);
+        updateRequestedReviewers(event.currentReviewers(), mergeRequest, context);
         // GitLab can omit oldrev, so a changed stored head also proves a push.
         // oldrev still identifies a push when sync has already stored the new head.
-        boolean pushed = !isNew
-                && headRefOid != null
-                && (attrs.oldrev() != null || (previousHead != null && !previousHead.equals(headRefOid)));
-        if (pushed) {
-            changed |= forgetReadiness(pr);
-        }
-        if (changed) {
-            pr = pullRequestRepository.save(pr);
-        }
+        boolean pushed = known
+                && head != null
+                && (attrs.oldrev() != null || (previousHead != null && !previousHead.equals(head)));
+        if (pushed) forgetReadiness(mergeRequest);
+        mergeRequest = store(mergeRequest);
+        if (filling) return new Processed(mergeRequest, null, true);
 
         // Detect draft transitions and pushes. A new merge request is Created only, as a GitHub
         // pull request opened ready is: raising Ready as well would review the same head twice.
-        var prData = ScmEventPayload.PullRequestData.from(pr);
-        var eventCtx = EventContext.from(context);
-        Instant hookAt = parseGitLabTimestamp(attrs.updatedAt());
+        var data = GitLabPayloads.pullRequest(mergeRequest);
+        var eventCtx = context.event();
         if (isNew) {
-            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(prData, eventCtx));
-        } else if ("open".equals(attrs.action()) && pr.getState() == Issue.State.OPEN && pr.getDeletedAt() == null) {
-            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(prData, eventCtx.withoutReport()));
+            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(data, eventCtx));
+        } else if ("open".equals(attrs.action()) && mergeRequest.getState() == MergeRequest.State.OPENED) {
+            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(data, eventCtx.withoutReport()));
         } else {
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
-                    prData, authoredChanges(previousTitle, previousBody, pr), eventCtx));
+                    data, authoredChanges(previousTitle, previousDescription, mergeRequest), eventCtx));
         }
         if (pushed) {
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(
-                    prData,
+                    data,
                     eventCtx.withSourceKey(ScmEventIdentity.push(
-                            pr.getId(),
+                            mergeRequest.getId(),
                             attrs.oldrev() != null ? attrs.oldrev() : previousHead,
-                            Objects.requireNonNull(headRefOid)))));
-            log.debug("Merge request received new commits: prId={}, iid={}", pr.getId(), attrs.iid());
+                            Objects.requireNonNull(head)))));
+            log.debug(
+                    "Merge request received new commits: mergeRequestId={}, iid={}", mergeRequest.getId(), attrs.iid());
         }
-        if (!isNew && wasDraft != null) {
-            if (wasDraft && !attrs.draft()) {
-                eventPublisher.publishEvent(new ScmDomainEvent.PullRequestReady(
-                        prData, eventCtx.withSourceKey(ScmEventIdentity.transition(pr.getId(), "ready", hookAt))));
-                log.info("Merge request marked ready: prId={}, iid={}", pr.getId(), attrs.iid());
-            } else if (!wasDraft && attrs.draft()) {
-                eventPublisher.publishEvent(new ScmDomainEvent.PullRequestDrafted(
-                        prData, eventCtx.withSourceKey(ScmEventIdentity.transition(pr.getId(), "draft", hookAt))));
-                log.info("Merge request converted to draft: prId={}, iid={}", pr.getId(), attrs.iid());
-            }
+        if (!isNew && wasDraft != attrs.draft()) {
+            var dated = eventCtx.withSourceKey(
+                    ScmEventIdentity.transition(mergeRequest.getId(), wasDraft ? "ready" : "draft", eventUpdatedAt));
+            eventPublisher.publishEvent(
+                    wasDraft
+                            ? new ScmDomainEvent.PullRequestReady(data, dated)
+                            : new ScmDomainEvent.PullRequestDrafted(data, dated));
+            log.info(
+                    "Merge request changed its draft state: mergeRequestId={}, iid={}, draft={}",
+                    mergeRequest.getId(),
+                    attrs.iid(),
+                    attrs.draft());
         }
-
-        return new Processed(pr, before);
+        return new Processed(mergeRequest, before, false);
     }
 
     @Transactional
     @Nullable
-    public PullRequest processClosed(GitLabMergeRequestEventDTO event, ProcessingContext context) {
+    public MergeRequest processClosed(GitLabMergeRequestEventDTO event, ProcessingContext context) {
         Processed processed = processInternal(event, context);
-        PullRequest pr = processed == null ? null : processed.pr();
-        if (pr != null) recordCloser(event, pr, context);
+        if (processed == null) return null;
+        MergeRequest mergeRequest = processed.mergeRequest();
+        recordCloser(event, mergeRequest, context);
         // A sync that stored this close first recorded it under the same identity, so this adds nothing then.
-        if (pr != null && pr.getState() == Issue.State.CLOSED) {
+        if (!processed.silent() && mergeRequest.getState() == MergeRequest.State.CLOSED) {
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestClosed(
-                    ScmEventPayload.PullRequestData.from(pr), false, EventContext.from(context)));
-            log.debug("Closed merge request: prId={}", pr.getId());
+                    GitLabPayloads.pullRequest(mergeRequest), false, context.event()));
+            log.debug("Closed merge request: mergeRequestId={}", mergeRequest.getId());
         }
-        return pr;
+        return mergeRequest;
     }
 
-    /** The user of a close webhook closed the work. No GitLab sync read names them. */
-    private void recordCloser(GitLabMergeRequestEventDTO event, Issue work, ProcessingContext context) {
+    /** The user of a close webhook closed the merge request. No GitLab sync read names them. */
+    private void recordCloser(GitLabMergeRequestEventDTO event, MergeRequest mergeRequest, ProcessingContext context) {
         var attrs = event.objectAttributes();
         if (attrs == null || attrs.isSystemInitiated() || event.user() == null) return;
         Instant at = parseGitLabTimestamp(attrs.closedAt());
-        User by = at == null ? null : findOrCreateUser(event.user(), Objects.requireNonNull(context.providerId()));
-        if (at != null && by != null) actors.closed(work.getId(), at, by.getId());
+        Instant stored = mergeRequest.getClosedAt();
+        if (at == null
+                || stored == null
+                || mergeRequest.getState() != MergeRequest.State.CLOSED
+                || !at.truncatedTo(ChronoUnit.SECONDS).equals(stored.truncatedTo(ChronoUnit.SECONDS))) return;
+        User by = findOrCreateUser(event.user(), context.providerId());
+        if (by != null) mergeRequest.setClosedBy(by);
     }
 
     @Transactional
     @Nullable
-    public PullRequest processReopened(GitLabMergeRequestEventDTO event, ProcessingContext context) {
+    public MergeRequest processReopened(GitLabMergeRequestEventDTO event, ProcessingContext context) {
         Processed processed = processInternal(event, context);
-        PullRequest pr = processed == null ? null : processed.pr();
-        if (pr != null && pr.getState() == Issue.State.OPEN) {
+        if (processed == null) return null;
+        MergeRequest mergeRequest = processed.mergeRequest();
+        if (!processed.silent() && mergeRequest.getState() == MergeRequest.State.OPENED) {
             var attrs = event.objectAttributes();
             Instant reopenedAt = attrs == null ? null : parseGitLabTimestamp(attrs.updatedAt());
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestReopened(
-                    ScmEventPayload.PullRequestData.from(pr),
-                    EventContext.from(context)
-                            .withSourceKey(ScmEventIdentity.transition(pr.getId(), "reopened", reopenedAt))));
-            log.debug("Reopened merge request: prId={}", pr.getId());
+                    GitLabPayloads.pullRequest(mergeRequest),
+                    context.event()
+                            .withSourceKey(ScmEventIdentity.transition(mergeRequest.getId(), "reopened", reopenedAt))));
+            log.debug("Reopened merge request: mergeRequestId={}", mergeRequest.getId());
         }
-        return pr;
+        return mergeRequest;
     }
 
     /**
@@ -519,18 +542,21 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
      */
     @Transactional
     @Nullable
-    public PullRequest processMerged(GitLabMergeRequestEventDTO event, ProcessingContext context) {
+    public MergeRequest processMerged(GitLabMergeRequestEventDTO event, ProcessingContext context) {
         Processed processed = processInternal(event, context);
         if (processed == null) return null;
-        PullRequest pr = processed.pr();
-        Issue.State before = processed.before();
+        MergeRequest mergeRequest = processed.mergeRequest();
+        MergeRequest.State before = processed.before();
         // Merge admission waits for the follow-up read to identify the merger.
-        if (pr.getState() == Issue.State.MERGED && before != Issue.State.CLOSED && before != Issue.State.MERGED) {
+        if (!processed.silent()
+                && mergeRequest.isMerged()
+                && before != MergeRequest.State.CLOSED
+                && before != MergeRequest.State.MERGED) {
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestClosed(
-                    ScmEventPayload.PullRequestData.from(pr), true, EventContext.from(context)));
-            log.debug("Merged merge request: prId={}", pr.getId());
+                    GitLabPayloads.pullRequest(mergeRequest), true, context.event()));
+            log.debug("Merged merge request: mergeRequestId={}", mergeRequest.getId());
         }
-        return pr;
+        return mergeRequest;
     }
 
     /**
@@ -544,15 +570,11 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
      * @return whether the merge was offered
      */
     @Transactional
-    public boolean offerMerge(Repository repository, int iid, ProcessingContext context) {
-        PullRequest pr = pullRequestRepository
-                .findForUpdateByRepositoryIdAndNumber(repository.getId(), iid)
-                .orElse(null);
-        if (pr == null || pr.getDeletedAt() != null || pr.getState() != Issue.State.MERGED) {
-            return false;
-        }
-        eventPublisher.publishEvent(new ScmDomainEvent.PullRequestMerged(
-                ScmEventPayload.PullRequestData.from(pr), EventContext.from(context)));
+    public boolean offerMerge(Project project, int iid, ProcessingContext context) {
+        MergeRequest mergeRequest = mergeRequests.lock(project.getId(), iid).orElse(null);
+        if (mergeRequest == null || !mergeRequest.isMerged()) return false;
+        eventPublisher.publishEvent(
+                new ScmDomainEvent.PullRequestMerged(GitLabPayloads.pullRequest(mergeRequest), context.event()));
         return true;
     }
 
@@ -563,27 +585,27 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
      */
     @Transactional
     @Nullable
-    public PullRequest processApproved(GitLabMergeRequestEventDTO event, ProcessingContext context) {
+    public MergeRequest processApproved(GitLabMergeRequestEventDTO event, ProcessingContext context) {
         return refreshApprovals(event, context, "approval");
     }
 
-    /** Forgets the stored review decision for a later read to settle; an occasion of {@code kind} records no review. */
-    private @Nullable PullRequest refreshApprovals(
+    /** Forgets GitLab's stored answer on the approvals for a later read to settle. A webhook of {@code kind} records no review. */
+    private @Nullable MergeRequest refreshApprovals(
             GitLabMergeRequestEventDTO event, ProcessingContext context, String kind) {
         Processed processed = processInternal(event, context);
         if (processed == null) return null;
-        PullRequest pr = processed.pr();
-        if (!actsOnStoredHead(event, pr)) {
-            log.debug("Skipped {} of another head than the stored one: prId={}", kind, pr.getId());
-            return pr;
+        MergeRequest mergeRequest = processed.mergeRequest();
+        if (!actsOnStoredHead(event, mergeRequest)) {
+            log.debug("Skipped {} of another head than the stored one: mergeRequestId={}", kind, mergeRequest.getId());
+            return mergeRequest;
         }
-        if (!pr.takesReviewSnapshotAt(context.observedAt())) {
-            log.debug("Skipped {} older than the stored reviews: prId={}", kind, pr.getId());
-            return pr;
+        if (!mergeRequest.takesReviewSnapshotAt(context.observedAt())) {
+            log.debug("Skipped {} older than the stored reviews: mergeRequestId={}", kind, mergeRequest.getId());
+            return mergeRequest;
         }
-        readiness.forgetReviewReadiness(pr);
-        log.debug("Approvals to read again after {}: prId={}", kind, pr.getId());
-        return pr;
+        readiness.forgetReviewReadiness(mergeRequest);
+        log.debug("Approvals to read again after {}: mergeRequestId={}", kind, mergeRequest.getId());
+        return store(mergeRequest);
     }
 
     /**
@@ -596,20 +618,18 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
      * version alone. {@link #processInternal} returning the stored merge request says neither: it returns it for an
      * older event too.
      */
-    private static boolean actsOnStoredHead(GitLabMergeRequestEventDTO event, PullRequest pr) {
+    private static boolean actsOnStoredHead(GitLabMergeRequestEventDTO event, MergeRequest mergeRequest) {
         var attrs = event.objectAttributes();
-        if (attrs == null) {
-            return false;
-        }
+        if (attrs == null) return false;
         Instant eventUpdatedAt = parseGitLabTimestamp(attrs.updatedAt());
-        Instant storedUpdatedAt = pr.getUpdatedAt();
+        Instant storedUpdatedAt = mergeRequest.getUpdatedAt();
         if (storedUpdatedAt != null && (eventUpdatedAt == null || eventUpdatedAt.isBefore(storedUpdatedAt))) {
             return false;
         }
         var lastCommit = attrs.lastCommit();
         return lastCommit == null
                 || lastCommit.id().isBlank()
-                || lastCommit.id().equals(pr.getHeadRefOid());
+                || lastCommit.id().equals(mergeRequest.getHeadSha());
     }
 
     /**
@@ -619,7 +639,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
      */
     @Transactional
     @Nullable
-    public PullRequest processUnapproved(GitLabMergeRequestEventDTO event, ProcessingContext context) {
+    public MergeRequest processUnapproved(GitLabMergeRequestEventDTO event, ProcessingContext context) {
         var attrs = event.objectAttributes();
         return refreshApprovals(
                 event,
@@ -632,12 +652,12 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     /**
      * Process a GitLab merge request from GraphQL sync.
      *
-     * @param context the sync of {@code context.repository()}, observed when it asked for the page the merge request
-     *     came from
+     * @param context the sync of {@code context.project()}, observed when it asked for the page the merge request came
+     *     from
      */
     @Transactional
-    public GitLabItemWrite<PullRequest> processFromSync(SyncMergeRequestData data, ProcessingContext context) {
-        Repository repository = Objects.requireNonNull(context.repository());
+    public GitLabItemWrite<MergeRequest> processFromSync(SyncMergeRequestData data, ProcessingContext context) {
+        Project project = context.project();
         if (data.globalId() == null || data.iid() == null || data.title() == null || data.state() == null) {
             log.warn("Skipped merge request processing: reason=missingRequiredData");
             return new GitLabItemWrite.Skipped<>();
@@ -649,89 +669,47 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             log.warn("Skipped MR processing: reason=invalidGlobalId, gid={}", data.globalId());
             return new GitLabItemWrite.Skipped<>();
         }
-
-        int mrNumber;
+        int iid;
         try {
-            mrNumber = Integer.parseInt(data.iid());
+            iid = Integer.parseInt(data.iid());
         } catch (NumberFormatException e) {
             log.warn("Skipped MR processing: reason=invalidIid, iid={}", data.iid());
             return new GitLabItemWrite.Skipped<>();
         }
-
-        Long providerId = repository.getProviderId();
-
-        long repositoryId = repository.getId();
-        if (deletedItems.contains(repositoryId, DeletedItemKind.MERGE_REQUEST, nativeId)) {
+        long providerId = project.getProviderId();
+        long projectId = project.getId();
+        if (deletedItems.contains(projectId, GitLabDeletedItem.Kind.MERGE_REQUEST, nativeId)) {
             log.debug("Skipped MR processing: reason=deletedOnGitLab, iid={}", data.iid());
             return new GitLabItemWrite.Skipped<>();
         }
 
         // Locked before the users below, in the order the webhook path takes the same locks.
-        Optional<PullRequest> existingOpt =
-                pullRequestRepository.findForUpdateByRepositoryIdAndNumber(repositoryId, mrNumber);
-        if (existingOpt.isPresent()
-                && GitLabItemIdentity.retireIfReplaced(issueRepository, existingOpt.get(), providerId, nativeId)) {
-            existingOpt = Optional.empty();
-        }
+        Claim claim = claim(project, iid, nativeId);
+        MergeRequest stored = claim.row();
+        if (stored == null) return new GitLabItemWrite.Skipped<>();
         // Identity before version: a read of another merge request is never compared with this one, nor fills its
         // facts.
-        if (existingOpt.isPresent()
-                && identity.refuses(
-                        GitLabItemIdentity.Path.MERGE_REQUEST_SYNC,
-                        repositoryId,
-                        mrNumber,
-                        existingOpt.get().getNativeId(),
-                        nativeId)) {
+        if (identity.refuses(
+                GitLabItemIdentity.Path.MERGE_REQUEST_SYNC, projectId, iid, stored.getNativeId(), nativeId)) {
             return new GitLabItemWrite.HeldByAnother<>();
+        }
+        boolean isNew = claim.created();
+        // A row that was only named, or that an upgrade left without its words, takes the whole read and reports
+        // nothing.
+        boolean filling = !isNew && stored.getTitle() == null;
+        boolean known = !isNew && !filling;
+        Instant fetchedUpdatedAt = parseGitLabTimestamp(data.updatedAt());
+        if (known && fetchedUpdatedAt == null) {
+            // A page that did not capture the version cannot be ordered against the stored merge request.
+            log.debug("Skipped merge request read without its version: iid={}", data.iid());
+            return new GitLabItemWrite.Stored<>(stored);
         }
         // A page that describes an older version than the one stored changes nothing: a later
         // webhook or read stored it, and the page's head, checks and approvals would take it back.
-        Instant fetchedUpdatedAt = parseGitLabTimestamp(data.updatedAt());
-        if (existingOpt.isPresent() && fetchedUpdatedAt == null) {
-            // A page that did not capture the version cannot be ordered against the stored merge
-            // request.
-            log.debug("Skipped merge request read without its version: iid={}", data.iid());
-            return new GitLabItemWrite.Stored<>(existingOpt.get());
-        }
-        if (existingOpt.isPresent()
-                && existingOpt.get().getUpdatedAt() != null
+        if (stored.getUpdatedAt() != null
                 && fetchedUpdatedAt != null
-                && fetchedUpdatedAt.isBefore(existingOpt.get().getUpdatedAt())) {
-            PullRequest stored = existingOpt.get();
-            if (data.diffHeadSha() != null && data.baseSha() != null)
-                readiness.fillMissingDiffBase(
-                        repositoryId,
-                        mrNumber,
-                        nativeId,
-                        convertState(data.state()),
-                        fetchedUpdatedAt,
-                        new GitLabMergeRequestReadinessReader.DiffRefs(
-                                data.diffHeadSha(), data.baseSha(), data.targetBranch()),
-                        context);
-            // An older read can also fill unknown facts of the stored merge
-            // (see GitLabMergeRequestReadiness#mergeMismatch).
-            if (mergeMismatch(stored, nativeId, data.state(), data.diffHeadSha(), data.mergeCommitSha()) == null) {
-                readiness.fillUnknownMerge(
-                        stored,
-                        data.mergeUserGlobalId() == null
-                                ? null
-                                : new GitLabUserLookup(
-                                        data.mergeUserGlobalId(),
-                                        data.mergeUserUsername(),
-                                        data.mergeUserName(),
-                                        data.mergeUserAvatarUrl(),
-                                        data.mergeUserWebUrl(),
-                                        data.mergeUserPublicEmail(),
-                                        data.mergeUserBot()),
-                        parseGitLabTimestamp(data.mergedAt()),
-                        data.mergeCommitSha(),
-                        providerId);
-            }
-            if (mergeMismatch(stored, nativeId, data.state(), data.diffHeadSha(), data.mergeCommitSha()) == null
-                    && !isSettling(data.detailedMergeStatus())) {
-                readiness.recoverStandingApprovalDates(
-                        stored, data.diffHeadSha(), data.syncApprovers(), data.approvalRows(), context.observedAt());
-            }
+                && fetchedUpdatedAt.isBefore(stored.getUpdatedAt())) {
+            fillFromOlderRead(stored, nativeId, fetchedUpdatedAt, data, context);
             log.debug(
                     "Skipped merge request older than the stored one: iid={}, storedUpdatedAt={}, readUpdatedAt={}",
                     data.iid(),
@@ -739,27 +717,25 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                     fetchedUpdatedAt);
             return new GitLabItemWrite.Stored<>(stored);
         }
-        Instant lastWriteAt = existingOpt.map(PullRequest::getLastSyncAt).orElse(null);
-        Instant reviewsObservedAt =
-                existingOpt.map(PullRequest::getReviewersObservedAt).orElse(null);
+        Instant lastWriteAt = stored.getLastSyncAt();
+        Instant reviewsObservedAt = stored.getReviewersObservedAt();
         if (reviewsObservedAt != null && (lastWriteAt == null || reviewsObservedAt.isAfter(lastWriteAt))) {
             lastWriteAt = reviewsObservedAt;
         }
-        boolean sameVersion = existingOpt.isPresent()
+        MergeRequest.State state = MergeRequest.State.of(data.state());
+        boolean sameVersion = known
                 && ProviderStateVersion.refuses(
-                        fetchedUpdatedAt, existingOpt.get().getUpdatedAt(), true, context.observedAt(), lastWriteAt);
+                        fetchedUpdatedAt, stored.getUpdatedAt(), true, context.observedAt(), lastWriteAt);
         if (sameVersion
-                && (!Objects.equals(
-                                data.diffHeadSha(), existingOpt.orElseThrow().getHeadRefOid())
-                        || convertState(data.state())
-                                != existingOpt.orElseThrow().getState()
-                        || data.draft() != existingOpt.orElseThrow().isDraft())) {
-            return new GitLabItemWrite.Stored<>(existingOpt.orElseThrow());
+                && (!Objects.equals(data.diffHeadSha(), stored.getHeadSha())
+                        || state != stored.getState()
+                        || data.draft() != stored.isDraft())) {
+            return new GitLabItemWrite.Stored<>(stored);
         }
-        PullRequestBefore known = existingOpt.map(PullRequestBefore::of).orElse(null);
-        String previousTitle = existingOpt.map(PullRequest::getTitle).orElse(null);
-        String previousBody = existingOpt.map(PullRequest::getBody).orElse(null);
-        String previousHead = existingOpt.map(PullRequest::getHeadRefOid).orElse(null);
+        MergeRequestBefore before = known ? MergeRequestBefore.of(stored) : null;
+        String previousTitle = stored.getTitle();
+        String previousDescription = stored.getDescription();
+        String previousHead = known ? stored.getHeadSha() : null;
 
         User author = findOrCreateAuthor(
                 new GitLabUserLookup(
@@ -771,288 +747,191 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                         data.authorPublicEmail(),
                         data.authorBot()),
                 providerId);
-
-        User mergeUser = findOrCreateUser(
-                new GitLabUserLookup(
-                        data.mergeUserGlobalId(),
-                        data.mergeUserUsername(),
-                        data.mergeUserName(),
-                        data.mergeUserAvatarUrl(),
-                        data.mergeUserWebUrl(),
-                        data.mergeUserPublicEmail(),
-                        data.mergeUserBot()),
-                providerId);
-
-        // Identity harvest: seed User rows for anyone who has interacted with the MR so later
-        // events (notes, reviews, approvals) do not need to create identities on the hot path.
-        // No relationship is attached — PullRequest has no participants column.
+        User mergeUser = findOrCreateUser(mergeUser(data), providerId);
+        // The people of the merge request get their rows now, so that a later note or approval finds them.
         if (data.syncParticipants() != null) {
-            for (GitLabUserLookup participant : data.syncParticipants()) {
-                findOrCreateUser(participant, providerId);
-            }
+            for (GitLabUserLookup participant : data.syncParticipants()) findOrCreateUser(participant, providerId);
         }
 
-        Issue.State mrState = convertState(data.state());
-        boolean isMerged = "merged".equalsIgnoreCase(data.state());
-        ReviewDecision reviewDecision =
-                reviewDecision(data.detailedMergeStatus(), data.approved(), data.syncReviewers(), data.syncApprovers());
         boolean settling = isSettling(data.detailedMergeStatus());
-        String mergeStateStatus = mapDetailedMergeStatus(data.detailedMergeStatus());
-
-        Milestone milestone = milestones.findOrCreate(data.milestone(), repository);
-        Long milestoneId = milestone == null ? null : milestone.getId();
-
-        Instant now = Instant.now();
-        // GitLab returns closedAt=null for merged MRs; fall back to mergedAt so closed_at
-        // reflects the true terminal timestamp (needed for activity time windows).
-        Instant closedAtTimestamp = parseGitLabTimestamp(data.closedAt());
-        Instant mergedAtTimestamp = parseGitLabTimestamp(data.mergedAt());
-        if (closedAtTimestamp == null && isMerged) {
-            closedAtTimestamp = mergedAtTimestamp;
+        // GitLab gives no closedAt for a merged merge request. The merge closed it.
+        Instant mergedAt = parseGitLabTimestamp(data.mergedAt());
+        Instant closedAt = parseGitLabTimestamp(data.closedAt());
+        if (closedAt == null && state == MergeRequest.State.MERGED) closedAt = mergedAt;
+        MergeRequest mergeRequest = stored;
+        if (!sameVersion) {
+            var result = writer.write(
+                    stored,
+                    new MergeRequestWriter.Change(
+                            project,
+                            nativeId,
+                            iid,
+                            data.title(),
+                            data.description(),
+                            state,
+                            data.webUrl(),
+                            parseGitLabTimestamp(data.createdAt()),
+                            fetchedUpdatedAt,
+                            closedAt,
+                            author,
+                            milestones.findOrCreate(data.milestone(), project),
+                            data.draft(),
+                            mergedAt,
+                            mergeUser,
+                            data.mergeCommitSha(),
+                            data.sourceBranch(),
+                            data.targetBranch(),
+                            data.diffHeadSha(),
+                            new MergeRequestWriter.Counts(
+                                    data.commentsCount(),
+                                    data.commitCount(),
+                                    data.additions(),
+                                    data.deletions(),
+                                    data.fileCount()),
+                            Instant.now()));
+            if (!result.applied()) return new GitLabItemWrite.Stored<>(stored);
+            mergeRequest = result.stored();
         }
-        PullRequest pr;
-        if (sameVersion) {
-            pr = existingOpt.orElseThrow();
-        } else {
-            var change = new PullRequestWriter.Snapshot(
-                    new PullRequestWriter.Identity(repository, nativeId, mrNumber),
-                    data.title(),
-                    data.description(),
-                    mrState,
-                    data.state(),
-                    data.webUrl(),
-                    data.discussionLocked(),
-                    parseGitLabTimestamp(data.createdAt()),
-                    fetchedUpdatedAt,
-                    closedAtTimestamp,
-                    author != null ? author.getId() : null,
-                    milestoneId,
-                    data.draft(),
-                    new PullRequestWriter.Merge(
-                            isMerged,
-                            mergedAtTimestamp,
-                            mergeUser != null ? mergeUser.getId() : null,
-                            data.mergeCommitSha()),
-                    // Only the accepted review snapshot below may supply the base and readiness.
-                    new PullRequestWriter.Revision(data.sourceBranch(), data.targetBranch(), data.diffHeadSha(), null),
-                    new PullRequestWriter.Counts(
-                            data.commentsCount(),
-                            data.commitCount(),
-                            data.additions(),
-                            data.deletions(),
-                            data.fileCount()),
-                    PullRequestWriter.Readiness.OMITTED,
-                    now);
-            var result = writer.writeReusableNumber(change);
-            pr = result.stored();
-            if (!result.applied()) {
-                if (identity.refuses(
-                        GitLabItemIdentity.Path.MERGE_REQUEST_SYNC,
-                        repositoryId,
-                        mrNumber,
-                        pr.getNativeId(),
-                        nativeId)) {
-                    return new GitLabItemWrite.HeldByAnother<>();
-                }
-                return new GitLabItemWrite.Stored<>(pr);
-            }
-        }
-        pr.setProviderId(repository.getProviderId());
 
-        // Head-scoped status is stored only when this read captured the head it describes.
+        // What belongs to a head is stored only when this read captured the head that it describes.
         boolean headCaptured = fetchedUpdatedAt != null
                 && data.diffHeadSha() != null
                 && !data.diffHeadSha().isBlank();
-        boolean headMoved = headCaptured && previousHead != null && !previousHead.equals(pr.getHeadRefOid());
-        boolean reviewsCurrent = headCaptured && pr.takesReviewSnapshotAt(context.observedAt());
-        boolean changed = false;
+        boolean headMoved = headCaptured && previousHead != null && !previousHead.equals(mergeRequest.getHeadSha());
+        boolean reviewsCurrent = headCaptured && mergeRequest.takesReviewSnapshotAt(context.observedAt());
         if (reviewsCurrent) {
-            changed |= recordReviewSnapshot(pr, reviewDecision, settling ? null : data.mergeable(), mergeStateStatus);
-            // Only the accepted read may store its base/head pair; stale pages cannot replace it.
-            // The upsert clears the base when its head or target changes.
-            String pairedBase = data.baseSha();
-            String storedHead = pr.getHeadRefOid();
-            if (pairedBase != null
-                    && storedHead != null
-                    && storedHead.equals(data.diffHeadSha())
-                    && !pairedBase.equals(pr.getBaseRefOid())) {
-                pr.setBaseRefOid(pairedBase);
-                changed = true;
-            }
+            recordReviewSnapshot(mergeRequest, settling ? null : data.approved(), data.detailedMergeStatus());
+            // Only the accepted read may store its pair of base and head. An older page cannot replace it.
+            // The writer clears the base when the head or the target changes.
+            String head = mergeRequest.getHeadSha();
+            if (data.baseSha() != null && head != null && head.equals(data.diffHeadSha()))
+                mergeRequest.setBaseSha(data.baseSha());
         } else if (headMoved) {
-            changed |= forgetReadiness(pr);
+            forgetReadiness(mergeRequest);
         }
         if (!sameVersion) {
-            changed |= updateSyncLabels(data.syncLabels(), pr.getLabels(), repository);
-            changed |= updateSyncAssignees(data.syncAssignees(), pr.getAssignees(), providerId);
+            labels.replace(mergeRequest.getLabels(), data.syncLabels(), project);
+            updateSyncAssignees(data.syncAssignees(), mergeRequest.getAssignees(), providerId);
         }
-        changed |= readiness.updateSyncReviewers(data.syncReviewers(), pr, providerId, context);
+        readiness.updateSyncReviewers(data.syncReviewers(), mergeRequest, context);
         if (headCaptured || data.headPipeline().kind() == GitLabHeadPipeline.Kind.REPORTED) {
-            changed |= data.headPipeline().observeOn(pr, context.observedAt());
+            data.headPipeline().observeOn(mergeRequest, context.observedAt());
         }
         boolean closingIssuesChanged = data.closingIssues() != null
-                && pr.replaceClosingIssues(resolveLocalIssues(repository, data.closingIssues()));
-        changed |= closingIssuesChanged;
-        if (changed) {
-            pr = pullRequestRepository.save(pr);
-        }
+                && mergeRequest.replaceClosingIssues(resolveLocalIssues(project, data.closingIssues()));
+        mergeRequest = store(mergeRequest);
 
-        // Approvers GitLab is still recomputing after a push are not a settled list.
+        // Approvers that GitLab still computes again after a push are not a settled list.
         if (reviewsCurrent && !settling) {
-            readiness.reconcileApprovals(data.syncApprovers(), pr, providerId, context, data.approvalRows());
+            readiness.reconcileApprovals(
+                    data.syncApprovers(), mergeRequest, filling ? null : context, data.approvalRows());
         }
-        var prData = ScmEventPayload.PullRequestData.from(pr);
-        var eventCtx = EventContext.from(context);
-
-        if (known == null) {
-            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(prData, eventCtx));
-
-            // Emit lifecycle events for MRs that are already in a terminal state
-            // when first seen during sync (e.g. historical merged/closed MRs).
-            if (isMerged) {
-                eventPublisher.publishEvent(new ScmDomainEvent.PullRequestClosed(prData, true, eventCtx));
-                eventPublisher.publishEvent(new ScmDomainEvent.PullRequestMerged(prData, eventCtx));
-            } else if (mrState == Issue.State.CLOSED) {
-                eventPublisher.publishEvent(new ScmDomainEvent.PullRequestClosed(prData, false, eventCtx));
+        if (filling) return new GitLabItemWrite.Stored<>(mergeRequest);
+        var payload = GitLabPayloads.pullRequest(mergeRequest);
+        var eventCtx = context.event();
+        if (before == null) {
+            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(payload, eventCtx));
+            // A merge request that the sync first sees closed or merged also reports that.
+            if (mergeRequest.isMerged()) {
+                eventPublisher.publishEvent(new ScmDomainEvent.PullRequestClosed(payload, true, eventCtx));
+                eventPublisher.publishEvent(new ScmDomainEvent.PullRequestMerged(payload, eventCtx));
+            } else if (state == MergeRequest.State.CLOSED) {
+                eventPublisher.publishEvent(new ScmDomainEvent.PullRequestClosed(payload, false, eventCtx));
             }
-
             log.debug("Created merge request from sync: nativeId={}, iid={}", nativeId, data.iid());
         } else {
-            // Merged work has no later webhook for head or closing-issue changes; sync records them.
-            Set<String> changedFields = authoredChanges(previousTitle, previousBody, pr);
+            // A merged merge request has no later webhook for a change of its head or of what it closes. The sync
+            // records them.
+            Set<String> changedFields = authoredChanges(previousTitle, previousDescription, mergeRequest);
             if (headMoved) changedFields.add("headRefOid");
             if (closingIssuesChanged) {
                 changedFields.add("relationships");
                 changedFields.add(ScmItemEvents.CLOSING_ISSUES_FIELD);
             }
-            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(prData, changedFields, eventCtx));
-            known.eventsUntil(pr, eventCtx).forEach(eventPublisher::publishEvent);
+            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(payload, changedFields, eventCtx));
+            before.eventsUntil(mergeRequest, eventCtx).forEach(eventPublisher::publishEvent);
             log.debug("Updated merge request from sync: nativeId={}, iid={}", nativeId, data.iid());
         }
+        return new GitLabItemWrite.Stored<>(mergeRequest);
+    }
 
-        return new GitLabItemWrite.Stored<>(pr);
+    /** An older read can still fill what the stored merge request does not know (see {@link GitLabMergeRequestReadiness#mergeMismatch}). */
+    private void fillFromOlderRead(
+            MergeRequest stored,
+            long nativeId,
+            Instant fetchedUpdatedAt,
+            SyncMergeRequestData data,
+            ProcessingContext context) {
+        boolean changed = false;
+        if (data.diffHeadSha() != null && data.baseSha() != null)
+            changed = readiness.fillMissingDiffBase(
+                    stored,
+                    nativeId,
+                    data.state(),
+                    fetchedUpdatedAt,
+                    new GitLabMergeRequestReadinessReader.DiffRefs(
+                            data.diffHeadSha(), data.baseSha(), data.targetBranch()),
+                    context);
+        if (mergeMismatch(stored, nativeId, data.state(), data.diffHeadSha(), data.mergeCommitSha()) == null) {
+            changed |= readiness.fillUnknownMerge(
+                    stored,
+                    data.mergeUserGlobalId() == null ? null : mergeUser(data),
+                    parseGitLabTimestamp(data.mergedAt()),
+                    data.mergeCommitSha());
+            if (!isSettling(data.detailedMergeStatus()))
+                changed |= readiness.recoverStandingApprovalDates(
+                        stored, data.diffHeadSha(), data.syncApprovers(), data.approvalRows(), context.observedAt());
+        }
+        if (changed) store(stored);
+    }
+
+    private static GitLabUserLookup mergeUser(SyncMergeRequestData data) {
+        return new GitLabUserLookup(
+                data.mergeUserGlobalId(),
+                data.mergeUserUsername(),
+                data.mergeUserName(),
+                data.mergeUserAvatarUrl(),
+                data.mergeUserWebUrl(),
+                data.mergeUserPublicEmail(),
+                data.mergeUserBot());
     }
 
     @Nullable
-    private User resolveWebhookMergeUser(GitLabMergeRequestEventDTO event, Long providerId) {
+    private User resolveWebhookMergeUser(GitLabMergeRequestEventDTO event, long providerId) {
         var attrs = event.objectAttributes();
         if (attrs == null) return null;
         Long mergeUserId = attrs.mergeUserId();
         if (mergeUserId == null) return null;
-
         if (event.user() != null && mergeUserId.equals(event.user().id())) {
             return findOrCreateUser(event.user(), providerId);
         }
-
         return userRepository
                 .findByNativeIdAndProviderId(mergeUserId, providerId)
                 .orElse(null);
     }
 
-    @Nullable
-    private PullRequest upsertMergeRequest(
-            Long rawId,
-            Integer iid,
-            @Nullable String title,
-            @Nullable String description,
-            @Nullable String state,
-            @Nullable String sourceBranch,
-            @Nullable String targetBranch,
-            @Nullable String headRefOid,
-            boolean draft,
-            @Nullable String htmlUrl,
-            @Nullable String createdAt,
-            @Nullable String updatedAt,
-            @Nullable String closedAt,
-            @Nullable String mergedAt,
-            @Nullable String mergeCommitSha,
-            @Nullable User author,
-            @Nullable User mergedBy,
-            @Nullable Long milestoneId,
-            Repository repository) {
-        if (rawId == null || iid == null) {
-            log.warn("Skipped MR processing: reason=missingIdOrIid");
-            return null;
-        }
-
-        long nativeId = rawId;
-        int mrNumber = iid;
-
-        Issue.State mrState = convertState(state);
-        boolean isMerged = mrState == Issue.State.MERGED;
-
-        Instant now = Instant.now();
-        // GitLab webhooks also report closedAt=null for merged MRs; fall back to mergedAt.
-        Instant closedAtTimestamp = parseGitLabTimestamp(closedAt);
-        Instant mergedAtTimestamp = parseGitLabTimestamp(mergedAt);
-        if (closedAtTimestamp == null && isMerged) {
-            closedAtTimestamp = mergedAtTimestamp;
-        }
-        var change = new PullRequestWriter.Snapshot(
-                new PullRequestWriter.Identity(repository, nativeId, mrNumber),
-                title,
-                description,
-                mrState,
-                state,
-                htmlUrl,
-                null, // Webhooks omit the discussion lock.
-                parseGitLabTimestamp(createdAt),
-                parseGitLabTimestamp(updatedAt),
-                closedAtTimestamp,
-                author != null ? author.getId() : null,
-                milestoneId,
-                draft,
-                new PullRequestWriter.Merge(
-                        isMerged, mergedAtTimestamp, mergedBy != null ? mergedBy.getId() : null, mergeCommitSha),
-                new PullRequestWriter.Revision(sourceBranch, targetBranch, headRefOid, null),
-                PullRequestWriter.Counts.OMITTED,
-                PullRequestWriter.Readiness.OMITTED,
-                now);
-        var result = writer.writeReusableNumber(change);
-        PullRequest pr = result.stored();
-
-        if (!result.applied()) {
-            // Another merge request can have taken the empty number since the lock found none; the guarded write
-            // refused it.
-            identity.refuses(
-                    GitLabItemIdentity.Path.MERGE_REQUEST_WEBHOOK,
-                    repository.getId(),
-                    mrNumber,
-                    pr.getNativeId(),
-                    nativeId);
-            return null;
-        }
-        pr.setProviderId(repository.getProviderId());
-
-        return pr;
-    }
-
     /**
-     * The authored fields this write changed, read off the stored row before and after it. GitLab's own
+     * The authored fields that this write changed, read off the stored row before and after it. GitLab's own
      * {@code changes} object is not used: it may be empty, and a sync carries none at all.
      */
     private static Set<String> authoredChanges(
-            @Nullable String previousTitle, @Nullable String previousBody, PullRequest pr) {
+            @Nullable String previousTitle, @Nullable String previousDescription, MergeRequest mergeRequest) {
         Set<String> changed = new HashSet<>();
-        if (!Objects.equals(previousTitle, pr.getTitle())) {
-            changed.add("title");
-        }
-        if (!Objects.equals(previousBody, pr.getBody())) {
-            changed.add("body");
-        }
+        if (!Objects.equals(previousTitle, mergeRequest.getTitle())) changed.add("title");
+        if (!Objects.equals(previousDescription, mergeRequest.getDescription())) changed.add("body");
         return changed;
     }
 
     /** The payload's reviewer list, dated by when Hephaestus received the webhook. */
     private boolean updateRequestedReviewers(
-            List<GitLabMergeRequestReviewerDTO> reviewerDtos, PullRequest pr, ProcessingContext context) {
-        Map<User, RequestedReviewer.@Nullable ReviewState> reviewers = new HashMap<>();
+            List<GitLabMergeRequestReviewerDTO> reviewerDtos, MergeRequest mergeRequest, ProcessingContext context) {
+        Map<User, @Nullable String> listed = new LinkedHashMap<>();
         for (var dto : reviewerDtos) {
             // An erased person is asked for no review again (#6188).
-            if (gitLabUserService.erased(Objects.requireNonNull(context.providerId()), dto.id())) continue;
-            User user = findOrCreateUser(dto.user(), Objects.requireNonNull(context.providerId()));
-            if (user != null) reviewers.put(user, reviewState(dto.state(), pr, user));
+            if (gitLabUserService.erased(context.providerId(), dto.id())) continue;
+            User user = findOrCreateUser(dto.user(), context.providerId());
+            if (user != null) listed.put(user, dto.state());
         }
-        return pr.replaceRequestedReviewers(reviewers, context.observedAt());
+        return readiness.replaceReviewers(mergeRequest, listed, context.observedAt());
     }
 }

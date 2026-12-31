@@ -15,13 +15,17 @@ import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.time.Instant;
+import java.util.Locale;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.jspecify.annotations.Nullable;
 
-/** A person asked to review a merge request, with GitLab's state of that review. No note makes or changes a row. */
+/**
+ * A person asked to review a merge request, with GitLab's state of that review. A note of GitLab dates a request for
+ * changes, but makes no row.
+ */
 @Entity
 @Table(schema = "gitlab", name = "reviewer")
 @Getter
@@ -74,7 +78,16 @@ public class Reviewer {
         REVIEWED,
         REQUESTED_CHANGES,
         APPROVED,
-        UNAPPROVED,
+        UNAPPROVED;
+
+        /** The state as a webhook ({@code approved}) or GraphQL ({@code APPROVED}) spells it, or null for an unknown one. */
+        public static @Nullable State of(String word) {
+            try {
+                return valueOf(word.toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException unknown) {
+                return null;
+            }
+        }
     }
 
     @Embeddable

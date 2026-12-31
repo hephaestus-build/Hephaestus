@@ -57,7 +57,11 @@ public class DeletedIssues {
         return find(repositoryId, issues.findPullRequestsToProve(repositoryId), listed, tool, stops);
     }
 
-    private static ProvenDeletions find(
+    /**
+     * Asks the tool for each of the {@code stored} items that its complete list does not have. For a tool that stores
+     * its items in its own tables.
+     */
+    public static ProvenDeletions find(
             long repositoryId, List<StoredIssue> stored, Set<Integer> listed, IssueProof tool, BooleanSupplier stops) {
         var missing = RepeatedOutage.inRandomOrder(stored.stream()
                 .filter(issue -> !listed.contains(issue.number()))

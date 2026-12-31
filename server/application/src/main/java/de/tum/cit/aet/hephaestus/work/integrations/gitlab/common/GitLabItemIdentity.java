@@ -49,11 +49,7 @@ public class GitLabItemIdentity {
     }
 
     /** A stored note can only be changed through its own parent. Entity equality checks the table and row ID. */
-    public static boolean refusesNote(long noteId, @Nullable Issue parent, @Nullable Issue storedParent) {
-        if (storedParent == null) {
-            log.warn("Skipped GitLab note: reason=missingParent, noteId={}", noteId);
-            return true;
-        }
+    public static boolean refusesNote(long noteId, @Nullable GitLabWork parent, GitLabWork storedParent) {
         if (Objects.equals(parent, storedParent)) return false;
         log.warn("Skipped GitLab note: reason=belongsToAnotherParent, noteId={}", noteId);
         return true;

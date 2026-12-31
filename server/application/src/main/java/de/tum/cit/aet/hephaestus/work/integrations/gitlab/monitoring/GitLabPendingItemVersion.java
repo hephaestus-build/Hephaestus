@@ -6,12 +6,12 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventVersionRequested;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Propagation;
 class GitLabPendingItemVersion {
     private final ItemIndexService items;
     private final ItemEventService events;
-    private final PullRequestRepository pulls;
+    private final MergeRequestRepository mergeRequests;
     private final GitLabProjectAdmission admission;
     private final GitLabMergeRequestReadinessReader reader;
     private final GitLabMergeRequestReadiness readiness;
@@ -63,21 +63,16 @@ class GitLabPendingItemVersion {
     }
 
     private boolean complete(long workspaceId, long connectionId, long sourceId) {
-        var pull = pulls.findByIdWithRepository(sourceId).orElse(null);
-        if (pull == null || pull.getDeletedAt() != null) return false;
-        var repository = pull.getRepository();
-        if (repository == null) return false;
-        var project = admission.capture(workspaceId, repository).orElse(null);
-        if (project == null || project.connection().connectionId() != connectionId) return false;
-
+        var mergeRequest = mergeRequests.findWithProjectById(sourceId).orElse(null);
+        if (mergeRequest == null || mergeRequest.getDeletedAt() != null) return false;
+        var project = mergeRequest.getProject();
+        int iid = mergeRequest.getIid();
+        var read = admission.capture(workspaceId, project).orElse(null);
+        if (read == null || read.connection().connectionId() != connectionId) return false;
         Instant requestedAt = Instant.now();
-        var facts = reader.readForDiffBase(workspaceId, repository.getNameWithOwner(), pull.getNumber());
+        var facts = reader.readForDiffBase(workspaceId, project.getPathWithNamespace(), iid);
         if (facts == null || facts.diffRefs() == null) return false;
-        var context = ProcessingContext.forSync(workspaceId, repository, IdentityProviderType.GITLAB)
-                .withObservedAt(requestedAt);
-        return admission.runWrite(
-                project,
-                () -> readiness.completeDiffBase(
-                        repository.getId(), repository.getNativeId(), pull.getNumber(), facts, context));
+        var context = ProcessingContext.forSync(workspaceId, project).withObservedAt(requestedAt);
+        return admission.runWrite(read, () -> readiness.completeDiffBase(project, iid, facts, context));
     }
 }

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue;
 
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWord;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabel;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestone;
@@ -22,6 +23,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -40,7 +42,7 @@ import org.jspecify.annotations.Nullable;
 @Setter
 @NoArgsConstructor
 @ToString(callSuper = true)
-public class GitLabIssue extends BaseGitServiceEntity {
+public class GitLabIssue extends BaseGitServiceEntity implements GitLabWork {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "project_id", foreignKey = @ForeignKey(name = "fk_issue_project"))
@@ -155,7 +157,16 @@ public class GitLabIssue extends BaseGitServiceEntity {
     public enum State {
         OPENED,
         CLOSED,
-        LOCKED,
+        LOCKED;
+
+        /** The state that GitLab's {@code word} names. No word, or an unknown one, is an open issue. */
+        public static State of(@Nullable String word) {
+            return switch (word == null ? "" : word.toLowerCase(Locale.ROOT)) {
+                case "closed" -> CLOSED;
+                case "locked" -> LOCKED;
+                default -> OPENED;
+            };
+        }
     }
 
     @Converter
@@ -163,5 +174,9 @@ public class GitLabIssue extends BaseGitServiceEntity {
         StateWord() {
             super(State.class);
         }
+    }
+
+    public boolean hasUnstoredNotes() {
+        return discussionsUnstoredNotes != null && discussionsUnstoredNotes != UnstoredNotes.NONE;
     }
 }

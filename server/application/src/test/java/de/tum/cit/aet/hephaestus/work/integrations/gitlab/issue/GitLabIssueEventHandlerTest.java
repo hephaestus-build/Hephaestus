@@ -9,15 +9,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWebhookContextResolver;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookProject;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.dto.GitLabIssueEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -44,11 +43,11 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
 
         lenient()
                 .when(contextResolver.resolve(eq(PROJECT_PATH), any(), any()))
-                .thenReturn(ProcessingContext.forWebhook(1L, setupRepository(), "open", IdentityProviderType.GITLAB));
+                .thenReturn(ProcessingContext.forWebhook(1L, setupRepository(), "open"));
     }
 
     @Test
-    void key_returnsIssue() {
+    void shouldReturnIssueWhenAskedForEventName() {
         assertThat(handler.eventName()).isEqualTo("issue");
     }
 
@@ -56,7 +55,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
     class ActionRouting {
 
         @Test
-        void openAction_routesToProcess() {
+        void shouldRouteToProcessWhenOpenAction() {
             GitLabIssueEventDTO event = createEvent("open", "opened", false);
             setupRepository();
 
@@ -68,7 +67,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
         }
 
         @Test
-        void updateAction_routesToProcessUpdated() {
+        void shouldRouteToProcessUpdatedWhenUpdateAction() {
             // GitLab has no native "labeled" action — a label add arrives as action=update with a
             // changes.labels diff. UPDATE therefore routes to processUpdated, not the plain process() path.
             GitLabIssueEventDTO event = createEvent("update", "closed", false);
@@ -81,7 +80,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
         }
 
         @Test
-        void closeAction_routesToProcessClosed() {
+        void shouldRouteToProcessClosedWhenCloseAction() {
             GitLabIssueEventDTO event = createEvent("close", "closed", false);
             setupRepository();
 
@@ -92,7 +91,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
         }
 
         @Test
-        void reopenAction_routesToProcessReopened() {
+        void shouldRouteToProcessReopenedWhenReopenAction() {
             GitLabIssueEventDTO event = createEvent("reopen", "opened", false);
             setupRepository();
 
@@ -103,7 +102,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
         }
 
         @Test
-        void unknownAction_skipsProcessing() {
+        void shouldSkipProcessingWhenUnknownAction() {
             GitLabIssueEventDTO event = createEvent("unknown_action", "opened", false);
             setupRepository();
 
@@ -115,7 +114,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
         }
 
         @Test
-        void nullAction_skipsProcessing() {
+        void shouldSkipProcessingWhenNullAction() {
             // A genuinely malformed payload omits object_attributes.action entirely (null), not a
             // bogus
             // string. actionType() guards null → UNKNOWN → the default/skip branch, so no processor
@@ -160,7 +159,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
     class ConfidentialIssues {
 
         @Test
-        void confidentialIssue_purgesSnapshotInsteadOfProcessing() {
+        void shouldPurgeSnapshotInsteadOfProcessingWhenConfidentialIssue() {
             GitLabIssueEventDTO event = createEvent("update", "opened", true);
 
             handle(handler, event);
@@ -171,7 +170,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
         }
 
         @Test
-        void confidentialIssueEventType_purgesSnapshot() {
+        void shouldPurgeSnapshotWhenConfidentialIssueEventType() {
             var attrs = new GitLabIssueEventDTO.ObjectAttributes(
                     422297L,
                     6,
@@ -199,7 +198,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
         }
 
         @Test
-        void confidentialIssueOnUntrackedRepo_doesNotPurge() {
+        void shouldNotPurgeWhenConfidentialIssueOnUntrackedRepo() {
             // No context (repo not monitored) → nothing was ever stored → no purge attempt.
             when(contextResolver.resolve(eq(PROJECT_PATH), any(), any())).thenReturn(null);
             GitLabIssueEventDTO event = createEvent("update", "opened", true);
@@ -215,7 +214,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
     class PayloadValidation {
 
         @Test
-        void missingObjectAttributes_skipsProcessing() {
+        void shouldSkipProcessingWhenMissingObjectAttributes() {
             GitLabIssueEventDTO event =
                     new GitLabIssueEventDTO("issue", "issue", createUser(), createProject(), null, null, null, null);
 
@@ -225,7 +224,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
         }
 
         @Test
-        void missingProject_skipsProcessing() {
+        void shouldSkipProcessingWhenMissingProject() {
             var attrs = new GitLabIssueEventDTO.ObjectAttributes(
                     422296L,
                     5,
@@ -256,7 +255,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
     class ContextResolution {
 
         @Test
-        void contextResolverReturnsNull_skipsProcessing() {
+        void shouldSkipProcessingWhenContextResolverReturnsNull() {
             when(contextResolver.resolve(eq(PROJECT_PATH), any(), any())).thenReturn(null);
             GitLabIssueEventDTO event = createEvent("open", "opened", false);
 
@@ -268,10 +267,10 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
 
     // Helpers
 
-    private Repository setupRepository() {
-        Repository repo = new Repository();
+    private Project setupRepository() {
+        Project repo = new Project();
         repo.setId(-246765L);
-        repo.setNameWithOwner(PROJECT_PATH);
+        repo.setPathWithNamespace(PROJECT_PATH);
         return repo;
     }
 
