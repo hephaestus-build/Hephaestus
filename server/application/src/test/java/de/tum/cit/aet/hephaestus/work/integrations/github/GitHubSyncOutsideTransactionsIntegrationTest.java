@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle.UnclaimedTeamRetentionJob;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
@@ -66,7 +67,6 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.UnclaimedTeamRetentionJob;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
@@ -1183,7 +1183,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private void deleteUnclaimedTeamsOnDay(int day) {
         var job = new UnclaimedTeamRetentionJob(
-                context.getBean(de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository.class),
+                context.getBean(TeamRepository.class),
                 context.getBean(WorkspaceSyncStates.class),
                 Clock.offset(Clock.systemUTC(), Duration.ofDays(day)));
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> job.deleteUnclaimed());

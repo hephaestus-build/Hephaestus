@@ -30,8 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccounts;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.WorkspaceOrganizationMembershipAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
@@ -90,8 +89,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                             && input.getMethodCallsFromSelf().stream().anyMatch(call -> {
                                 JavaClass owner = call.getTargetOwner();
                                 return owner.isEquivalentTo(ProviderSyncLocks.class)
-                                        || owner.isEquivalentTo(WorkspaceOrganizationMembershipAdapter.class)
-                                        || owner.isEquivalentTo(WorkspaceTeamMembershipAdapter.class);
+                                        || owner.isEquivalentTo(WorkspaceOrganizationMembershipAdapter.class);
                             });
                 }
             };

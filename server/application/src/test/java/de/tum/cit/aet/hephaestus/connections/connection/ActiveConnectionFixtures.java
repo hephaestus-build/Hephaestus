@@ -50,6 +50,20 @@ public final class ActiveConnectionFixtures {
         return IntegrationKind.GITLAB.equals(kind) ? gitLab(id, 41L, serverUrl) : gitHubToken(id, serverUrl);
     }
 
+    public static ActiveConnection withAccountId(ActiveConnection source, long accountId) {
+        return new ActiveConnection(
+                source.fencingToken(),
+                source.version(),
+                source.authMode(),
+                source.serverUrl(),
+                source.providerAccountId(),
+                accountId,
+                source.accountPath(),
+                source.since(),
+                source.problems(),
+                source.facts());
+    }
+
     public static ActiveConnection withAccountPath(ActiveConnection source, String path) {
         return new ActiveConnection(
                 source.fencingToken(),
