@@ -173,10 +173,8 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
     /** The workspaces with a proof that this project is public, in id order. */
     @WorkspaceAgnostic("One provider-wide observation can end the public access of several workspaces")
     @NativeQuery("""
-            SELECT DISTINCT m.workspace_id FROM gitlab.connected_project m
-            JOIN gitlab.project_proof proof ON proof.monitor_id = m.id AND proof.connection_id IS NOT NULL
-            WHERE m.provider_id = :providerId AND m.native_id = :nativeId AND proof.public_observation_at IS NOT NULL
-            ORDER BY m.workspace_id
+            SELECT DISTINCT c.workspace_id FROM gitlab.connections_of_project(:providerId, :nativeId) c
+            WHERE c.has_public_proof ORDER BY c.workspace_id
             """)
     List<Long> findWorkspaceIdsWithPublicProof(@Param("providerId") long providerId, @Param("nativeId") long nativeId);
 
@@ -198,9 +196,9 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
 
     /** The path does not count: a project can move before its row records the move. */
     @WorkspaceAgnostic("A stored project is deleted only when no workspace connects it, so the deletion counts all")
-    @Query("""
-            SELECT count(c) FROM ConnectedProject c JOIN Project p
-                ON p.providerId = c.providerId AND p.nativeId = c.nativeId
+    @NativeQuery("""
+            SELECT count(*) FROM gitlab.project p
+            CROSS JOIN LATERAL gitlab.connections_of_project(p.provider_id, p.native_id) c
             WHERE p.id = :projectId
             """)
     long countForProject(@Param("projectId") long projectId);

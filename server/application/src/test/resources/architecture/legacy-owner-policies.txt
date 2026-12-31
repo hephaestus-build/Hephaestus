@@ -20,7 +20,6 @@ feedback_copy
 feedback_decision
 feedback_response
 feedback_thread_resolution
-gitlab.connected_project
 identity
 issued_jwt
 item
