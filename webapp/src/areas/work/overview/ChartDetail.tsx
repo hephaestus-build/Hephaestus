@@ -1,9 +1,8 @@
-import { type ReactElement, type ReactNode, useState } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { filtersOf, type WorkQuery } from "@/areas/work/work-address";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { MarkLink } from "@/components/patterns/metrics/MarkLink";
-import { Spark } from "@/components/patterns/metrics/Spark";
 import {
 	type DateSpan,
 	utcBucketLabel,
@@ -26,7 +25,6 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { useNow } from "@/hooks/use-now";
-import { ItemReference } from "@/integrations/items/ItemReference";
 import { LevelBlock } from "@/integrations/levels/LevelBody";
 import { byProvider, useWorkGlyph } from "@/integrations/registry";
 import { formatNumber } from "@/lib/numbers";
@@ -36,7 +34,6 @@ import { capitalise } from "@/lib/text";
 import { cn } from "cn";
 import {
 	CHART_PERIODS,
-	type ChartBreakdown,
 	type ChartDetailChart,
 	type ChartDetailData,
 	type ChartPeriod,
@@ -44,7 +41,6 @@ import {
 	type ChartSource,
 } from "./chart-detail";
 import { OverviewFlows } from "./OverviewFlows";
-import { PlaceName } from "./OverviewPlaceTables";
 import { OverviewReviewing } from "./OverviewReviewing";
 import { Tool, YearOfType } from "./WorkOverview";
 
@@ -64,8 +60,7 @@ export interface ChartDetailProps {
 
 /**
  * The detail of one chart of the overview, as the body of its level in the drawer: the period
- * switch, the chart large with the count of the period before, the same data by place, person or
- * type, the work behind it and the tools that it comes from. A card and one mark of a card
+ * switch, the chart large with the count of the period before, the work behind it and the tools that it comes from. A card and one mark of a card
  * open the same body with other data. A part without data is absent: it has no heading, no empty
  * state and no zero. No part scores or orders people.
  */
@@ -113,7 +108,6 @@ export function ChartDetail({ state, period, onPeriodChange, markLink, items }: 
 							<Chart chart={state.detail.chart} period={state.detail.period} markLink={markLink} />
 						</LevelBlock>
 					)}
-					<Breakdowns breakdowns={state.detail.breakdowns ?? []} markLink={markLink} />
 					{items}
 					{state.detail.sources !== undefined && state.detail.sources.length > 0 && (
 						<Sources sources={state.detail.sources} />
@@ -398,120 +392,7 @@ function BucketTable({ series, span, markLink }: BarsProps) {
 	);
 }
 
-const CUTS = {
-	place: { title: "By place", option: "Place" },
-	person: { title: "By person", option: "Person" },
-	type: { title: "By type", option: "Type" },
-} as const satisfies Record<ChartBreakdown["by"], { title: string; option: string }>;
-
-/** The same data by one other cut at a time. A cut without rows is no option. */
-function Breakdowns({
-	breakdowns,
-	markLink,
-}: {
-	breakdowns: readonly ChartBreakdown[];
-	markLink: MarkLinkOf | undefined;
-}) {
-	const cuts = breakdowns.filter(({ rows }) => rows.length > 0);
-	const [chosen, setChosen] = useState<ChartBreakdown["by"]>();
-	const cut = cuts.find(({ by }) => by === chosen) ?? cuts.at(0);
-	if (cut === undefined) {
-		return null;
-	}
-	return (
-		<LevelBlock
-			title={CUTS[cut.by].title}
-			count={cut.rows.length}
-			action={
-				cuts.length > 1 ? (
-					<SegmentedControl<ChartBreakdown["by"]>
-						aria-label="Show by"
-						value={cut.by}
-						onValueChange={(next) => {
-							if (next !== null) {
-								setChosen(next);
-							}
-						}}
-					>
-						{cuts.map(({ by }) => (
-							<SegmentedControlItem key={by} value={by}>
-								{CUTS[by].option}
-							</SegmentedControlItem>
-						))}
-					</SegmentedControl>
-				) : undefined
-			}
-		>
-			<ul className="divide-y text-sm">
-				{cut.by === "place" &&
-					cut.rows.map((row) => (
-						<Row key={row.key} row={row} link={markLink?.(row.patch)}>
-							<PlaceName reference={row.reference} />
-						</Row>
-					))}
-				{cut.by === "person" &&
-					cut.rows.map((row) => (
-						<Row key={row.key} row={row} link={markLink?.(row.patch)}>
-							<ItemReference to={row.person.reference} level="named" interactive={false} />
-						</Row>
-					))}
-				{cut.by === "type" &&
-					cut.rows.map((row) => (
-						<Row key={row.key} row={row} link={markLink?.(row.patch)}>
-							<TypeName provider={row.provider} kind={row.kind} label={row.label} />
-						</Row>
-					))}
-			</ul>
-		</LevelBlock>
-	);
-}
-
-function TypeName({ provider, kind, label }: { provider: string; kind: string; label: string }) {
-	const Icon = useWorkGlyph(kind, provider);
-	return (
-		<span className="inline-flex items-center gap-1.5">
-			<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-			{label}
-		</span>
-	);
-}
-
-function Row({
-	row,
-	link,
-	children,
-}: {
-	row: ChartBreakdown["rows"][number];
-	link: ReactElement | undefined;
-	children: ReactNode;
-}) {
-	const weeks = row.weeks ?? [];
-	return (
-		<li className="flex min-h-10 items-center justify-between gap-3 py-1.5">
-			<span className="min-w-0 font-medium wrap-anywhere">
-				<InlineLink tone="inherit" render={link}>
-					{children}
-				</InlineLink>
-			</span>
-			<span className="flex shrink-0 items-center gap-3 text-muted-foreground tabular-nums">
-				{weeks.length > 0 && (
-					<Spark
-						values={weeks}
-						label={`${formatNumber(weeks.length)} weeks, busiest ${formatNumber(Math.max(...weeks))}`}
-					/>
-				)}
-				{row.count !== undefined && (
-					<span>
-						{formatNumber(row.count)}
-						{row.noun !== undefined && ` ${row.count === 1 ? row.noun.one : row.noun.many}`}
-					</span>
-				)}
-			</span>
-		</li>
-	);
-}
-
-/** The tools that the numbers come from, each with its places in its own words and its last update. */
+/** The tools that the numbers come from, each with its last update. */
 function Sources({ sources }: { sources: readonly ChartSource[] }) {
 	return (
 		<LevelBlock title="Data from">
@@ -526,15 +407,11 @@ function Sources({ sources }: { sources: readonly ChartSource[] }) {
 
 function Source({ source }: { source: ChartSource }) {
 	const Icon = useWorkGlyph("tool", source.provider);
-	const places = (source.places ?? [])
-		.map(({ count, noun }) => `${formatNumber(count)} ${count === 1 ? noun.one : noun.many}`)
-		.join(" · ");
 	return (
 		<li className="flex min-h-10 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5">
 			<span className="flex min-w-0 items-center gap-1.5 font-medium">
 				<Icon aria-hidden className="size-4 shrink-0" />
 				{byProvider.get(source.provider)?.name ?? source.provider}
-				{places !== "" && <span className="font-normal text-muted-foreground">{places}</span>}
 			</span>
 			{source.updatedAt !== undefined && (
 				<span className="shrink-0 text-muted-foreground">

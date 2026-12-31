@@ -12,7 +12,6 @@ import {
 import type { WorkSearch } from "@/areas/work/activity/activity-search";
 import { pageActivitySelection } from "@/areas/work/activity/activity-source";
 import type { ChartLevel } from "@/areas/work/chart-level";
-import { useActivityPeople } from "@/areas/work/hooks/use-activity";
 import {
 	countedTypes,
 	requestTypesOf,
@@ -73,14 +72,6 @@ export function useChartDetail({
 		enabled: readsSummary,
 		gcTime: 0,
 	});
-	const readsPeople = chart === "newcomers" && !own && !selection.hideCodeFilters;
-	const people = useActivityPeople({
-		workspaceSlug,
-		period,
-		team: search.team,
-		repo: selection.repo,
-		enabled: readsPeople,
-	});
 	// The open work and the time to merge are the workspace's: the reader's own page has neither.
 	const readsOpenWork = chart === "openRequests" && !own;
 	const readsFlows = chart === "flows" && !own;
@@ -106,7 +97,7 @@ export function useChartDetail({
 		return undefined;
 	}
 	const detailOf = (
-		reads: Pick<OverviewReads, "people" | "summary" | "openWork" | "flows" | "reviewing" | "years">,
+		reads: Pick<OverviewReads, "summary" | "openWork" | "flows" | "reviewing" | "years">,
 	) => {
 		const overview = overviewFromReads({
 			period: {
@@ -130,9 +121,6 @@ export function useChartDetail({
 		return panelState(summary, (data) =>
 			detailOf({ summary: countsOfSources(data, selection.otherSources) }),
 		);
-	}
-	if (readsPeople) {
-		return people.status === "ready" ? detailOf({ people: people.people }) : people;
 	}
 	// At most one of them has reads: the one that fills the chart.
 	const reads = [...openWork.reads, ...mergeTimes.reads, ...reviews.reads, ...years.reads];
