@@ -12,14 +12,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * Ends what a session wrote after a look at something that is erased. The row of the session keeps the time of such
@@ -32,9 +29,6 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class CopyEnds {
     /** A look that began before the erasure commits can still show the source. */
     private static final Duration OPEN_LOOKS = Duration.ofMinutes(5);
-
-    /** The items that one input names. A session stores each input, so a large collection takes several. */
-    private static final int MAX_ITEMS = 1_000;
 
     private final MentorRuntime runtime;
     private final SessionRecordRepository sessions;
@@ -129,35 +123,16 @@ class CopyEnds {
         if (session.getCopiesGoneFrom() != null) tell(session);
     }
 
-    /**
-     * Each time is new input. A session that heard the same time from an export can have looked at the source again before
-     * the erasure committed.
-     */
     private void tell(SessionRecord session) {
         var items = items(session);
-        if (items.length == 0) tell(session, List.of());
-        for (int from = 0; from < items.length; from += MAX_ITEMS)
-            tell(session, Arrays.asList(items).subList(from, Math.min(from + MAX_ITEMS, items.length)));
-    }
-
-    private void tell(SessionRecord session, List<Long> items) {
-        String id = UUID.randomUUID().toString();
-        var to = Objects.requireNonNull(session.getCopiesGoneTo());
-        var input = JsonNodeFactory.instance
-                .objectNode()
-                .put("kind", "uncopy")
-                .put("from", Objects.requireNonNull(session.getCopiesGoneFrom()).toString())
-                .put("to", to.toString());
-        if (!items.isEmpty()) {
-            var named = input.putArray("items");
-            for (long item : items) named.add(Long.toString(item));
-        }
-        try {
-            MentorOperations.tell(
-                    runtime.requireClient(), session.getWorkspaceId(), session.getAddress(), id, to, input);
-        } catch (ResponseStatusException failure) {
-            if (!MentorOperations.erased(failure)) throw failure;
-        }
+        SessionEnds.tell(
+                runtime,
+                session.getWorkspaceId(),
+                session.getAddress(),
+                SessionEnds.uncopy(
+                        Objects.requireNonNull(session.getCopiesGoneFrom()),
+                        Objects.requireNonNull(session.getCopiesGoneTo()),
+                        items.length == 0 ? null : Arrays.asList(items)));
     }
 
     /** The items in the row, or none for every look. */

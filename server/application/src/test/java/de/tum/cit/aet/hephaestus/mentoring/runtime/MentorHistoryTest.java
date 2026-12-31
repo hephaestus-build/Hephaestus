@@ -16,10 +16,18 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorHistory.EraseSession;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.DeleteAgain;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionSubject;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
+import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -30,6 +38,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
@@ -40,20 +49,21 @@ class MentorHistoryTest {
     private final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
     private final ExportSources exports = mock(ExportSources.class);
     private final EventPublicationStore publications = mock(EventPublicationStore.class);
+    private final CopyEnds copies = new CopyEnds(
+            new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
+            sessions,
+            owners,
+            exports,
+            mock(TransactionTemplate.class),
+            Clock.systemUTC());
     private final MentorHistory history = new MentorHistory(
             mock(MentorAbsorption.class),
             new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
             sessions,
             owners,
             events,
-            new CopyEnds(
-                    new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
-                    sessions,
-                    owners,
-                    exports,
-                    mock(TransactionTemplate.class),
-                    Clock.systemUTC()),
-            publications);
+            copies,
+            new OpenEnds(new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)), publications, copies));
     private final JsonMapper json = new JsonMapper();
 
     @BeforeEach
@@ -194,8 +204,45 @@ class MentorHistoryTest {
         when(sessions.copiesGone(7)).thenReturn("");
         assertThat(history.sections(7, json).getFirst().value().size()).isOne();
 
-        // A tool is disconnected, and a Mentor has not heard of it.
-        when(publications.hasOpen(eq(11L), any())).thenReturn(false, true);
+        // A tool is disconnected while the pages are read, and the Mentor has not heard of it.
+        when(publications.open(eq(11L), any()))
+                .thenReturn(Map.of())
+                .thenReturn(Map.of(UUID.randomUUID(), new ForgetTool(UUID.randomUUID(), 11, "T", Instant.EPOCH)));
         assertThatThrownBy(() -> history.sections(7, json)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    /** The runtime was away longer than a listener tries, so nobody tells the session any more. */
+    @Test
+    void shouldTellTheSessionWhatIsStillOpenAndThenExportIt() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        var rows = List.of(mentor(11, 7));
+        when(sessions.findByAccountIdOrderByAddress(7)).thenReturn(rows);
+        var left = new LinkedHashMap<UUID, Object>();
+        left.put(UUID.randomUUID(), new PersonWorkErased(UUID.randomUUID(), 11, Instant.EPOCH));
+        left.put(UUID.randomUUID(), new DeleteAgain(UUID.randomUUID(), 11, "mentor:11/8", "page", null, Instant.EPOCH));
+        left.put(UUID.randomUUID(), SessionSubject.erased(11, "mentor:11/7", "9"));
+        when(publications.open(eq(11L), any())).thenReturn(left);
+        when(runtime.post(eq("control"), anyLong(), any(), any(), any(), any()))
+                .thenReturn(
+                        json.readTree(
+                                "{\"ok\":true,\"value\":{\"state\":\"finished\",\"rows\":[[\"note:1\",{\"text\":\"Kept\"}]]}}"));
+        when(runtime.post(eq("event"), anyLong(), any(), any(), any(), any()))
+                .thenReturn(json.readTree("{\"ok\":false,\"reason\":\"unavailable\"}"));
+        assertThatThrownBy(() -> history.sections(7, json)).isInstanceOf(ResponseStatusException.class);
+        verify(runtime, never()).post(eq("control"), anyLong(), any(), any(), any(), any());
+
+        var told = new ArrayList<String>();
+        when(runtime.post(eq("event"), eq(11L), eq("session:mentor:11/7"), eq("system"), any(), any()))
+                .thenAnswer(call -> {
+                    told.add(call.<JsonNode>getArgument(5)
+                            .required("body")
+                            .required("kind")
+                            .asString());
+                    return json.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
+                });
+        assertThat(history.sections(7, json).getFirst().value().size()).isOne();
+        // What another Mentor must delete is not told here.
+        assertThat(told).containsExactly("uncopy", "erase");
     }
 }
