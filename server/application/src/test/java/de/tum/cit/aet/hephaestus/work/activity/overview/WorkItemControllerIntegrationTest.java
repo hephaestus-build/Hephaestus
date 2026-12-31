@@ -516,6 +516,10 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         monitors.delete(monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(space, one, shared.getNativeId())
                 .orElseThrow());
         assertThat(ids(workspace)).containsExactly(first);
+        assertThat(jdbc.queryForObject(
+                        "SELECT connection_id FROM item_source WHERE item_id=?", Long.class, Long.parseLong(first)))
+                .as("the connection that still reads the repository acts on the work")
+                .isEqualTo(two);
 
         // The work is deleted in the tool, so no connection shows it.
         jdbc.update("UPDATE issue SET deleted_at=now() WHERE id=?", work);

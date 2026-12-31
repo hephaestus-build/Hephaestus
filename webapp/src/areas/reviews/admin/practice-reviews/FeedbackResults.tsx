@@ -6,7 +6,6 @@ import {
 	emptyScope,
 	type RefIndex,
 } from "@/integrations/items/ladder";
-import { lowerFirst } from "./lineage-chain";
 
 import { cn } from "cn";
 import type { ReviewFeedback } from "@/api/types.gen";
@@ -30,6 +29,7 @@ import { TableCell } from "@/components/ui/table";
 import { useNow } from "@/hooks/use-now";
 import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
 import { formatDayTime } from "@/lib/dates";
+import { lowerFirst } from "@/lib/text";
 
 import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";

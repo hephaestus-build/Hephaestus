@@ -6,7 +6,7 @@ import { useWorkGlyph } from "@/integrations/artwork";
 import { byProvider } from "@/integrations/registry";
 import { formatUtcShortDay } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
-import { andList } from "@/lib/text";
+import { andList, lowerFirst } from "@/lib/text";
 
 import type {
 	Noun,
@@ -42,7 +42,6 @@ const GAPS: Record<OverviewGap["reason"], (types: readonly string[]) => string> 
 };
 
 const counted = (count: number, { one, many }: Noun) => (count === 1 ? one : many);
-const lowerFirst = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 
 /**
  * One card per connected tool, each with the tool's own counts of the period: the first count
