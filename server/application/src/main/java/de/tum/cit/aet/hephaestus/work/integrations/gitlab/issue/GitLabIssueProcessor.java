@@ -204,8 +204,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         int number = attrs.iid();
         long nativeId = attrs.id();
         long repositoryId = context.project().getId();
-        long providerId = context.providerId();
-        if (hideConfidential(repositoryId, number, providerId, nativeId, parseGitLabTimestamp(attrs.updatedAt()))) {
+        if (hideConfidential(context, number, nativeId, parseGitLabTimestamp(attrs.updatedAt()))) {
             return true;
         }
         issueRepository
@@ -224,12 +223,12 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
      * an older version cannot bring it back. A later public version does.
      */
     private boolean hideConfidential(
-            long repositoryId, int number, long providerId, long nativeId, @Nullable Instant updatedAt) {
+            ProcessingContext context, int number, long nativeId, @Nullable Instant updatedAt) {
 
-        var issue = locked(repositoryId, number, nativeId).orElse(null);
+        var issue = locked(context, number, nativeId).orElse(null);
         if (issue == null
                 || issue.getNativeId() != nativeId
-                || issue.getProviderId() != providerId
+                || issue.getProviderId() != context.providerId()
                 || (updatedAt != null && ProviderStateVersion.isOlder(updatedAt, issue.getUpdatedAt()))
                 || (issue.isConfidential()
                         && (updatedAt == null || ProviderStateVersion.cannotReplace(updatedAt, issue.getUpdatedAt()))))
@@ -240,7 +239,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         store(issue);
         log.info(
                 "Tombstoned public snapshot of now-confidential issue: reason=confidential, repositoryId={}, iid={}",
-                repositoryId,
+                context.project().getId(),
                 number);
         return true;
     }
@@ -342,7 +341,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         // Serialize the version check with webhook writes of this issue.
 
         var row = data.confidential()
-                ? new Claim(locked(repository.getId(), issueNumber, nativeId), false)
+                ? new Claim(locked(context, issueNumber, nativeId), false)
                 : claim(context, issueNumber, nativeId);
         var issue = row.issue().orElse(null);
         if (issue == null) return new GitLabItemWrite.Skipped<>();
@@ -353,7 +352,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         }
         Instant updatedAt = ProviderStateVersion.atStoredPrecision(parseGitLabTimestamp(data.updatedAt()));
         if (data.confidential()) {
-            hideConfidential(repository.getId(), issueNumber, providerId, nativeId, updatedAt);
+            hideConfidential(context, issueNumber, nativeId, updatedAt);
             return new GitLabItemWrite.Skipped<>();
         }
         // A stored result also starts a read of the notes. Keep a hidden issue out of that path.
