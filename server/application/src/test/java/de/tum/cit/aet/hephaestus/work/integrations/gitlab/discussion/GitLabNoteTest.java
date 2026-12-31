@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
+import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -229,6 +230,17 @@ class GitLabNoteTest extends BaseUnitTest {
         storedNote(on, storedParent(on));
 
         assertThat(stored(deliver(on, EDITOR, null, null, null)).getBody()).isEqualTo("Original words");
+    }
+
+    /** Hephaestus finds its own reply by a mark in the words, so the mark must survive. */
+    @ParameterizedTest
+    @EnumSource
+    void shouldKeepTheMarkOfAReply(On on) {
+        String words = "Already running.\n"
+                + DeliveryKeys.replyMarker(DeliveryKeys.key(DeliveryKeys.Kind.REPLY, SCOPE_ID, "fixture"));
+        storedParent(on);
+
+        assertThat(stored(deliver(on, AUTHOR, AUTHOR, null, words)).getBody()).isEqualTo(words);
     }
 
     /** A webhook or a page that waited must not bring older words back. */
