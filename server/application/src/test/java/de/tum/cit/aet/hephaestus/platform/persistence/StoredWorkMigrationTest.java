@@ -251,6 +251,56 @@ class StoredWorkMigrationTest {
                 """)).containsExactly("9821|EXPIRED|t", "9822|READY|f");
     }
 
+    /**
+     * The upgrade deletes the earlier conversations and the step details of earlier reviews. The place of a sent Slack
+     * answer stays, so that an erasure can still delete the answer in Slack. The accounting of a call keeps its source.
+     */
+    @Test
+    void shouldLeaveNoWordOfAnEarlierConversationAndOnlyThePlacesOfItsAnswersAndItsCosts() throws Exception {
+        var database = stored("people", "results", "open-review", "conversation");
+        assertThat(column(database, naming("words 98979898")))
+                .containsExactlyInAnyOrder("conversation_entry", "conversation_turn", "review_job", "review_step");
+        assertThat(column(database, naming("98979898")))
+                .containsExactlyInAnyOrder(
+                        "agent_action",
+                        "agent_run",
+                        "conversation",
+                        "conversation_entry",
+                        "conversation_turn",
+                        "llm_usage_event",
+                        "mentor_check_in",
+                        "review_job",
+                        "review_step");
+
+        migrate(database);
+
+        assertThat(column(database, naming("words 98979898"))).isEmpty();
+        assertThat(column(database, naming("98979898")))
+                .containsExactlyInAnyOrder("agent_action", "feedback_copy_location", "llm_usage_event");
+        assertThat(column(database, """
+                SELECT concat_ws('|', person_account_id, locator) FROM feedback_copy_location WHERE locator LIKE '%98979898%'
+                """))
+                .containsExactly("9811|slack:T98979898/D98979898/103.1?question=00000000-0000-4000-8000-0d1098979898");
+        assertThat(column(database, """
+                SELECT source_id::text FROM llm_usage_event WHERE source_type = 'CONVERSATION_TURN'
+                """)).containsExactly("00000000-0000-4000-8000-0c0098979898");
+        assertThat(column(database, "SELECT words FROM learning_goal WHERE account_id = 9811"))
+                .containsExactly("Write smaller pull requests.");
+    }
+
+    /** Each table with a row that holds the text, in every schema that is not PostgreSQL's own. */
+    private static String naming(String text) {
+        return """
+                SELECT CASE n.nspname WHEN 'public' THEN '' ELSE n.nspname || '.' END || c.relname
+                FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE c.relkind = 'r' AND n.nspname NOT IN ('information_schema', 'pg_catalog', 'pg_toast')
+                    AND (xpath('/row/n/text()', query_to_xml(format(
+                        'SELECT count(*) AS n FROM %%I.%%I t WHERE t::text LIKE ''%%%%%s%%%%''', n.nspname, c.relname),
+                        false, true, '')))[1]::text <> '0'
+                ORDER BY 1
+                """.formatted(text);
+    }
+
     /** A build reads the old messages and publishes in one transaction, so the change set waits for it before it expires. */
     @Test
     void shouldExpireAnExportThatABuildPublishesWhileTheUpgradeWaits() throws Exception {

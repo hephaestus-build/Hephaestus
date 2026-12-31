@@ -49,7 +49,7 @@ class ResultRowsMigrationTest {
             SELECT to_jsonb(m)::text AS stored FROM review_item m
             UNION ALL SELECT to_jsonb(i)::text FROM review_item_copied_identity i
             UNION ALL SELECT to_jsonb(c)::text FROM person_evidence_copy c
-            UNION ALL SELECT tgname || ' ' || tgenabled FROM pg_trigger WHERE tgrelid = 'review_item'::regclass
+            UNION ALL SELECT tgname || ' ' || tgenabled::text FROM pg_trigger WHERE tgrelid = 'review_item'::regclass
             ORDER BY stored
             """;
 
@@ -133,6 +133,28 @@ class ResultRowsMigrationTest {
                 .containsExactly("t");
     }
 
+    /** The backup and the earlier release still know which old sandbox an erased person was in when the upgrade stops. */
+    @Test
+    void shouldKeepTheSandboxOfAnErasedReceiptUntilTheUpgradeThatStoppedGoesThrough() throws Exception {
+        var database = beforeTheDrop();
+        String receipt = "id='00000000-0000-4000-8000-000000981791'";
+        String sandbox = "SELECT payload->>'sandboxId' FROM person_evidence_copy WHERE state='ERASED' AND " + receipt;
+        damaged(
+                database,
+                "UPDATE person_evidence_copy SET workspace_id=981799, state='ERASED',"
+                        + " payload='{\"sandboxId\": \"00000000-0000-4000-8000-000000981795\"}' WHERE " + receipt);
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThatThrownBy(() -> migrate(database)).hasStackTraceContaining("1 receipts are in another workspace");
+            assertThat(column(database, sandbox)).containsExactly("00000000-0000-4000-8000-000000981795");
+        }
+
+        damaged(database, "UPDATE person_evidence_copy SET workspace_id=981700 WHERE " + receipt);
+        migrate(database);
+        assertThat(column(database, "SELECT to_regclass('public.person_evidence_copy') IS NULL"))
+                .containsExactly("t");
+    }
+
     /**
      * An erasure can be open at the upgrade. The drop takes its frozen jobs, so before its next pass a result must stay
      * held by its own frozen row, or by the erased person whom the copy names.
@@ -186,6 +208,7 @@ class ResultRowsMigrationTest {
                         copiedWrong(OLD_REVIEW, "detail #- '{custody,sourceJobIds,1}'"),
                         personCopiedWrong(OLD_REVIEW, "writer", "NEW.subject := 'lost'"),
                         personCopiedWrong(OLD_REVIEW, "named", "NEW.only_named := true"),
+                        personCopiedWrong(OLD_REVIEW, "writer", "NEW.only_named := true"),
                         // One receipt says no and one says yes, so the item says yes.
                         personCopiedWrong(OLD_REVIEW, "both", "NEW.made_change := false"),
                         personCopiedWrong(OLD_REVIEW, "named", "NEW.made_change := NULL"),

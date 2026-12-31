@@ -15,14 +15,17 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -41,9 +44,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -94,6 +99,9 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
 
     @Autowired
     private ObjectMapper mapper;
+
+    @Autowired
+    private RuntimeClient runtime;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -338,6 +346,94 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
 
         assertThat(read(exportId, teammate).getStatus()).isEqualTo(AccountExport.Status.READY);
         assertThat(payload(exportId, teammate)).contains(OWN).doesNotContain(DERIVED, PIECE);
+    }
+
+    /**
+     * The teammate's Mentor can repeat the erased person's work. While the runtime cannot hear of the erasure, the export
+     * is refused or leaves the answer out.
+     */
+    @ParameterizedTest
+    @EnumSource(Active.class)
+    void shouldNotExportWhatAMentorRepeatsWhileTheErasureIsStopped(Active state) {
+        workOfTheErasedPerson();
+        var sessions = new SessionStores(runtime, mapper);
+        sessions.saidNow(workspace.getId(), teammate);
+        personData.preview(administrator, null, List.of(erased));
+        assertThat(currentExport())
+                .as("a preview erases nothing")
+                .contains(SessionStores.REPEATED, SessionStores.UNRELATED);
+
+        sessions.pause(true);
+        UUID request = admit();
+        if (state == Active.FAILED) fail(request);
+
+        assertThat(currentExport()).doesNotContain(SessionStores.REPEATED);
+
+        sessions.pause(false);
+        if (state == Active.FAILED) personData.requestErasure(request, administrator, true, false);
+        personData.run(request);
+        assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(sessions.of(workspace.getId(), teammate)).containsExactly(SessionStores.UNRELATED);
+        assertThat(currentExport()).contains(SessionStores.UNRELATED).doesNotContain(SessionStores.REPEATED);
+    }
+
+    /**
+     * No reader has feedback, so only their Mentor can carry the erased person's words. A Mentor that looked at nothing
+     * loses its export too, because the admission does not wait for the runtime to tell the two apart.
+     */
+    @Test
+    void shouldExpireTheReadyExportsOfTheWorkspaceAtTheAdmissionWhenTheRuntimeIsAway() {
+        workOfTheErasedPerson();
+        var sessions = new SessionStores(runtime, mapper);
+        long reader = member(workspace, "export-pending-reader");
+        long quiet = member(workspace, "export-pending-quiet");
+        var owner = persistUser("export-pending-elsewhere");
+        var other = createWorkspace("export-elsewhere", "Elsewhere", "export-elsewhere-org", AccountType.ORG, owner);
+        long outsider = member(other, "export-pending-outsider");
+        sessions.saidNow(workspace.getId(), reader);
+        sessions.saidNothingOfASource(workspace.getId(), quiet);
+        sessions.saidNow(other.getId(), outsider);
+        long ofReader = readyExport(reader);
+        long ofQuiet = readyExport(quiet);
+        long ofOutsider = readyExport(outsider);
+
+        sessions.pause(true);
+        admit();
+
+        assertExpired(ofReader, reader);
+        assertExpired(ofQuiet, quiet);
+        assertThat(read(ofOutsider, outsider).getStatus()).isEqualTo(AccountExport.Status.READY);
+    }
+
+    private long member(Workspace of, String login) {
+        var user = persistUser(login);
+        ensureMembership(of, user, Membership.WorkspaceRole.MEMBER);
+        return accountId(user);
+    }
+
+    /** The erased person worked in this workspace before the Mentors looked. */
+    private void workOfTheErasedPerson() {
+        jdbc.update(
+                "INSERT INTO activity_event(id,event_key,event_type,occurred_at,workspace_id,actor_id,target_type,"
+                        + "target_id,ingested_at) SELECT gen_random_uuid(),'export-pending-work','PULL_REQUEST_OPENED',?,?,"
+                        + "id,'pull_request',56221,now() FROM \"user\" WHERE provider_id=? AND native_id=5622",
+                Timestamp.from(AT),
+                workspace.getId(),
+                erased.providerId());
+    }
+
+    /** The file, or nothing when the export is refused for now. */
+    private String currentExport() {
+        try {
+            return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
+                        ownerScope.ofJob(teammate);
+                        return runner.render(new Current(teammate), null);
+                    }))
+                    .toString();
+        } catch (ResponseStatusException refused) {
+            assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+            return "";
+        }
     }
 
     /** The administrator's erasure as the service admits it, without running a step. */
