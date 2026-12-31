@@ -113,7 +113,9 @@ export function AddRepositoryConnection({
 			</>
 		);
 	}
-	const serverUrl = instanceTools.data?.available.find((provider) => provider.kind === kind)?.setupUrl;
+	const serverUrl = instanceTools.data?.available.find(
+		(provider) => provider.kind === kind,
+	)?.setupUrl;
 	const missing = <MissingConnection workspaceSlug={workspaceSlug} header={header} />;
 	if (!offer || kind !== "GITLAB" || !hasText(serverUrl)) {
 		return missing;

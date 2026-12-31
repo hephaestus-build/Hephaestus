@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccounts;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
@@ -66,6 +67,9 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceProviderAccounts accounts;
+
+    @Autowired
+    private ConnectionProvisioning connect;
 
     @Autowired
     private BeanFactory beans;

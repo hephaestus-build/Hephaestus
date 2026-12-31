@@ -14,7 +14,6 @@ Then connect the GitLab group with `POST /workspaces/{workspaceSlug}/connections
 | `serverUrl`, `repositorySelection`, `selectedProjectIds` | The same names                    |
 
 The people of the group join only after a workspace admin allows it for this connection.
-For GitHub, connect the GitHub App. A new connection cannot use a GitHub token.
 
 `GET /tools` replaces `GET /workspaces/providers`:
 
