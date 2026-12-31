@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.operations.evaluation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationClockStep;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
@@ -40,12 +38,6 @@ class EvaluationDisabledIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountRepository accounts;
-
-    @Autowired
-    private IdentityRepository identities;
-
-    @Autowired
-    private IdentityProviderRepository providers;
 
     @Autowired
     private WorkspaceRepository workspaces;
