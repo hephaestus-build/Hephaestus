@@ -43,8 +43,8 @@ This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decisio
    Enforced by: `WorkItemControllerIntegrationTest#shouldRefuseWorkToAnonymousReadersAndToPeopleOutsideTheWorkspace`.
 2. **Counts, never a score.** **Contributions** adds pull requests opened, pull requests reviewed and issues opened. Each reviewed pull request counts once. No count has a weight, and no other total exists. Reviews of one's own work and bots never count. An outcome counts for the author. The event itself names the person who merged or closed the work, if the provider named them.
    Enforced by: `WorkItemControllerIntegrationTest#shouldCountEachPieceOfWorkOnceInTheOverviewOfTwoConnections`, `#shouldTellEachActOnGitHubWorkOnceAndNoneThatWasNotSentOrIsNoReview` (one's own review) and `#shouldCreditAMergeAndACloseToWhoeverDidThemAndToNobodyIfTheToolDoesNotSay`.
-3. **Every count opens its list,** and the list follows the rules of its count. Charts are weekly, never a daily calendar.
-   Enforced by: `WorkItemControllerIntegrationTest#shouldListExactlyTheItemsThatItsActivityCounts`. Weekly only: not enforced. Review catches a daily series in a DTO.
+3. **Every count opens its list,** and the list follows the rules of its count.
+   Enforced by: `WorkItemControllerIntegrationTest#shouldListExactlyTheItemsThatItsActivityCounts`.
 4. **People sort by a count.** The default is **Contributions**, most first, and a tie keeps name order. A sorted table shows positions by standard competition ranking (1, 2, 2, 4) from the shown counts. A name search does not renumber.
    Enforced by: `people-positions.test.ts` and `activity-people-rows.test.ts`.
 5. **Active weeks is a figure, never a sort key or a position.**
