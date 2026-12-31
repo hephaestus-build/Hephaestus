@@ -182,6 +182,23 @@ public final class ToolRows {
         });
     }
 
+    /** The tool no longer names {@code reader} to {@code connection}. */
+    public void lose(Tool tool, long workspace, long connection, long repository, User reader) {
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                workspace,
+                bound -> bound.update(
+                        """
+                DELETE FROM %1$s WHERE reader_native_id = ? AND %2$s = (SELECT c.id FROM %3$s c JOIN %4$s r
+                    ON r.provider_id = c.provider_id AND r.native_id = c.native_id
+                    WHERE c.workspace_id = ? AND c.connection_id = ? AND r.id = ?)
+                """.formatted(tool.access, tool.key, tool.connected, tool.repository),
+                        reader.getNativeId(),
+                        workspace,
+                        connection,
+                        repository));
+    }
+
     /** The tables with who can open a repository. */
     public enum Tool {
         GITHUB(
