@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkActivity.Latest;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemRowRepository.Filter;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO.WorkCountBeforeDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO.IncompleteToolDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO.WorkCountGroupDTO;
@@ -23,6 +21,8 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkDurationsDTO.Wor
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
+import de.tum.cit.aet.hephaestus.work.api.WorkCountDTO;
+import de.tum.cit.aet.hephaestus.work.api.WorkCountDTO.WorkCountBeforeDTO;
 import de.tum.cit.aet.hephaestus.work.people.PeopleService;
 import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader.History;
 import de.tum.cit.aet.hephaestus.work.workspace.MemberWorkSources;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -185,7 +184,7 @@ public class WorkReads {
         boolean one = query.all("type").size() == 1;
         boolean counted = one || by.contains("type");
         // A day or a week has no equal one inside the period before.
-        var earlier = dated ? null : previous(query, by.contains("stage"));
+        var earlier = dated ? null : query.previous(by.contains("stage"));
         return query.ofActivity()
                 ? happened(workspaceId, act, query, earlier, by, one, counted)
                 : stored(workspaceId, act, query, earlier, by, one, counted);
@@ -292,14 +291,13 @@ public class WorkReads {
                             boolean numbered = counted && knows.test(type);
                             return new WorkCountGroupDTO(
                                     group.by(),
-                                    narrowed(query, group.by()).text(),
+                                    query.narrowed(group.by()).text(),
                                     numbered ? group.count() : null,
                                     !numbered || earlier == null || group.before() == null || !compares.test(type)
                                             ? null
                                             : new WorkCountBeforeDTO(
                                                     group.before(),
-                                                    narrowed(earlier, group.by())
-                                                            .text()),
+                                                    earlier.narrowed(group.by()).text()),
                                     group.at(),
                                     numbered && !dated ? group.weeks() : null,
                                     numbered && !dated ? group.days() : null,
@@ -368,13 +366,13 @@ public class WorkReads {
                             var value = named(group.by());
                             return new WorkCountGroupDTO(
                                     value,
-                                    narrowed(query, value).text(),
+                                    query.narrowed(value).text(),
                                     counted && named ? group.count() : null,
                                     !counted || !named || earlier == null || group.before() == null
                                             ? null
                                             : new WorkCountBeforeDTO(
                                                     group.before(),
-                                                    narrowed(earlier, value).text()),
+                                                    earlier.narrowed(value).text()),
                                     group.latest().isEmpty()
                                             ? null
                                             : group.latest().getFirst().at(),
@@ -449,9 +447,7 @@ public class WorkReads {
                                             ? null
                                             : new WorkQuartilesDTO(group.lower(), group.upper()),
                                     new WorkCountDTO(
-                                            group.count(),
-                                            narrowed(query, value).text(),
-                                            null));
+                                            group.count(), query.narrowed(value).text(), null));
                         })
                         .toList());
     }
@@ -476,49 +472,10 @@ public class WorkReads {
         return value;
     }
 
-    /** The question of one group: the list takes it and gives exactly the counted items. */
-    private static WorkItemQuery narrowed(WorkItemQuery query, Map<String, String> by) {
-        var result = query;
-        for (var entry : by.entrySet()) {
-            switch (entry.getKey()) {
-                case "day" -> {
-                    var day = LocalDate.parse(entry.getValue());
-                    result = result.with("from", day.toString())
-                            .with("to", day.plusDays(1).toString());
-                }
-                case "week" -> {
-                    // The period can begin or end inside the week.
-                    var monday = LocalDate.parse(entry.getValue());
-                    var from = query.day("from");
-                    var to = query.day("to");
-                    result = result.with("from", (monday.isBefore(from) ? from : monday).toString())
-                            .with("to", (monday.plusDays(7).isAfter(to) ? to : monday.plusDays(7)).toString());
-                }
-                case "person" -> {
-                    result = result.with("person", entry.getValue());
-                    if (!query.ofActivity())
-                        result = result.with("role", Objects.requireNonNullElse(query.get("role"), "author"));
-                }
-                default -> result = result.with(entry.getKey(), entry.getValue());
-            }
-        }
-        return result;
-    }
-
-    /**
-     * The period of equal length before the asked one. Null without a period, and for the latest recorded change of
-     * stored work: a later change moved it, so what changed in an earlier period is not known.
-     */
-    private static @Nullable WorkItemQuery previous(WorkItemQuery query, boolean staged) {
-        if (!query.has("from") || (!query.ofActivity() && !query.has("stage") && !staged)) return null;
-        var from = query.day("from");
-        return query.with("from", from.minusDays(query.days()).toString()).with("to", from.toString());
-    }
-
     /** The history of a tool since the asked period, or since the equal one before. */
     public History history(
             long workspaceId, long accountId, IntegrationKind tool, WorkItemQuery query, boolean before) {
-        var earlier = before ? previous(query, false) : query;
+        var earlier = before ? query.previous(false) : query;
         return activity.historySince(
                 workspaceId, accountId, tool, Objects.requireNonNull(earlier).start());
     }

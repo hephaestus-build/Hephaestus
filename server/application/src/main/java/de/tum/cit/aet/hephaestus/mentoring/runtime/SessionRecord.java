@@ -56,4 +56,7 @@ public class SessionRecord {
 
     @Column(nullable = false)
     private Instant createdAt;
+
+    /** When the oldest text that the session must still remove was due. Null means that nothing waits. */
+    private @Nullable Instant retentionDue;
 }

@@ -369,7 +369,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
                 reviews,
                 assignments,
                 reviewItems,
-                items,
+                jdbcTemplate,
                 practiceResultRepository,
                 workspace.getId(),
                 practice,

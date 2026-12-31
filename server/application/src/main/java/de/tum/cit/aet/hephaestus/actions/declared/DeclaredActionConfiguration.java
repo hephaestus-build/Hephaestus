@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import tools.jackson.databind.ObjectMapper;
@@ -18,21 +19,30 @@ import tools.jackson.databind.ObjectMapper;
 @Configuration(proxyBeanMethods = false)
 class DeclaredActionConfiguration {
 
+    @Bean
+    DeclaredActionCatalog declaredActionCatalog(List<ToolActions> tools) {
+        return new DeclaredActionCatalog(tools);
+    }
+
     /**
+     * Runs when every bean exists, and still stops the start.
+     *
      * @param adapters the outbox adapters that are beans themselves. A server role without the outbox has none, and
      *     there no declaration is checked against them
      */
     @Bean
-    DeclaredActionCatalog declaredActionCatalog(
-            List<ToolActions> tools, ObjectProvider<ActionAdapter> adapters, Connections connections) {
-        Set<ActionName> carried = adapters.stream()
-                .map(adapter -> new ActionName(adapter.kind().name()))
-                .collect(Collectors.toSet());
-        var installed = connections.tools();
-        return new DeclaredActionCatalog(tools, carried, tool -> {
-            var connectable = installed.get(tool.path());
-            return !carried.isEmpty() && connectable != null && connectable.turnedOn();
-        });
+    SmartInitializingSingleton declaredActionAdaptersCheck(
+            DeclaredActionCatalog catalog, ObjectProvider<ActionAdapter> adapters, Connections connections) {
+        return () -> {
+            Set<ActionName> carried = adapters.stream()
+                    .map(adapter -> new ActionName(adapter.kind().name()))
+                    .collect(Collectors.toSet());
+            var installed = connections.tools();
+            catalog.requireAdapters(carried, tool -> {
+                var connectable = installed.get(tool.path());
+                return !carried.isEmpty() && connectable != null && connectable.turnedOn();
+            });
+        };
     }
 
     @Bean

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -137,7 +138,8 @@ class RuntimeStarts {
         Optional<JsonNode> body;
         try {
             body = authority.held(workspace, run, held -> {
-                if (!transactions.maintenanceBarrierLifted() || !stop.holdOff()) return Optional.empty();
+                var startsAt = transactions.maintenanceBarrierLifted() ? stop.holdOff() : Optional.<Instant>empty();
+                if (startsAt.isEmpty()) return Optional.empty();
                 held.active();
                 var review = held.review();
                 require(
@@ -155,7 +157,7 @@ class RuntimeStarts {
                         evidence.permits(
                                 held.access(), review.getId(), run, Objects.requireNonNull(review.getRuntimePin())),
                         "denied");
-                require(review.start(clock.instant()), "stale");
+                require(review.start(startsAt.get()), "stale");
                 return Optional.of(bodies.of(held, Objects.requireNonNull(review.getRuntimePin())));
             });
         } catch (IllegalArgumentException refused) {

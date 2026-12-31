@@ -210,7 +210,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         assertThat(authorization.authorized(
                         result.facts(), new HistoryCustody(false, false, List.of(), List.of(), List.of()), purpose))
                 .isFalse();
-        when(removals.held(Removals.Held.RESULT, Set.of(result.getId()))).thenReturn(Set.of(result.getId()));
+        when(removals.held(Removals.Held.RESULT, List.of(result.getId()))).thenReturn(Set.of(result.getId()));
         assertThat(authorization.authorized(result.facts(), receipt(List.of()), purpose))
                 .isFalse();
     }

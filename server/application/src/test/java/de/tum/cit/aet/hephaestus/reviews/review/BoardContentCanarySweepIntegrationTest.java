@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -74,6 +76,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ReflectionUtils;
@@ -245,7 +248,19 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/connections/{connectionId}/repositories/available", "A repository name; no review content."),
             Map.entry(
                     W + "/connections/{connectionId}/repositories/{nativeId}",
-                    "The name and state of a repository; no review content."));
+                    "The name and state of a repository; no review content."),
+            Map.entry(
+                    W + "/work/slack/channels/{channelId}/members",
+                    "SlackChannelMembersDTO: people of the workspace; no review content."),
+            Map.entry(
+                    W + "/work/slack/threads/{itemId}/messages",
+                    "Slack messages. It refuses the items of every other tool, as the probed route of the thread does."),
+            Map.entry(
+                    W + "/conversation/entries/{entryId}/thread",
+                    "The caller's own Mentor session, addressed by their account. No session runs here."),
+            Map.entry(
+                    W + "/conversations/search",
+                    "The caller's own Mentor session, addressed by their account. No session runs here."));
 
     /**
      * Probed GET routes that serve no review content, by path below the API prefix, with the reason. The sweep still
@@ -314,13 +329,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/work/outline/documents/{itemId}/comparison",
                     "Two Outline revisions require an admitted document."),
             Map.entry(W + "/work/slack/channels", "SlackChannelDTO: names and sync state of Slack channels."),
-            Map.entry(
-                    W + "/work/slack/channels/{channelId}/members", "SlackChannelMembersDTO: people of the workspace."),
             Map.entry(W + "/work/slack/threads", "Slack threads that the member may list; no board is one."),
             Map.entry(
                     W + "/work/slack/threads/{itemId}",
                     "Refuses the items of every other tool; the shared item route is probed."),
-            Map.entry(W + "/work/slack/threads/{itemId}/messages", "Refuses the items of every other tool."),
             Map.entry(W + "/work/sources", "Tool names for the current member."),
             Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
             Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),
@@ -421,6 +433,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private WebTestClient client;
 
     @Autowired
+    private OpenWork openWork;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -481,6 +496,14 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
 
     @Autowired
     private ReviewAdmissionData admissions;
+
+    /** No tool answers here. With every item open, a route that misses another check shows its content. */
+    @BeforeEach
+    void letEveryToolOpenItsWork() {
+        doReturn(true)
+                .when(AopTestUtils.<OpenWork>getUltimateTargetObject(openWork))
+                .opens(anyLong(), any(), anyLong());
+    }
 
     /** Only a sandbox's write asks for its job's owner, and no sandbox runs here. */
     @BeforeEach
@@ -845,8 +868,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         List<String> names = new ArrayList<>();
         for (var parameter : route.handler().getMethodParameters()) {
             var param = parameter.getParameterAnnotation(RequestParam.class);
-            if (param == null || !param.required() || !ValueConstants.DEFAULT_NONE.equals(param.defaultValue()))
-                continue;
+            // Spring also reads a parameter whose type is nullable as optional.
+            if (param == null
+                    || parameter.isOptional()
+                    || !param.required()
+                    || !ValueConstants.DEFAULT_NONE.equals(param.defaultValue())) continue;
             String name = param.name().isEmpty() ? param.value() : param.name();
             // A map without a name takes every parameter of the request. With a name it is one required parameter.
             if (name.isEmpty() && Map.class.isAssignableFrom(parameter.getParameterType())) continue;
@@ -964,7 +990,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "trialId",
                     "pairingId",
                     "versionId",
-                    "comparisonId")) sample.put(name, uuid);
+                    "comparisonId",
+                    "caseId",
+                    "version",
+                    "practiceVersion")) sample.put(name, uuid);
+            sample.put("workflow", "s");
             sample.put("itemId", "1");
             sample.put("review", uuid);
             sample.put("run", uuid);
@@ -1102,7 +1132,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
         for (long reader : List.of(member, removed)) identity(reader);
         var standing = standing(course, plain, scenario);
-        answer(ws, plain, TWIN);
         memberships.leave(ws, removed);
 
         String group = "canary-group";
@@ -1158,6 +1187,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         shared.put(
                 "callId", RunCallFixtures.answered(ws, review.reviewId(), BOARD).toString());
         shared.put("comparisonId", UUID.randomUUID().toString());
+        shared.put("caseId", UUID.randomUUID().toString());
+        shared.put("version", review.versionId().toString());
+        shared.put("practiceVersion", review.versionId().toString());
+        shared.put("workflow", scenario.practice().getSlug());
         shared.put("from", UUID.randomUUID().toString());
         shared.put("to", UUID.randomUUID().toString());
         shared.put("url", standing.url());

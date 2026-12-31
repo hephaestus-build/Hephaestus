@@ -68,7 +68,6 @@ import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -1315,21 +1314,6 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(providerEvents.store(List.of(arrival)))
                 .as("a late redelivery also stays deduplicated")
                 .isZero();
-    }
-
-    private long relinkAndAskAnotherQuestion() {
-        User user = persistUser("next-dm-owner");
-        ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
-        long next = accountId(user);
-        when(identities.resolveActiveAccountId(workspace.getId(), TEAM, SLACK_USER))
-                .thenReturn(Optional.of(next));
-        service.handleDm(
-                TEAM,
-                CHANNEL,
-                SLACK_USER,
-                new SlackConversationService.DirectMessage("Second question", "200.1", "200.1"),
-                EventSteps.untracked());
-        return next;
     }
 
     @Test

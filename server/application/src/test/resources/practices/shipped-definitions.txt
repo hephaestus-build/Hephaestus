@@ -1,7 +1,7 @@
 scope-one-reviewable-change 0 review-ready-work 0 scm.pull_request a3fc14922b452f6fb2fcb0c7bf2cb59d7207f56d408e2551259d2885a9f45ee5
 describe-what-and-why 0 review-ready-work 1 scm.pull_request cfea4139a8669780e2db20edc8210065f787137d8bea8f67e9009571fd41daa6
 states-how-to-verify-the-change 0 review-ready-work 2 scm.pull_request 6ecf79172f83552f96b63e13a6e4e3d1b076cf8361b97ff1b258183f3de04745
-ready-and-traceable-handoff 0 review-ready-work 3 scm.pull_request 4acd80111700000ee9adbdec6791faf1724aa1f1a6978904501c495b615f2b78
+ready-and-traceable-handoff 0 review-ready-work 3 scm.pull_request c4f96b285d27eb77787df3d5667fde555641c00650298e726883f69af75b8688
 commit-subjects-explain-each-change 0 review-ready-work 4 scm.pull_request 1d438295b759628d3df7eb4e21c9253e3a8c407fe52d4409ecf067547316f5b4
 honours-linked-issue-acceptance-criteria 0 review-ready-work 5 scm.pull_request 9a42e92ddfcd6d8477f82e943ebd628f451ef01eccc17a796f2f95c7c29c0a83
 engaging-with-inline-review-comments 1 acting-on-review-feedback 0 scm.pull_request 3d4ea603465d6376202b730f5e3f500ea594ae7b2a552aa808a1e9deab0d0f4f

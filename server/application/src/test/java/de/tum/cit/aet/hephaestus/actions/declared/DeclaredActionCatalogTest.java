@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.actions.declared;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -134,19 +135,14 @@ class DeclaredActionCatalogTest {
     @Test
     void shouldRequireAnOutboxAdapterForAnActionOfTheServerOnlyWhereTheToolIsOn() {
         var declaration = byServer("WORK_COMMENT");
+        var catalog = new DeclaredActionCatalog(List.of(tool(IntegrationKind.GITHUB, declaration)));
 
-        assertThatThrownBy(() -> new DeclaredActionCatalog(
-                        List.of(tool(IntegrationKind.GITHUB, declaration)), Set.of(), tool -> true))
+        assertThatThrownBy(() -> catalog.requireAdapters(Set.of(), tool -> true))
                 .hasMessageContaining("No outbox adapter carries out WORK_COMMENT of GITHUB");
-        assertThat(new DeclaredActionCatalog(
-                                List.of(tool(IntegrationKind.GITHUB, declaration)), Set.of(), tool -> false)
-                        .all())
-                .hasSize(1);
-        assertThat(new DeclaredActionCatalog(
-                                List.of(tool(IntegrationKind.GITHUB, declaration)),
-                                Set.of(new ActionName("WORK_COMMENT")),
-                                tool -> true)
-                        .kinds())
+        assertThatCode(() -> catalog.requireAdapters(Set.of(), tool -> false)).doesNotThrowAnyException();
+        assertThatCode(() -> catalog.requireAdapters(Set.of(new ActionName("WORK_COMMENT")), tool -> true))
+                .doesNotThrowAnyException();
+        assertThat(catalog.kinds())
                 .as("the server's own adapter carries the name, not the adapter of the declared actions")
                 .isEmpty();
     }
@@ -177,7 +173,9 @@ class DeclaredActionCatalogTest {
     }
 
     private static DeclaredActionCatalog catalog(Set<ActionName> carried, ToolActions... tools) {
-        return new DeclaredActionCatalog(List.of(tools), carried, tool -> true);
+        var catalog = new DeclaredActionCatalog(List.of(tools));
+        catalog.requireAdapters(carried, tool -> true);
+        return catalog;
     }
 
     private static ActionDeclaration proposed(String name, Proof proof, Change change) {

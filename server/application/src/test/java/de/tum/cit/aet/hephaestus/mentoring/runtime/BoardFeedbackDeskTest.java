@@ -29,15 +29,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedBoardResult;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -83,7 +78,6 @@ class BoardFeedbackDeskTest {
     private final ConversationContextShare context = mock(ConversationContextShare.class);
     private final ReviewProducerPin reviews = mock(ReviewProducerPin.class);
     private final BoardReviewRequesters requesters = mock(BoardReviewRequesters.class);
-    private final ReviewSnapshotQuery snapshots = mock(ReviewSnapshotQuery.class);
     private final OpenBoardFeedback waiting = mock(OpenBoardFeedback.class);
     private final BoardFeedbackPort records = mock(BoardFeedbackPort.class);
     private final BoardFeedbackStore store = mock(BoardFeedbackStore.class);
@@ -99,7 +93,6 @@ class BoardFeedbackDeskTest {
             members,
             reviews,
             requesters,
-            snapshots,
             waiting,
             records,
             store,
@@ -138,12 +131,8 @@ class BoardFeedbackDeskTest {
     private void reviewed(UUID one, long requester, SealedBoardResult result) {
         when(requesters.requesterOf(WS, one))
                 .thenReturn(Optional.of(new BoardReviewRequesters.Requester(requester, true)));
-        when(reviews.holdBoardReview(WS, one)).thenReturn(Optional.of(new ReviewProducerPin.BoardReview(requester)));
-        when(snapshots.audienceFacts(WS, one))
-                .thenReturn(Optional.of(new ReviewSnapshotQuery.AudienceFacts(
-                        ReviewKind.ITEM,
-                        ReviewOrigin.REQUEST,
-                        new ItemRef(WS, ITEM, new ItemKind(ItemKind.CAPTURED_BOARD), BOARD, null))));
+        when(reviews.holdBoardReview(WS, one))
+                .thenReturn(Optional.of(new ReviewProducerPin.BoardReview(requester, BOARD)));
         when(sealed.forBoard(WS, BOARD, one)).thenReturn(List.of(result));
     }
 

@@ -102,9 +102,24 @@ class EmergencyStopReviewsIntegrationTest extends AbstractResultAdmissionIntegra
                 .isEqualTo(2);
     }
 
+    @Test
+    void shouldEndAReviewThatStartedAtTheTimeOfTheStop() {
+        var at = Instant.parse("2026-12-31T10:00:00.000001Z");
+        var same = running(scenario);
+        jdbc.update(
+                "UPDATE review SET checks = jsonb_set(checks, '{startedAt}', to_jsonb(CAST(? AS text))) WHERE id = ?",
+                at.toString(),
+                same.review().getId());
+        set(true, at);
+
+        emergency.endRunning();
+
+        assertThat(state(same.review().getId())).isEqualTo(tuple("CANCELLED", "EMERGENCY_STOP"));
+    }
+
     private ReviewAdmissionData.Pending running(Scenario of) {
         var pending = admissions.pending(of, Instant.now(), of.account().getId());
-        admissions.running(pending, 1);
+        admissions.running(pending);
         return pending;
     }
 

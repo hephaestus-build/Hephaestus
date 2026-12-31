@@ -6,9 +6,11 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.io.Serializable;
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
@@ -22,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "send_intent",
+        indexes = @Index(name = "idx_send_intent_settled_by", columnList = "settled_by"),
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_send_intent_key",
@@ -78,6 +81,13 @@ class SendIntent {
     @Column(name = "receipt", columnDefinition = "TEXT")
     private @Nullable String receipt;
 
+    /** The person who looked at the work when nobody could prove what a write did. */
+    @Column(name = "settled_by")
+    private @Nullable Long settledBy;
+
+    @Column(name = "settled_at")
+    private @Nullable Instant settledAt;
+
     SendIntent(
             long workspaceId,
             long itemId,
@@ -128,6 +138,11 @@ class SendIntent {
     void failed(String why) {
         state = Intent.State.FAILED;
         reason = why;
+    }
+
+    void settled(long person, Instant at) {
+        settledBy = person;
+        settledAt = at;
     }
 
     long itemId() {

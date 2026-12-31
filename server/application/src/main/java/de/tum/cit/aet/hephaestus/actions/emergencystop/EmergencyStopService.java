@@ -3,12 +3,13 @@ package de.tum.cit.aet.hephaestus.actions.emergencystop;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
+import de.tum.cit.aet.hephaestus.actions.silentmode.SilentModeService;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import java.time.Clock;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -29,10 +30,10 @@ public class EmergencyStopService implements EmergencyStop {
     private final EmergencyStopRepository repository;
     private final AccountIssuanceHolds accounts;
     private final AuditLog audit;
-    private final Clock clock;
+    private final SilentModeService silentMode;
 
     /** @param revision the value that a request to release the stop names; null while no row exists */
-    record State(
+    public record State(
             boolean on, @Nullable Instant lastOn, @Nullable UUID revision) {
         String tag() {
             return revision == null ? "none" : revision.toString();
@@ -47,38 +48,49 @@ public class EmergencyStopService implements EmergencyStop {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean holdOff() {
-        return !repository.shareEngaged().orElse(false);
+    public Optional<Instant> holdOff() {
+        // The time is read behind the lock, so it is later than each stop that was released.
+        return repository.shareEngaged().orElse(false) ? Optional.empty() : Optional.of(repository.now());
     }
 
     @Override
     @Transactional(readOnly = true)
     public @Nullable Instant lastOn() {
-        return current().lastOn();
+        return read().lastOn();
     }
 
     @Transactional(readOnly = true)
-    State current() {
+    public State current() {
+        return read();
+    }
+
+    private State read() {
         return repository
                 .find()
                 .map(row -> new State(row.isEngaged(), row.getStoppedAt(), row.getRevision()))
                 .orElse(new State(false, null, null));
     }
 
-    /** An admin stops the work of the instance. It needs no precondition, so a stale page can always do it. */
+    /**
+     * An admin stops the work of the instance. It needs no precondition, so a stale page can always do it. Silent mode
+     * goes on in the same transaction.
+     */
     @Transactional
-    State turnOn(long actor) {
+    public State turnOn(long actor) {
         lockActingAdmin(actor);
-        // The time is read behind the lock, so it is later than the start of each work that held the stop off.
+        // The next statement reads the time behind this lock, so it is not before the start of each work that held the
+        // stop off.
         var _ = repository.lock();
-        repository.turnOn(clock.instant());
+        repository.turnOn();
+        silentMode.turnOnWithEmergencyStop(actor);
         return changed(true, actor);
     }
 
+    /** Ends only the stop: silent mode stays on until an admin allows the sends again. */
     @Transactional
-    State turnOff(long actor, @Nullable EntityTagPrecondition precondition) {
+    public State turnOff(long actor, @Nullable EntityTagPrecondition precondition) {
         lockActingAdmin(actor);
-        var read = current();
+        var read = read();
         EntityTagPrecondition.requireExact(precondition, read.tag());
         if (read.revision() == null || repository.turnOff(read.revision()) == 0)
             throw new PreconditionFailedException();
@@ -88,7 +100,7 @@ public class EmergencyStopService implements EmergencyStop {
     private State changed(boolean on, long actor) {
         log.warn("Emergency stop {}: actor={}", on ? "ON — reviews, model calls and sends stop" : "OFF", actor);
         audit.adminAction(new AdminAction.EmergencyStopChanged(on));
-        return current();
+        return read();
     }
 
     /** The lock order of silent mode: the account of the admin before the row. */

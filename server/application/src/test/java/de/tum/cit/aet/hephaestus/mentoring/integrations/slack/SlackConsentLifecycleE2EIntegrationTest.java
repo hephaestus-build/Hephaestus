@@ -52,9 +52,11 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackPartic
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelConsentGate;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelContent;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngestService;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackLooks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackPersonErasureService;
@@ -64,7 +66,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInt
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.onboarding.SlackAppHomeService;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -291,13 +292,14 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 new SlackChannelErasure(
                         new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         mock(StoredEvents.class),
-                        threadRepository,
-                        threadRemoval,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
-                        modules,
-                        messageRepository,
-                        mock(SlackChannelMembers.class),
+                        new SlackChannelContent(
+                                threadRepository,
+                                threadRemoval,
+                                modules,
+                                messageRepository,
+                                mock(SlackChannelMembers.class)),
                         contextFence,
                         mock(ToolDisconnects.class),
                         event -> {},
@@ -317,8 +319,8 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 event -> {},
                 new SlackChannelJoinActions(actions, consentEventRepository, mapper),
                 new SlackConsentActions(actions, consentEventRepository, mapper));
-        SlackRetentionSweeper retention = mock(SlackRetentionSweeper.class);
-        when(retention.retentionWindow(workspaceId)).thenReturn(Duration.ofDays(30));
+        MessageHistory retention = mock(MessageHistory.class);
+        when(retention.retentionDays(workspaceId)).thenReturn(30);
         consentExecutor = ActionTestSupport.withAdapter(
                 context,
                 SlackConsentTestSupport.adapter(
@@ -348,8 +350,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                                 contextFence,
                                 event -> {},
                                 identityResolver,
-                                mock(SlackChannelConsentEventRepository.class),
-                                mock(ToolDisconnects.class)),
+                                mock(SlackLooks.class)),
                         removals,
                         identityResolver,
                         mock(SlackChannelMembers.class)),

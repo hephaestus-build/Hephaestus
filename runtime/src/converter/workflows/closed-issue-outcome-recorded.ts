@@ -13,9 +13,6 @@ export default (async (kit) => {
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
-		if (scope === "discussion" && stateOf(evidence[0]?.pages[0]) !== "CLOSED") {
-			break;
-		}
 		let cursor: string | undefined;
 		const seen = new Set<string>();
 		for (;;) {

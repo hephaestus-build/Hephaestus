@@ -145,8 +145,8 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
     public void removeCase(long workspaceId, UUID id, long itemId) {
         String key = EvidenceKeys.request(id, itemId);
         var requests = new ArrayList<>(List.of(key));
-        for (int part = 2; index.find(workspaceId, partKey(key, part)).isPresent(); part++)
-            requests.add(partKey(key, part));
+        for (int part = 2; index.find(workspaceId, EvidenceKeys.part(key, part)).isPresent(); part++)
+            requests.add(EvidenceKeys.part(key, part));
         index.retireRequests(workspaceId, requests);
     }
 
@@ -228,7 +228,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
             for (int at = EvidenceObjects.MAX_BYTES, part = 2; at < bytes.length; at += metadata.bytes(), part++)
                 putPart(
                         workspace,
-                        partKey(key, part),
+                        EvidenceKeys.part(key, part),
                         expires,
                         metadata,
                         Arrays.copyOfRange(bytes, at, Math.min(bytes.length, at + metadata.bytes())));
@@ -237,10 +237,6 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
             if (!index.publish(workspace, id, version)) throw new SecurityException();
             return pin;
         }
-    }
-
-    private static String partKey(String key, int part) {
-        return new CanonicalDigest().add("capture-part").add(key).addInt(part).hex();
     }
 
     /** Each object has its own row with the same people, sources and expiry, so an erasure finds all of them. */
@@ -272,7 +268,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
             all.writeBytes(storage().get(workspace, row.get().id(), version, metadata.bytes()));
             row = metadata.bytes() < EvidenceObjects.MAX_BYTES
                     ? Optional.empty()
-                    : index.find(workspace, partKey(key, part));
+                    : index.find(workspace, EvidenceKeys.part(key, part));
         }
         return all.toByteArray();
     }
@@ -283,6 +279,20 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
                 || !body.path("owner").equals(JSON.valueToTree(Map.of("kind", "run", "id", runId.toString())))
                 || !access.audience().equals(EvidenceQuery.text(body, "audience"))) throw new SecurityException();
         return use(access, reviewId, runId, body.path("pin"), work -> work.read(body.path("query")));
+    }
+
+    @Override
+    public List<SourceOperations.Unread> unread(
+            PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, String scope) {
+        return use(
+                access,
+                reviewId,
+                runId,
+                pin,
+                work -> work.snapshot().sections().stream()
+                        .filter(section -> section.scope().equals(scope))
+                        .flatMap(section -> section.unread().stream())
+                        .toList());
     }
 
     @Override

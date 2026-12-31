@@ -12,7 +12,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
-/** What a fact about a deleted message, conversation or record names. Facts of earlier releases stay in the journal. */
+/** What a fact about a deleted conversation names, and what a restore replays from it. */
 class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
 
     private static final PrivacyJournalKind KIND = PrivacyJournalKind.CONVERSATION_DELETED;
@@ -28,7 +28,7 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheFirstSafeRevisionInTheJournalAndRecoveryLog() {
+    void shouldKeepTheFirstSafeRevisionInTheRecoveryLog() {
         var kind = PrivacyJournalKind.ENTRY_DELETED;
         var refs = PrivacyJournalReferences.parse(mapper.readTree("""
                 {"workspaceId":3,"accountId":4,"entryId":"00000000-0000-4000-8000-000000000001","beforeRevision":2}
@@ -76,6 +76,22 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
             assertThatThrownBy(() ->
                             PrivacyJournalReferences.validate(kind, Map.of("recordId", ENTRY, "joinedIds", wrong)))
                     .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** A journal of an earlier release holds such facts, and a restore must still read them. */
+    @Test
+    void shouldReadTheErasedEntriesThatAFactOfAnEarlierReleaseNames() {
+        assertThat(parse("""
+                {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05.000006Z",
+                 "entryIds":["00000000-0000-4000-8000-000000000001"]}
+                """)).containsEntry("through", THROUGH).containsEntry("entryIds", List.of(ENTRY));
+    }
+
+    @Test
+    void shouldReadAFactFromTheLogsThatNamesNoEntries() {
+        assertThat(parse("""
+                {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05.000006Z"}
+                """)).doesNotContainKey("entryIds");
     }
 
     @Test

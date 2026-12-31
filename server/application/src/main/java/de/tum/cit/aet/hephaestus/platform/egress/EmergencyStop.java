@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.egress;
 
 import java.time.Instant;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -12,12 +13,13 @@ public interface EmergencyStop {
     boolean isOn();
 
     /**
-     * Whether work may start in the running transaction. A stop waits until that transaction ends, so it finds the work
-     * that starts here.
+     * The time at which work may start in the running transaction, or empty while the stop is on. A stop waits until
+     * that transaction ends, so it finds the work that starts here. The time comes from the database, as the time of a
+     * stop does: the clocks of two servers can differ.
      */
-    boolean holdOff();
+    Optional<Instant> holdOff();
 
-    /** When an admin stopped the instance last, also after the release. Work that started before this time ends. */
+    /** When an admin stopped the instance last, also after the release. Work that started at or before this time ends. */
     @Nullable
     Instant lastOn();
 }

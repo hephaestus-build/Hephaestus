@@ -205,6 +205,7 @@
   "work.reason.drain-immediate": "The server stopped work immediately.",
   "work.reason.duplicate-problem-key": "Two problems have the same identifier.",
   "work.reason.duty-quote-unverified": "The quoted requirement does not match the practice criteria.",
+  "work.reason.emergency-stop": "An administrator stopped Hephaestus before the review finished.",
   "work.reason.empty-after-sanitize": "No text remained after unsafe content was removed.",
   "work.reason.engine-changed": "Hephaestus was updated before the review finished.",
   "work.reason.evidence-not-read": "The review did not read a source that this practice needs.",

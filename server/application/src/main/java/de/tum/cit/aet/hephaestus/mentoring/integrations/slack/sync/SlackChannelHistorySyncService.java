@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackChann
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -125,7 +124,8 @@ public class SlackChannelHistorySyncService {
         // Only job progress is compared with the start time the database recorded.
         Instant readAt = monitoredChannelRepository.databaseNow();
         Instant now = clock.instant();
-        String retentionFloor = SlackTs.ofInstant(now.minus(Duration.ofDays(retentionWindowDays(workspaceId))));
+        String retentionFloor =
+                SlackTs.ofInstant(now.minus(SlackRetentionSweeper.retentionWindow(history, workspaceId)));
         List<SlackMonitoredChannel> channels = (waiting
                         ? monitoredChannelRepository.findWaiting(
                                 workspaceId, connection.connectionId(), connection.teamId(), startedAt)
@@ -532,11 +532,6 @@ public class SlackChannelHistorySyncService {
     }
 
     private record ReplySync(long ingested, boolean complete, boolean leftChannel) {}
-
-    private int retentionWindowDays(long workspaceId) {
-        int configured = history.retentionDays(workspaceId);
-        return Math.min(configured, SlackRetentionSweeper.MAX_RETENTION_DAYS);
-    }
 
     /**
      * One workspace's sync outcome. {@code failed} counts channels whose

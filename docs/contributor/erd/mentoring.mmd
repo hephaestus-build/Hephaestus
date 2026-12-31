@@ -28,73 +28,6 @@ erDiagram
         BOOLEAN cited "NOT NULL"
     }
 
-    Conversation {
-        UUID id PK,UK
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ last_activity_at "NOT NULL"
-        UUID parent_conversation_id FK
-        UUID parent_entry_id FK,UK
-        VARCHAR(32) slack_channel_id
-        VARCHAR(32) slack_team_id
-        VARCHAR(32) slack_user_id
-        BIGINT account_id FK,UK "NOT NULL"
-        BIGINT workspace_id FK,UK "NOT NULL"
-        TIMESTAMPTZ last_read_at
-        BIGINT scope_epoch "NOT NULL"
-        TIMESTAMPTZ cleared_through
-    }
-
-    ConversationEntry {
-        UUID id PK,UK
-        UUID conversation_id FK,UK "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ edited_at
-        VARCHAR(16) kind "NOT NULL"
-        JSONB payload
-        TIMESTAMPTZ redacted_at
-        VARCHAR(200) request_id
-        TEXT search_text "NOT NULL"
-        BIGINT seq UK "NOT NULL"
-        VARCHAR(32) slack_ts UK
-        VARCHAR(8) surface "NOT NULL"
-        TEXT text "NOT NULL"
-        UUID turn_id FK
-        VARCHAR(16) vote
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT account_id FK "NOT NULL"
-        UUID basis_id
-        INTEGER revision "NOT NULL"
-        VARCHAR(32) slack_post_channel_id
-        VARCHAR(32) slack_post_team_id
-    }
-
-    ConversationTurn {
-        UUID id PK,UK
-        JSONB admission
-        INTEGER attempt "NOT NULL"
-        UUID conversation_id FK "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TEXT error
-        TIMESTAMPTZ finished_at
-        VARCHAR(200) request_id UK "NOT NULL"
-        TIMESTAMPTZ started_at
-        VARCHAR(16) status "NOT NULL"
-        VARCHAR(8) surface "NOT NULL"
-        BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(500) page_context
-        VARCHAR(64) failed_call
-        INTEGER failed_call_status
-        VARCHAR(200) failure_cause
-        TIMESTAMPTZ queued_at "NOT NULL"
-        INTEGER tools_loads "NOT NULL"
-        UUID run_id FK,UK "NOT NULL"
-        BIGINT account_id FK "NOT NULL"
-        JSONB outline_context
-        UUID basis_id
-        UUID recorded_basis_id
-        BOOLEAN with_file "NOT NULL"
-    }
-
     Feedback {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -293,20 +226,6 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
     }
 
-    MentorCheckIn {
-        UUID id PK,UK
-        BIGINT account_id FK,UK "NOT NULL"
-        UUID request_id UK "NOT NULL"
-        UUID goal_id
-        VARCHAR(9) weekday "NOT NULL"
-        TIME local_time "NOT NULL"
-        VARCHAR(64) time_zone "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
-        BIGINT revision "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
-    }
-
     MentorContactSetting {
         BIGINT account_id PK,FK
         VARCHAR(16) initiative
@@ -368,15 +287,6 @@ erDiagram
         TIMESTAMPTZ quiet_until "NOT NULL"
     }
 
-    PersonalGoal {
-        BIGINT account_id PK,FK
-        UUID goal_id UK
-        VARCHAR(500) words
-        BIGINT revision "NOT NULL"
-        BIGINT workspace_id
-        BIGINT workspace_revision
-    }
-
     ProvenanceSigningKey {
         VARCHAR(64) kid PK
         TIMESTAMPTZ created_at "NOT NULL"
@@ -404,6 +314,7 @@ erDiagram
         ARRAY covers "NOT NULL"
         ARRAY depends_on "NOT NULL"
         BIGINT seen "NOT NULL"
+        ARRAY parts "NOT NULL"
         VARCHAR(16) state "NOT NULL"
         TEXT reason
         TEXT receipt
@@ -566,10 +477,11 @@ erDiagram
     }
 
     Account["Account · Accounts"]
-    AgentRun["AgentRun · AI"]
     CapturedVersion["CapturedVersion · Work"]
     CapturedWork["CapturedWork · Work"]
     Connection["Connection · Connections"]
+    ConversationEntry["ConversationEntry · Tables without an entity"]
+    ConversationTurn["ConversationTurn · Tables without an entity"]
     Item["Item · Work"]
     Membership["Membership · Workspaces"]
     Result["Result · Reviews"]
@@ -580,28 +492,17 @@ erDiagram
     %% Relationships
     %% One-to-One relationships
     Review ||--|| BoardFeedback : has
-    ConversationEntry ||--|| Conversation : references
-    AgentRun ||--|| ConversationTurn : has
     Workspace ||--|| FeedbackSetting : has
     Item ||--|| ItemNewsHead : has
     Account ||--|| MentorContactSetting : has
     MentoringPlanVersion ||--|| MentoringPlan : has
     Account ||--|| OwnNote : has
-    Account ||--|| PersonalGoal : has
 
     %% One-to-Many relationships
     CapturedWork ||--o{ BoardFeedback : references
     BoardFeedback ||--o{ BoardFeedbackSource : has
     Result ||--o{ BoardFeedbackSource : has
     CapturedVersion ||--o{ BoardFeedbackSource : has
-    Account ||--o{ Conversation : has
-    Conversation ||--o{ Conversation : has
-    Workspace ||--o{ Conversation : has
-    Conversation ||--o{ ConversationEntry : has
-    ConversationTurn ||--o{ ConversationEntry : has
-    Workspace ||--o{ ConversationEntry : has
-    Conversation ||--o{ ConversationTurn : has
-    Workspace ||--o{ ConversationTurn : has
     Membership ||--o{ Feedback : references
     Item ||--o{ Feedback : has
     Feedback ||--o{ Feedback : references
@@ -630,7 +531,6 @@ erDiagram
     FeedbackCopy ||--o{ FeedbackThreadResolution : has
     ItemNewsHead ||--o{ ItemNew : has
     Account ||--o{ LearningGoal : has
-    Account ||--o{ MentorCheckIn : has
     Workspace ||--o{ MentoringPlan : has
     Account ||--o{ MentoringPlanPerson : has
     MentoringPlan ||--o{ MentoringPlanPerson : has
@@ -680,10 +580,11 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
-    class AgentRun referenceEntity
     class CapturedVersion referenceEntity
     class CapturedWork referenceEntity
     class Connection referenceEntity
+    class ConversationEntry referenceEntity
+    class ConversationTurn referenceEntity
     class Item referenceEntity
     class Membership referenceEntity
     class Result referenceEntity

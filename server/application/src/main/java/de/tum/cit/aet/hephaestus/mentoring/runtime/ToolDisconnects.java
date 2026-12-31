@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSessionDeletions;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -37,13 +37,14 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
-public class ToolDisconnects implements EndedSources, RestoredSessionDeletions {
+public class ToolDisconnects {
     /** A look that began before the erasure commits can still show the source. */
     private static final Duration OPEN_LOOKS = Duration.ofMinutes(5);
 
     private final MentorRuntime runtime;
     private final SessionRecordRepository sessions;
     private final OwnerScope owners;
+    private final ExportSources exports;
     private final TransactionTemplate transactions;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -73,16 +74,24 @@ public class ToolDisconnects implements EndedSources, RestoredSessionDeletions {
             @ContentFree @Nullable String message,
             Instant through) {}
 
-    @Override
+    /**
+     * A restore brought back a conversation, or one message of it, that the person had deleted. The recovery has no
+     * transaction, and without one the publication would reach no listener.
+     */
     public void deleteAgain(
             long workspaceId, long accountId, String conversation, @Nullable String message, Instant through) {
-        events.publishEvent(new DeleteAgain(
-                UUID.randomUUID(),
-                workspaceId,
-                Sessions.mentor(workspaceId, accountId),
-                conversation,
-                message,
-                through));
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(accountId);
+            // A restore can also bring back an export that holds the deleted text.
+            exports.changed(accountId);
+            events.publishEvent(new DeleteAgain(
+                    UUID.randomUUID(),
+                    workspaceId,
+                    Sessions.mentor(workspaceId, accountId),
+                    conversation,
+                    message,
+                    through));
+        });
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
@@ -100,7 +109,7 @@ public class ToolDisconnects implements EndedSources, RestoredSessionDeletions {
                 input);
     }
 
-    @Override
+    /** Ends what people wrote over a tool that is disconnected now. {@code connection} is the one that messages name. */
     public void forgetTool(long workspace, String connection) {
         forgetTool(workspace, connection, clock.instant());
     }

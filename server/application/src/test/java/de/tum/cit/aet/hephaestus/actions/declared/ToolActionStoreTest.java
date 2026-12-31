@@ -40,10 +40,7 @@ class ToolActionStoreTest extends BaseUnitTest {
         ObjectProvider<ActionReceipts> receipts = mock(ObjectProvider.class);
         lenient().when(receipts.stream()).thenAnswer(_ -> Stream.<ActionReceipts>of(ended::add));
         store = new ToolActionStore(
-                rows,
-                new DeclaredActionCatalog(List.of(new Tool()), Set.of(), _ -> true),
-                receipts,
-                mock(ObjectProvider.class));
+                rows, new DeclaredActionCatalog(List.of(new Tool())), receipts, mock(ObjectProvider.class));
         lenient().when(rows.lock(WORKSPACE, "comment")).thenReturn(Optional.of(comment));
     }
 

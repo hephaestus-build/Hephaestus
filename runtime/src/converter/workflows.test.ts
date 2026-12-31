@@ -703,17 +703,19 @@ await test("check each document problem against the body and preserve cross-sect
 	const direct = await run(decisions, { document: [body] });
 	assert.equal(direct.calls.length, 1);
 });
-await test("open and unknown issues need no discussion, closed outcomes cite the body or discussion", async () => {
+// The server refuses a result when a section that the practice needs was not read whole.
+await test("open and unknown issues need no model after the whole read, closed outcomes cite the body or discussion", async () => {
 	for (const [state, expected] of [
 		["OPEN", "DOES_NOT_APPLY"],
 		["UNKNOWN", "COULD_NOT_DETERMINE"],
 	] as const) {
-		const result = await run(issue, {
-			record: [page("record", { state })],
-			discussion: "withheld",
-		});
+		const open = [page("record", { state })];
+		const result = await run(issue, { record: open });
 		assert.equal(result.outcome, expected);
 		assert.equal(result.calls.length, 0);
+		assert.ok(result.reads.includes("discussion"));
+		const unread = await run(issue, { record: open, discussion: "withheld" });
+		assert.equal(unread.outcome, "partial");
 	}
 	const state = page("record", { state: "CLOSED" });
 	const body = page("item/description.md", "[x] restore");
@@ -788,14 +790,18 @@ await test("approval uses reviewer identity, ordering, ties, withdrawals and inc
 		assert.match(value.judgment.summary, says);
 	}
 });
-await test("a change that has not merged needs no review history", async () => {
-	for (const check of [approval, threads]) {
-		const result = await run(check, {
-			record: [page("change", { state: "OPEN" })],
-			decisions: "withheld",
-		});
+await test("a change that has not merged needs no model after the whole read", async () => {
+	for (const [check, needed] of [
+		[approval, ["record", "decisions"]],
+		[threads, ["record", "decisions", "discussion"]],
+	] as const) {
+		const open = [page("change", { state: "OPEN" })];
+		const result = await run(check, { record: open });
 		assert.equal(result.outcome, "DOES_NOT_APPLY");
 		assert.equal(result.calls.length, 0);
+		assert.deepEqual([...new Set(result.reads)], needed);
+		const unread = await run(check, { record: open, decisions: "withheld" });
+		assert.equal(unread.outcome, "partial");
 	}
 });
 await test("review gates join inline replies, holds, later approvals and waivers by time and reviewer", async () => {

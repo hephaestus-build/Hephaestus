@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -42,6 +41,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -59,7 +59,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -121,7 +120,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     @ParameterizedTest
     @ValueSource(strings = {"GITHUB", "GITLAB"})
-    void shouldReplyAndCompleteThePublicationWhenTheRequestIsInvalid(IntegrationKind kind) {
+    void shouldTellTheWorkSessionAndCompleteThePublicationWhenTheRequestIsInvalid(IntegrationKind kind) {
         var target = command(kind);
         var event = target.event();
         var item = productItems.require(event.workspaceId(), event.itemId());
@@ -134,7 +133,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     @ParameterizedTest
     @ValueSource(strings = {"GITHUB", "GITLAB"})
-    void shouldReplyAndCompleteThePublicationWhenTheModelIsUnavailable(IntegrationKind kind) {
+    void shouldTellTheWorkSessionAndCompleteThePublicationWhenTheModelIsUnavailable(IntegrationKind kind) {
         var target = command(kind);
         var event = target.event();
         var item = productItems.require(event.workspaceId(), event.itemId());
@@ -154,54 +153,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 "an AI review is not available for this "
                         + (IntegrationKind.GITHUB.equals(kind) ? "pull request" : "merge request")
                         + " now.");
-    }
-
-    private enum Change {
-        REPOSITORY_NOT_MONITORED,
-        CONNECTION_REPLACED
-    }
-
-    @ParameterizedTest
-    @EnumSource(Change.class)
-    void shouldNotPostAQueuedReplyWhenTheWorkspaceNoLongerReadsTheWork(Change change) {
-        var target = command(IntegrationKind.GITHUB);
-        var event = target.event();
-        long workspace = event.workspaceId();
-        var item = productItems.require(workspace, event.itemId());
-        doThrow(new InvalidInputException("private test detail"))
-                .when(productItems)
-                .pin(eq(item), isNull());
-        publish(event);
-
-        switch (change) {
-            case REPOSITORY_NOT_MONITORED ->
-                assertThat(jdbc.update("DELETE FROM repository_to_monitor WHERE workspace_id = ?", workspace))
-                        .isOne();
-            case CONNECTION_REPLACED -> {
-                var previous = connections
-                        .findActive(workspace, IntegrationKind.GITHUB)
-                        .orElseThrow();
-                ConnectionFixtures.reachState(previous, ConnectionState.DISCONNECTED);
-                connections.saveAndFlush(previous);
-                var replacement = new Connection(
-                        workspace,
-                        IntegrationKind.GITHUB,
-                        new GitHubAppConfig(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), null));
-                ConnectionFixtures.reachState(replacement, ConnectionState.ACTIVE);
-                connections.saveAndFlush(replacement);
-            }
-        }
-        ActionTestSupport.drain(executor, jdbc);
-
-        assertThat(target.replies().on(target.thread()))
-                .extracting(ScriptedCommentThreads.Comment::id)
-                .containsExactly(target.command());
-        assertThat(jdbc.queryForMap("""
-                        SELECT state, write_started_at IS NOT NULL AS started FROM agent_action
-                        WHERE workspace_id = ? AND kind = 'COMMENT'
-                        """, workspace))
-                .containsEntry("state", "CANCELLED")
-                .containsEntry("started", false);
     }
 
     private long connect(long workspace, IntegrationKind kind, ConnectionConfig config) {
@@ -258,15 +209,20 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     /** The server writes no answer of its own: the work session learns that one is due, and decides. */
     private void assertAsked(ReplyTarget target, String news) {
-        var event = target.event();
         assertThat(answers(target)).isEmpty();
-        assertThat(jdbc.queryForList(
+        assertThat(asked(target)).containsExactly(news);
+    }
+
+    /** The news of an item opens only to its workspace, so the owner of the tables reads it here. */
+    private static List<@Nullable String> asked(ReplyTarget target) {
+        var event = target.event();
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
                         "SELECT what FROM item_news WHERE workspace_id = ? AND item_id = ? AND news_id = ?",
                         String.class,
                         event.workspaceId(),
                         event.itemId(),
-                        "asked:" + event.kind().name() + ":" + event.commentId()))
-                .containsExactly(news);
+                        "asked:" + event.kind().name() + ":" + event.commentId());
     }
 
     private static List<ScriptedCommentThreads.Comment> answers(ReplyTarget target) {
@@ -298,26 +254,17 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now)));
     }
 
+    /** The refusal is news too: the work session decides whether the comment gets the reason as its answer. */
     private void assertRefused(ReplyTarget target, String reason) {
         var publication = publish(target.event());
-        // The listener queues the reply; the outbox posts it.
         ActionTestSupport.drain(executor, jdbc);
 
-        assertThat(target.replies().on(target.thread()))
-                .filteredOn(comment -> !comment.id().equals(target.command()))
+        assertThat(answers(target)).isEmpty();
+        assertThat(asked(target))
                 .singleElement()
-                .satisfies(reply -> {
-                    assertThat(reply.body())
-                            .startsWith("Hephaestus did not start a review: " + reason)
-                            .doesNotContain("private test detail");
-                    assertThat(jdbc.queryForMap("""
-                            SELECT state, attempts, readback_ref FROM agent_action
-                            WHERE workspace_id = ? AND kind = 'COMMENT'
-                            """, target.event().workspaceId()))
-                            .containsEntry("state", "DONE")
-                            .containsEntry("attempts", 1)
-                            .containsEntry("readback_ref", reply.id());
-                });
+                .asString()
+                .startsWith("a person asked for a review in a comment, and none started at ")
+                .endsWith(": " + reason);
         assertThat(publicationStatus(publication)).isEmpty();
         assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         target.event().workspaceId(), target.event().itemId()))

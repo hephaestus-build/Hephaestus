@@ -27,7 +27,7 @@ public enum PrivacyJournalKind {
      */
     NAMESPACE_ERASED("workspaceId", "connectionIds"),
     ENTRY_DELETED("workspaceId", "entryId"),
-    /** A developer deleted their whole conversation in a workspace, at {@code through}; the fact lists what it erased. */
+    /** A person deleted one message of a conversation with their Mentor, or all of it up to {@code through}. */
     CONVERSATION_DELETED("workspaceId", "accountId", "through"),
     SLACK_CHANNEL_ERASED("workspaceId", "channelId"),
     SLACK_MESSAGE_CHANGED("workspaceId", "messageId", "change"),

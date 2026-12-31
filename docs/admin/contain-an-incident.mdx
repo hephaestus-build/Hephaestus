@@ -19,7 +19,7 @@ Each switch stops one kind of work:
 
 | Switch | What it stops | What continues |
 | --- | --- | --- |
-| Emergency stop, with `PUT /api/admin/settings/emergency-stop` | Reviews, model calls, and all writes and email that silent mode stops. Running reviews end and keep the results that they have. | Sync, feedback in the web app, and sign-in. New reviews wait in the queue. |
+| Emergency stop, in **Instance administration → Instance settings** | Reviews, model calls, and all writes and email that silent mode stops. Running reviews end and keep the results that they have. | Sync, feedback in the web app, and sign-in. New reviews wait in the queue. |
 | Silent mode, in **Instance administration → Instance settings** | New writes to GitHub, GitLab and Slack, and all email. This includes comments, edits, approvals, reactions, Hephaestus replies, their retries, GitLab token rotation, and the revocation of a GitLab token after a disconnect. | Reviews, model calls, sync, feedback in the web app, sign-in, webhook registration and GitHub redelivery |
 | A budget of $0, or a connection turned off | Model calls that the budget pays for or that go through the connection, also the calls of running reviews | Sync, provider writes, and other budgets and connections |
 | `config.slack.enabled: false` | Slack deliveries, conversations in Slack, channel reading and Slack messages | GitHub, GitLab and Outline |
@@ -33,14 +33,21 @@ Silent mode holds back GitLab token rotation and the email that warns of an expi
 
 Use the emergency stop when reviews must end now, for example after wrong results in many workspaces.
 
-1. Get an access token. [Call the API](./instance-admin#call-the-api) gives the steps.
-2. Send `PUT /api/admin/settings/emergency-stop`. The request has no body.
+1. Open **Instance administration → Instance settings**.
+2. Select **Stop Hephaestus…**.
+3. Select **Stop Hephaestus**.
 
-   The answer shows `"engaged": true` and the time in `stoppedAt`.
+   The **Operating mode** card shows **Stopped**.
+   If the card shows **Unknown**, Hephaestus could not read the setting. You can still stop Hephaestus.
    In a few seconds, the reviews that ran show **Canceled** with the emergency stop as the reason.
    Conversations with Hephaestus say that it is paused.
 
-The emergency stop does not change silent mode.
+The emergency stop also turns on silent mode. While the stop is on, you cannot turn off silent mode.
+
+:::tip
+A script can stop Hephaestus with `PUT /api/admin/settings/emergency-stop`. The request has no body.
+[Call the API](./instance-admin#call-the-api) gives the access token.
+:::
 
 ## Stop external writes
 
@@ -49,7 +56,7 @@ The emergency stop does not change silent mode.
 3. Enter the incident reference as the reason.
 4. Select **Turn on silent mode**.
 
-   The **Silent mode** card shows **On**.
+   The **Operating mode** card shows **Silent**.
    If the card shows **Unknown**, Hephaestus could not read the setting. You can still turn silent mode on.
    If you did not confirm your passkey in the last 6 hours, Hephaestus can ask for it. Then repeat steps 2 to 4, and type the reason again.
    On-work feedback that a review sends while silent mode is on stays withheld.
@@ -156,7 +163,7 @@ Record the action in your incident record.
 ## Check that it worked
 
 1. Open **Instance administration → Instance settings**.
-   The **Silent mode** card shows **On**.
+   The **Operating mode** card shows **Silent**, or **Stopped** if you used the emergency stop.
 2. If you set a budget of $0, open **Instance administration → AI usage**.
    The row of the workspace shows **Paused**.
 3. If you turned off providers, open **Instance administration → AI models**.
@@ -168,9 +175,12 @@ Record the action in your incident record.
 
 ## Undo
 
-1. If you used the emergency stop, fix the cause first. Then send `GET /api/admin/settings/emergency-stop`, and send `DELETE /api/admin/settings/emergency-stop` with the `etag` of the answer in the `If-Match` header.
+1. If you used the emergency stop, fix the cause first. Then open **Instance administration → Instance settings**, select **Resume Hephaestus…**, and select **Resume Hephaestus**.
 
-   Hephaestus can ask you to sign in again before the `DELETE`.
+   Hephaestus can ask you to sign in again or to confirm your passkey. Then repeat this step.
+   The **Operating mode** card shows **Silent**.
+   Silent mode stays on, so Hephaestus still sends nothing.
+
    Reviews that waited in the queue start, if they are still allowed. Reviews that the stop ended do not start again, and Hephaestus does not send what the stop held back. To review that work again, ask for a new review.
 
 2. Before you turn off silent mode, fix the cause and check that the next review gives correct feedback.
@@ -180,7 +190,10 @@ Record the action in your incident record.
 6. Select **Turn off silent mode**.
 
    Hephaestus can ask you to sign in again or to confirm your passkey. Then repeat steps 3 to 6.
-   Feedback that was withheld while silent mode was on stays withheld.
+   Feedback that was withheld while silent mode was on stays withheld. This includes feedback that waited to be sent again.
+
+   Hephaestus also gives no feedback on the work from reviews that were requested before you turned off silent mode. For that feedback, ask for a new review.
+
    [Product reports](./product-feedback) that waited then go to GitHub.
 
 7. Restore the budgets, provider caps, connections and review settings that you changed.

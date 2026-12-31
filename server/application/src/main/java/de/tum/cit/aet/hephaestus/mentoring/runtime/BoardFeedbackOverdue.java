@@ -3,6 +3,10 @@ package de.tum.cit.aet.hephaestus.mentoring.runtime;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.OpenBoardFeedback;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.OverdueFeedback;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLog;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogEvent;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogField;
+import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogKey;
 import de.tum.cit.aet.hephaestus.mentoring.review.board.BoardSilence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -14,17 +18,17 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Ends the feedback on a board that no work session decided about in time. For example, the runtime was away. */
-@Slf4j
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 class BoardFeedbackOverdue implements OverdueFeedback {
+    private static final MentoringLog LOG = MentoringLog.of(BoardFeedbackOverdue.class);
+
     /** The session tries again after a failure, so this is longer than a few turns. */
     static final Duration OVERDUE = Duration.ofHours(1);
 
@@ -52,12 +56,10 @@ class BoardFeedbackOverdue implements OverdueFeedback {
                     if (reviews.holdBoardReview(workspace, review).isEmpty()
                             || open.among(workspace, Set.of(review)).isEmpty()) return;
                     records.withheld(workspace, review, BoardSilence.TIMED_OUT);
-                    log.atWarn()
-                            .addKeyValue("event.name", "mentor.review.board_feedback_failed")
-                            .addKeyValue("workspace.id", workspace)
-                            .addKeyValue("review.id", review)
-                            .addKeyValue("reason", BoardSilence.TIMED_OUT.name())
-                            .log("Board feedback ended without a decision of the work session");
+                    LOG.warn(
+                            MentoringLogEvent.BOARD_FEEDBACK_OVERDUE,
+                            MentoringLogField.of(MentoringLogKey.WORKSPACE_ID, workspace),
+                            MentoringLogField.of(MentoringLogKey.REVIEW_ID, review));
                 });
         }
     }

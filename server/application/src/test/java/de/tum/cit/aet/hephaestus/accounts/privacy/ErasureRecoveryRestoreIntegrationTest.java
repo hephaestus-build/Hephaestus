@@ -3181,6 +3181,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(RestoredWorkspacePurges.class),
                                     beans.getBean(RestoredCollectionErasures.class),
                                     new RestoredOwnerContent(
+                                            jdbc,
                                             beans.getBeanProvider(RestoredRecordDeletions.class).stream()
                                                     .toList()),
                                     beans.getBean(RestoredSessionDeletions.class),

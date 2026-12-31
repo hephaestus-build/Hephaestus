@@ -261,7 +261,6 @@ class CascadeTableTest extends BaseUnitTest {
      * keyed by the row's name, with the dependent kinds each holds.
      */
     static final Map<String, Set<CascadeDependent>> OUTSIDE_ROWS = Map.ofEntries(
-            Map.entry("PostgreSQL personal goal", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL Mentor profile", EnumSet.noneOf(CascadeDependent.class)),
             // One column of the workspace row, which the inventory already decides for: no copy lives elsewhere.
             Map.entry("PostgreSQL workspace support resources", EnumSet.noneOf(CascadeDependent.class)),
@@ -305,6 +304,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL own changes to a Mentoring Plan",
             "PostgreSQL Outline mirror",
             "PostgreSQL SCM mirror",
+            "PostgreSQL Slack channel members",
             "PostgreSQL Slack mirror",
             "PostgreSQL Slack personal context grants",
             "PostgreSQL `agent_run`",
@@ -320,7 +320,6 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL installed-client sessions",
             "PostgreSQL instance-administration records",
             "PostgreSQL lists of work",
-            "PostgreSQL mentor check-ins",
             "PostgreSQL mentor contact settings",
             "PostgreSQL notification subscriptions",
             "PostgreSQL operation history",
@@ -336,11 +335,8 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL recovery facts",
             "PostgreSQL repository readers",
             "PostgreSQL review feedback",
-            "PostgreSQL review calls",
-            "PostgreSQL review inputs",
             "PostgreSQL review runs",
             "PostgreSQL and object storage for evidence",
-            "PostgreSQL runtime",
             "PostgreSQL sign-in rate limits",
             "PostgreSQL silent mode",
             "PostgreSQL publications of practice versions",

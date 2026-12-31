@@ -64,10 +64,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /user/personal-goal",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /user/sessions",
 		"access": "internal"
 	},
@@ -544,10 +540,6 @@
 	},
 	{
 		"operation": "GET /user/personal-ai",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /user/personal-goal",
 		"access": "internal"
 	},
 	{
@@ -2070,10 +2062,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /user/personal-goal",
-		"access": "internal"
-	},
-	{
 		"operation": "PUT /user/restore-notice",
 		"access": "internal"
 	},
@@ -2218,14 +2206,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/my-reviews",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls/{callId}",
 		"access": "internal"
 	},
 	{
@@ -2387,5 +2367,20 @@
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/overview",
 		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/settings/emergency-stop",
+		"access": "public",
+		"callers": ["operator"]
+	},
+	{
+		"operation": "PUT /admin/settings/emergency-stop",
+		"access": "public",
+		"callers": ["operator"]
+	},
+	{
+		"operation": "DELETE /admin/settings/emergency-stop",
+		"access": "public",
+		"callers": ["operator"]
 	}
 ]

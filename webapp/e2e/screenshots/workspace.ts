@@ -7,7 +7,7 @@ import { HttpResponse, http } from "msw";
 
 import type {
 	AccountAiChoice,
-	ConnectionSyncStatus,
+	ConnectionDetail,
 	ConsentStatus,
 	Conversation,
 	CurrentUserView,
@@ -645,25 +645,34 @@ const integrations: IntegrationCatalogEntry[] = [
 	},
 ];
 
-const githubSync: Wire<ConnectionSyncStatus> = {
-	reference: {
-		availability: "AVAILABLE",
-		kind: "tool",
-		id: "GITHUB/cloud",
-		title: "GitHub",
-		origin: { provider: "GITHUB", name: "GitHub", sourceKey: "GITHUB/cloud" },
-		noun: { one: "tool", many: "tools" },
+const connections: Wire<ConnectionDetail>[] = [
+	{
+		id: 1,
+		kind: "GITHUB",
+		family: "SCM",
+		displayName: "GitHub",
+		reference: {
+			availability: "AVAILABLE",
+			kind: "tool",
+			id: "1",
+			title: "orbit-labs",
+			origin: { provider: "GITHUB", name: "GitHub", sourceKey: "GITHUB/cloud" },
+			noun: { one: "tool", many: "tools" },
+		},
+		state: "ACTIVE",
+		nextAction: "SYNC",
+		managedAtProvider: true,
+		credentialsStored: false,
+		membersJoin: true,
+		progress: {
+			included: { total: 12, errored: 0, pending: 0, stale: 0 },
+			lastSuccessfulSyncAt: minutesAgo(4).toISOString(),
+		},
+		createdAt: daysAgo(90),
+		updatedAt: minutesAgo(4).toISOString(),
+		etag: "1",
 	},
-	connectionId: 1,
-	connectionState: "ACTIVE",
-	kind: "GITHUB",
-	health: "HEALTHY",
-	resourceCounts: { total: 12, errored: 0, pending: 0, stale: 0 },
-	backfillSupported: true,
-	freshness: "FRESH",
-	lastSuccessfulSyncAt: new Date(NOW.getTime() - 4 * 60_000).toISOString(),
-	lastEventProcessedAt: new Date(NOW.getTime() - 60_000).toISOString(),
-};
+];
 
 const agents: ModelAssignment[] = [
 	{
@@ -793,6 +802,9 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get("*/admin/settings/silent-mode", () =>
 		HttpResponse.json({ engaged: false, etag: '"1"' }),
 	),
+	http.get("*/admin/settings/emergency-stop", () =>
+		HttpResponse.json({ engaged: false, etag: '"none"' }),
+	),
 	http.get("*/admin/practice-catalog", () => HttpResponse.json(catalog)),
 	http.get("*/admin/practice-catalog/definition-options", () => HttpResponse.json(practiceOptions)),
 	http.get(`${ws}/practices/definition-options`, () => HttpResponse.json(practiceOptions)),
@@ -813,7 +825,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get("*/workspaces", () => HttpResponse.json([workspace])),
 	http.get(ws, () => HttpResponse.json(workspaceDetail)),
 	http.get(`${ws}/connections/catalog`, () => HttpResponse.json(integrations)),
-	http.get(`${ws}/connections/1/sync`, () => HttpResponse.json(githubSync)),
+	http.get(`${ws}/connections`, () => HttpResponse.json(connections)),
 	http.get(`${ws}/failed-events`, () => HttpResponse.json({ content: [] })),
 	http.get(`${ws}/model-assignments`, () => HttpResponse.json(agents)),
 	http.get(`${ws}/practices`, () => HttpResponse.json(setupPractices)),

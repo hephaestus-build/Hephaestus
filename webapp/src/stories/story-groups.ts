@@ -61,8 +61,8 @@ export const productAreas = [
 		id: "actions",
 		name: "Actions",
 		task: "Pause or resume outgoing messages.",
-		example: "admin-instance-SilentModeCard",
-		link: "Silent mode",
+		example: "admin-instance-OperatingModeCard",
+		link: "Operating mode",
 	},
 	{
 		id: "operations",

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Input;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Allowed;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.declared.ToolActionRows.Stored;
+import de.tum.cit.aet.hephaestus.actions.silentmode.SilentModeService;
 import de.tum.cit.aet.hephaestus.actions.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.actions.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
@@ -45,6 +46,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class DeclaredActions {
     public static final int MAX_KEY_LENGTH = 200;
+    private static final String TAKE_BACK = "takeback:";
     public static final int MAX_ITEM_LENGTH = 200;
 
     /** No tool takes a longer text in one write, so a longer one is a mistake of the caller. */
@@ -56,6 +58,8 @@ public class DeclaredActions {
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9._:-]{1," + MAX_KEY_LENGTH + "}");
     private static final int MAX_ATTEMPTS = 5;
     private static final String NOT_CONNECTED = "The workspace has no such active connection.";
+    static final String HELD_BACK =
+            "Silent mode is on, or it was on after a cause of this text. What it held back is not sent later.";
     /** An action that could not start within this time answers a moment that has passed. */
     private static final Duration TIMELY = Duration.ofMinutes(30);
 
@@ -64,6 +68,7 @@ public class DeclaredActions {
     private final ToolActionRows rows;
     private final ConnectionLocks connections;
     private final AgentActions outbox;
+    private final SilentModeService silentMode;
     private final ObjectProvider<ActionTargets> targets;
     private final ObjectMapper mapper;
 
@@ -90,7 +95,8 @@ public class DeclaredActions {
      * @param inputs the declared inputs by name. The value of an input that addresses an earlier action is its key
      * @param quotes the verified quotes of the work that the text rests on. A text may hold only links that they hold
      * @param causeAt the time of what caused the action. After a restore, the outbox reads the tool first for an action
-     *     whose cause is older than the restore point
+     *     whose cause is older than the restore point. While silent mode is on, and for a cause from
+     *     before its end, the proposal is refused
      */
     public record Proposal(
             Target target,
@@ -160,6 +166,12 @@ public class DeclaredActions {
         return offers;
     }
 
+    /** Whether {@link #propose} refuses each action for this cause now, because silent mode is on or was on after it. */
+    @Transactional(readOnly = true)
+    public boolean heldBack(Instant causeAt) {
+        return !silentMode.allowsSendFor(causeAt);
+    }
+
     /**
      * Saves the intent of one action and gives it to the outbox, in one transaction with the caller's change. It checks
      * what needs no call to the tool: the declaration, the setting, the connection and the inputs. The outbox asks the
@@ -194,6 +206,7 @@ public class DeclaredActions {
             return new Proposed.Refused("The key names an action that was forgotten. A new action needs a new key.");
         if (!connections.shareActive(target.workspaceId(), target.connectionId()))
             return new Proposed.Refused(NOT_CONNECTED);
+        if (heldBack(proposal.causeAt())) return new Proposed.Refused(HELD_BACK);
         var policy = FeedbackTextPolicy.suppliedBy(proposal.quotes());
         Map<String, String> inputs = new LinkedHashMap<>();
         @Nullable String targetKey = null;
@@ -322,6 +335,11 @@ public class DeclaredActions {
             Instant createdAt,
             @Nullable Instant endedAt) {}
 
+    /** Whether the key is one that {@link #takeBack} made. Only the server proposes such an action. */
+    public static boolean takesBack(String key) {
+        return key.startsWith(TAKE_BACK);
+    }
+
     /**
      * Takes back what one confirmed action wrote, through the action that its declaration names for the removal. The
      * server asks for this, for example for an erasure, so the setting of the workspace does not stop it.
@@ -343,7 +361,7 @@ public class DeclaredActions {
         ActionKind kind = catalog.kinds().get(remove);
         if (removal == null || kind == null)
             return new Proposed.Refused("This release declares no removal for the action.");
-        String removalKey = "takeback:" + key;
+        String removalKey = TAKE_BACK + key;
         if (removalKey.length() > MAX_KEY_LENGTH) return new Proposed.Refused("The key of the action is too long.");
         var existing = rows.find(workspaceId, removalKey).orElse(null);
         if (existing != null) return new Proposed.Accepted(removalKey, existing.outcome());

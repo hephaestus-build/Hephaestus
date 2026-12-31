@@ -4,6 +4,7 @@ import type { Envelope, Note } from "#src/contract/session.ts";
 import { failures, Journal, longest, steps, undecided, type Turn } from "#src/session/journal.ts";
 import { Memory } from "#src/session/memory.ts";
 import { opens } from "#src/session/readers.ts";
+import { unsaidNow, type Desk } from "#src/session/tools.ts";
 import type { Readers } from "#src/together/forms.ts";
 
 // The store of a session, in memory. It keeps copies and lists in the order of the keys.
@@ -358,6 +359,42 @@ await test("a deletion that a restore undid is done again, up to its time", () =
 	assert.equal(left({ kind: "deleted", conversation: "main", message: "answer" }).length, 4);
 	assert.equal(left({ kind: "deleted", conversation: "other" }).length, 4);
 });
+const from = (kind: "conversation" | "message", id: string) => ({ kind, id });
+await test("a conversation that is deleted again takes the notes that rest on it", () => {
+	const at = "2026-01-02T00:00:00Z";
+	const cause = { source: "event", id: "e", at } as const;
+	const left = (times: Record<string, string>) => {
+		const journal = new Journal(store(), "mentor:17/7", standing);
+		journal.open("main");
+		for (const [nativeId, time] of Object.entries(times)) {
+			journal.post({
+				conversation: "main",
+				surface: { kind: "app" },
+				revision: "1",
+				attachments: [],
+				nativeId,
+				sender: "7",
+				at: time,
+				text: nativeId,
+			});
+		}
+		const note = (id: string, ...sources: Note["sources"]) =>
+			journal.memory.write(
+				{ id, text: id, sources, about: [], readers: standing.readers, by: "session" },
+				null,
+			);
+		// A turn that nobody asked for names only the conversation.
+		note("news", from("conversation", "main"));
+		note("early", from("conversation", "main"), from("message", "one"));
+		note("late", from("conversation", "main"), from("message", "later"));
+		note("elsewhere", from("conversation", "other"));
+		journal.apply({ at, cause, body: { kind: "deleted", conversation: "main" } }, "again");
+		return journal.memory.current().map(({ id }) => id);
+	};
+	const one = "2026-01-01T00:00:00Z";
+	assert.deepEqual(left({ one, later: "2026-01-03T00:00:00Z" }), ["elsewhere", "late"]);
+	assert.deepEqual(left({}), ["elsewhere"]);
+});
 await test("each failure in a row waits longer, and a decision ends it", () => {
 	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
 	wake(journal);
@@ -375,4 +412,35 @@ await test("each failure in a row waits longer, and a decision ends it", () => {
 	journal.finish(next(), { state: "quiet", reason: "Nothing to say" });
 	assert.equal(journal.retryAt, 0);
 	assert.equal(journal.unread, false);
+});
+const point = (problem: string, blocked?: string) => ({
+	key: `${problem}|7|work`,
+	problem,
+	person: "7",
+	place: "work",
+	state: "planned",
+	...(blocked === undefined ? {} : { blocked }),
+});
+await test("a finding that may not be said now gives no reminder, and one that may be said gives one", async () => {
+	const kv = store();
+	let entries = [point("old", "Silent mode held this back"), point("new")];
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the reminder uses only these parts
+	const desk = {
+		storage: { transactionSync: <T>(run: () => T) => run() },
+		journal: new Journal(kv, "work:pr1", { ...standing, readers: item, members: [] }),
+		java: {
+			address: "work:pr1",
+			together: async () => ({
+				item: {
+					entries,
+					problems: ["old", "new"].map((id) => ({ id, serious: true, version: 1 })),
+				},
+			}),
+		},
+	} as unknown as Desk;
+	assert.deepEqual(await unsaidNow(desk, "one"), ["new|7|work"]);
+	assert.deepEqual(await unsaidNow(desk, "two"), []);
+	// The reminder of the held one was not used up.
+	entries = [point("old"), point("new")];
+	assert.deepEqual(await unsaidNow(desk, "three"), ["old|7|work"]);
 });

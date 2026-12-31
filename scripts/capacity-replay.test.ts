@@ -17,6 +17,7 @@ import {
 	ROLL_BRIEF,
 	ROLL_ECHO,
 	ROLL_HOLD,
+	ROLL_NOW,
 	rollStep,
 	seenCounts,
 	sensitivityGrid,
@@ -118,6 +119,15 @@ await test("the roll provider asks for history, then replies with the successful
 		rollStep([question, ...Array.from({ length: ROLL_CALL_LIMIT }, () => result)], false).name,
 		"reply",
 	);
+});
+
+await test("the roll provider counts the searches of the question, not of the rows of now after them", () => {
+	const question = { role: "user", content: "Input of this turn.\n\nThe person wrote:\nRun it." };
+	const result = { role: "tool", content: '{"matches":[]}' };
+	const now = { role: "user", content: [{ type: "text", text: `${ROLL_NOW}\n\nRows` }] };
+	assert.equal(rollStep([question, now], false).delay, 0);
+	assert.equal(rollStep([question, result, now], false).delay, 30_000);
+	assert.deepEqual(rollStep([question, result, now], true).args, { text: "History searches: 1." });
 });
 
 await test("the roll fake counts the kept requests that contain a text, and needs a text", () => {

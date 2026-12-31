@@ -16,7 +16,7 @@ reads:
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.linked-work-items
-      need: OPTIONAL
+      need: REQUIRED
     - source: scm.pull-request.checks
       need: OPTIONAL
     - source: scm.review-threads

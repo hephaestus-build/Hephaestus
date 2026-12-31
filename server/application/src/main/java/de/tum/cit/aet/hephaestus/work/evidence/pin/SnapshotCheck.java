@@ -25,7 +25,7 @@ final class SnapshotCheck {
                 throw EvidenceQuery.invalid();
             switch (section.status()) {
                 case "complete" -> {
-                    if (!section.omissions().isEmpty()) throw EvidenceQuery.invalid();
+                    if (!section.omissions().isEmpty() || !section.unread().isEmpty()) throw EvidenceQuery.invalid();
                 }
                 case "partial" -> {}
                 case "unsupported", "unavailable", "withheld" -> {
@@ -33,6 +33,8 @@ final class SnapshotCheck {
                 }
                 default -> throw EvidenceQuery.invalid();
             }
+            for (var unread : section.unread())
+                if (unread.reference().isBlank() || unread.reference().length() > 1024) throw EvidenceQuery.invalid();
             for (var entry : section.entries()) {
                 if (entry.kind().value().equals("design.work.elements") && !board) throw new SecurityException();
                 EvidenceQuery.path(entry.path());
