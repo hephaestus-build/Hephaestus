@@ -24,8 +24,19 @@ public interface PinnedEvidence {
 
     JsonNode read(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode body);
 
-    Optional<Map<String, PinnedSources.Entry>> verified(
-            PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode closure);
+    /**
+     * @param cited the sources that the closure quotes, by their source
+     * @param sections the texts of the pin, also those that the closure does not quote. The other files of a
+     *     {@link SourceOperations.Tree} are not among them
+     */
+    record Verified(Map<String, PinnedSources.Entry> cited, List<SourceOperations.Section> sections) {
+        public Verified {
+            cited = Map.copyOf(cited);
+            sections = List.copyOf(sections);
+        }
+    }
+
+    Optional<Verified> verified(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode closure);
 
     /** Recheck after verification, in the same transaction that saves the result. */
     boolean permits(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin);

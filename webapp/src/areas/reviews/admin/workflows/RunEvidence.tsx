@@ -6,6 +6,10 @@ export interface RunEvidenceProps {
 	coverage: ReturnType<typeof readCoverage>;
 }
 
+function matchCount(matches: number) {
+	return matches === 1 ? "1 match" : `${matches} matches`;
+}
+
 /** What one check read of the work, and each read and search that it asked for. */
 export function RunEvidence({ coverage }: RunEvidenceProps) {
 	const reads = coverage && [
@@ -23,7 +27,9 @@ export function RunEvidence({ coverage }: RunEvidenceProps) {
 			{reads && receipts ? (
 				<>
 					<Collapsible defaultOpen>
-						<CollapsibleSummary>Read changes · {reads.length} passages</CollapsibleSummary>
+						<CollapsibleSummary>
+							Read changes · {reads.length === 1 ? "1 passage" : `${reads.length} passages`}
+						</CollapsibleSummary>
 						<CollapsibleContent>
 							<ul className="divide-y">
 								{reads.map((read) => (
@@ -45,9 +51,7 @@ export function RunEvidence({ coverage }: RunEvidenceProps) {
 									{receipts.map((receipt) => (
 										<li key={receipt.id} className="py-1">
 											{questionText(receipt.query)} ·{" "}
-											{receipt.status === "complete"
-												? `${receipt.matches} matches`
-												: receipt.status}
+											{receipt.status === "complete" ? matchCount(receipt.matches) : receipt.status}
 										</li>
 									))}
 								</ul>

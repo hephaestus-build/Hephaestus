@@ -46,9 +46,9 @@ enum SearchedText {
             "writer_keys",
             "writer_account_ids"),
     /**
-     * {@code checks} holds codes, times and flags of each check. A row that a migration copied can hold more there, and
-     * it has no record of a person whom it only names, so the search never reads it. {@code provenance} is a signed
-     * record with a hash of the body.
+     * {@code checks} holds codes, times and flags of each check. A row that a migration copied can hold more there. It
+     * goes in each workspace where the person was active, whatever its text says. {@code provenance} is a signed record
+     * with a hash of the body.
      */
     FEEDBACK(
             "item_kind",
@@ -130,10 +130,10 @@ enum SearchedText {
     }
 
     /**
-     * Whether the row {@code alias} of this table holds one of {@code :names} in a searched value. A run of white space
+     * Whether the row {@code alias} of this table holds one of the patterns {@code names} in a searched value. A run of white space
      * counts as one space, as in {@link PersonBindings}, so a name that a line break divides is found too.
      */
-    String namesThePerson(String alias) {
+    String holds(String alias, String names) {
         return """
                 EXISTS(WITH RECURSIVE part(place,value) AS (
                  SELECT CAST('' AS text),to_jsonb(%s)
@@ -147,7 +147,7 @@ enum SearchedText {
                  ) inner_part(place,value) WHERE inner_part.place<>ALL(CAST('{%s}' AS text[]))
                 ) SELECT 1 FROM part WHERE jsonb_typeof(value)='string'
                  AND value#>>'{}' !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-                 AND regexp_replace(value#>>'{}','[ \\n\\r\\t\\f\\v]+',' ','g')~*ANY(:names))
-                """.formatted(alias, String.join(",", unsearched));
+                 AND regexp_replace(value#>>'{}','[ \\n\\r\\t\\f\\v]+',' ','g')~*ANY(%s))
+                """.formatted(alias, String.join(",", unsearched), names);
     }
 }

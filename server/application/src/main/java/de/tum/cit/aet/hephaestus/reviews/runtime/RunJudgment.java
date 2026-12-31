@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
+import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -36,24 +37,26 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
-record RunJudgment(Map<String, PinnedSources.Entry> sources, AccountIdentityQuery accounts, RunSections sections) {
+/** @param captured whether a text that an earlier review quoted is still in the work that the run could read */
+record RunJudgment(
+        Map<String, PinnedSources.Entry> sources,
+        AccountIdentityQuery accounts,
+        RunSections sections,
+        CapturedTextProbe captured) {
     /**
-     * Whether no failed read stands behind a result. The default workflow reads every section that the practice needs. A
-     * workflow written for the practice chooses its sections, but it must have read the ones it opened to their end.
+     * The sections that the practice needs and that no step read to their end. This holds for each workflow, also one
+     * written for the practice: a practice that does not need a section says so in its own definition.
      */
-    boolean covered(ReviewAssignmentSnapshot assignment, JsonNode body, boolean ownWorkflow) {
-        var receipts = body.path("coverage")
+    List<String> unread(ReviewAssignmentSnapshot assignment, JsonNode body) {
+        var complete = body.path("coverage")
                 .valueStream()
                 .flatMap(c -> c.path("receipts").valueStream())
-                .toList();
-        var complete = receipts.stream()
                 .filter(r -> r.path("status").asString("").equals("complete") && !r.has("cursor"))
                 .map(r -> r.path("scope").asString(""))
-                .toList();
-        var opened = receipts.stream().map(r -> r.path("scope").asString("")).collect(Collectors.toSet());
+                .collect(Collectors.toSet());
         return sections.required(assignment.practice()).stream()
-                .filter(section -> !ownWorkflow || opened.contains(section))
-                .allMatch(complete::contains);
+                .filter(section -> !complete.contains(section))
+                .toList();
     }
 
     private static String readerText(JsonNode node, String key) {

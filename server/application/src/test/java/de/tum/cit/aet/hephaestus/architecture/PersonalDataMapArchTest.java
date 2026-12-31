@@ -137,6 +137,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
             // message ids and a question entry id, no words. It goes with the request's completion.
             "person_data_reply_deletion",
+            // The names and times of the sandboxes of an earlier release, and no content. The table is dropped with the
+            // other tables of that engine.
+            "agent_sandbox",
             "commit_pull_request",
             "connection",
             "connection_activity",

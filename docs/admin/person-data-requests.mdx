@@ -148,6 +148,15 @@ It also does not find another name that the person used only on commits without 
 A name that is also a common word, such as "Main", can match a text about something else.
 That result then goes too.
 
+A result or feedback can also have no complete record.
+Hephaestus then looks for the names in its text and its quotes.
+If the person had a role in the reviewed work, each name counts.
+On other work, Hephaestus looks only in workspaces where the person was active.
+There, a name counts only if it has several words or stands after an `@`, such as `@octocat`.
+
+An erasure does not find a single name without an `@` in other work.
+If a text without a complete record names the person in another workspace, the erasure does not find it.
+
 Git does not tell whether a committer also changed the commit of another author.
 So the record marks a committer who is not an author or a co-author there as a person who wrote nothing.
 The committer of a commit that a coding tool wrote counts as its author.

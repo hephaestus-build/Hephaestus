@@ -67,12 +67,8 @@ class RunHistoryTest {
     private final RunHistory history = new RunHistory(
             transactions,
             runs,
-            targets,
             repository,
-            workspace,
             access,
-            trials,
-            work,
             details,
             results,
             authorization,

@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
@@ -35,6 +36,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
+@Slf4j
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
@@ -101,8 +103,14 @@ class RunOutcomes {
             var stored = (ObjectNode) body.deepCopy();
             if (kind.equals("result") || kind.equals("checked")) {
                 var assignment = locked.assignment(target);
-                boolean own = !"default".equals(text(locked.run().getVersion(), "workflow"));
-                require(evidence.covered(assignment, body, own), "invalid");
+                var unread = evidence.unread(assignment, body);
+                if (!unread.isEmpty()) {
+                    log.atInfo()
+                            .addKeyValue("event.name", "runtime.close.unread")
+                            .addKeyValue("runtime.sections", String.join(",", unread))
+                            .log("Refused a result without a whole read of each section that the practice needs");
+                    throw new IllegalArgumentException("invalid");
+                }
                 if (kind.equals("result")) {
                     result = results.admit(locked, target, evidence, body.path("judgment"));
                     if (result != null) stored.remove("judgment");
@@ -242,11 +250,9 @@ class RunOutcomes {
                 item.withhold(reason);
             }
         }
-        closure.finish(
-                review,
-                partial ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE,
-                partial ? ReviewStopReason.EXECUTION_INCOMPLETE : null,
-                clock.instant());
+        var status = partial ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE;
+        var reason = partial ? ReviewStopReason.EXECUTION_INCOMPLETE : null;
+        closure.close(review, status, reason, clock.instant(), all.stream().anyMatch(t -> t.getResultId() != null));
         var account = review.getRequestedById();
         if (review.isSavedTrial() && account != null && review.getChecks().has("experiment"))
             events.publishEvent(new TrialFinished(

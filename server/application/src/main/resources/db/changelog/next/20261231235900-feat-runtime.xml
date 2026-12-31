@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798604671463-0" author="hephaestus">
-        <comment>Before the first change, stop if a row that stays needs a row of a repository review. Print how many repository and file practices the upgrade deletes.</comment>
+        <comment>Before the first change, stop if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL row_security = off;
 DO $$
 DECLARE
     blocked text;
+    too_large bigint;
+    largest integer;
 BEGIN
     WITH gone_review AS (
         SELECT id FROM public.review WHERE kind = 'SCAN' OR item_kind IN ('scm.repository', 'scm.file')
@@ -18,29 +20,105 @@ BEGIN
         SELECT id FROM public.item WHERE kind = 'scm.file'
     ), gone_practice AS (
         SELECT id FROM public.practice WHERE kind IN ('scm.repository', 'scm.file')
-    ), needed (what, rows) AS (
-        SELECT 'feedback', count(*) FROM public.feedback
+    ), gone_batch AS (
+        SELECT id FROM public.review_batch WHERE kind IN ('scm.repository', 'scm.file')
+    ), gone_result AS (
+        SELECT id FROM public.result WHERE review_id IN (SELECT id FROM gone_review)
+    ), gone_job AS (
+        SELECT id FROM public.review_job WHERE review_id IN (SELECT id FROM gone_review)
+    ), needed (kept, rows) AS (
+        -- What a person wrote, and each text that rests on a result of such a review.
+        SELECT 'result_mark', count(*) FROM public.result_mark WHERE result_id IN (SELECT id FROM gone_result)
+        UNION ALL SELECT 'calibration_capture', count(*) FROM public.calibration_capture
+        WHERE (note IS NOT NULL OR expected_outcome IS NOT NULL)
+          AND item_id IN (SELECT id FROM public.item WHERE kind IN ('scm.repository', 'scm.file'))
+        UNION ALL SELECT 'feedback', count(*) FROM public.feedback
         WHERE review_id IN (SELECT id FROM gone_review) OR item_id IN (SELECT id FROM gone_item)
-        UNION ALL SELECT 'conversation answers', count(*) FROM public.conversation_turn
+        UNION ALL SELECT 'text_source', count(*) FROM public.text_source WHERE result_id IN (SELECT id FROM gone_result)
+        UNION ALL SELECT 'practice_advice', count(*) FROM public.practice_advice
+        WHERE practice_id IN (SELECT id FROM gone_practice)
+        UNION ALL SELECT 'practice_advice_source', count(*) FROM public.practice_advice_source
+        WHERE result_id IN (SELECT id FROM gone_result)
+        UNION ALL SELECT 'board_feedback', count(*) FROM public.board_feedback
+        WHERE review_id IN (SELECT id FROM gone_review)
+        UNION ALL SELECT 'board_feedback_source', count(*) FROM public.board_feedback_source
+        WHERE result_id IN (SELECT id FROM gone_result)
+        UNION ALL SELECT 'conversation_turn', count(*) FROM public.conversation_turn
         WHERE run_id IN (SELECT id FROM gone_run)
-        UNION ALL SELECT 'other reviews in a run', count(*) FROM public.review_job
-        WHERE review_id NOT IN (SELECT id FROM gone_review)
+        -- What belongs to other work and points at a row that goes.
+        UNION ALL SELECT 'item', count(*) FROM public.item
+        WHERE id NOT IN (SELECT id FROM gone_item) AND parent_id IN (SELECT id FROM gone_item)
+        UNION ALL SELECT 'review_batch', count(*) FROM public.review_batch b
+        WHERE id NOT IN (SELECT id FROM gone_batch) AND (cursor_item_id IN (SELECT id FROM gone_item)
+            OR schedule_id IN (SELECT id FROM public.review_schedule WHERE kind IN ('scm.repository', 'scm.file'))
+            OR EXISTS (SELECT FROM public.review_batch_target t
+                WHERE t.batch_id = b.id AND t.item_id IN (SELECT id FROM gone_item)))
+        UNION ALL SELECT 'review', count(*) FROM public.review
+        WHERE id NOT IN (SELECT id FROM gone_review) AND (batch_id IN (SELECT id FROM gone_batch)
+            OR event_id IN (SELECT id FROM public.item_event WHERE item_id IN (SELECT id FROM gone_item)))
+        UNION ALL SELECT 'review_job', count(*) FROM public.review_job
+        WHERE id NOT IN (SELECT id FROM gone_job)
           AND (run_id IN (SELECT id FROM gone_run) OR handed_off_run_id IN (SELECT id FROM gone_run))
-        UNION ALL SELECT 'other reviews in a batch', count(*) FROM public.review
-        WHERE id NOT IN (SELECT id FROM gone_review) AND batch_id IN (
-            SELECT id FROM public.review_batch WHERE kind IN ('scm.repository', 'scm.file'))
-        UNION ALL SELECT 'results of other reviews', count(*) FROM public.result
-        WHERE review_id NOT IN (SELECT id FROM gone_review)
-          AND (item_id IN (SELECT id FROM gone_item) OR practice_id IN (SELECT id FROM gone_practice))
-        UNION ALL SELECT 'items of other reviews', count(*) FROM public.review_item
-        WHERE review_id NOT IN (SELECT id FROM gone_review)
-          AND (item_id IN (SELECT id FROM gone_item) OR practice_id IN (SELECT id FROM gone_practice))
-        UNION ALL SELECT 'practices of other reviews', count(*) FROM public.review_practice
+        UNION ALL SELECT 'review_practice', count(*) FROM public.review_practice
         WHERE review_id NOT IN (SELECT id FROM gone_review) AND practice_id IN (SELECT id FROM gone_practice)
+        UNION ALL SELECT 'review_job_script_run', count(*) FROM public.review_job_script_run
+        WHERE job_id NOT IN (SELECT id FROM gone_job) AND practice_id IN (SELECT id FROM gone_practice)
+        UNION ALL SELECT 'review_item', count(*) FROM public.review_item
+        WHERE review_id NOT IN (SELECT id FROM gone_review)
+          AND (item_id IN (SELECT id FROM gone_item) OR practice_id IN (SELECT id FROM gone_practice)
+            OR result_id IN (SELECT id FROM gone_result) OR job_id IN (SELECT id FROM gone_job))
+        UNION ALL SELECT 'result', count(*) FROM public.result
+        WHERE id NOT IN (SELECT id FROM gone_result)
+          AND (item_id IN (SELECT id FROM gone_item) OR practice_id IN (SELECT id FROM gone_practice))
+        UNION ALL SELECT 'problem_lineage', count(*) FROM public.problem_lineage
+        WHERE (result_id IN (SELECT id FROM gone_result)) <> (prior_result_id IN (SELECT id FROM gone_result))
     )
-    SELECT string_agg(format('%s: %s', what, rows), ', ' ORDER BY what) INTO blocked FROM needed WHERE rows > 0;
+    SELECT string_agg(format('%s: %s', kept, rows), ', ' ORDER BY kept) INTO blocked FROM needed WHERE rows > 0;
     IF blocked IS NOT NULL THEN
         RAISE EXCEPTION 'The upgrade cannot remove the repository reviews, because other data needs them (%). It deleted nothing. Restore the verified database backup from before the upgrade, start the previous release and report these counts.', blocked;
+    END IF;
+
+    SELECT string_agg(format('%s: %s', stop_reason, rows), ', ' ORDER BY stop_reason) INTO blocked FROM (
+        SELECT stop_reason, count(*) AS rows FROM public.review
+        WHERE kind <> 'SCAN' AND item_kind NOT IN ('scm.repository', 'scm.file') AND stop_reason IN (
+            'SUSPECT_LISTING', 'USAGE_UNVERIFIABLE', 'ENUMERATION_FAILED', 'ENUMERATION_LIMIT', 'NO_SCAN_PRACTICES',
+            'MODEL_CHANGED', 'ERROR')
+        GROUP BY stop_reason) ended;
+    IF blocked IS NOT NULL THEN
+        RAISE EXCEPTION 'The upgrade cannot keep reviews that stopped for a reason of a repository review (%). It changed nothing. Restore the verified database backup from before the upgrade, start the previous release and report these counts.', blocked;
+    END IF;
+
+    -- A later step writes into each review item whose words its review copied. The row holds at most 8192 bytes.
+    WITH used AS NOT MATERIALIZED (
+        SELECT c.workspace_id, c.job_id, c.state, c.payload FROM public.person_evidence_copy c
+        WHERE c.state <> 'CAPTURING' OR NOT EXISTS (SELECT FROM public.person_evidence_copy o
+            WHERE (o.workspace_id, o.job_id) = (c.workspace_id, c.job_id) AND o.state <> 'CAPTURING')
+    ), receipts AS (
+        SELECT workspace_id, job_id, bool_or(state <> 'READY') AS refused,
+               bool_and(state = 'READY' AND payload->>'dependencies' IS NOT DISTINCT FROM 'COMPLETE') AS complete
+        FROM used GROUP BY workspace_id, job_id
+    )
+    SELECT count(*), max(size) INTO too_large, largest FROM (
+        SELECT octet_length((COALESCE(m.detail, '{}') || jsonb_build_object('custody', jsonb_build_object(
+            'complete', r.complete, 'refused', r.refused,
+            'repositoryIds', (SELECT COALESCE(jsonb_agg(DISTINCT id ORDER BY id), '[]') FROM used u
+                CROSS JOIN LATERAL jsonb_path_query(u.payload, '$.repositories[*]') AS copied(id)
+                WHERE (u.workspace_id, u.job_id) = (r.workspace_id, r.job_id)),
+            'sourceJobIds', (SELECT jsonb_agg(id ORDER BY id) FROM (
+                SELECT to_jsonb(r.job_id) UNION
+                SELECT copied.id FROM used u
+                CROSS JOIN LATERAL jsonb_path_query(u.payload, '$.copiedJobs[*]') AS copied(id)
+                WHERE (u.workspace_id, u.job_id) = (r.workspace_id, r.job_id)) AS jobs(id)))))::text) AS size
+        FROM receipts r JOIN public.review_item m ON (m.workspace_id, m.job_id) = (r.workspace_id, r.job_id)
+        JOIN public.review v ON (v.workspace_id, v.id) = (m.workspace_id, m.review_id)
+        WHERE v.kind <> 'SCAN' AND v.item_kind NOT IN ('scm.repository', 'scm.file')
+          AND jsonb_typeof(m.detail->'custody') IS DISTINCT FROM 'object'
+          AND EXISTS (SELECT FROM public.result s
+              WHERE (s.workspace_id, s.review_id, s.practice_id, s.item_id)
+                  = (m.workspace_id, m.review_id, m.practice_id, m.item_id))) sizes
+    WHERE size > 8192;
+    IF too_large > 0 THEN
+        RAISE EXCEPTION 'The upgrade cannot keep whose words some reviews copied (review_item: %, largest: % bytes, limit: 8192). It changed nothing. Restore the verified database backup from before the upgrade, start the previous release and report these numbers.', too_large, largest;
     END IF;
 END $$;
 ]]></sql>
@@ -2891,6 +2969,9 @@ DECLARE
     account bigint := public.current_owner_account();
     people text[] := ARRAY[account::text, 'tool:' || account];
 BEGIN
+    IF account IS NULL THEN
+        RAISE EXCEPTION 'erase_person_plan_rows: no account is bound' USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
     -- A step of a plan reads these rows and writes them back whole, so its lock comes first, in the order of the items.
     IF p_table IN ('feedback_plan', 'send_intent', 'item_news') THEN
         PERFORM FROM public.item_news_head h
@@ -2991,31 +3072,60 @@ BEGIN
         ON CONFLICT DO NOTHING
     ) SELECT t.* FROM taken t;
 
-    -- Every step of a plan takes this lock first, and writes back what it read under it.
-    PERFORM FROM public.item_news_head h
-        WHERE h.item_id IN (SELECT e.item_id FROM public.feedback_plan e WHERE e.person = before)
-        ORDER BY h.item_id FOR UPDATE;
-    items := ARRAY(SELECT DISTINCT e.item_id FROM public.feedback_plan e WHERE e.person = before);
+    -- Every step of a plan takes this lock first, and writes back what it read under it. A send and a piece of news can
+    -- name the account after its entry is gone.
+    items := ARRAY(
+        SELECT e.item_id FROM public.feedback_plan e WHERE e.person = before
+        UNION SELECT i.item_id FROM public.send_intent i
+            WHERE EXISTS (SELECT FROM unnest(i.covers || i.depends_on) x WHERE public.plan_text_names(x, ARRAY[before]))
+        UNION SELECT n.item_id FROM public.item_news n
+            WHERE split_part(n.news_id, '|', 2) = before
+                OR EXISTS (SELECT FROM unnest(n.touches) x WHERE public.plan_text_names(x, ARRAY[before])));
+    PERFORM FROM public.item_news_head h WHERE h.item_id = ANY(items) ORDER BY h.item_id FOR UPDATE;
     UPDATE public.send_intent i SET
             covers = ARRAY(SELECT replace(x, '|' || before || '|', '|' || now_named || '|')
-                FROM unnest(i.covers) WITH ORDINALITY one(x, place) ORDER BY place),
+                FROM unnest(i.covers) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place)),
             depends_on = ARRAY(SELECT CASE WHEN x IN ('briefing:' || before, 'advice:' || before)
                     THEN split_part(x, ':', 1) || ':' || now_named
                     ELSE replace(x, '|' || before || '|', '|' || now_named || '|') END
-                FROM unnest(i.depends_on) WITH ORDINALITY one(x, place) ORDER BY place)
+                FROM unnest(i.depends_on) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place))
         WHERE i.item_id = ANY(items);
     UPDATE public.item_news n SET
             news_id = replace(n.news_id, '|' || before || '|', '|' || now_named || '|'),
             touches = ARRAY(SELECT CASE WHEN x IN ('briefing:' || before, 'advice:' || before)
                     THEN split_part(x, ':', 1) || ':' || now_named
                     ELSE replace(x, '|' || before || '|', '|' || now_named || '|') END
-                FROM unnest(n.touches) WITH ORDINALITY one(x, place) ORDER BY place)
+                FROM unnest(n.touches) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place))
         WHERE n.item_id = ANY(items);
-    -- The person can have an entry for the same problem and place already. It stays, and the other one goes.
-    DELETE FROM public.feedback_plan e WHERE e.person = before AND EXISTS (SELECT FROM public.feedback_plan own
-        WHERE (own.item_id, own.problem_id, own.place) = (e.item_id, e.problem_id, e.place)
-            AND own.person = now_named);
+    -- The person can have an entry for the same problem and place already. The one that is told further stays, so nothing
+    -- is told twice, and the person's own one stays when both are equal. Each send keeps its own receipt.
+    UPDATE public.feedback_plan own SET owes = own.owes OR e.owes, took_back = own.took_back AND e.took_back
+        FROM public.feedback_plan e
+        WHERE e.person = before AND own.person = now_named AND e.state = 'SAID' AND own.state = 'SAID'
+            AND (own.item_id, own.problem_id, own.place) = (e.item_id, e.problem_id, e.place);
+    WITH pair AS (
+        SELECT e.item_id, e.problem_id, e.place, told.person AS further
+        FROM public.feedback_plan e
+        JOIN public.feedback_plan own ON own.person = now_named
+            AND (own.item_id, own.problem_id, own.place) = (e.item_id, e.problem_id, e.place)
+        CROSS JOIN LATERAL (
+            SELECT one.person FROM (VALUES (own.person, own.state, own.unsure, 0), (e.person, e.state, e.unsure, 1))
+                one(person, state, unsure, place)
+            ORDER BY CASE one.state WHEN 'SAID' THEN 3 WHEN 'SAYING' THEN 1 + one.unsure::int ELSE 0 END DESC, one.place
+            LIMIT 1) told
+        WHERE e.person = before
+    )
+    DELETE FROM public.feedback_plan gone USING pair p
+        WHERE (gone.item_id, gone.problem_id, gone.place) = (p.item_id, p.problem_id, p.place)
+            AND gone.person IN (before, now_named) AND gone.person <> p.further;
     UPDATE public.feedback_plan e SET person = now_named, account_id = p_claimed WHERE e.person = before;
+    -- One voice for one point: what is told on the work now is not told in private too.
+    UPDATE public.feedback_plan own SET state = 'CLOSED', elsewhere = true, reason = 'told on the work'
+        WHERE own.item_id = ANY(items) AND own.person = now_named AND own.place = 'PRIVATE' AND own.state = 'PLANNED'
+            AND EXISTS (SELECT FROM public.feedback_plan work
+                WHERE (work.item_id, work.problem_id, work.person, work.place)
+                        = (own.item_id, own.problem_id, own.person, 'WORK')
+                    AND work.state IN ('SAYING', 'SAID'));
 END $$;
 REVOKE ALL ON FUNCTION public.claim_person_plan_rows(bigint, bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.claim_person_plan_rows(bigint, bigint) TO hephaestus_app;

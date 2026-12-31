@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -14,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -98,28 +95,22 @@ class ReviewCommandListenerTest extends BaseUnitTest {
         verify(ended).notStarted(11L, 22L, COMMAND, told);
     }
 
+    /** Nobody answers after the last retry of an event, so also a failure that can pass is told at once. */
     @ParameterizedTest
-    @EnumSource(
-            value = ItemCaptureCode.class,
-            names = {"CAPTURE_FAILED", "SOURCE_NOT_READY", "CHECKOUT_UNVERIFIED"})
-    void shouldRetryAnInterruptedCaptureWithoutSendingARefusal(ItemCaptureCode code) {
-        var failure = new ItemCaptureException(code, "not available");
+    @EnumSource(ItemCaptureCode.class)
+    void shouldTellThatTheWorkCouldNotBeReadWhateverTheCause(ItemCaptureCode code) {
         when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
-                .thenThrow(failure);
+                .thenThrow(new ItemCaptureException(code, "not available"));
 
-        var thrown = catchThrowable(() -> listener.on(EVENT));
-        assertThat(thrown).hasCause(failure);
-        assertThat(TransientFailures.isTransient(thrown)).isTrue();
-        verify(ended, never()).notStarted(anyLong(), anyLong(), any(), any());
+        listener.on(EVENT);
+
+        verify(ended).notStarted(11L, 22L, COMMAND, NotStarted.WORK_UNREADABLE);
     }
 
     static Stream<Arguments> shouldTellWhyTheRequestFailed() {
         return Stream.of(
                 Arguments.of(new AccessForbiddenException("not linked"), NotStarted.NOT_ALLOWED),
                 Arguments.of(new EntityNotFoundException("Item", "22"), NotStarted.WORK_UNREADABLE),
-                Arguments.of(
-                        new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "private"),
-                        NotStarted.WORK_UNREADABLE),
                 Arguments.of(new InvalidInputException("private detail"), NotStarted.OTHER),
                 Arguments.of(
                         new ReviewRequestRejected(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE, "No model."),

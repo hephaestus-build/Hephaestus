@@ -1,5 +1,6 @@
-// The two limits of a turn. A conversation that no longer fits: the older part becomes a summary, and the
-// person gets an answer. A model that never ends its turn: the turn ends.
+// What must not end a conversation. A conversation that no longer fits: the older part becomes a summary, and the
+// person gets an answer. A model that never ends its turn: the turn ends. A model that names an item that is
+// not there: the server refuses what the session owes for it, and the next question gets its answer.
 
 import assert from "node:assert/strict";
 
@@ -74,3 +75,28 @@ console.log("ok a model with a large context");
 	assert.equal(answers.at(-1), "Yes.");
 }
 console.log("ok a model that never ends its turn");
+
+{
+	await using world = new World({
+		workspace: "17",
+		members: ["7"],
+		admins: [],
+		places: {},
+		items: {},
+		history: {},
+	});
+	world.script = ({ results }) =>
+		results.length === 0
+			? { name: "take", arguments: { item: "nowhere", entries: ["p1|7|private"] } }
+			: { name: "reply", arguments: { text: "I cannot see it." } };
+	await world.open();
+	await accepted(world.say("7", "What about that one?"));
+	await world.settled("the answer about an item that is not there", world.mentor("7"));
+	assert.ok(world.calls.some(({ op }) => op === "spoken"));
+	world.script = () => ({ name: "reply", arguments: { text: "Yes." } });
+	await accepted(world.say("7", "And now?"));
+	await world.settled("the answer to the next question", world.mentor("7"));
+	const answers = await world.answers("7");
+	assert.equal(answers.at(-1), "Yes.");
+}
+console.log("ok a model that names an item that is not there");
