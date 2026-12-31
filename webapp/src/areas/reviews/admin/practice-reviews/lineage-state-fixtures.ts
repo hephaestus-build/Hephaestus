@@ -245,12 +245,12 @@ const reviewCases: LineageStateCase[] = [
 		(lineage) => detailOf(lineage, { practices: [...reviewDetail().practices, withheldPractice] }),
 	),
 	withCase(
-		"expired-runtime",
-		"Timing details expired",
+		"without-runs",
+		"No run is listed",
 		chain({
 			review: { completedAt: dayAt("05-02", "13:44:00"), createdAt: dayAt("05-02", "13:35:00") },
 		}),
-		(lineage) => detailOf(lineage, { runtime: null }),
+		(lineage) => detailOf(lineage, { runs: [], firstStartedAt: null }),
 	),
 	{
 		key: "many-jobs",
@@ -671,16 +671,18 @@ export const richReviewFixture = (() => {
 			results: resultCounts([result.outcome]),
 		})),
 	});
-	if (review.runtime === null || review.runtime.jobs.length !== 1) {
-		throw new globalThis.Error("The rich review must have one synthetic worker run");
+	if (review.runs.length !== 1) {
+		throw new globalThis.Error("The rich review must have one run");
 	}
 	const startedAt = new Date(review.createdAt.getTime() + 40_000);
 	const runCompletedAt = new Date(completedAt.getTime() - 5000);
-	review.runtime.jobs = review.runtime.jobs.map((job) => ({
-		...job,
-		availableAt: review.createdAt,
+	review.firstStartedAt = startedAt;
+	review.runs = review.runs.map((run) => ({
+		...run,
+		queuedAt: review.createdAt,
 		startedAt,
-		completedAt: runCompletedAt,
+		lastProgressAt: runCompletedAt,
+		endedAt: runCompletedAt,
 	}));
 	if (review.startedBy !== null) {
 		review.startedBy = {

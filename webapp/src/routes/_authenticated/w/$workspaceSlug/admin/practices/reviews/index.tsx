@@ -3,11 +3,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { listReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
-import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import {
 	parsePracticeReviewLevels,
 	practiceReviewsHead,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/review-runs";
 import {
 	ACTIVE_REVIEW_POLL_MS,
 	REVIEW_PAGE_SIZE,
