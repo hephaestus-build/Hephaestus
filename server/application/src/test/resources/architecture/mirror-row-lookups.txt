@@ -10,6 +10,8 @@ work.activity.overview.OpenWorkService#reviewers -> WorkItemQueryRepository#find
 work.scm.activity.ActivityScmFactsAdapter#organizationTeams -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD the caller passes the organization of the workspace's own team scope
 work.integrations.github.GitHubActivity#current -> IssueRepository#findByIdWithRepository | HELD the indexed issue belongs to the repository admitted for this reader
 work.integrations.github.GitHubActivity#current -> PullRequestRepository#findById | HELD the indexed pull request belongs to the repository admitted for this reader
+work.integrations.github.GitHubWorkRows#work -> IssueRepository#findStored | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.github.GitHubWorkRows#work -> PullRequestRepository#findStored | HELD the reader has the right to the item of its workspace that names the row
 work.integrations.github.GitHubStoredWork#revision -> IssueRepository#findRevision | HELD the caller holds the item of its workspace that names the row
 work.integrations.github.GitHubStoredWork#revision -> PullRequestRepository#findRevision | HELD the caller holds the item of its workspace that names the row
 work.integrations.github.GitHubStoredWork#issue -> IssueRepository#findStored | HELD the caller holds the item of its workspace that names the row
