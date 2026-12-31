@@ -42,6 +42,26 @@ public interface OnWork {
     List<Offer> offers(long workspaceId, long itemId);
 
     /**
+     * What the session has to decide about comments that asked for a review and started none.
+     *
+     * @param read the number up to which the session has read everything after it decided; null when it has no news, or
+     *     other news too
+     */
+    record Asked(List<Request> requests, @Nullable Long read) {}
+
+    /** @param offered whether the integration, the account and the setting of the workspace allow an answer now */
+    record Request(String id, boolean offered) {}
+
+    /** The requests without a decision. It can ask the tool, so it runs in no transaction. */
+    Asked asked(long workspaceId, long itemId);
+
+    /**
+     * Carries out what the session decided about one request: the comment gets the fixed text with the reason, or the
+     * plan keeps that it gets no answer. A second decision about the same request changes nothing.
+     */
+    void answer(long workspaceId, long itemId, String request, boolean say);
+
+    /**
      * Brings the copy of the sources behind the open points up to date before {@link #say} reads it. It can ask the
      * tool, so it runs in no transaction.
      */

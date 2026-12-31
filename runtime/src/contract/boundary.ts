@@ -247,6 +247,16 @@ export interface Java {
 			}[];
 		}
 	>;
+	// The comments that asked for a review and started none, without a decision of the work session. `offered`: Hephaestus
+	// may comment there now. `read`: the session has read everything up to this number once it decided, and it is missing
+	// when other news waits.
+	asked: Pair<
+		{ owner: Durable },
+		{ requests: readonly { id: string; offered: boolean }[]; read?: number }
+	>;
+	// The decision about one of them. Java holds the text, which names the reason. Without `say` the plan keeps that the
+	// comment gets no answer.
+	answer: Pair<{ owner: Durable; id: string; say: boolean }, { recorded: true }>;
 	// Another look: a review of one revision with a question. The work session never runs it.
 	// A refusal carries its reason in words for the model.
 	review: Pair<

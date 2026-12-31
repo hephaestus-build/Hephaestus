@@ -16,11 +16,13 @@ import de.tum.cit.aet.hephaestus.mentor.together.Entry;
 import de.tum.cit.aet.hephaestus.mentor.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentor.together.Intent;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Refusal;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentor.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentor.together.Picture;
 import de.tum.cit.aet.hephaestus.mentor.together.Place;
+import de.tum.cit.aet.hephaestus.mentor.together.Sessions;
 import de.tum.cit.aet.hephaestus.mentor.together.Touch;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
@@ -128,6 +130,54 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                                 .map(own -> new Own(own.key(), own.name().value(), own.at()))
                                 .toList()))
                 .toList();
+    }
+
+    @Override
+    public Asked asked(long workspaceId, long itemId) {
+        var open = undecided(workspaceId, itemId);
+        boolean offered = !open.isEmpty()
+                && offers(workspaceId, itemId).stream()
+                        .anyMatch(offer -> offer.name().equals(COMMENT));
+        return new Asked(
+                open.stream().map(refusal -> new Request(refusal.id(), offered)).toList(),
+                plans.onlyRefusals(workspaceId, itemId).orElse(null));
+    }
+
+    private List<Refusal> undecided(long workspaceId, long itemId) {
+        return plans.refusals(workspaceId, itemId).stream()
+                .filter(refusal -> sends.find(workspaceId, refusal.id()).isEmpty()
+                        && sends.unanswered(workspaceId, itemId, refusal.thread()))
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public void answer(long workspaceId, long itemId, String request, boolean say) {
+        owners.keepWorkspaceJob(workspaceId);
+        var refusal = undecided(workspaceId, itemId).stream()
+                .filter(one -> one.id().equals(request))
+                .findFirst()
+                .orElse(null);
+        if (refusal == null) return;
+        String why = "Hephaestus may not comment on the work now";
+        if (say) {
+            String text = "Hephaestus did not start a review: " + refusal.why();
+            var send = new Send(
+                    refusal.id(),
+                    Sessions.work(itemId),
+                    Intent.Kind.TELL,
+                    List.of(),
+                    List.of(Touch.thread(refusal.thread())),
+                    // The plan is held, so no news can arrive between this number and the send.
+                    plans.picture(workspaceId, itemId).n(),
+                    text,
+                    List.of(),
+                    Map.of());
+            if (!(say(workspaceId, itemId, send, COMMENT, Map.of("text", text)) instanceof Answer.Refused<Intent> no))
+                return;
+            why = Objects.requireNonNullElseGet(no.why(), () -> no.reason().name());
+        }
+        plans.unanswered(workspaceId, itemId, refusal.id(), refusal.thread(), why);
     }
 
     @Override

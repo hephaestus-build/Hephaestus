@@ -54,6 +54,7 @@ await test("calibration session", () => {
 for (const [name, file] of [
 	["one pull request, two people and a stop at each step", "session-workerd"],
 	["what a session shows and accepts", "session-door"],
+	["a request without a review", "session-requests"],
 	["a conversation that is too long for the model", "session-context"],
 	["retention of a session", "session-retention"],
 	["one Mentor from two accounts", "session-absorption"],

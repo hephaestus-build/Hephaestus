@@ -47,6 +47,9 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ItemSends sends;
 
     @Autowired
+    private SessionItemReadRepository reads;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -338,6 +341,27 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::held, Entry::unsure)
                 .containsExactly(Entry.State.PLANNED, null, false);
+    }
+
+    @Test
+    void shouldKeepARefusedRequestForTheWorkSessionUntilItDecides() {
+        String why = "no practice reviews this pull request.";
+        review("review-1", "A", open(P1, maya));
+        assertThat(wokenBy(() -> plans.refused(ws, item, "asked:GITHUB:44", "44", why)))
+                .containsExactly(work);
+        assertThat(plans.onlyRefusals(ws, item)).as("the review is news too").isEmpty();
+        reads.read(ws, work, item, n() - 1);
+
+        assertThat(wokenBy(() -> plans.refused(ws, item, "asked:GITHUB:44", "44", why)))
+                .as("the comment arrived twice")
+                .isEmpty();
+        assertThat(plans.refusals(ws, item)).containsExactly(new ItemPlans.Refusal("asked:GITHUB:44", "44", why));
+        assertThat(plans.onlyRefusals(ws, item)).contains(n());
+
+        plans.unanswered(ws, item, "asked:GITHUB:44", "44", "no comment");
+
+        assertThat(plans.refusals(ws, item)).isEmpty();
+        assertThat(plans.onlyRefusals(ws, item)).contains(n());
     }
 
     @Test

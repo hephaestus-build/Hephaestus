@@ -1,0 +1,89 @@
+// A comment asked for a review, and none started. The work session decides by a fixed rule. It asks no model, also not
+// when none is bound, and a lost answer or a stop of the process never leads to a second decision.
+
+import assert from "node:assert/strict";
+
+import { accepted, World } from "./session-world.ts";
+
+const work = "work:pr1" as const;
+async function open() {
+	const world = new World({
+		workspace: "17",
+		members: ["7"],
+		admins: [],
+		places: { repo: { readers: ["7"] } },
+		items: { pr1: { place: "repo", readers: ["7"], people: ["7"], revision: "A" } },
+		history: {},
+	});
+	await world.open();
+	return world;
+}
+async function wake(world: World, key: string) {
+	const at = new Date().toISOString();
+	await accepted(
+		world.post(work, "event", key, {
+			to: work,
+			at,
+			cause: { source: "event", id: key, at },
+			body: { kind: "wake" },
+		}),
+	);
+}
+const calls = (world: World, op: string) => world.calls.filter((one) => one.op === op);
+
+{
+	await using world = await open();
+	world.refuses.add("model");
+	world.requests.push(
+		{ id: "asked:GITHUB:1", offered: true },
+		{ id: "asked:GITHUB:2", offered: false },
+	);
+	await wake(world, "first");
+	await world.settled("one answer and one decision for no answer", work);
+	assert.deepEqual(
+		world.requests.map((one) => one.decided),
+		[true, false],
+	);
+	assert.equal(calls(world, "answer").length, 2);
+	await wake(world, "second");
+	await world.settled("a second wake", work);
+	assert.equal(calls(world, "answer").length, 2, "what is decided is not decided again");
+	assert.equal(world.asked, 0, "no model was asked");
+}
+console.log("ok one permitted answer, no answer, and no model");
+
+for (const when of ["before", "after"] as const) {
+	await using world = await open();
+	world.requests.push({ id: "asked:GITHUB:1", offered: true });
+	world.dieOn("answer", when);
+	await wake(world, "first");
+	await world.settled(`a stop ${when} Java has the decision`, work);
+	assert.deepEqual(
+		world.requests.map((one) => one.decided),
+		[true],
+	);
+	assert.equal(calls(world, "answer").length, when === "before" ? 2 : 1);
+	assert.equal(world.asked, 0);
+}
+console.log("ok a stop of the process");
+
+{
+	await using world = await open();
+	world.requests.push({ id: "asked:GITHUB:1", offered: true });
+	world.lose("answer");
+	await wake(world, "first");
+	await world.settled("a lost answer", work);
+	assert.equal(calls(world, "answer").length, 1, "Java has the decision, so it is not sent again");
+	assert.equal(world.asked, 0);
+}
+console.log("ok a lost answer");
+
+{
+	await using world = await open();
+	world.requests.push({ id: "asked:GITHUB:1", offered: true });
+	world.otherNews = true;
+	await wake(world, "first");
+	await world.until("the decision", () => world.requests[0]?.decided === true);
+	await world.until("the session reads the other news", () => calls(world, "inbox").length > 0);
+}
+console.log("ok other news still reaches the session");

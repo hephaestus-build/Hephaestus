@@ -44,7 +44,7 @@ import { sha, type Env } from "#src/transport.ts";
 import * as work from "#src/work/kind.ts";
 
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
-import { Java, offers, parts, profile } from "./java.ts";
+import { asked, Java, offers, parts, profile, recorded } from "./java.ts";
 import { Journal, rejected, self, toolOf, transcriptOf, type Turn } from "./journal.ts";
 import type { Posted } from "./timeline.ts";
 import { character, placed, refusable, repeat, shared, works } from "./tools.ts";
@@ -1055,6 +1055,41 @@ export class Session extends Erasable<Env> {
 			journal.paid(owed);
 		}
 	}
+	// A comment asked for a review, and none started. This decision has a fixed rule and needs no model, so it also works
+	// without one: the person gets the reason, once, if Hephaestus may comment there. Java keeps the decision under the
+	// request, so the same decision again changes nothing.
+	private async decideRequests(java: Java) {
+		const { journal } = this;
+		if (java.person !== undefined || !journal.unread) {
+			return;
+		}
+		const { woken } = journal;
+		let open = await java.call("asked", {}, asked);
+		if (open.requests.length > 0) {
+			for (const { id: request, offered } of open.requests) {
+				await java.call("answer", { id: request, say: offered }, recorded);
+			}
+			open = await java.call("asked", {}, asked);
+		}
+		const { read } = open;
+		if (read === undefined || open.requests.length > 0) {
+			return;
+		}
+		this.ctx.storage.transactionSync(() => {
+			// A later wake can hold other news. The next alarm asks again.
+			const turn = journal.woken === woken ? journal.wake() : undefined;
+			if (turn) {
+				journal.begin(turn, {
+					messages: [],
+					items: [{ item: parts(java.address).subject, n: read }],
+				});
+				journal.finish(turn, {
+					state: "quiet",
+					reason: "Decided about a request without a review",
+				});
+			}
+		});
+	}
 	// Starts the first waiting turn of each conversation. Returns whether one is open.
 	private start(harness: Harness, java: Java, sizes: Model) {
 		const { journal } = this;
@@ -1112,6 +1147,9 @@ export class Session extends Erasable<Env> {
 		let { sizes } = this;
 		try {
 			await this.expire(java);
+			if (kv.get<boolean>("closed") !== true) {
+				await this.decideRequests(java);
+			}
 			await this.pay(java);
 			if (kv.get<boolean>("closed") === true || (!this.session && !this.working)) {
 				await this.reset();

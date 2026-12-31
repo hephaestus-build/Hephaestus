@@ -108,6 +108,9 @@ export class World extends AsyncDisposableStack {
 	readonly goals: { id: string; words: string; startedBy: string; state: string }[] = [];
 	// Answers in a direct message of a tool, by key.
 	readonly sent = new Map<string, string>();
+	// Comments that asked for a review and started none, on one item. `decided` holds each decision that Java kept.
+	readonly requests: { id: string; offered: boolean; decided?: boolean }[] = [];
+	otherNews = false;
 	// Wakes for sessions that this package does not run.
 	readonly elsewhere: string[] = [];
 	// Changed by a release: the model that Java binds.
@@ -242,6 +245,21 @@ export class World extends AsyncDisposableStack {
 						},
 					],
 				};
+			}
+			case "asked": {
+				return {
+					requests: this.requests
+						.filter((one) => one.decided === undefined)
+						.map(({ id, offered }) => ({ id, offered })),
+					...(this.requests.length === 0 || this.otherNews ? {} : { read: 1 }),
+				};
+			}
+			case "answer": {
+				const { id, say } = z.object({ id: z.string(), say: z.boolean() }).parse(body);
+				const one = this.requests.find((request) => request.id === id);
+				assert.ok(one);
+				one.decided ??= say;
+				return { recorded: true };
 			}
 			case "retention": {
 				return this.retention;
