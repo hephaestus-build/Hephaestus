@@ -1850,14 +1850,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
      * them. An erasure deletes a person's rows in these, and empties those in {@link #KEPT_WITHOUT_THE_PERSON}.
      */
     private static final List<String> DELETED_WITH_THE_PERSON = List.of(
-            "activity_event",
             "commit_contributor",
             "commit_file_change",
             "commit_identity_change",
-            "issue_assignee",
-            "organization_membership",
-            "pull_request_requested_reviewers",
-            "repository_collaborator");
+            "github.issue_assignee",
+            "github.organization_member",
+            "github.requested_reviewer",
+            "github.repository_collaborator");
 
     /** These rows stay as the work of the team, and hold this after an erasure. */
     private static final Map<String, String> KEPT_WITHOUT_THE_PERSON = Map.of(
@@ -1865,19 +1864,19 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             """
             {"author_id":null,"committer_id":null,"author_email":null,"committer_email":null,"message":"",
              "message_body":null,"authored_text_erased":true}""",
-            "issue_comment",
+            "github.comment",
             """
             {"author_id":null,"body":null,"authored_text_erased":true}""",
-            "milestone",
+            "github.milestone",
             """
             {"creator_id":null,"title":"Erased work","description":null,"authored_text_erased":true}""",
-            "pull_request_review",
+            "github.review",
             """
             {"author_id":null,"body":null,"authored_text_erased":true}""",
-            "pull_request_review_comment",
+            "github.review_comment",
             """
             {"author_id":null,"body":null,"authored_text_erased":true}""",
-            "pull_request_review_thread",
+            "github.review_thread",
             """
             {"resolved_by_id":null,"state":"RESOLVED"}""");
 
@@ -1892,11 +1891,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long developerId = Objects.requireNonNull(developer.getId());
         long colleagueId = Objects.requireNonNull(colleague.getId());
         var theirs = new PersonErasureAllStoresFixture(jdbc, 970100L);
-        theirs.seedScm(developerId, provider, 971000L);
-        theirs.seedActivity(workspace.getId(), developerId, "restored-" + developerId);
+        theirs.seedGitHub(developerId, provider, 971000L);
         var unrelated = new PersonErasureAllStoresFixture(jdbc, 970200L);
-        unrelated.seedScm(colleagueId, provider, 972000L);
-        unrelated.seedActivity(workspace.getId(), colleagueId, "restored-" + colleagueId);
+        unrelated.seedGitHub(colleagueId, provider, 972000L);
         var before = theirs.snapshot();
         var othersBefore = unrelated.snapshot();
         var backup = AccountBackup.of(this, List.of(account));
