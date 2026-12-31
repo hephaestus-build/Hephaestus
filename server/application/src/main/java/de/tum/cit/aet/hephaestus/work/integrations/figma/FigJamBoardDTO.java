@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.dto.FigJamNodeDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;

@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelMemberService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
@@ -32,7 +31,8 @@ public class SlackChannelMemberSync {
     private final SlackSyncWrites writes;
     private final SlackMonitoredChannelRepository channels;
     private final SlackMessageService slack;
-    private final SlackChannelMemberService members;
+    private final SlackMemberLists members;
+    private final SlackMemberLists.LinkedPeople people;
     private final TransactionOperations transactions;
 
     public void readWorkspace(WorkspaceConnectionRef ref, BooleanSupplier cancelled) {
@@ -69,7 +69,7 @@ public class SlackChannelMemberSync {
         var found = SlackMemberPages.read(slack, grant, channel.getSlackChannelId(), cancelled);
         if (found == null) return;
         transactions.executeWithoutResult(status -> {
-            var linked = members.holdLinked(channel.getSlackTeamId(), found);
+            var linked = people.hold(channel.getSlackTeamId(), found);
             writes.write(channel, () -> members.store(channel, linked, askedAt));
         });
     }

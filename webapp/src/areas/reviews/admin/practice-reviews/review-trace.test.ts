@@ -2,15 +2,10 @@ import { assert, describe, expect, it } from "vitest";
 
 import type { ReviewBoundFeedback } from "@/api/types.gen";
 
+import { lowerFirst } from "@/lib/text";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { reviewDetailCompleted } from "./fixtures";
-import {
-	branchOutcome,
-	feedbackLocationDef,
-	lineageRecords,
-	lowerFirst,
-	stageCounts,
-} from "./lineage-chain";
+import { branchOutcome, feedbackLocationDef, lineageRecords, stageCounts } from "./lineage-chain";
 import {
 	EARLIER_REVIEW_ID,
 	LINEAGE_FEEDBACK,

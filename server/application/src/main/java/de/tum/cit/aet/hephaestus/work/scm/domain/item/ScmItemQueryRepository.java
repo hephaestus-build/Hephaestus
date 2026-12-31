@@ -171,7 +171,10 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         """)
     List<ClosingLink> closingLinks(long workspaceId, Long[] ids, String pull, String issue);
 
-    /** A removed index row alone proves no deletion. Only a source tombstone can identify removed work. */
+    /**
+     * One row for each connection that reads the repository of the item now. A removed index row alone proves no
+     * deletion. Only a source tombstone can identify removed work.
+     */
     @Query(value = """
         SELECT i.id, i.kind, i.source_id, own.connection_id, r.id AS repository_id, r.provider_id, r.name_with_owner AS path, r.html_url AS repository_url,
             w.title AS title,
@@ -198,7 +201,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             AND root.id=CASE i.kind WHEN :#{#kinds.repository()} THEN i.id
                 WHEN :#{#kinds.review()} THEN parent.parent_id ELSE i.parent_id END
             AND root.source_tool=i.source_tool
-        JOIN LATERAL (SELECT s.connection_id FROM item_source s WHERE s.item_id=root.id LIMIT 1) own ON true
+        JOIN item_reader own ON own.item_id=root.id AND own.ended_at IS NULL
         JOIN repository r ON r.id=root.source_id
         JOIN identity_provider_view provider ON provider.id=r.provider_id AND provider.type=i.source_tool
         JOIN
@@ -212,6 +215,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                 OR (i.kind=:#{#kinds.pullRequest()} AND w.issue_type='PULL_REQUEST')
                 OR (i.kind=:#{#kinds.review()} AND w.issue_type='PULL_REQUEST' AND w.deleted_at IS NULL
                     AND review.provider_id=w.provider_id))))
+        ORDER BY i.id, own.connection_id
         """, nativeQuery = true)
     List<ReferenceRow> references(long workspaceId, List<Long> ids, KindNames kinds);
 
