@@ -232,8 +232,8 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(3))
                 .thenReturn(List.of(4))
                 .thenReturn(List.of());
-        scriptedResponses.add(named(3));
-        scriptedResponses.add(named(4));
+        scriptedResponses.add(named(0, 3));
+        scriptedResponses.add(named(0, 4));
         scriptedResponses.add(page("GetProjectIssues", false));
         when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new GitLabIssue()));
 
@@ -261,10 +261,6 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         assertThat(service.syncIssues(SCOPE_ID, repository(), null)).isEqualTo(SyncResult.completed(3));
 
         verify(progress).resolved(any(), eq(SyncCursorKind.ISSUE), eq(Set.of(5)));
-    }
-
-    private static ClientGraphQlResponse named(int iid) {
-        return named(0, iid);
     }
 
     /** The whole answer for these numbers. */

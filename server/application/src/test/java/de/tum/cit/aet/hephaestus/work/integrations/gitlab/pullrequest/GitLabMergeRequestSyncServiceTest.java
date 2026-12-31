@@ -262,6 +262,9 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 .thenThrow(new IllegalStateException("store failed"))
                 .thenReturn(new GitLabItemWrite.Stored<>(new MergeRequest()));
 
+        when(discussionSyncService.syncDiscussionsForMergeRequest(anyLong(), any(), any(), any()))
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
+
         assertThat(service.syncMergeRequests(SCOPE_ID, project, since)).isEqualTo(SyncResult.completed(1));
         verify(requestSpec).variable("updatedAfter", since.toString());
         verify(progress).retryLater(any(), eq(SyncCursorKind.PULL_REQUEST), eq(3));
