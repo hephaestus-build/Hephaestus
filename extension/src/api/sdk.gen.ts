@@ -545,6 +545,9 @@ import type {
 	GetFeedbackModeRollupData,
 	GetFeedbackModeRollupErrors,
 	GetFeedbackModeRollupResponses,
+	GetFeedbackPlanData,
+	GetFeedbackPlanErrors,
+	GetFeedbackPlanResponses,
 	GetFeedbackSettingsData,
 	GetFeedbackSettingsErrors,
 	GetFeedbackSettingsResponses,
@@ -1463,6 +1466,9 @@ import type {
 	SetTestCaseExpectationData,
 	SetTestCaseExpectationErrors,
 	SetTestCaseExpectationResponses,
+	SettleFeedbackSendData,
+	SettleFeedbackSendErrors,
+	SettleFeedbackSendResponses,
 	SignInWithPasskeyData,
 	SignInWithPasskeyErrors,
 	SignInWithPasskeyResponses,
@@ -11598,6 +11604,54 @@ export const getItemFacts = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/facts",
 		...options,
+	});
+
+/**
+ * Read what Hephaestus says on a piece of work
+ *
+ * What is planned, sent or left out on the work itself. What a Mentor tells a person in private is not part of it.
+ */
+export const getFeedbackPlan = <ThrowOnError extends boolean = false>(
+	options: Options<GetFeedbackPlanData, ThrowOnError>,
+): RequestResult<GetFeedbackPlanResponses, GetFeedbackPlanErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetFeedbackPlanResponses, GetFeedbackPlanErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan",
+		...options,
+	});
+
+/**
+ * Say whether an unconfirmed comment is on the work
+ *
+ * Hephaestus never repeats a comment that it could not confirm. Your answer ends the wait. The first answer stays.
+ */
+export const settleFeedbackSend = <ThrowOnError extends boolean = false>(
+	options: Options<SettleFeedbackSendData, ThrowOnError>,
+): RequestResult<SettleFeedbackSendResponses, SettleFeedbackSendErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SettleFeedbackSendResponses,
+		SettleFeedbackSendErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

@@ -994,6 +994,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace",
 		"access": "internal"
 	},
@@ -2154,6 +2158,10 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted",
 		"access": "internal"
 	},
 	{
