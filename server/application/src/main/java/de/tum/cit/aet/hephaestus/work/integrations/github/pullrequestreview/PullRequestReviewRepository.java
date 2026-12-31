@@ -44,6 +44,5 @@ public interface PullRequestReviewRepository extends JpaRepository<PullRequestRe
             AND prr.state <> de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview$State.PENDING
         ORDER BY prr.submittedAt DESC NULLS FIRST, prr.id DESC
         """)
-    @WorkspaceAgnostic("Reads the shared mirror rows of one pull request that the caller resolved in its workspace")
     List<PullRequestReview> findSubmittedByPullRequestId(@Param("pullRequestId") long pullRequestId);
 }

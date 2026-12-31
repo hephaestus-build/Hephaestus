@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabP
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSecretToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookMetricNames;
+import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -377,7 +378,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                         .sorted(Comparator.comparingInt(Item::number))
                         .toList();
             }
-            return milestones.findAll().stream()
+            return AcrossWorkspaces.all(milestones).stream()
                     .filter(row -> row.getProject() != null && row.getProject().getId() == repositoryId)
                     .map(row -> new Item(
                             Objects.requireNonNull(row.getIid()),

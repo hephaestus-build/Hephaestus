@@ -72,7 +72,12 @@
     ]
   },
   "throttled": {
-    "result": 0,
+    "result": {
+      "status": "ABORTED_RATE_LIMIT",
+      "count": 0,
+      "aborted": true,
+      "completed": false
+    },
     "stored": [
       {
         "number": 1,
@@ -82,7 +87,12 @@
     ]
   },
   "truncated": {
-    "result": 0,
+    "result": {
+      "status": "ABORTED_ERROR",
+      "count": 0,
+      "aborted": true,
+      "completed": false
+    },
     "stored": [
       {
         "number": 1,
@@ -92,7 +102,12 @@
     ]
   },
   "recovered": {
-    "result": 2,
+    "result": {
+      "status": "COMPLETED",
+      "count": 2,
+      "aborted": false,
+      "completed": true
+    },
     "stored": [
       {
         "number": 1,

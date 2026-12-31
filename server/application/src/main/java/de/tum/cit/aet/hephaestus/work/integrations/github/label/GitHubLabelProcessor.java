@@ -48,8 +48,7 @@ public class GitHubLabelProcessor {
      * Uses ID-based lookup when id is available (webhooks), otherwise falls back to name-based lookup.
      * Publishes appropriate domain events based on what changed.
      * <p>
-     * For new labels from GraphQL (which doesn't provide databaseId), a deterministic ID is generated
-     * from the repository ID and label name to ensure consistency.
+     * A new label from GraphQL is stored without GitHub's ID, because GraphQL does not give it.
      *
      * @param dto the GitHub label DTO
      * @param repository the repository this label belongs to
@@ -67,7 +66,7 @@ public class GitHubLabelProcessor {
 
         // Always check by unique key (repository_id + name) FIRST - this is the constraint we
         // enforce.
-        // This handles the case where GraphQL sync created a label with a deterministic nativeId,
+        // This handles the case where GraphQL sync created a label without a nativeId,
         // then provider inbox replay sends a webhook with the actual GitHub databaseId.
         Optional<Label> existingOpt = labelRepository.findByRepositoryIdAndName(repository.getId(), dto.name());
 

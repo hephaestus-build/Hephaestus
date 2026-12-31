@@ -190,7 +190,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
-        void shouldCreateLabelWithGeneratedIdWhenDtoHasNullId() {
+        void shouldCreateLabelWithoutAnIdWhenDtoHasNullId() {
             // A GraphQL sync DTO carries no ID.
             GitHubLabelDTO dto = new GitHubLabelDTO(
                     null, // null ID - simulates GraphQL response
@@ -204,8 +204,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             Label result = processor.process(dto, testRepository, createContext());
 
             assertNotNull(result);
-            assertThat(result.getNativeId()).isNotNull();
-            assertThat(result.getNativeId()).isNegative(); // Generated IDs are negative to avoid collision
+            assertThat(result.getNativeId()).isNull();
             assertThat(result.getName()).isEqualTo("graphql-synced-label");
         }
 

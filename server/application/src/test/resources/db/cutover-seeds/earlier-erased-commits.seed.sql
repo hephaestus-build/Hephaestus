@@ -6,9 +6,16 @@
 -- EarlierErasedCommitsMigrationTest has the cases of an erasure that has not finished.
 INSERT INTO identity_provider (type, server_url) VALUES ('GITHUB', 'https://github.com')
 ON CONFLICT (type, server_url) DO NOTHING;
-INSERT INTO repository (id, native_id, provider_id, name, name_with_owner, is_archived, is_disabled, is_private, visibility)
-SELECT 985001, 985001, id, 'erased-commits', 'erased-commits/erased-commits', false, false, false, 'PUBLIC'
-FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com';
+DO $$
+BEGIN
+    -- The upgrade moves GitHub's repositories to a schema of their own.
+    EXECUTE format($insert$
+        INSERT INTO %s (id, native_id, provider_id, name, name_with_owner, is_archived, is_disabled, is_private, visibility)
+        SELECT 985001, 985001, id, 'erased-commits', 'erased-commits/erased-commits', false, false, false, 'PUBLIC'
+        FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+        $insert$, coalesce(to_regclass('public.repository'), to_regclass('github.repository')));
+END
+$$;
 INSERT INTO "user" (id, native_id, provider_id, login, type)
 SELECT person.id, person.id, p.id, person.login, 'USER'
 FROM (VALUES (985011, 'erased-commits-erased'), (985012, 'erased-commits-live')) AS person(id, login)
