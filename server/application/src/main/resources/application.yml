@@ -648,15 +648,6 @@ hephaestus:
     feedback-retention: ${HEPHAESTUS_FEEDBACK_RETENTION:P400D}
 
     # ═══════════════════════════════════════════════════════════════════════════
-    # STORED REVIEW JOBS
-    # ═══════════════════════════════════════════════════════════════════════════
-    # The jobs of the reviews that earlier releases ran (ReviewRetentionProperties).
-    agent:
-        # Strip heavy job payloads after payload-retention; delete unreferenced terminal jobs after row-retention.
-        payload-retention: ${AGENT_PAYLOAD_RETENTION:P14D}
-        row-retention: ${AGENT_ROW_RETENTION:P90D}
-
-    # ═══════════════════════════════════════════════════════════════════════════
     # LLM GOVERNANCE
     # ═══════════════════════════════════════════════════════════════════════════
     # Bound to hephaestus.llm.* via agent.LlmProperties (@Validated). Everything that is NOT here
