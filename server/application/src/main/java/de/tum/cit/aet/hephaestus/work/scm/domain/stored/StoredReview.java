@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
  * A review that somebody submitted, or an approval, or a discussion that somebody started on the changes. A tool that
  * uses the row of an erased reviewer again has no answer for it, because nobody knows whose decision it was.
  *
+ * @param changeAuthor the author of the change, whose words its title is
  * @param commit the commit that was reviewed; null when the tool keeps none
  * @param state the state now, {@code DISMISSED} for an approval that its author withdrew
  * @param decision what a record of the review shows: the decision before a withdrawal if the tool keeps it, else the state
@@ -17,6 +18,7 @@ public record StoredReview(
         long id,
         long nativeId,
         long changeId,
+        @Nullable User changeAuthor,
         @Nullable User author,
         State state,
         State decision,

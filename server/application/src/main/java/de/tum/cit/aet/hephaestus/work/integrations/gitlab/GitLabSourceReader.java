@@ -68,8 +68,8 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         String key = ScmVersion.ofContentDigest("gitlab", item.toString(), origin.toString())
                 .value();
         var record = mapper.createObjectNode();
-        record.put("title", current.getTitle());
-        record.put("body", current.getBody());
+        record.put("title", current.title());
+        record.put("body", current.body());
         record.put("repository", origin.repository());
         record.put("repositoryId", origin.projectId());
         record.put("number", origin.iid());
@@ -77,9 +77,9 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         if (merge) {
             var parsed = ScmVersion.parse(pinned.version()).orElse(null);
             if (parsed == null
-                    || !parsed.head().equals(current.getHeadRefOid())
-                    || !parsed.base().equals(current.getBaseRefOid())) return List.of();
-            record.put("headBranch", current.getHeadRefName());
+                    || !parsed.head().equals(current.head())
+                    || !parsed.base().equals(current.base())) return List.of();
+            record.put("headBranch", current.sourceBranch());
             record.put("base", parsed.base());
             record.put("commit_sha", parsed.head());
         }
@@ -97,7 +97,7 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
                 kind,
                 null,
                 writers));
-        String body = current.getBody();
+        String body = current.body();
         if (body != null && !body.isBlank())
             entries.add(new Entry(
                     ScmVersion.ofContentDigest(key, "description").value(),
@@ -114,7 +114,7 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         var result = new ArrayList<Section>();
         result.add(new Section("record", "complete", entries, List.of()));
         var merged = admitted.merge();
-        String head = current.getHeadRefOid();
+        String head = current.head();
         if (merged == null || head == null) return result;
         var place = new ChangeSections.Place(key, admitted.grant(), pinned.version());
         result.add(change.decisions(place, merged.said()));

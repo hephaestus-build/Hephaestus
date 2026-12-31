@@ -18,7 +18,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredWork;
 import java.util.Collection;
 import java.util.Comparator;
@@ -113,6 +115,7 @@ public class SharedToolStoredWork implements ToolStoredWork, ToolStoredRepositor
     }
 
     StoredReview stored(PullRequestReview review) {
+        var pull = Objects.requireNonNull(review.getPullRequest());
         var state = StoredReview.State.valueOf(review.getState().name());
         // GitLab withdraws an approval in place, so the row does not say any more what the decision was.
         boolean withdrawn = state == StoredReview.State.DISMISSED
@@ -123,8 +126,8 @@ public class SharedToolStoredWork implements ToolStoredWork, ToolStoredRepositor
         return new StoredReview(
                 Objects.requireNonNull(review.getId()),
                 Objects.requireNonNull(review.getNativeId()),
-                Objects.requireNonNull(
-                        Objects.requireNonNull(review.getPullRequest()).getId()),
+                Objects.requireNonNull(pull.getId()),
+                pull.getAuthor(),
                 review.getAuthor(),
                 state,
                 withdrawn ? StoredReview.State.APPROVED : state,

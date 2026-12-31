@@ -7,12 +7,11 @@ import de.tum.cit.aet.hephaestus.work.api.ItemEventView.Stop;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -133,10 +132,7 @@ public class ScmItemEventRecorder {
                         holder,
                         queries
                                 .claimMonitoringWorkspaces(
-                                        holder.getProviderId(),
-                                        holder.getNativeId(),
-                                        holder.getNameWithOwner(),
-                                        workspace)
+                                        holder.providerId(), holder.nativeId(), holder.path(), workspace)
                                 .stream()
                                 .filter(source::equals)
                                 .toList());
@@ -158,8 +154,7 @@ public class ScmItemEventRecorder {
     @EventListener
     @Transactional
     public void onDeleted(ScmDomainEvent.IssueDeleted event) {
-        var issue = issues.findByIdWithRepository(event.issueId()).orElseThrow();
-        var version = issueVersions.of(ScmEventPayload.IssueData.from(issue));
+        var version = issueVersions.of(event.issueId());
         for (var item : queries.deletedItems(ScmItemEvents.ISSUE.value(), event.issueId())) {
             if (writer.remove(
                     item.getWorkspaceId(), item.getItemId(), event.context().occurredAt())) {
@@ -230,11 +225,11 @@ public class ScmItemEventRecorder {
         });
     }
 
-    private record Audience(Repository repository, List<ScmItemSourceQuery.Import> imports) {}
+    private record Audience(StoredRepository repository, List<ScmItemSourceQuery.Import> imports) {}
 
-    private Repository claim(long repositoryId) {
+    private StoredRepository claim(long repositoryId) {
         repositories.claimForIndex(repositoryId);
-        return repositories.findById(repositoryId).orElseThrow();
+        return access.require(repositoryId);
     }
 
     private Audience audience(long repositoryId) {
@@ -242,7 +237,7 @@ public class ScmItemEventRecorder {
         return new Audience(
                 repository,
                 queries.claimMonitoringWorkspaces(
-                        repository.getProviderId(), repository.getNativeId(), repository.getNameWithOwner(), null));
+                        repository.providerId(), repository.nativeId(), repository.path(), null));
     }
 
     private void record(
@@ -257,7 +252,7 @@ public class ScmItemEventRecorder {
         EventContext context = event.context();
         String sourceKey = ScmEventIdentity.of(event);
         var repository = audience.repository();
-        long repositoryId = repository.getId();
+        long repositoryId = repository.id();
         if (audience.imports().isEmpty()) return;
         var provider = access.provider(repository);
         for (var source : audience.imports()) {
