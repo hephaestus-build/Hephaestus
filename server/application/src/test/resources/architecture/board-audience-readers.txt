@@ -213,6 +213,4 @@ SightingRepository#findByWorkspaceIdAndProblemIdIn CHECKED_IN_JAVA the result ro
 SightingRepository#findByWorkspaceIdAndResultIdIn ALL_ROWS NEVER_SERVED no production caller; ResultAdmissionIntegrationTest reads the sightings that the admission wrote
 SightingRepository#findPlaced ONE_REVIEW the review being written computes where each problem of its own item stands. A board has its own item, so no board sighting reaches another review
 SightingRepository#findSeen CHECKED_IN_JAVA problems of results that the caller already admitted or writes: presentation, proofs, history, review lineage after findForStaff, the feedback that rests on them, the run that continues them
-StoppedReviewEvidence#orphans ALL_ROWS NEVER_SERVED the upgrade counts the copies and the results of an earlier release that no review holds; counts only
-StoppedReviewEvidence#owners ALL_ROWS NEVER_SERVED the upgrade finds the people of the copies of an earlier release, to keep them erasable; ids only
 UsageRepository#count ALL_ROWS AGGREGATE_NO_TEXT the instance usage totals count reviews and results; no review content
