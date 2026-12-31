@@ -80,6 +80,7 @@ import {
 	receivedCalls,
 	awaitSlackReply,
 	slackFailureEvidence,
+	slackReplyTs,
 	slackSignature,
 	slackTs,
 	type SlackTurnState,
@@ -1963,8 +1964,18 @@ async function slackSnapshot(
 		status: turn.status,
 		answer: turn.answer ? asString(turn.answer.text, "Slack reply") : "",
 		post: asString(question.slackDelivery, "Slack delivery"),
-		replyTs: null,
+		replyTs: slackReplyTs(
+			await psql(
+				`SELECT a.readback_ref FROM agent_action a WHERE ${slackReplyAction(ts)} AND a.readback_ref IS NOT NULL ORDER BY a.created_at DESC LIMIT 1`,
+				signal,
+			),
+		),
 	};
+}
+
+/** The condition for the outbox row `a` of the reply to the message `ts` (`SlackNoticeActions.mentorPrefix`). */
+function slackReplyAction(ts: string): string {
+	return `a.workspace_id = ${ROLL_WORKSPACE_REF.id} AND a.kind = 'SLACK_NOTICE' AND starts_with(a.idempotency_key, 'slack_notice:${ROLL_WORKSPACE_REF.id}:${FAKE_TEAM.id}:${SLACK_DM}:${ts}:mentor:')`;
 }
 
 /** SlackRefusal logs the action ID even when the request never reached the fake. */
@@ -1997,7 +2008,7 @@ async function slackAction(
 	servers: ReadonlyMap<string, string>,
 ): Promise<string> {
 	const row = await psql(
-		`SELECT coalesce(json_agg(json_build_object('id', a.id, 'state', a.state, 'stop_reason', a.stop_reason, 'attempts', a.attempts, 'max_attempts', a.max_attempts, 'write_started_at', a.write_started_at, 'created_at', a.created_at, 'next_attempt_at', a.next_attempt_at, 'updated_at', a.updated_at, 'ended_at', a.ended_at)), '[]'::json) FROM agent_action a WHERE a.workspace_id = ${ROLL_WORKSPACE_REF.id} AND a.kind = 'SLACK_NOTICE' AND starts_with(a.idempotency_key, 'slack_notice:${ROLL_WORKSPACE_REF.id}:${FAKE_TEAM.id}:${SLACK_DM}:${ts}:mentor:')`,
+		`SELECT coalesce(json_agg(json_build_object('id', a.id, 'state', a.state, 'stop_reason', a.stop_reason, 'attempts', a.attempts, 'max_attempts', a.max_attempts, 'write_started_at', a.write_started_at, 'created_at', a.created_at, 'next_attempt_at', a.next_attempt_at, 'updated_at', a.updated_at, 'ended_at', a.ended_at)), '[]'::json) FROM agent_action a WHERE ${slackReplyAction(ts)}`,
 		signal,
 	);
 	const [action] = asArray(parseJson(row), "Slack outbox");
@@ -2058,7 +2069,7 @@ export function slackTurnChecks(reply: ReceivedCall, turn: SlackTurnState | null
 			failure:
 				(turn?.post === "DONE" || turn?.post === "DELIVERED") &&
 				reply.ts !== null &&
-				(turn.replyTs === null ? reply.text === turn.answer : reply.ts === turn.replyTs)
+				reply.ts === turn.replyTs
 					? undefined
 					: "the accepted post and confirmed answer differ",
 		},
