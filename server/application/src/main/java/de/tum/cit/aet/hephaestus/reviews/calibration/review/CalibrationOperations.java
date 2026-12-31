@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO;
-import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.CalibrationSessionViewDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.TrialViewDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.WorkflowViewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
@@ -33,6 +32,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+/** What an admin does with the versions of a workflow and with single tests. {@link CalibrationSessionOperations} has the talks. */
 @Service
 @ConditionalOnServerRole
 @ConditionalOnAgentRuntime
@@ -353,47 +353,5 @@ public class CalibrationOperations {
                 expected,
                 pairs,
                 spec.required("practiceVersion").asString());
-    }
-
-    public CalibrationSessionViewDTO open(long ws, long account, CalibrationDTO.OpenDTO body) {
-        authorize(ws, account, body, true);
-        if (body.caseId() != null) requireOpen(ws, body.caseId());
-        if (body.sourceRun() != null)
-            requireOpen(ws, history.read(ws, account, body.sourceRun()).caseId());
-        return sessions.open(ws, account, body);
-    }
-
-    public CalibrationSessionViewDTO session(long ws, long account, CalibrationDTO.SessionDTO body) {
-        authorize(ws, account, body, false);
-        return shown(ws, sessions.view(ws, account, body.sessionId()));
-    }
-
-    public CalibrationSessionViewDTO steer(long ws, long account, CalibrationDTO.SteerDTO body) {
-        authorize(ws, account, body, true);
-        requireOpenSession(ws, account, body.sessionId());
-        return sessions.event(ws, account, body.sessionId(), "say", body.text(), body.requestKey());
-    }
-
-    public CalibrationSessionViewDTO stop(long ws, long account, CalibrationDTO.SessionDTO body) {
-        authorize(ws, account, body, false);
-        return shown(ws, sessions.event(ws, account, body.sessionId(), "stop", null, UUID.randomUUID()));
-    }
-
-    public CalibrationSessionViewDTO resume(long ws, long account, CalibrationDTO.SessionDTO body) {
-        authorize(ws, account, body, true);
-        requireOpenSession(ws, account, body.sessionId());
-        return sessions.event(ws, account, body.sessionId(), "resume", null, UUID.randomUUID());
-    }
-
-    private void requireOpenSession(long ws, long account, UUID session) {
-        sessions.savedCase(ws, account, session).ifPresent(saved -> requireOpen(ws, saved));
-    }
-
-    /** The messages can quote the work. Who cannot open it now can still stop the session. */
-    private CalibrationSessionViewDTO shown(long ws, CalibrationSessionViewDTO view) {
-        var saved = view.caseId();
-        if (saved == null || openable(ws, List.of(saved)).contains(saved)) return view;
-        return new CalibrationSessionViewDTO(
-                view.sessionId(), view.workflow(), saved, view.sourceRun(), view.state(), view.position(), List.of());
     }
 }

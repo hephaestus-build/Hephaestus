@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.CalibrationController;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.CalibrationOperations;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.CalibrationSessionOperations;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.TestCaseOperations;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.StartTrialRequestDTO;
@@ -37,6 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 class CalibrationTools {
     private final CalibrationOperations operations;
+    private final CalibrationSessionOperations sessions;
     private final TestCaseOperations testCases;
     private final McpWriteAccess grants;
     private final Validator validator;
@@ -147,7 +149,7 @@ class CalibrationTools {
         @RequireAtLeastWorkspaceAdmin
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
-            var value = tools.operations.open(workspace(), account(), tools.input(args, CalibrationDTO.OpenDTO.class));
+            var value = tools.sessions.open(workspace(), account(), tools.input(args, CalibrationDTO.OpenDTO.class));
             return tools.receipt(value, "sessionId", "workflow", "state", "position");
         }
     }
@@ -174,8 +176,8 @@ class CalibrationTools {
         @RequireAtLeastWorkspaceAdmin
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
-            var value = tools.operations.session(
-                    workspace(), account(), tools.input(args, CalibrationDTO.SessionDTO.class));
+            var value =
+                    tools.sessions.session(workspace(), account(), tools.input(args, CalibrationDTO.SessionDTO.class));
             tools.grants.requireCurrentAdmin(
                     workspace(), WorkspaceContextHolder.getContext().slug(), account());
             return tools.read(args, value);
@@ -200,8 +202,7 @@ class CalibrationTools {
         @RequireAtLeastWorkspaceAdmin
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
-            var value =
-                    tools.operations.steer(workspace(), account(), tools.input(args, CalibrationDTO.SteerDTO.class));
+            var value = tools.sessions.steer(workspace(), account(), tools.input(args, CalibrationDTO.SteerDTO.class));
             return tools.receipt(value, "sessionId", "workflow", "state", "position");
         }
     }
@@ -224,8 +225,7 @@ class CalibrationTools {
         @RequireAtLeastWorkspaceAdmin
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
-            var value =
-                    tools.operations.stop(workspace(), account(), tools.input(args, CalibrationDTO.SessionDTO.class));
+            var value = tools.sessions.stop(workspace(), account(), tools.input(args, CalibrationDTO.SessionDTO.class));
             return tools.receipt(value, "sessionId", "workflow", "state", "position");
         }
     }
@@ -249,7 +249,7 @@ class CalibrationTools {
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value =
-                    tools.operations.resume(workspace(), account(), tools.input(args, CalibrationDTO.SessionDTO.class));
+                    tools.sessions.resume(workspace(), account(), tools.input(args, CalibrationDTO.SessionDTO.class));
             return tools.receipt(value, "sessionId", "workflow", "state", "position");
         }
     }

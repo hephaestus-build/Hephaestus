@@ -67,6 +67,7 @@ class CalibrationAccessTest {
             mock(Validator.class),
             mock(RuntimeClient.class),
             JSON);
+    private final CalibrationSessionOperations talks = new CalibrationSessionOperations(operations, sessions, history);
 
     @BeforeEach
     void setUp() {
@@ -156,10 +157,10 @@ class CalibrationAccessTest {
         for (var body : List.of(
                 new CalibrationDTO.OpenDTO("review", CASE, null, key),
                 new CalibrationDTO.OpenDTO("review", null, RUN, key)))
-            assertThatThrownBy(() -> operations.open(WS, ADMIN, body)).isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() -> operations.steer(WS, ADMIN, new CalibrationDTO.SteerDTO(SESSION, "Go on", key)))
+            assertThatThrownBy(() -> talks.open(WS, ADMIN, body)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> talks.steer(WS, ADMIN, new CalibrationDTO.SteerDTO(SESSION, "Go on", key)))
                 .isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() -> operations.resume(WS, ADMIN, new CalibrationDTO.SessionDTO(SESSION)))
+        assertThatThrownBy(() -> talks.resume(WS, ADMIN, new CalibrationDTO.SessionDTO(SESSION)))
                 .isInstanceOf(EntityNotFoundException.class);
 
         verifyNoInteractions(trials);
@@ -171,12 +172,12 @@ class CalibrationAccessTest {
     void shouldStopASessionButHideItsMessagesWhenTheAdminCannotOpenTheWorkAnyMore() {
         var body = new CalibrationDTO.SessionDTO(SESSION);
         opens(true);
-        assertThat(operations.session(WS, ADMIN, body).messages()).hasSize(1);
+        assertThat(talks.session(WS, ADMIN, body).messages()).hasSize(1);
 
         opens(false);
 
-        assertThat(operations.session(WS, ADMIN, body).messages()).isEmpty();
-        assertThat(operations.stop(WS, ADMIN, body).messages()).isEmpty();
+        assertThat(talks.session(WS, ADMIN, body).messages()).isEmpty();
+        assertThat(talks.stop(WS, ADMIN, body).messages()).isEmpty();
         verify(sessions).event(eq(WS), eq(ADMIN), eq(SESSION), eq("stop"), any(), any());
     }
 }

@@ -47,6 +47,7 @@ public class CalibrationController {
     private static final String STARTS_NO_MODEL = "reads what is stored, or stops, and starts no model";
 
     private final CalibrationOperations operations;
+    private final CalibrationSessionOperations sessions;
     private final TestCaseOperations testCases;
 
     @GetMapping("/workflows")
@@ -209,7 +210,7 @@ public class CalibrationController {
     @Operation(operationId = "calibrationOpen", summary = "Start a calibration session")
     public CalibrationDTO.CalibrationSessionViewDTO open(
             WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.OpenDTO body) {
-        return operations.open(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
+        return sessions.open(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
 
     @PostMapping("/session")
@@ -218,7 +219,7 @@ public class CalibrationController {
     @Operation(operationId = "calibrationSession", summary = "Read your session")
     public CalibrationDTO.CalibrationSessionViewDTO session(
             WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.SessionDTO body) {
-        return operations.session(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
+        return sessions.session(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
 
     @PostMapping("/steer")
@@ -227,7 +228,7 @@ public class CalibrationController {
     @Operation(operationId = "calibrationSteer", summary = "Send an instruction")
     public CalibrationDTO.CalibrationSessionViewDTO steer(
             WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.SteerDTO body) {
-        return operations.steer(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
+        return sessions.steer(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
 
     @PostMapping("/stop")
@@ -236,7 +237,7 @@ public class CalibrationController {
     @Operation(operationId = "calibrationStop", summary = "Stop this session and its trials")
     public CalibrationDTO.CalibrationSessionViewDTO stop(
             WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.SessionDTO body) {
-        return operations.stop(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
+        return sessions.stop(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
 
     @PostMapping("/resume")
@@ -245,6 +246,6 @@ public class CalibrationController {
     @Operation(operationId = "calibrationResume", summary = "Resume this session")
     public CalibrationDTO.CalibrationSessionViewDTO resume(
             WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.SessionDTO body) {
-        return operations.resume(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
+        return sessions.resume(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
     }
 }

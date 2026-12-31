@@ -2,9 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.calibration.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -35,8 +32,6 @@ import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import java.sql.Timestamp;
@@ -63,7 +58,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -369,32 +363,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new TrialOutcomeDTO(ResultOutcome.NOT_MET, "", "", List.of(), List.of(), null));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"scm.pull_request", "chat.thread", "docs.document"})
-    void shouldShowOnlyTheOutcomeToAnAdminWhoCannotOpenTheWorkAnyMore(String kind, @Autowired OpenWork openWork) {
-        if (!kind.equals("scm.pull_request"))
-            scenario = data.onOtherWork(
-                    scenario, new ItemKind(kind), scenario.item().getId() + 1_000_000_000_000L);
-        var opening = AopTestUtils.<OpenWork>getUltimateTargetObject(openWork);
-        long workspace = scenario.workspace().getId();
-        long item = scenario.item().getId();
-        doReturn(true).when(opening).opens(eq(workspace), any(), eq(item));
-        var trial = trialWithAnAnswer();
-        var open = Objects.requireNonNull(getTrial(trial).outcome());
-        assertThat(open.summary()).isNotEmpty();
-        assertThat(open.problems()).isNotEmpty();
-        assertThat(open.citations()).isNotEmpty();
-
-        doReturn(false).when(opening).opens(eq(workspace), any(), eq(item));
-
-        assertOnlyTheOutcome(getTrial(trial));
-        start(ReviewIntegrationData.memberToken(scenario), trialOfScenario())
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-    }
-
-    /** Here the access check of the repository answers itself. */
+    /** The access check of the repository answers itself. PracticeTestOnAnyWorkIntegrationTest has threads and documents. */
     @ParameterizedTest
     @EnumSource(
             value = IdentityProviderType.class,
@@ -415,7 +384,10 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                         + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                 workspace);
         var trial = trialWithAnAnswer();
-        assertThat(Objects.requireNonNull(getTrial(trial).outcome()).summary()).isNotEmpty();
+        var open = Objects.requireNonNull(getTrial(trial).outcome());
+        assertThat(open.summary()).isNotEmpty();
+        assertThat(open.problems()).isNotEmpty();
+        assertThat(open.citations()).isNotEmpty();
 
         jdbc.update(
                 "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=NULL, public_observation_at=NULL"
