@@ -39,7 +39,6 @@ export const Default = meta.story({
 			await canvas.findByText("Review requested", undefined, { timeout: 3000 }),
 		).toBeVisible();
 		await expect(canvas.getByText("atlas/web#18")).toBeVisible();
-		await expect(canvas.getByText(/^Updated/u)).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Save the last stop" })).toHaveAttribute(
 			"href",
 			"#work-change-18",
@@ -50,14 +49,12 @@ export const Default = meta.story({
 });
 export const InRepository = meta.story({
 	args: {
-		hideTime: true,
 		hidePlace: true,
 		reason: "changes",
 	},
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Changes requested")).toBeVisible();
 		await expect(canvas.getByText("#18")).toBeVisible();
-		await expect(canvas.queryByText(/^Updated/u)).toBeNull();
 		await expect(canvas.queryByText(/atlas\/web/u)).toBeNull();
 	},
 });
@@ -232,7 +229,6 @@ const waitingRows = [openPull, merge].flatMap((reference) =>
  * as its own state on the line of the number, so a row has two lines.
  */
 export const Waiting = meta.story({
-	args: { hideTime: true },
 	render: (args) => (
 		<ul className="divide-y divide-border">
 			{waitingRows.map(({ item, reason }) => (

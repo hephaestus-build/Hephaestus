@@ -333,7 +333,8 @@ export const CitedMergeRequest = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		const line = await panel.findByText("+43");
+		// The native diff loads on its first use.
+		const line = await panel.findByText("+43", undefined, { timeout: 3000 });
 		await expect(line.closest("figure")).toHaveTextContent(observed);
 		await expect(panel.getAllByText(observed)).toHaveLength(1);
 	},

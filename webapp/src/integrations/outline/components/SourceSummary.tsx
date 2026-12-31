@@ -1,6 +1,5 @@
 import { cn } from "cn";
 import { InlineLink } from "@/components/ui/inline-link";
-import { useNow } from "@/hooks/use-now";
 import type { NativeSourceProps } from "@/integrations/define-integration";
 import { describeRef, emptyScope } from "@/integrations/items/ladder";
 import { workListLinks } from "@/integrations/items/work-list-links";
@@ -9,7 +8,6 @@ import { iconSize } from "@/integrations/outline/foundations/tokens";
 import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank } from "@/lib/text";
 import { Badge } from "./Badge";
-import { Timestamp } from "./Timestamp";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
 export type SourceSummaryProps = Omit<NativeSourceProps, "viewer">;
@@ -18,7 +16,6 @@ export type SourceSummaryProps = Omit<NativeSourceProps, "viewer">;
 export function SourceSummary(props: SourceSummaryProps) {
 	const { listed, reference, size, link, hidePlace, aside } = props;
 	const links = workListLinks(listed, props);
-	const now = useNow();
 	const { place, state } = reference;
 	const title = describeRef(reference, "named", emptyScope).label;
 	const mark = (
@@ -43,7 +40,6 @@ export function SourceSummary(props: SourceSummaryProps) {
 		hidePlace !== true && isAvailableReference(place) && place.kind === "docs.collection"
 			? firstNonBlank(place.title, place.nativeLabel, place.path)
 			: undefined;
-	const last = listed?.lastEventAt;
 	return (
 		<div data-register="compact" className={cn(styles.surface, styles.plain)}>
 			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5">
@@ -64,11 +60,6 @@ export function SourceSummary(props: SourceSummaryProps) {
 							</InlineLink>
 						)}
 						{links.author && <span>by {links.author}</span>}
-						{props.hideTime !== true && last && (
-							<span>
-								Active <Timestamp at={last} now={now} />
-							</span>
-						)}
 					</div>
 					{aside != null && <div className={styles.meta}>{aside}</div>}
 				</div>

@@ -64,18 +64,15 @@ export const Default = meta.story({
 			"title",
 			expect.stringMatching(/^\d+ \w+ \d{4}, \d+:\d\d [ap]m$/u),
 		);
-		await expect(canvas.getByText("about 1 hour ago").parentElement).toHaveTextContent(
-			/^updated about 1 hour ago$/u,
-		);
+		await expect(canvas.queryByText(/updated/u)).toBeNull();
 		await expect(canvas.getByText("Lee Park asked you for a review on Friday")).toBeVisible();
 	},
 });
 
 /** A list of one project leaves the project out of each row. */
 export const InProject = meta.story({
-	args: { hidePlace: true, hideTime: true },
+	args: { hidePlace: true },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText(/^updated/u)).toBeNull();
 		await expect(canvas.getByText("!18", { exact: true })).toBeVisible();
 		await expect(canvas.queryByText(/atlas\/web/u)).toBeNull();
 	},
