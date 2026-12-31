@@ -239,6 +239,19 @@ export const Phone = meta.story({
 	},
 });
 
+/** A long branch takes a line of its own. The name of the other branch stays whole. */
+export const LongBranchOnPhone = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: {
+		detail: { ...detail, sourceBranch: "fix/save-the-last-stop-when-the-rider-closes-the-map" },
+	},
+	play: async ({ canvas }) => {
+		const target = canvas.getByText("main");
+		await expect(target.scrollWidth).toBeLessThanOrEqual(target.clientWidth);
+		await expectNoPageOverflow();
+	},
+});
+
 type PartArgs = Pick<WorkPageProps, "detail"> & { anchor: string };
 const part = ({ detail: shown, anchor }: PartArgs) => <WorkPart detail={shown} anchor={anchor} />;
 
