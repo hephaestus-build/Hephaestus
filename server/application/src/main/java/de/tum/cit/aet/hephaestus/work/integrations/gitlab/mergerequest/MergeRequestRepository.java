@@ -77,4 +77,26 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
                 AND (m.discussionsReadWhole = FALSE OR m.discussionsReadWhole IS NULL)
             """)
     boolean existsUnfinishedDiscussionsSince(@Param("projectId") long projectId, @Param("since") Instant since);
+
+    /** The deleted row of the merge request {@code nativeId}, which kept its number. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT m FROM MergeRequest m
+            WHERE m.project.id = :projectId AND m.iid = :iid AND m.nativeId = :nativeId AND m.deletedAt IS NOT NULL
+            """)
+    Optional<MergeRequest> lockHidden(
+            @Param("projectId") long projectId, @Param("iid") int iid, @Param("nativeId") long nativeId);
+
+    /** Two writers can both find an empty number. Only the insert that took it reports a creation. */
+    @Modifying
+    @Query(value = """
+            INSERT INTO gitlab.merge_request (provider_id, native_id, project_id, iid)
+            VALUES (:providerId, :nativeId, :projectId, :iid)
+            ON CONFLICT DO NOTHING
+            """, nativeQuery = true)
+    int insertIfAbsent(
+            @Param("providerId") long providerId,
+            @Param("nativeId") long nativeId,
+            @Param("projectId") long projectId,
+            @Param("iid") int iid);
 }

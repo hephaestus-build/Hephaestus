@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -84,4 +85,7 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
             @Param("nativeId") long nativeId,
             @Param("projectId") long projectId,
             @Param("iid") int iid);
+
+    /** The issues that GitLab names by their ids. The caller keeps only those that it may show. */
+    List<GitLabIssue> findByProviderIdAndNativeIdIn(long providerId, Collection<Long> nativeIds);
 }

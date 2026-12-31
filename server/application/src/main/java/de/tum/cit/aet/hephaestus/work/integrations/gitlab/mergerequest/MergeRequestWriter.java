@@ -66,34 +66,18 @@ public class MergeRequestWriter {
             Instant observedAt) {}
 
     /** @param applied false when the row holds another merge request, or a newer version of this one */
-    public record Result(@Nullable MergeRequest stored, boolean applied) {}
+    public record Result(MergeRequest stored, boolean applied) {}
 
     /**
-     * @param locked the live row at the number, which the caller locked, or null when the number is free
+     * @param row the row of the merge request, which the caller locked. A row without a title takes every version.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Result write(@Nullable MergeRequest locked, Change change) {
-        MergeRequest row = locked;
-        if (row == null) {
-            // GitLab does not give a native id to a second merge request. A deleted row of this one comes back.
-            row = mergeRequests
-                    .findByProviderIdAndNativeId(change.project().getProviderId(), change.nativeId())
-                    .orElse(null);
-            if (row != null && row.getDeletedAt() == null) return new Result(row, false);
-        }
-        if (row != null && row.getNativeId() != change.nativeId()) return new Result(row, false);
-        if (row != null
-                && row.getUpdatedAt() != null
+    public Result write(MergeRequest row, Change change) {
+        if (row.getNativeId() != change.nativeId()) return new Result(row, false);
+        if (row.getUpdatedAt() != null
                 && (change.updatedAt() == null || change.updatedAt().isBefore(row.getUpdatedAt())))
             return new Result(row, false);
-        if (row == null) {
-            row = new MergeRequest();
-            row.setProviderId(change.project().getProviderId());
-            row.setNativeId(change.nativeId());
-            row.setCreatedAt(change.createdAt());
-        }
-        row.setProject(change.project());
-        row.setIid(change.iid());
+        if (row.getCreatedAt() == null) row.setCreatedAt(change.createdAt());
         apply(row, change);
         MergeRequest saved = mergeRequests.saveAndFlush(row);
         // The database empties the words of an erased author. No listener may read the words that were sent.
