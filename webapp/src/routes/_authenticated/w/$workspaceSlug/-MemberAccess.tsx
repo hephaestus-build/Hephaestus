@@ -1,7 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { getWorkspaceMembershipOptions } from "@/api/@tanstack/react-query.gen";
-import { workspaceMemberRows } from "@/areas/workspaces/admin/members/workspace-members";
+import { getPersonOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	memberKey,
+	type MemberAccessRow,
+} from "@/areas/workspaces/admin/members/workspace-members";
 import { WorkspaceMemberAccess } from "@/areas/workspaces/admin/members/WorkspaceMemberAccess";
+import { accountName } from "@/lib/account-name";
 import { queryLoadState } from "@/lib/panel-state";
 import type { WorkspaceRole } from "@/lib/workspace-roles";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -18,14 +22,26 @@ export default function MemberAccess({
 	readerRole: WorkspaceRole;
 	hasRoster?: boolean;
 }) {
-	const options = getWorkspaceMembershipOptions({ path: { workspaceSlug, accountId } });
+	const personKey = memberKey(accountId);
+	const options = getPersonOptions({ path: { workspaceSlug, personKey } });
 	const query = useQuery({ ...options, gcTime: 0, staleTime: 0 });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
-	const members = workspaceMemberRows(
-		query.isSuccess && query.data.account.id === accountId && query.data.leftAt === null
-			? [query.data]
-			: [],
-	);
+	const { member, membership, key } = query.isSuccess ? query.data : {};
+	// A member who left is brought back under Members, not here.
+	const members: MemberAccessRow[] =
+		key === personKey && member !== undefined && membership !== undefined && !membership.leftAt
+			? [
+					{
+						name: accountName(member),
+						membership: {
+							account: member,
+							role: membership.role,
+							roleSource: membership.roleSource,
+							leftAt: null,
+						},
+					},
+				]
+			: [];
 	const { controls, dialogs } = useMemberActions({ workspaceSlug, readerRole, members, hasRoster });
 	return (
 		<>

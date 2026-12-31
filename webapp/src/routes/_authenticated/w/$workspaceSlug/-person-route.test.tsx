@@ -156,6 +156,11 @@ it("keeps the person address through a workspace outage and waits for access bef
 });
 
 const member = { id: "87", displayName: "Ada", identities: [], status: "ACTIVE" as const };
+/** Ada as a member, the way a workspace admin reads them by their member key. */
+function memberPerson({ role, roleSource, joinedAt }: ReturnType<typeof ownMembership>) {
+	const membership = { role, roleSource, joinedAt };
+	return { ...person, key: "member.87", member, membership };
+}
 it("keeps a GitHub owner’s workspace role separate and refreshes it after a change", async () => {
 	const user = userEvent.setup();
 	let membership = ownMembership("MEMBER", { account: member });
@@ -164,10 +169,12 @@ it("keeps a GitHub owner’s workspace role separate and refreshes it after a ch
 			HttpResponse.json({ ...workspaceListItem("acme"), hasRoster: false }),
 		),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
-		http.get("*/workspaces/acme/members/87", () => HttpResponse.json(membership)),
-		http.post("*/workspaces/acme/members/assign", () => {
+		http.get("*/workspaces/acme/people/member.87", () =>
+			HttpResponse.json(memberPerson(membership)),
+		),
+		http.put("*/workspaces/acme/people/member.87/membership", () => {
 			membership = ownMembership("ADMIN", { account: member });
-			return HttpResponse.json(membership);
+			return new HttpResponse(null, { status: 204 });
 		}),
 		http.get("*/workspaces/acme/people", () =>
 			HttpResponse.json({ content: [{ ...person, member, membership }] }),
@@ -194,9 +201,9 @@ function memberDrawer(reader: "MEMBER" | "ADMIN", target: "OWNER" | "MEMBER") {
 			HttpResponse.json({ ...workspaceListItem("acme"), hasRoster: false }),
 		),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership(reader))),
-		http.get("*/workspaces/acme/members/87", () => {
+		http.get("*/workspaces/acme/people/member.87", () => {
 			read();
-			return HttpResponse.json(ownMembership(target, { account: member }));
+			return HttpResponse.json(memberPerson(ownMembership(target, { account: member })));
 		}),
 		http.get("*/workspaces/acme/people", () =>
 			HttpResponse.json({ content: [{ ...person, member }] }),
@@ -227,13 +234,15 @@ it("keeps removal disabled when a role change outlives the drawer", async () => 
 	let membership = ownMembership("MEMBER", { account: member });
 	memberDrawer("ADMIN", "MEMBER");
 	server.use(
-		http.post("*/workspaces/acme/members/assign", async () => {
+		http.put("*/workspaces/acme/people/member.87/membership", async () => {
 			started.resolve();
 			await change.promise;
 			membership = ownMembership("ADMIN", { account: member });
-			return HttpResponse.json(membership);
+			return new HttpResponse(null, { status: 204 });
 		}),
-		http.get("*/workspaces/acme/members/87", () => HttpResponse.json(membership)),
+		http.get("*/workspaces/acme/people/member.87", () =>
+			HttpResponse.json(memberPerson(membership)),
+		),
 	);
 	try {
 		const panel = within(await screen.findByRole("dialog", { name: "Ada" }, ROUTE_RENDER_WAIT));
@@ -349,6 +358,7 @@ it("lists a marked account in the settings, where it counts as a person again", 
 	const section = await activity();
 	// The other sections of the settings are not under test: each says that it could not load.
 	server.use(
+		http.get("*/workspaces/acme/connections", unavailable),
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices", unavailable),
 		http.get("*/workspaces/acme/practices/feedback-modes", unavailable),

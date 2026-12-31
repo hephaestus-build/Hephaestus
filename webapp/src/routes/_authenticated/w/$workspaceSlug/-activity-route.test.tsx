@@ -9,7 +9,7 @@ import { exampleReference, exampleWireReference } from "@/stories/integrations/t
 
 import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
-	SetMemberHiddenRequest,
+	Visibility,
 	Tool,
 	WorkCounts,
 	WorkDurations,
@@ -1360,13 +1360,10 @@ describe("Workspace activity", () => {
 			http.get("*/workspaces/acme/members", () =>
 				HttpResponse.json({ content: [bob()], page: 0, size: 10, totalElements: 1, totalPages: 1 }),
 			),
-			http.patch<never, SetMemberHiddenRequest>(
-				"*/workspaces/acme/members/80/hidden",
-				async ({ request }) => {
-					({ hidden } = await request.json());
-					return HttpResponse.json(bob());
-				},
-			),
+			http.patch<never, Visibility>("*/workspaces/acme/people/member.80", async ({ request }) => {
+				({ hidden } = await request.json());
+				return new HttpResponse(null, { status: 204 });
+			}),
 		);
 		const { router, queryClient } = renderRouteAtWithRouter(
 			"/w/beta/work?view=workspace",

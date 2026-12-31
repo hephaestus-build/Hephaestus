@@ -17,14 +17,14 @@ import {
 	type WorkspaceRole,
 } from "@/lib/workspace-roles";
 import { PendingMembers, useMemberPending } from "./pending-members";
-import type { WorkspaceMemberRow } from "./workspace-members";
+import type { MemberAccessRow } from "./workspace-members";
 
 export interface MemberControls {
 	/**
 	 * Present for an admin, who can give a member another workspace role. `trigger` is the row's Role
 	 * menu, where focus returns after a confirmation that the change asks for.
 	 */
-	onRoleChange?: (member: WorkspaceMemberRow, role: WorkspaceRole, trigger: HTMLElement) => void;
+	onRoleChange?: (member: MemberAccessRow, role: WorkspaceRole, trigger: HTMLElement) => void;
 	/**
 	 * The roles the reader may give and take. Only an owner manages owners, so for an admin an
 	 * owner's row is read-only and Owner is not offered.
@@ -36,7 +36,7 @@ export interface MemberControls {
 	 * Present for an admin. Lets the roster set a role that someone set in Hephaestus; the role
 	 * changes at the next sync.
 	 */
-	onFollowProvider?: (member: WorkspaceMemberRow) => void;
+	onFollowProvider?: (member: MemberAccessRow) => void;
 	/** The member whose role is about to follow the roster; only that member's action waits. */
 	pendingFollowAccountId?: string;
 	/**
@@ -44,17 +44,17 @@ export interface MemberControls {
 	 * members whose role they may manage (`assignableRoles`). `trigger` is the row's Actions menu,
 	 * where focus returns after the confirmation.
 	 */
-	onRemove?: (member: WorkspaceMemberRow, trigger: HTMLElement) => void;
+	onRemove?: (member: MemberAccessRow, trigger: HTMLElement) => void;
 	/** Members with a pending role change or removal. Only their rows wait. */
 	pendingAccountIds?: ReadonlySet<string>;
 	/** Adds back a member who left, with the role they had. Offered on the rows the reader manages. */
-	onAddBack?: (member: WorkspaceMemberRow, trigger: HTMLElement) => void;
+	onAddBack?: (member: MemberAccessRow, trigger: HTMLElement) => void;
 	/** The reader's own account. Their own row offers no removal: leaving locks them out of this page. */
 	readerAccountId?: string;
 }
 
 interface MemberRoleSelectProps {
-	member: WorkspaceMemberRow;
+	member: MemberAccessRow;
 	items: { value: WorkspaceRole; label: string }[];
 	onRoleChange: NonNullable<MemberControls["onRoleChange"]>;
 }
@@ -91,8 +91,8 @@ function MemberRoleSelect({ member, items, onRoleChange }: MemberRoleSelectProps
 }
 
 interface RoleSourceNoteProps {
-	member: WorkspaceMemberRow;
-	onFollowProvider?: (member: WorkspaceMemberRow) => void;
+	member: MemberAccessRow;
+	onFollowProvider?: (member: MemberAccessRow) => void;
 	pending: boolean;
 }
 
@@ -130,7 +130,7 @@ type MemberRoleProps = Pick<
 	MemberControls,
 	"onRoleChange" | "hasRoster" | "onFollowProvider" | "pendingFollowAccountId"
 > & {
-	member: WorkspaceMemberRow;
+	member: MemberAccessRow;
 	assignableRoles: readonly WorkspaceRole[];
 };
 export function MemberRole({
@@ -169,7 +169,7 @@ export function WorkspaceMemberAccess({
 	...controls
 }: MemberControls & {
 	assignableRoles: readonly WorkspaceRole[];
-	member?: WorkspaceMemberRow;
+	member?: MemberAccessRow;
 	state: LoadState;
 }) {
 	if (state.status === "ready" && !member) {
@@ -200,7 +200,7 @@ export function WorkspaceMemberAccess({
 
 type MemberActionsProps = Pick<MemberControls, "readerAccountId" | "onRemove" | "onAddBack"> & {
 	assignableRoles: readonly WorkspaceRole[];
-	member: WorkspaceMemberRow;
+	member: MemberAccessRow;
 };
 
 /**
