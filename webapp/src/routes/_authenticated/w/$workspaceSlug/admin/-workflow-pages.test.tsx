@@ -348,7 +348,11 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 });
 
 /** The page of a review with one comment that nobody could confirm. */
-function commentPage(answer: () => Response, canDecide = true) {
+function commentPage(
+	answer: () => Response,
+	canDecide = true,
+	entry: FeedbackPlanEntry = unconfirmed,
+) {
 	const sent: unknown[] = [];
 	server.use(
 		http.get("*/workspaces/acme/practices/reviews/:id", () =>
@@ -359,7 +363,7 @@ function commentPage(answer: () => Response, canDecide = true) {
 		),
 		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/practices/items/:item/feedback-plan", () =>
-			HttpResponse.json({ n: 1, entries: [unconfirmed], canDecide }),
+			HttpResponse.json({ n: 1, entries: [entry], canDecide }),
 		),
 		http.put(
 			"*/workspaces/acme/practices/items/:item/feedback-plan/sends/:key/posted",
@@ -420,6 +424,62 @@ it("asks an admin to confirm access before they answer for the work of somebody 
 	await userEvent.click(await screen.findByRole("button", { name: "Yes" }, ROUTE_RENDER_WAIT));
 	await screen.findByRole("dialog", { name: "Confirm access" });
 	expect(screen.queryByText("We could not save your answer. Try again.")).toBeNull();
+});
+
+const removable = {
+	problemId: unconfirmed.problemId,
+	state: "SAID",
+	unsure: false,
+	commentKey: "comment-1",
+	removal: "AVAILABLE",
+} satisfies FeedbackPlanEntry;
+
+async function askForRemoval() {
+	await userEvent.click(
+		await screen.findByRole("button", { name: "Remove comment" }, ROUTE_RENDER_WAIT),
+	);
+	const dialog = within(await screen.findByRole("alertdialog", { name: "Remove this comment?" }));
+	await userEvent.click(dialog.getByRole("button", { name: "Remove comment" }));
+}
+
+it("asks for the removal of a comment and says that it runs", async () => {
+	commentPage(() => HttpResponse.json({ status: 500 }, { status: 500 }), true, removable);
+	let asked: unknown;
+	server.use(
+		http.put(
+			"*/workspaces/acme/practices/items/:item/feedback-plan/sends/:key/removal",
+			({ params }) => {
+				asked = { item: params.item, key: params.key };
+				return HttpResponse.json({
+					n: 2,
+					entries: [{ ...removable, removal: "ASKED" } satisfies FeedbackPlanEntry],
+					canDecide: true,
+				});
+			},
+		),
+	);
+	await askForRemoval();
+	await screen.findByText("Hephaestus is removing this comment.");
+	expect(asked).toStrictEqual({ item: review.item.id, key: "comment-1" });
+	expect(screen.queryByRole("button", { name: "Remove comment" })).toBeNull();
+	await waitFor(() =>
+		expect(document.activeElement).toBe(
+			screen.getByRole("heading", { name: "Comments on the work" }),
+		),
+	);
+});
+
+it("keeps the button and says why a comment cannot be removed now", async () => {
+	commentPage(() => HttpResponse.json({ status: 500 }, { status: 500 }), true, removable);
+	const detail = "Hephaestus is changing this comment. Try again in a minute.";
+	server.use(
+		http.put("*/workspaces/acme/practices/items/:item/feedback-plan/sends/:key/removal", () =>
+			HttpResponse.json({ status: 409, detail }, { status: 409 }),
+		),
+	);
+	await askForRemoval();
+	await screen.findByText(detail);
+	screen.getByRole("button", { name: "Remove comment" });
 });
 
 it("asks nothing of a reader who may not answer", async () => {

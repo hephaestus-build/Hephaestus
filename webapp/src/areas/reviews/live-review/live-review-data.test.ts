@@ -323,6 +323,7 @@ it("puts the problems of one unconfirmed comment together, and leaves out a stat
 		},
 	];
 	const decidedAt = at(1);
+	const plain = { answered: undefined, removal: undefined, removalKey: undefined };
 	expect(
 		workComments(
 			{
@@ -340,9 +341,33 @@ it("puts the problems of one unconfirmed comment together, and leaves out a stat
 			checks,
 		),
 	).toStrictEqual([
-		{ id: "w-1", state: "unconfirmed", problems: ["First.", "Second."], answered: undefined },
-		{ id: "p3/", state: "sent", problems: [], answered: { by: "Lena", at: decidedAt } },
-		{ id: "p1/8", state: "waiting", problems: ["First."], answered: undefined },
+		{ id: "w-1", state: "unconfirmed", problems: ["First.", "Second."], ...plain },
+		{ id: "p3/", state: "sent", problems: [], ...plain, answered: { by: "Lena", at: decidedAt } },
+		{ id: "p1/8", state: "waiting", problems: ["First."], ...plain },
+	]);
+});
+
+it("joins the problems of one comment that its author can have removed", () => {
+	const said = { state: "SAID", unsure: false, commentKey: "c-1" } as const;
+	expect(
+		workComments(
+			{
+				n: 4,
+				canDecide: true,
+				entries: [
+					{ ...said, problemId: "p1", removal: "HELD" },
+					{ ...said, problemId: "p2", removal: "HELD" },
+					// An admin sees what became of the request, and has no key for one.
+					{ ...said, problemId: "p3", commentKey: undefined, removal: "REMOVED" },
+					{ problemId: "p4", state: "PLANNED", unsure: false, removal: "REMOVED" },
+				],
+			},
+			[],
+		).map(({ id, state, removal, removalKey }) => ({ id, state, removal, removalKey })),
+	).toStrictEqual([
+		{ id: "c-1", state: "sent", removal: "held", removalKey: "c-1" },
+		{ id: "p3/", state: "removed", removal: undefined, removalKey: undefined },
+		{ id: "p4/", state: "waiting", removal: undefined, removalKey: undefined },
 	]);
 });
 

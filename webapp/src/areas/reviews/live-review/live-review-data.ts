@@ -22,6 +22,7 @@ import {
 	isOpen,
 	reviewCost,
 	type Check,
+	type CommentRemoval,
 	type CommentState,
 	type LiveReviewData,
 	type Problem,
@@ -431,9 +432,16 @@ const COMMENT_STATES = new Map<string, CommentState>([
 	["CLOSED", "leftOut"],
 ]);
 
+const COMMENT_REMOVALS = new Map<string | undefined, CommentRemoval>([
+	["AVAILABLE", "available"],
+	["ASKED", "asked"],
+	["HELD", "held"],
+	["FAILED", "failed"],
+]);
+
 /**
  * The comments of the feedback plan. One comment can tell several problems: its entries share a key
- * until somebody confirms it. A state that this build does not know is left out.
+ * until somebody confirms it, and for the author of the work also after that. A state that this build does not know is left out.
  */
 export function workComments(
 	plan: FeedbackPlan,
@@ -444,11 +452,15 @@ export function workComments(
 	);
 	const comments = new Map<string, WorkComment>();
 	for (const entry of plan.entries) {
-		const state = entry.unsure ? "unconfirmed" : COMMENT_STATES.get(entry.state);
+		let state = entry.unsure ? "unconfirmed" : COMMENT_STATES.get(entry.state);
 		if (state === undefined) {
 			continue;
 		}
-		const id = entry.sendKey ?? `${entry.problemId}/${entry.person ?? ""}`;
+		// Hephaestus can plan a new comment about the problem after one was removed.
+		if (entry.removal === "REMOVED" && (state === "sent" || state === "leftOut")) {
+			state = "removed";
+		}
+		const id = entry.sendKey ?? entry.commentKey ?? `${entry.problemId}/${entry.person ?? ""}`;
 		const summary = summaries.get(entry.problemId);
 		const problems = comments.get(id)?.problems ?? [];
 		comments.set(id, {
@@ -459,6 +471,8 @@ export function workComments(
 				entry.decidedAt === undefined && entry.decidedBy === undefined
 					? undefined
 					: { by: entry.decidedBy, at: entry.decidedAt },
+			removal: COMMENT_REMOVALS.get(entry.removal),
+			removalKey: entry.commentKey,
 		});
 	}
 	return [...comments.values()];
