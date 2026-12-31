@@ -490,6 +490,18 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         read("/documents", false).expectBody().jsonPath("$.content").isEmpty();
         read("/insights", false).expectBody().jsonPath("$.documents.count").isEqualTo(0);
         read("/documents?collection=" + key, false).expectStatus().isNotFound();
+
+        // An admin hides the reader. That takes nothing from the reader, and others no longer find them.
+        String own = "?person=member." + accountId(user);
+        read("/documents" + own, false).expectStatus().isOk();
+        jdbc.update(
+                "UPDATE membership SET hidden = true WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                accountId(user));
+        same("?person=me", 3);
+        same(own, 3);
+        for (var path : List.of("/documents", "/insights"))
+            read(path + own, false).expectStatus().isNotFound();
     }
 
     @Test

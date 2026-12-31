@@ -326,9 +326,12 @@ public class OutlineInsights {
     private Set<Subject> subjects(long workspaceId, long accountId, List<String> persons) {
         // Only members reach this read, and it shows an admin no more than any other member.
         var reader = new PeopleService.Reader(accountId, true, false);
+        var own = PersonKeys.ofMember(accountId);
         return persons.stream()
-                .map(key -> key.equals("me") ? PersonKeys.ofMember(accountId) : key)
-                .flatMap(key -> people.one(workspaceId, reader, key).accounts().stream())
+                .map(key -> key.equals("me") || key.equals(own)
+                        ? people.me(workspaceId, reader)
+                        : people.one(workspaceId, reader, key))
+                .flatMap(person -> person.accounts().stream())
                 .map(PersonAccountDTO::reference)
                 .filter(account ->
                         IntegrationKind.OUTLINE.name().equals(account.origin().provider()))
