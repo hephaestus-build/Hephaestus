@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.EndedSources;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -31,7 +32,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
-public class ToolDisconnects {
+public class ToolDisconnects implements EndedSources {
     /** A look that began before the erasure commits can still show the source. */
     private static final Duration OPEN_LOOKS = Duration.ofMinutes(5);
 
@@ -49,17 +50,13 @@ public class ToolDisconnects {
     /** What a session wrote after a look in this time can repeat the source. */
     public record ForgetLooks(UUID id, long workspaceId, Instant from, Instant to) {}
 
-    /** The transaction of the caller stores this work. {@code connection} is the one that the messages name. */
+    @Override
     public void forgetTool(long workspace, String connection) {
         events.publishEvent(new ForgetTool(UUID.randomUUID(), workspace, connection, clock.instant()));
     }
 
-    /**
-     * A source ended that a tool can have shown to a session since {@code from}, such as a channel. The transaction of
-     * the caller stores this work.
-     *
-     * @return the end of the time, which a restore repeats with {@link #forgetLooks(long, Instant, Instant)}
-     */
+    /** A restore repeats the time with {@link #forgetLooks(long, Instant, Instant)}. */
+    @Override
     public Instant forgetLooks(long workspace, Instant from) {
         var to = clock.instant().plus(OPEN_LOOKS);
         forgetLooks(workspace, from, to);
