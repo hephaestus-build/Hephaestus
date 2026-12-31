@@ -347,6 +347,8 @@ export function shared(desk: Desk) {
 				if (a.about.length > 0) {
 					// Erasure finds this session by the people that its notes are about.
 					await java.call("appears", { subjects: a.about }, recorded);
+					// What the note says can be gone meanwhile.
+					placed(desk, api);
 				}
 				const name = a.id ?? api.callId;
 				const note = storage.transactionSync(() => {

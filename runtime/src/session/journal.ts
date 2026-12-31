@@ -1044,11 +1044,17 @@ export class Journal {
 		}
 	}
 	// The rows of the database that name this message as a source go too.
-	private removed({ conversation, nativeId: message }: Pick<Posted, "conversation" | "nativeId">) {
+	private removed({
+		conversation,
+		nativeId: message,
+		sender,
+		surface,
+	}: Pick<Posted, "conversation" | "nativeId" | "sender" | "surface">) {
+		const tool = sender === self && toolOf(surface) !== undefined;
 		this.owe({
 			op: "removed",
 			key: JSON.stringify([this.address, "removed", conversation, message]),
-			body: { session: this.address, conversation, message },
+			body: { session: this.address, conversation, message, ...(tool ? { tool } : {}) },
 		});
 	}
 	// The words of a message go. Its row stays, so the conversation keeps its order. What rests on
@@ -1067,8 +1073,14 @@ export class Journal {
 	}
 	private drop(turn: Turn) {
 		// An answer can be on its way to a tool, or wait there, before this session has it.
-		if (turn.calls.some((call) => call.op === "reply" && call.sent === true)) {
-			this.removed({ conversation: turn.room, nativeId: replyId(turn) });
+		const { asked } = turn;
+		if (asked && turn.calls.some((call) => call.op === "reply" && call.sent === true)) {
+			this.removed({
+				conversation: turn.room,
+				nativeId: replyId(turn),
+				sender: self,
+				surface: asked.surface,
+			});
 		}
 		// The news that it took is still to be decided.
 		this.release(turn, { state: "superseded", reason: "Superseded" });
@@ -1171,8 +1183,18 @@ export class Journal {
 	}
 	// The transcripts are a cache. Drop them, and let every open turn start again.
 	reset() {
+		// An answer on its way to a tool still ends in this turn, and a deletion finds it by what it used.
+		const used = this.pending()
+			.filter((turn) =>
+				turn.calls.some(
+					(call) => call.op === "reply" && call.sent === true && call.result === undefined,
+				),
+			)
+			.map((turn) => `pi:uses:${turn.position}`);
 		for (const [id] of this.kv.list({ prefix: "pi:" })) {
-			this.kv.delete(id);
+			if (!used.includes(id)) {
+				this.kv.delete(id);
+			}
 		}
 		for (const turn of this.pending()) {
 			this.restart(turn);

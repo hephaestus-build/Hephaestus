@@ -473,3 +473,34 @@ await test("a source that is gone takes the words of a call without an answer wi
 		[{ key: "left", request: {}, result: "Removed. Its answer is not known." }],
 	);
 });
+await test("a deleted question names its answer on the way to a tool", () => {
+	const journal = new Journal(store(), "mentor:1/7", standing);
+	const surface = { kind: "tool", connection: "T", channel: "D7" } as const;
+	const at = new Date().toISOString();
+	const cause = { source: "event", id: "e", at } as const;
+	const message = {
+		conversation: "main",
+		surface,
+		sender: "7",
+		nativeId: "asked",
+		revision: "1",
+		at,
+		text: "Said by mistake",
+		attachments: [],
+	};
+	journal.apply({ at, cause, body: { kind: "said", message } }, "asked");
+	const [turn] = journal.pending();
+	assert.ok(turn);
+	journal.call(turn, "reply", "one", { text: "An answer" });
+	journal.sending(turn, "one", { text: "An answer" });
+	journal.apply({ at, cause, body: { kind: "unsaid", surface, nativeId: "asked" } }, "gone");
+	assert.deepEqual(journal.pending(), []);
+	const session = "mentor:1/7";
+	assert.deepEqual(
+		journal.owed().flatMap(({ op, body }) => (op === "removed" ? [body] : [])),
+		[
+			{ session, conversation: "main", message: "asked" },
+			{ session, conversation: "main", message: `reply:${turn.position}`, tool: true },
+		],
+	);
+});

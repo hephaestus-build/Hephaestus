@@ -118,9 +118,9 @@ export interface Together {
 	/**
 	 * A person removed a message in a conversation. The rows that name this message as a source
 	 * go. The conversation stays a source of what was written in it, so no text gets more readers.
-	 * A second call changes nothing.
+	 * A second call changes nothing. `tool`: the message is an answer that a tool can have or wait to send.
 	 */
-	removed: Pair<{ session: Address; conversation: Id; message: Id }, { ok: true }>;
+	removed: Pair<{ session: Address; conversation: Id; message: Id; tool?: true }, { ok: true }>;
 	/**
 	 * Send a message. Each receiver gets it in the widest circle of readers that may open
 	 * its sources, or not at all. The answer says which, and the picture of each matter.

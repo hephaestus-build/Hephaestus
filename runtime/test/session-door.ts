@@ -825,6 +825,64 @@ console.log("ok a tool that is disconnected");
 	);
 	assert.ok(gonePlaces().some((key) => key.includes("reply:")));
 	assert.ok(!world.stored().includes("Said by mistake"));
+
+	// Another source ends while an answer is on its way. The answer still rests on its question, so it
+	// goes when the person deletes the question later.
+	const [starts, returns] = [
+		Promise.withResolvers<undefined>(),
+		Promise.withResolvers<undefined>(),
+	];
+	world.during.set("reply", async () => {
+		starts.resolve(undefined);
+		await returns.promise;
+	});
+	const second = { ...said("look-6", "Said twice", { surface }, "5"), to: amir };
+	await accepted(
+		world.post(amir, "event", "look-6", { ...second, cause: cause("look-6", "5") }, "5"),
+	);
+	await starts.promise;
+	const elsewhere = uncopy("elsewhere", at, "2026-01-02T00:00:00Z");
+	await setTimeout(500);
+	returns.resolve(undefined);
+	await accepted(elsewhere);
+	await world.until("the answer that was on its way", async () => {
+		const all = await texts();
+		return all.at(-1) === "You said: Said twice";
+	});
+	await accepted(
+		world.post(amir, "event", "delete-6", {
+			to: amir,
+			at: now,
+			cause: { source: "event", id: "delete-6", at: now },
+			body: { kind: "unsaid", surface, nativeId: "look-6" },
+		}),
+	);
+	assert.ok(!world.stored().includes("Said twice"));
+
+	// The source ends while the session writes a note that rests on it.
+	const [names, writes] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()];
+	const noting = [
+		{ name: "read", arguments: { work: "pr1", request: '{"op":"source","scope":"discussion"}' } },
+		{ name: "note", arguments: { text: "Copied into a late note", about: ["7"], sources: [] } },
+	];
+	world.script = (view, owner) => noting[view.results.length] ?? script(view, owner);
+	world.during.set("appears", async () => {
+		names.resolve(undefined);
+		await writes.promise;
+	});
+	await accepted(ask("look-7", "Look and keep it"));
+	await names.promise;
+	world.script = script;
+	const late = uncopy("while it notes", at, new Date().toISOString());
+	await setTimeout(500);
+	writes.resolve(undefined);
+	await accepted(late);
+	await world.until("the answer without the note", async () => {
+		const all = await texts();
+		return all.at(-1) === "You said: Look and keep it";
+	});
+	assert.deepEqual(await notes(), []);
+	assert.ok(!world.stored().includes("Copied into a late note"));
 	world.script = script;
 }
 console.log("ok a source that a tool showed");
