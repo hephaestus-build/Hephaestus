@@ -511,6 +511,19 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .isEqualTo(result.getId().toString())
                         .jsonPath("$.reviewFailure")
                         .doesNotExist();
+                for (var read : List.of(
+                        "/items?type=github.pull_request",
+                        "/items?type=github.pull_request&of=activity&from=2026-01-01&to=2026-01-31",
+                        "/counts?type=github.pull_request&by=status",
+                        "/overview?from=2026-01-01&to=2026-01-31",
+                        "/sources"))
+                    webTestClient
+                            .get()
+                            .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/work" + read)
+                            .headers(TestAuthUtils.withCurrentUser())
+                            .exchange()
+                            .expectStatus()
+                            .value(status -> assertThat(status).as(read).isEqualTo(200));
                 for (var reader : List.of(zoe, admin)) {
                     boolean staff = operational && reader.equals(admin);
                     var detail = webTestClient
