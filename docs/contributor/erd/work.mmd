@@ -14,20 +14,6 @@ erDiagram
         BIGINT workspace_id PK,FK
     }
 
-    ActivityEvent {
-        UUID id PK
-        VARCHAR(255) event_key UK "NOT NULL"
-        VARCHAR(64) event_type "NOT NULL"
-        TIMESTAMPTZ occurred_at "NOT NULL"
-        BIGINT actor_id FK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT repository_id FK
-        VARCHAR(32) target_type
-        BIGINT target_id
-        TIMESTAMPTZ ingested_at "NOT NULL"
-        BIGINT connection_id FK,UK
-    }
-
     Artifact {
         BIGINT workspace_id PK,UK
         UUID id PK
@@ -119,21 +105,10 @@ erDiagram
         BIGINT deferred_credentials_generation
     }
 
-    CommitPullRequest {
-        BIGINT commit_id PK,FK
-        BIGINT pull_request_id PK,FK
-    }
-
     ConnectionActivity {
         BIGINT connection_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
         TIMESTAMPTZ last_event_at
-    }
-
-    DeletedItem {
-        BIGINT repository_id PK,FK
-        VARCHAR(16) kind PK
-        BIGINT native_id PK
     }
 
     GitCommit {
@@ -169,114 +144,6 @@ erDiagram
         BOOLEAN author_erased "NOT NULL"
         BOOLEAN committer_erased "NOT NULL"
         VARCHAR(16) metadata_state
-    }
-
-    GitlabItemRetry {
-        BIGINT workspace_id PK,FK
-        BIGINT monitor_id PK,FK
-        VARCHAR(16) kind PK
-        INTEGER iid PK
-        TIMESTAMPTZ last_attempt_at "NOT NULL"
-    }
-
-    Issue {
-        VARCHAR(31) issue_type UK "NOT NULL"
-        BIGINT id PK
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
-        TIMESTAMPTZ closed_at
-        INTEGER comments_count
-        VARCHAR(255) html_url
-        BOOLEAN is_locked "NOT NULL"
-        INTEGER number "NOT NULL"
-        VARCHAR(255) state
-        VARCHAR(1024) title
-        INTEGER additions
-        INTEGER changed_files
-        INTEGER commits
-        INTEGER deletions
-        BOOLEAN is_draft
-        BOOLEAN is_merged
-        TIMESTAMPTZ merged_at
-        BIGINT author_id FK
-        BIGINT milestone_id FK
-        BIGINT repository_id FK
-        BIGINT merged_by_id FK
-        TIMESTAMPTZ last_sync_at
-        VARCHAR(32) state_reason
-        TEXT body
-        BIGINT parent_issue_id FK
-        INTEGER sub_issues_total
-        INTEGER sub_issues_completed
-        BIGINT issue_type_id FK
-        VARCHAR(255) merge_state_status
-        BOOLEAN mergeable
-        VARCHAR(255) review_decision
-        VARCHAR(255) head_ref_name
-        VARCHAR(40) head_ref_oid
-        VARCHAR(255) base_ref_name
-        VARCHAR(40) base_ref_oid
-        BIGINT native_id UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
-        VARCHAR(40) merge_commit_sha
-        TIMESTAMPTZ deleted_at
-        VARCHAR(40) head_check_sha
-        VARCHAR(16) head_check_state
-        TIMESTAMPTZ reviewers_observed_at
-        TIMESTAMPTZ head_check_observed_at
-        TIMESTAMPTZ discussions_observed_at
-        JSONB head_check_runs
-        BOOLEAN discussion_read_whole
-        VARCHAR(16) discussion_unstored_notes
-        BOOLEAN authored_text_erased "NOT NULL"
-        BOOLEAN hidden_as_confidential "NOT NULL"
-        BOOLEAN retired "NOT NULL"
-        TIMESTAMPTZ read_whole_at
-        VARCHAR(40) commits_read_head
-        VARCHAR(40) commits_unlisted_head
-        TEXT native_state
-        TIMESTAMPTZ native_state_observed_at
-        JSONB head_pipeline_details
-        BIGINT closed_by_id FK
-    }
-
-    IssueAssignee {
-        BIGINT issue_id PK,FK
-        BIGINT user_id PK,FK
-    }
-
-    IssueBlocking {
-        BIGINT blocked_issue_id PK,FK
-        BIGINT blocking_issue_id PK,FK
-    }
-
-    IssueComment {
-        BIGINT id PK
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
-        VARCHAR(255) html_url
-        BIGINT author_id FK
-        BIGINT issue_id FK
-        TEXT body
-        BIGINT native_id UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
-        BOOLEAN authored_text_erased "NOT NULL"
-    }
-
-    IssueLabel {
-        BIGINT issue_id PK,FK
-        BIGINT label_id PK,FK
-    }
-
-    IssueType {
-        BIGINT id PK
-        VARCHAR(128) name "NOT NULL"
-        TEXT description
-        VARCHAR(20) color "NOT NULL"
-        BOOLEAN is_enabled "NOT NULL"
-        BIGINT organization_id FK,UK "NOT NULL"
-        TIMESTAMPTZ last_sync_at
-        VARCHAR(128) native_id UK "NOT NULL"
     }
 
     Item {
@@ -331,61 +198,6 @@ erDiagram
         TIMESTAMPTZ since UK
     }
 
-    Label {
-        BIGINT id PK
-        VARCHAR(255) color
-        VARCHAR(255) description
-        VARCHAR(255) name UK
-        BIGINT repository_id FK,UK
-        TIMESTAMPTZ last_sync_at
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
-        BIGINT native_id UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
-    }
-
-    Milestone {
-        BIGINT id PK
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
-        TIMESTAMPTZ closed_at
-        TIMESTAMPTZ due_on
-        VARCHAR(255) html_url
-        INTEGER number UK "NOT NULL"
-        VARCHAR(255) state
-        VARCHAR(255) title
-        BIGINT creator_id FK
-        BIGINT repository_id FK,UK
-        TEXT description
-        TIMESTAMPTZ last_sync_at
-        BIGINT native_id UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
-        BOOLEAN authored_text_erased "NOT NULL"
-    }
-
-    Organization {
-        BIGINT id PK
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
-        VARCHAR(255) avatar_url
-        BIGINT native_id UK "NOT NULL"
-        VARCHAR(255) html_url
-        VARCHAR(255) login UK "NOT NULL"
-        VARCHAR(255) name
-        TIMESTAMPTZ last_sync_at
-        BIGINT provider_id FK,UK "NOT NULL"
-    }
-
-    OrganizationMembership {
-        BIGINT organization_id PK,FK
-        BIGINT user_id PK,FK
-        VARCHAR(32) role "NOT NULL"
-        TIMESTAMPTZ expires_at
-        BIGINT granted_by_group_id
-        VARCHAR(255) membership_origin
-        VARCHAR(255) native_role
-    }
-
     ProviderCredentialPause {
         BIGINT connection_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
@@ -393,125 +205,69 @@ erDiagram
         TIMESTAMPTZ paused_until "NOT NULL"
     }
 
-    PullRequestClosingIssue {
-        BIGINT pull_request_id PK,FK
-        BIGINT issue_id PK,FK
-    }
-
-    PullRequestRequestedReviewer {
-        BIGINT pull_request_id PK,FK
-        BIGINT user_id PK,FK
-        VARCHAR(32) review_state
-        TIMESTAMPTZ requested_at
-        BIGINT requested_by_id FK
-    }
-
-    PullRequestRequestedTeam {
-        BIGINT pull_request_id PK,FK
-        BIGINT team_id PK,FK
-        TIMESTAMPTZ requested_at
-        BIGINT requested_by_id FK
-    }
-
-    PullRequestReview {
+    SyncJob {
         BIGINT id PK
-        VARCHAR(255) commit_id
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT connection_id FK "NOT NULL"
+        VARCHAR(48) kind "NOT NULL"
+        VARCHAR(32) type "NOT NULL"
+        VARCHAR(32) trigger_source "NOT NULL"
+        VARCHAR(32) status "NOT NULL"
+        BOOLEAN cancel_requested "NOT NULL"
+        TIMESTAMPTZ started_at
+        TIMESTAMPTZ finished_at
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ heartbeat_at
+        INTEGER items_processed
+        INTEGER items_total
+        JSONB progress
+        TEXT error_summary
+        BIGINT triggered_by_account_id
+        UUID held_by
+        INTEGER lost "NOT NULL"
+        BOOLEAN again "NOT NULL"
+    }
+
+    User {
+        BIGINT id PK
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        VARCHAR(255) avatar_url
+        VARCHAR(255) email
         VARCHAR(255) html_url
-        BOOLEAN is_dismissed "NOT NULL"
-        VARCHAR(255) state
-        TIMESTAMPTZ submitted_at
-        BIGINT author_id FK
-        BIGINT pull_request_id FK
-        TEXT body
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
-        BIGINT native_id UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
-        BOOLEAN authored_text_erased "NOT NULL"
-    }
-
-    PullRequestReviewComment {
-        BIGINT id PK
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
-        VARCHAR(255) commit_id
-        VARCHAR(255) html_url
-        INTEGER line "NOT NULL"
-        VARCHAR(255) original_commit_id
-        INTEGER original_line "NOT NULL"
-        INTEGER original_start_line
-        VARCHAR(255) path
-        INTEGER start_line
-        BIGINT author_id FK
-        BIGINT pull_request_id FK
-        BIGINT review_id FK
-        BIGINT thread_id FK "NOT NULL"
-        BIGINT in_reply_to_id FK
-        TEXT body
-        TEXT diff_hunk
-        BOOLEAN outdated
-        BIGINT native_id UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
-        VARCHAR(16) side
-        VARCHAR(16) start_side
-        BOOLEAN authored_text_erased "NOT NULL"
-    }
-
-    PullRequestReviewThread {
-        BIGINT id PK
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
-        VARCHAR(20) state
-        BIGINT pull_request_id FK "NOT NULL"
-        BIGINT root_comment_id FK,UK
-        VARCHAR(128) node_id
-        TEXT path
-        INTEGER line
-        INTEGER start_line
-        VARCHAR(16) side
-        VARCHAR(16) start_side
-        BOOLEAN outdated
-        BIGINT resolved_by_id FK
-        BIGINT native_id UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
-        VARCHAR(64) commit_sha
-        TIMESTAMPTZ resolved_at
-        TIMESTAMPTZ resolution_changed_at
-    }
-
-    Repository {
-        BIGINT id PK
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
-        VARCHAR(255) default_branch
-        TEXT description
-        VARCHAR(512) html_url
-        BOOLEAN is_archived "NOT NULL"
-        BOOLEAN is_disabled "NOT NULL"
-        BOOLEAN is_private "NOT NULL"
+        VARCHAR(255) login
         VARCHAR(255) name
-        VARCHAR(150) name_with_owner UK
-        VARCHAR(255) visibility
-        BIGINT organization_id FK
-        TIMESTAMPTZ last_sync_at
+        VARCHAR(255) type
         BIGINT native_id UK "NOT NULL"
         BIGINT provider_id FK,UK "NOT NULL"
-        TIMESTAMPTZ metadata_observed_at
-        TIMESTAMPTZ readers_listed_at
-        BIGINT readers_generation "NOT NULL"
-        TIMESTAMPTZ feature_access_read_at
-        VARCHAR(16) issues_access
-        VARCHAR(16) merge_requests_access
-        VARCHAR(16) repository_access
     }
 
-    RepositoryCollaborator {
-        BIGINT repository_id PK,FK
-        BIGINT user_id PK,FK
-        VARCHAR(32) permission "NOT NULL"
+    WorkspaceSyncState {
+        BIGINT workspace_id FK "NOT NULL"
+        VARCHAR(16) repository_selection
+        TIMESTAMPTZ teams_synced_at
+        TIMESTAMPTZ sub_issues_synced_at
+        TIMESTAMPTZ issue_types_synced_at
+        TIMESTAMPTZ issue_dependencies_synced_at
+        BIGINT id PK
+        BIGINT connection_id FK
     }
 
-    RepositoryToMonitor {
+    GithubComment {
+        BIGINT id PK
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        VARCHAR(255) html_url
+        BIGINT author_id FK
+        BIGINT issue_id FK
+        TEXT body
+        BIGINT native_id UK "NOT NULL"
+        BIGINT provider_id FK,UK "NOT NULL"
+        BOOLEAN authored_text_erased "NOT NULL"
+        BIGINT pull_request_id FK
+    }
+
+    GithubConnectedRepository {
         BIGINT id PK,UK
         TIMESTAMPTZ labels_synced_at
         TIMESTAMPTZ milestones_synced_at
@@ -555,15 +311,301 @@ erDiagram
         BOOLEAN chosen_to_act "NOT NULL"
     }
 
-    ResourceReader {
+    GithubDeletedItem {
+        BIGINT repository_id PK,FK
+        VARCHAR(16) kind PK
+        BIGINT native_id PK
+    }
+
+    GithubIssue {
+        BIGINT id PK
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        TIMESTAMPTZ closed_at
+        INTEGER comments_count
+        VARCHAR(255) html_url
+        BOOLEAN is_locked "NOT NULL"
+        INTEGER number UK "NOT NULL"
+        VARCHAR(255) state
+        VARCHAR(1024) title
+        BIGINT author_id FK
+        BIGINT milestone_id FK
+        BIGINT repository_id FK,UK "NOT NULL"
+        TIMESTAMPTZ last_sync_at
+        VARCHAR(32) state_reason
+        TEXT body
+        BIGINT parent_issue_id FK
+        INTEGER sub_issues_total
+        INTEGER sub_issues_completed
+        BIGINT issue_type_id FK
+        BIGINT native_id
+        BIGINT provider_id FK "NOT NULL"
+        TIMESTAMPTZ deleted_at
+        TIMESTAMPTZ discussions_observed_at
+        BOOLEAN discussion_read_whole
+        BOOLEAN authored_text_erased "NOT NULL"
+        BIGINT closed_by_id FK
+    }
+
+    GithubIssueAssignee {
+        BIGINT issue_id PK,FK
+        BIGINT user_id PK,FK
+    }
+
+    GithubIssueBlocking {
+        BIGINT blocked_issue_id PK,FK
+        BIGINT blocking_issue_id PK,FK
+    }
+
+    GithubIssueLabel {
+        BIGINT issue_id PK,FK
+        BIGINT label_id PK,FK
+    }
+
+    GithubIssueType {
+        BIGINT id PK
+        VARCHAR(128) name "NOT NULL"
+        TEXT description
+        VARCHAR(20) color "NOT NULL"
+        BOOLEAN is_enabled "NOT NULL"
+        BIGINT organization_id FK,UK "NOT NULL"
+        TIMESTAMPTZ last_sync_at
+        VARCHAR(128) native_id UK "NOT NULL"
+    }
+
+    GithubLabel {
+        BIGINT id PK
+        VARCHAR(255) color
+        VARCHAR(255) description
+        VARCHAR(255) name UK
+        BIGINT repository_id FK,UK
+        TIMESTAMPTZ last_sync_at
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        BIGINT native_id
+        BIGINT provider_id FK "NOT NULL"
+    }
+
+    GithubMilestone {
+        BIGINT id PK
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        TIMESTAMPTZ closed_at
+        TIMESTAMPTZ due_on
+        VARCHAR(255) html_url
+        INTEGER number UK "NOT NULL"
+        VARCHAR(255) state
+        VARCHAR(255) title
+        BIGINT creator_id FK
+        BIGINT repository_id FK,UK
+        TEXT description
+        TIMESTAMPTZ last_sync_at
+        BIGINT native_id
+        BIGINT provider_id FK "NOT NULL"
+        BOOLEAN authored_text_erased "NOT NULL"
+    }
+
+    GithubOrganization {
+        BIGINT id PK
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        VARCHAR(255) avatar_url
+        BIGINT native_id UK "NOT NULL"
+        VARCHAR(255) html_url
+        VARCHAR(255) login UK "NOT NULL"
+        VARCHAR(255) name
+        TIMESTAMPTZ last_sync_at
+        BIGINT provider_id FK,UK "NOT NULL"
+    }
+
+    GithubOrganizationMember {
+        BIGINT organization_id PK,FK
+        BIGINT user_id PK,FK
+        VARCHAR(32) role
+    }
+
+    GithubPullRequest {
+        BIGINT id PK
+        BIGINT provider_id FK "NOT NULL"
+        BIGINT repository_id FK,UK "NOT NULL"
+        INTEGER number UK "NOT NULL"
+        BIGINT native_id
+        VARCHAR(1024) title
+        TEXT body
+        VARCHAR(255) html_url
+        VARCHAR(16) state
+        BOOLEAN is_locked "NOT NULL"
+        BIGINT author_id FK
+        BIGINT closed_by_id FK
+        BIGINT merged_by_id FK
+        BIGINT milestone_id FK
+        INTEGER comments_count
+        BOOLEAN draft
+        BOOLEAN merged
+        VARCHAR(40) merge_commit_sha
+        VARCHAR(255) head_ref_name
+        VARCHAR(40) head_sha
+        VARCHAR(255) base_ref_name
+        VARCHAR(40) base_sha
+        INTEGER additions
+        INTEGER deletions
+        INTEGER changed_files
+        INTEGER commits
+        VARCHAR(255) merge_state_status
+        BOOLEAN mergeable
+        VARCHAR(255) review_decision
+        VARCHAR(40) checks_sha
+        VARCHAR(16) checks_state
+        TIMESTAMPTZ checks_observed_at
+        JSONB checks_runs
+        TIMESTAMPTZ reviewers_observed_at
+        TIMESTAMPTZ discussions_observed_at
+        BOOLEAN discussion_read_whole
+        VARCHAR(40) commits_read_head
+        VARCHAR(40) commits_unlisted_head
+        BOOLEAN authored_text_erased "NOT NULL"
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        TIMESTAMPTZ closed_at
+        TIMESTAMPTZ merged_at
+        TIMESTAMPTZ read_whole_at
+        TIMESTAMPTZ last_sync_at
+        TIMESTAMPTZ deleted_at
+    }
+
+    GithubPullRequestAssignee {
+        BIGINT pull_request_id PK,FK
+        BIGINT user_id PK,FK
+    }
+
+    GithubPullRequestClosingIssue {
+        BIGINT pull_request_id PK,FK
+        BIGINT issue_id PK,FK
+    }
+
+    GithubPullRequestLabel {
+        BIGINT pull_request_id PK,FK
+        BIGINT label_id PK,FK
+    }
+
+    GithubRepository {
+        BIGINT id PK,FK
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        VARCHAR(255) default_branch
+        TEXT description
+        VARCHAR(512) html_url
+        BOOLEAN is_archived "NOT NULL"
+        BOOLEAN is_disabled "NOT NULL"
+        BOOLEAN is_private "NOT NULL"
+        VARCHAR(255) name
+        VARCHAR(150) name_with_owner UK
+        VARCHAR(255) visibility
+        BIGINT organization_id FK
+        TIMESTAMPTZ last_sync_at
+        BIGINT native_id FK,UK "NOT NULL"
+        BIGINT provider_id FK,UK "NOT NULL"
+        TIMESTAMPTZ metadata_observed_at
+        TIMESTAMPTZ readers_listed_at
+        BIGINT readers_generation "NOT NULL"
+    }
+
+    GithubRepositoryAccess {
         BIGINT id PK
         BIGINT provider_id FK,UK "NOT NULL"
         BIGINT reader_native_id UK "NOT NULL"
-        BIGINT repository_to_monitor_id FK,UK "NOT NULL"
+        BIGINT connected_repository_id FK,UK "NOT NULL"
         BIGINT workspace_id FK,UK "NOT NULL"
+        ARRAY through
     }
 
-    StoppedRepository {
+    GithubRepositoryCollaborator {
+        BIGINT repository_id PK,FK
+        BIGINT user_id PK,FK
+        VARCHAR(32) permission "NOT NULL"
+    }
+
+    GithubRequestedReviewer {
+        BIGINT pull_request_id PK,FK
+        BIGINT user_id PK,FK
+        TIMESTAMPTZ requested_at
+        BIGINT requested_by_id FK
+    }
+
+    GithubRequestedTeam {
+        BIGINT pull_request_id PK,FK
+        BIGINT team_id PK,FK
+        TIMESTAMPTZ requested_at
+        BIGINT requested_by_id FK
+    }
+
+    GithubReview {
+        BIGINT id PK
+        VARCHAR(255) commit_id
+        VARCHAR(255) html_url
+        BOOLEAN is_dismissed "NOT NULL"
+        VARCHAR(255) state
+        TIMESTAMPTZ submitted_at
+        BIGINT author_id FK
+        BIGINT pull_request_id FK
+        TEXT body
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        BIGINT native_id UK "NOT NULL"
+        BIGINT provider_id FK,UK "NOT NULL"
+        BOOLEAN authored_text_erased "NOT NULL"
+    }
+
+    GithubReviewComment {
+        BIGINT id PK
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        VARCHAR(255) commit_id
+        VARCHAR(255) html_url
+        INTEGER line "NOT NULL"
+        VARCHAR(255) original_commit_id
+        INTEGER original_line "NOT NULL"
+        INTEGER original_start_line
+        VARCHAR(255) path
+        INTEGER start_line
+        BIGINT author_id FK
+        BIGINT pull_request_id FK
+        BIGINT review_id FK
+        BIGINT thread_id FK "NOT NULL"
+        BIGINT in_reply_to_id FK
+        TEXT body
+        TEXT diff_hunk
+        BOOLEAN outdated
+        BIGINT native_id UK "NOT NULL"
+        BIGINT provider_id FK,UK "NOT NULL"
+        VARCHAR(16) side
+        VARCHAR(16) start_side
+        BOOLEAN authored_text_erased "NOT NULL"
+    }
+
+    GithubReviewThread {
+        BIGINT id PK
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        VARCHAR(20) state
+        BIGINT pull_request_id FK "NOT NULL"
+        BIGINT root_comment_id FK,UK
+        VARCHAR(128) node_id
+        TEXT path
+        INTEGER line
+        INTEGER start_line
+        VARCHAR(16) side
+        VARCHAR(16) start_side
+        BOOLEAN outdated
+        BIGINT resolved_by_id FK
+        BIGINT native_id UK "NOT NULL"
+        BIGINT provider_id FK,UK "NOT NULL"
+        VARCHAR(64) commit_sha
+        TIMESTAMPTZ resolved_at
+        TIMESTAMPTZ resolution_changed_at
+    }
+
+    GithubStoppedRepository {
         BIGINT workspace_id FK "NOT NULL"
         BIGINT provider_id FK "NOT NULL"
         BIGINT native_id "NOT NULL"
@@ -573,30 +615,7 @@ erDiagram
         BOOLEAN included "NOT NULL"
     }
 
-    SyncJob {
-        BIGINT id PK
-        BIGINT workspace_id FK "NOT NULL"
-        BIGINT connection_id FK "NOT NULL"
-        VARCHAR(48) kind "NOT NULL"
-        VARCHAR(32) type "NOT NULL"
-        VARCHAR(32) trigger_source "NOT NULL"
-        VARCHAR(32) status "NOT NULL"
-        BOOLEAN cancel_requested "NOT NULL"
-        TIMESTAMPTZ started_at
-        TIMESTAMPTZ finished_at
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ heartbeat_at
-        INTEGER items_processed
-        INTEGER items_total
-        JSONB progress
-        TEXT error_summary
-        BIGINT triggered_by_account_id
-        UUID held_by
-        INTEGER lost "NOT NULL"
-        BOOLEAN again "NOT NULL"
-    }
-
-    Team {
+    GithubTeam {
         BIGINT id PK
         VARCHAR(255) name
         TIMESTAMPTZ created_at
@@ -613,64 +632,371 @@ erDiagram
         TIMESTAMPTZ organization_missing_since
     }
 
-    TeamInheritedMember {
-        BIGINT team_id PK,FK
-        BIGINT user_id PK,FK
-        TIMESTAMPTZ expires_at
-        BIGINT granted_by_group_id
-        VARCHAR(255) native_role "NOT NULL"
-    }
-
-    TeamMembership {
+    GithubTeamMember {
         VARCHAR(32) role
         BIGINT user_id PK,FK
         BIGINT team_id PK,FK
-        TIMESTAMPTZ expires_at
-        BIGINT granted_by_group_id
-        VARCHAR(255) membership_origin
-        VARCHAR(255) native_role
     }
 
-    TeamRepositoryPermission {
+    GithubTeamRepository {
         VARCHAR(32) permission "NOT NULL"
         BIGINT repository_id PK,FK
         BIGINT team_id PK,FK
     }
 
-    User {
-        BIGINT id PK
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
-        VARCHAR(255) avatar_url
-        VARCHAR(255) email
-        VARCHAR(255) html_url
-        VARCHAR(255) login
-        VARCHAR(255) name
-        VARCHAR(255) type
-        BIGINT native_id UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
-    }
-
-    WorkspaceOrganization {
+    GithubWorkspaceOrganization {
         BIGINT organization_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
         BIGINT connection_id FK
     }
 
-    WorkspaceSyncState {
-        BIGINT workspace_id FK "NOT NULL"
-        VARCHAR(16) repository_selection
-        TIMESTAMPTZ teams_synced_at
-        TIMESTAMPTZ sub_issues_synced_at
-        TIMESTAMPTZ issue_types_synced_at
-        TIMESTAMPTZ issue_dependencies_synced_at
+    GitlabApproval {
         BIGINT id PK
-        BIGINT connection_id FK
+        BIGINT merge_request_id FK,UK "NOT NULL"
+        BIGINT user_id FK,UK "NOT NULL"
+        TIMESTAMPTZ approved_at
+        TIMESTAMPTZ withdrawn_at
     }
 
-    WorkspaceTeamSetting {
+    GitlabConnectedProject {
+        BIGINT id PK,UK
+        TIMESTAMPTZ labels_synced_at
+        TIMESTAMPTZ milestones_synced_at
+        VARCHAR(512) path_with_namespace
+        TIMESTAMPTZ repository_synced_at
+        BIGINT workspace_id FK,UK "NOT NULL"
+        TIMESTAMPTZ backfill_last_run_at
+        TIMESTAMPTZ collaborators_synced_at
+        VARCHAR(255) issue_sync_cursor
+        VARCHAR(255) merge_request_sync_cursor
+        INTEGER issue_backfill_high_water_mark
+        INTEGER issue_backfill_checkpoint
+        INTEGER merge_request_backfill_high_water_mark
+        INTEGER merge_request_backfill_checkpoint
+        TIMESTAMPTZ issues_synced_at
+        TIMESTAMPTZ merge_requests_synced_at
+        BIGINT native_id UK "NOT NULL"
+        VARCHAR(2048) historical_backfill_sync_error
+        VARCHAR(2048) recent_sync_error
+        JSONB generated_paths "NOT NULL"
+        TIMESTAMPTZ unavailable_retry_at
+        TIMESTAMPTZ unavailable_since
+        INTEGER backfill_repair_provider_count
+        TIMESTAMPTZ repository_visibility_confirmed_at
+        VARCHAR(255) issue_recent_cursor
+        TIMESTAMPTZ issue_recent_window_start
+        VARCHAR(255) merge_request_recent_cursor
+        TIMESTAMPTZ merge_request_recent_window_start
+        TIMESTAMPTZ readers_synced_at
+        VARCHAR(16) visibility_class "NOT NULL"
+        VARCHAR(32) proof_reason "NOT NULL"
+        VARCHAR(16) proof_state "NOT NULL"
+        BIGINT proof_generation "NOT NULL"
+        TIMESTAMPTZ public_observation_at
+        TIMESTAMPTZ proof_generation_at "NOT NULL"
+        TIMESTAMPTZ proof_changed_at "NOT NULL"
+        BIGINT proof_connection_id
+        BIGINT proof_access_generation
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT provider_id FK "NOT NULL"
+        BOOLEAN chosen_to_act "NOT NULL"
+    }
+
+    GitlabDeletedItem {
+        BIGINT project_id PK,FK
+        VARCHAR(16) kind PK
+        BIGINT native_id PK
+    }
+
+    GitlabDiscussion {
+        BIGINT id PK
+        BIGINT provider_id FK "NOT NULL"
+        VARCHAR(128) native_id
+        BIGINT merge_request_id FK
+        BIGINT issue_id FK
+        BOOLEAN resolved
+        BIGINT resolved_by_id FK
+        TIMESTAMPTZ resolved_at
+        TIMESTAMPTZ resolution_changed_at
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    GitlabGroup {
+        BIGINT id PK
+        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT native_id UK "NOT NULL"
+        BIGINT parent_group_id FK
+        VARCHAR(512) full_path "NOT NULL"
+        VARCHAR(255) name
+        TEXT description
+        TEXT web_url
+        VARCHAR(255) avatar_url
+        VARCHAR(16) visibility
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        TIMESTAMPTZ last_sync_at
+    }
+
+    GitlabGroupMember {
+        BIGINT group_id PK,FK
+        BIGINT user_id PK,FK
+        VARCHAR(16) origin PK
+        VARCHAR(32) access_level
+        BIGINT from_group_native_id
+        TIMESTAMPTZ expires_at
+    }
+
+    GitlabIssue {
+        BIGINT id PK
+        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT native_id UK "NOT NULL"
+        BIGINT project_id FK "NOT NULL"
+        INTEGER iid "NOT NULL"
+        VARCHAR(128) type
+        VARCHAR(1024) title
+        TEXT description
+        TEXT web_url
+        VARCHAR(16) state
+        TIMESTAMPTZ state_observed_at
+        BOOLEAN closed_as_duplicate "NOT NULL"
+        BOOLEAN confidential "NOT NULL"
+        BIGINT author_id FK
+        BIGINT closed_by_id FK
+        BIGINT parent_issue_id FK
+        BIGINT milestone_id FK
+        INTEGER user_notes_count
+        INTEGER child_items_total
+        INTEGER child_items_closed
+        BOOLEAN discussions_read_whole
+        VARCHAR(16) discussions_unstored_notes
+        TIMESTAMPTZ discussions_observed_at
+        BOOLEAN authored_text_erased "NOT NULL"
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        TIMESTAMPTZ closed_at
+        TIMESTAMPTZ read_whole_at
+        TIMESTAMPTZ last_sync_at
+        TIMESTAMPTZ deleted_at
+    }
+
+    GitlabIssueAssignee {
+        BIGINT issue_id PK,FK
+        BIGINT user_id PK,FK
+    }
+
+    GitlabIssueBlocking {
+        BIGINT blocked_issue_id PK,FK
+        BIGINT blocking_issue_id PK,FK
+    }
+
+    GitlabIssueLabel {
+        BIGINT issue_id PK,FK
+        BIGINT label_id PK,FK
+    }
+
+    GitlabItemRetry {
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT connected_project_id PK,FK
+        VARCHAR(16) kind PK
+        INTEGER iid PK
+        TIMESTAMPTZ last_attempt_at "NOT NULL"
+    }
+
+    GitlabLabel {
+        BIGINT id PK
+        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT native_id UK
+        BIGINT project_id FK
+        BIGINT group_id FK
+        VARCHAR(255) name "NOT NULL"
+        VARCHAR(255) color
+        TEXT description
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        TIMESTAMPTZ last_sync_at
+    }
+
+    GitlabMergeRequest {
+        BIGINT id PK
+        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT native_id UK "NOT NULL"
+        BIGINT project_id FK "NOT NULL"
+        INTEGER iid "NOT NULL"
+        VARCHAR(1024) title
+        TEXT description
+        TEXT web_url
+        VARCHAR(16) state
+        TIMESTAMPTZ state_observed_at
+        BOOLEAN draft "NOT NULL"
+        BOOLEAN approved
+        VARCHAR(48) detailed_merge_status
+        BOOLEAN changes_requested "NOT NULL"
+        VARCHAR(255) source_branch
+        VARCHAR(255) target_branch
+        VARCHAR(64) head_sha
+        VARCHAR(64) base_sha
+        VARCHAR(64) start_sha
+        VARCHAR(64) merge_commit_sha
+        BIGINT author_id FK
+        BIGINT merge_user_id FK
+        BIGINT closed_by_id FK
+        BIGINT milestone_id FK
+        INTEGER additions
+        INTEGER deletions
+        INTEGER changed_files
+        INTEGER commits
+        INTEGER user_notes_count
+        VARCHAR(64) head_pipeline_sha
+        VARCHAR(32) head_pipeline_status
+        JSONB head_pipeline
+        TIMESTAMPTZ head_pipeline_observed_at
+        TIMESTAMPTZ reviewers_observed_at
+        TIMESTAMPTZ discussions_observed_at
+        BOOLEAN discussions_read_whole
+        VARCHAR(16) discussions_unstored_notes
+        VARCHAR(64) commits_read_head
+        VARCHAR(64) commits_unlisted_head
+        INTEGER closing_issues_listed
+        VARCHAR(64) closing_issues_read_for
+        BOOLEAN authored_text_erased "NOT NULL"
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        TIMESTAMPTZ merged_at
+        TIMESTAMPTZ closed_at
+        TIMESTAMPTZ read_whole_at
+        TIMESTAMPTZ last_sync_at
+        TIMESTAMPTZ deleted_at
+    }
+
+    GitlabMergeRequestAssignee {
+        BIGINT merge_request_id PK,FK
+        BIGINT user_id PK,FK
+    }
+
+    GitlabMergeRequestClosingIssue {
+        BIGINT merge_request_id PK,FK
+        BIGINT issue_id PK,FK
+    }
+
+    GitlabMergeRequestCommit {
+        BIGINT merge_request_id PK,FK
+        BIGINT commit_id PK,FK
+    }
+
+    GitlabMergeRequestLabel {
+        BIGINT merge_request_id PK,FK
+        BIGINT label_id PK,FK
+    }
+
+    GitlabMilestone {
+        BIGINT id PK
+        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT native_id UK
+        BIGINT project_id FK
+        BIGINT group_id FK
+        INTEGER iid
+        VARCHAR(255) title
+        TEXT description
+        VARCHAR(16) state
+        TIMESTAMPTZ due_on
+        TEXT web_url
+        BIGINT creator_id FK
+        BOOLEAN authored_text_erased "NOT NULL"
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        TIMESTAMPTZ last_sync_at
+    }
+
+    GitlabNote {
+        BIGINT id PK
+        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT native_id UK "NOT NULL"
+        BIGINT merge_request_id FK
+        BIGINT issue_id FK
+        BIGINT discussion_id FK
+        BIGINT author_id FK
+        TEXT body
+        TEXT web_url
+        VARCHAR(64) commit_sha
+        TEXT old_path
+        TEXT new_path
+        INTEGER old_line
+        INTEGER new_line
+        JSONB line_range
+        BOOLEAN authored_text_erased "NOT NULL"
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    GitlabProject {
+        BIGINT id PK,FK
+        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT native_id FK,UK "NOT NULL"
+        BIGINT group_id FK
+        VARCHAR(512) path_with_namespace UK "NOT NULL"
+        VARCHAR(255) name
+        TEXT description
+        TEXT web_url
+        VARCHAR(255) default_branch
+        VARCHAR(16) visibility
+        BOOLEAN archived "NOT NULL"
+        VARCHAR(16) issues_access
+        VARCHAR(16) merge_requests_access
+        VARCHAR(16) repository_access
+        TIMESTAMPTZ feature_access_read_at
+        TIMESTAMPTZ metadata_observed_at
+        TIMESTAMPTZ readers_listed_at
+        BIGINT readers_generation "NOT NULL"
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        TIMESTAMPTZ last_sync_at
+    }
+
+    GitlabProjectAccess {
+        BIGINT connected_project_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT provider_id FK "NOT NULL"
+        BIGINT reader_native_id PK
+    }
+
+    GitlabProjectMember {
+        BIGINT project_id PK,FK
+        BIGINT user_id PK,FK
+        VARCHAR(16) origin PK
+        VARCHAR(32) access_level
+        BIGINT from_group_native_id
+        TIMESTAMPTZ expires_at
+    }
+
+    GitlabReviewer {
+        BIGINT merge_request_id PK,FK
+        BIGINT user_id PK,FK
+        VARCHAR(32) state
+        TIMESTAMPTZ state_changed_at
+        TIMESTAMPTZ requested_at
+        BIGINT requested_by_id FK
+    }
+
+    GitlabStoppedProject {
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT native_id UK "NOT NULL"
+        UUID receipt
+        BIGINT id PK
+        BIGINT connection_id FK,UK
+        BOOLEAN included "NOT NULL"
+    }
+
+    GitlabWorkspaceGroup {
+        BIGINT group_id PK,FK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK
+    }
+
+    GitlabWorkspaceGroupSetting {
         BIGINT workspace_id PK,FK
-        BIGINT team_id PK,FK
+        BIGINT group_id PK,FK
         BOOLEAN hidden "NOT NULL"
     }
 
@@ -740,45 +1066,29 @@ erDiagram
 
     Account["Account · Accounts"]
     Connection["Connection · Connections"]
+    GitRepository["GitRepository · Tables without an entity"]
     IdentityProvider["IdentityProvider · Accounts"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-One relationships
-    PullRequestReviewComment ||--|| PullRequestReviewThread : reviewed
+    GitRepository ||--|| GithubRepository : has
+    GithubReviewComment ||--|| GithubReviewThread : reviewed
+    GitRepository ||--|| GitlabProject : has
 
     %% One-to-Many relationships
-    User ||--o{ ActivityEvent : references
-    Connection ||--o{ ActivityEvent : has
-    Repository ||--o{ ActivityEvent : has
-    Workspace ||--o{ ActivityEvent : has
     Artifact ||--o{ ArtifactDependency : references
     CapturedWork ||--o{ CapturedVersion : has
     Workspace ||--o{ CapturedWork : has
     GitCommit ||--o{ CommitContributor : has
     User ||--o{ CommitContributor : has
     GitCommit ||--o{ CommitFileChange : has
-    Repository ||--o{ CommitIdentityResolution : has
     GitCommit ||--o{ CommitIdentityResolution : has
     CommitContributor ||--o{ CommitIdentityResolution : has
-    Repository ||--o{ DeletedItem : has
+    GitRepository ||--o{ CommitIdentityResolution : has
     User ||--o{ GitCommit : authored_by
     User ||--o{ GitCommit : references
-    Repository ||--o{ GitCommit : has
-    RepositoryToMonitor ||--o{ GitlabItemRetry : references
-    Workspace ||--o{ GitlabItemRetry : has
-    Repository ||--o{ Issue : has
-    Milestone ||--o{ Issue : has
-    User ||--o{ Issue : references
-    IssueType ||--o{ Issue : has
-    Issue ||--o{ Issue : has
-    User ||--o{ Issue : merged_by
-    User ||--o{ Issue : authored_by
-    IdentityProvider ||--o{ Issue : references
-    Issue ||--o{ IssueComment : commented_on
-    User ||--o{ IssueComment : commented_on
-    IdentityProvider ||--o{ IssueComment : commented_on
-    Organization ||--o{ IssueType : has
+    GitRepository ||--o{ GitCommit : has
     Item ||--o{ Item : listed_parent_id
     Item ||--o{ Item : parent_id
     Workspace ||--o{ Item : has
@@ -788,48 +1098,110 @@ erDiagram
     Workspace ||--o{ ItemEvent : has
     Item ||--o{ ItemPerson : has
     User ||--o{ ItemPerson : has
-    Repository ||--o{ Label : labeled
-    IdentityProvider ||--o{ Label : labeled
-    Repository ||--o{ Milestone : has
-    User ||--o{ Milestone : created_by
-    IdentityProvider ||--o{ Milestone : references
-    IdentityProvider ||--o{ Organization : references
-    Organization ||--o{ OrganizationMembership : belongs_to
-    User ||--o{ OrganizationMembership : belongs_to
-    User ||--o{ PullRequestReview : reviewed
-    Issue ||--o{ PullRequestReview : reviewed
-    IdentityProvider ||--o{ PullRequestReview : reviewed
-    PullRequestReviewComment ||--o{ PullRequestReviewComment : commented_on
-    PullRequestReviewThread ||--o{ PullRequestReviewComment : commented_on
-    PullRequestReview ||--o{ PullRequestReviewComment : commented_on
-    Issue ||--o{ PullRequestReviewComment : commented_on
-    User ||--o{ PullRequestReviewComment : commented_on
-    IdentityProvider ||--o{ PullRequestReviewComment : commented_on
-    Issue ||--o{ PullRequestReviewThread : reviewed
-    User ||--o{ PullRequestReviewThread : reviewed
-    IdentityProvider ||--o{ PullRequestReviewThread : reviewed
-    Organization ||--o{ Repository : has
-    IdentityProvider ||--o{ Repository : references
-    Connection ||--o{ RepositoryToMonitor : monitors
-    IdentityProvider ||--o{ RepositoryToMonitor : monitors
-    Workspace ||--o{ RepositoryToMonitor : monitors
-    RepositoryToMonitor ||--o{ ResourceReader : has
-    IdentityProvider ||--o{ ResourceReader : references
-    Connection ||--o{ StoppedRepository : has
-    IdentityProvider ||--o{ StoppedRepository : references
-    Workspace ||--o{ StoppedRepository : has
     Connection ||--o{ SyncJob : connection_id
     Connection ||--o{ SyncJob : connection_id
     Workspace ||--o{ SyncJob : has
-    Organization ||--o{ Team : has
-    IdentityProvider ||--o{ Team : references
-    Team ||--o{ TeamInheritedMember : belongs_to
-    User ||--o{ TeamInheritedMember : belongs_to
-    User ||--o{ TeamMembership : belongs_to
-    Team ||--o{ TeamMembership : belongs_to
     IdentityProvider ||--o{ User : references
     Connection ||--o{ WorkspaceSyncState : has
     Workspace ||--o{ WorkspaceSyncState : has
+    User ||--o{ GithubComment : commented_on
+    GithubIssue ||--o{ GithubComment : commented_on
+    GithubPullRequest ||--o{ GithubComment : commented_on
+    IdentityProvider ||--o{ GithubComment : commented_on
+    Connection ||--o{ GithubConnectedRepository : has
+    IdentityProvider ||--o{ GithubConnectedRepository : references
+    Workspace ||--o{ GithubConnectedRepository : has
+    GithubRepository ||--o{ GithubDeletedItem : has
+    User ||--o{ GithubIssue : authored_by
+    User ||--o{ GithubIssue : references
+    GithubIssueType ||--o{ GithubIssue : has
+    GithubMilestone ||--o{ GithubIssue : has
+    GithubIssue ||--o{ GithubIssue : references
+    GithubRepository ||--o{ GithubIssue : has
+    IdentityProvider ||--o{ GithubIssue : references
+    GithubOrganization ||--o{ GithubIssueType : has
+    GithubRepository ||--o{ GithubLabel : labeled
+    IdentityProvider ||--o{ GithubLabel : labeled
+    User ||--o{ GithubMilestone : created_by
+    GithubRepository ||--o{ GithubMilestone : has
+    IdentityProvider ||--o{ GithubMilestone : references
+    IdentityProvider ||--o{ GithubOrganization : references
+    User ||--o{ GithubPullRequest : authored_by
+    User ||--o{ GithubPullRequest : references
+    User ||--o{ GithubPullRequest : merged_by
+    GithubMilestone ||--o{ GithubPullRequest : has
+    GithubRepository ||--o{ GithubPullRequest : has
+    IdentityProvider ||--o{ GithubPullRequest : references
+    GithubOrganization ||--o{ GithubRepository : has
+    IdentityProvider ||--o{ GithubRepository : references
+    GithubConnectedRepository ||--o{ GithubRepositoryAccess : has
+    IdentityProvider ||--o{ GithubRepositoryAccess : references
+    User ||--o{ GithubReview : reviewed
+    GithubPullRequest ||--o{ GithubReview : reviewed
+    IdentityProvider ||--o{ GithubReview : reviewed
+    User ||--o{ GithubReviewComment : commented_on
+    GithubReviewComment ||--o{ GithubReviewComment : commented_on
+    GithubPullRequest ||--o{ GithubReviewComment : commented_on
+    GithubReview ||--o{ GithubReviewComment : commented_on
+    GithubReviewThread ||--o{ GithubReviewComment : commented_on
+    IdentityProvider ||--o{ GithubReviewComment : commented_on
+    GithubPullRequest ||--o{ GithubReviewThread : reviewed
+    User ||--o{ GithubReviewThread : reviewed
+    IdentityProvider ||--o{ GithubReviewThread : reviewed
+    Connection ||--o{ GithubStoppedRepository : has
+    IdentityProvider ||--o{ GithubStoppedRepository : references
+    Workspace ||--o{ GithubStoppedRepository : has
+    GithubOrganization ||--o{ GithubTeam : has
+    IdentityProvider ||--o{ GithubTeam : references
+    GitlabMergeRequest ||--o{ GitlabApproval : has
+    User ||--o{ GitlabApproval : has
+    Connection ||--o{ GitlabConnectedProject : has
+    IdentityProvider ||--o{ GitlabConnectedProject : references
+    Workspace ||--o{ GitlabConnectedProject : has
+    GitlabProject ||--o{ GitlabDeletedItem : has
+    GitlabIssue ||--o{ GitlabDiscussion : has
+    GitlabMergeRequest ||--o{ GitlabDiscussion : has
+    User ||--o{ GitlabDiscussion : references
+    IdentityProvider ||--o{ GitlabDiscussion : references
+    GitlabGroup ||--o{ GitlabGroup : references
+    IdentityProvider ||--o{ GitlabGroup : references
+    GitlabGroup ||--o{ GitlabGroupMember : belongs_to
+    User ||--o{ GitlabGroupMember : belongs_to
+    User ||--o{ GitlabIssue : authored_by
+    User ||--o{ GitlabIssue : references
+    GitlabMilestone ||--o{ GitlabIssue : has
+    GitlabIssue ||--o{ GitlabIssue : references
+    GitlabProject ||--o{ GitlabIssue : has
+    IdentityProvider ||--o{ GitlabIssue : references
+    GitlabConnectedProject ||--o{ GitlabItemRetry : references
+    GitlabGroup ||--o{ GitlabLabel : labeled
+    GitlabProject ||--o{ GitlabLabel : labeled
+    IdentityProvider ||--o{ GitlabLabel : labeled
+    User ||--o{ GitlabMergeRequest : authored_by
+    User ||--o{ GitlabMergeRequest : references
+    User ||--o{ GitlabMergeRequest : has
+    GitlabMilestone ||--o{ GitlabMergeRequest : has
+    GitlabProject ||--o{ GitlabMergeRequest : has
+    IdentityProvider ||--o{ GitlabMergeRequest : references
+    User ||--o{ GitlabMilestone : created_by
+    GitlabGroup ||--o{ GitlabMilestone : has
+    GitlabProject ||--o{ GitlabMilestone : has
+    IdentityProvider ||--o{ GitlabMilestone : references
+    User ||--o{ GitlabNote : authored_by
+    GitlabDiscussion ||--o{ GitlabNote : has
+    GitlabIssue ||--o{ GitlabNote : has
+    GitlabMergeRequest ||--o{ GitlabNote : has
+    IdentityProvider ||--o{ GitlabNote : references
+    GitlabGroup ||--o{ GitlabProject : has
+    IdentityProvider ||--o{ GitlabProject : references
+    GitlabProject ||--o{ GitlabProjectMember : belongs_to
+    User ||--o{ GitlabProjectMember : belongs_to
+    GitlabMergeRequest ||--o{ GitlabReviewer : reviewed
+    User ||--o{ GitlabReviewer : requested_by_id
+    User ||--o{ GitlabReviewer : user_id
+    Connection ||--o{ GitlabStoppedProject : has
+    IdentityProvider ||--o{ GitlabStoppedProject : references
+    Workspace ||--o{ GitlabStoppedProject : has
     Connection ||--o{ OutlineCollection : connection_id
     Connection ||--o{ OutlineCollection : connection_id
     Workspace ||--o{ OutlineCollection : has
@@ -840,35 +1212,60 @@ erDiagram
     %% Many-to-Many relationships
     User }o--o{ ActivityAutomation : has
     Workspace }o--o{ ActivityAutomation : has
-    GitCommit }o--o{ CommitPullRequest : has
-    Issue }o--o{ CommitPullRequest : references
     Connection }o--o{ ConnectionActivity : has
     Workspace }o--o{ ConnectionActivity : has
-    User }o--o{ IssueAssignee : assigned_to
-    Issue }o--o{ IssueAssignee : assigned_to
-    Issue }o--o{ IssueBlocking : blocked_issue_id
-    Issue }o--o{ IssueBlocking : blocking_issue_id
-    Issue }o--o{ IssueLabel : labeled
-    Label }o--o{ IssueLabel : labeled
     Connection }o--o{ ProviderCredentialPause : has
     Workspace }o--o{ ProviderCredentialPause : has
-    Issue }o--o{ PullRequestClosingIssue : has
-    Issue }o--o{ PullRequestClosingIssue : references
-    Issue }o--o{ PullRequestRequestedReviewer : reviewed
-    User }o--o{ PullRequestRequestedReviewer : requested_by_id
-    User }o--o{ PullRequestRequestedReviewer : user_id
-    Issue }o--o{ PullRequestRequestedTeam : references
-    Team }o--o{ PullRequestRequestedTeam : has
-    User }o--o{ PullRequestRequestedTeam : references
-    Repository }o--o{ RepositoryCollaborator : has
-    User }o--o{ RepositoryCollaborator : has
-    Team }o--o{ TeamRepositoryPermission : has
-    Repository }o--o{ TeamRepositoryPermission : has
-    Connection }o--o{ WorkspaceOrganization : has
-    Organization }o--o{ WorkspaceOrganization : has
-    Workspace }o--o{ WorkspaceOrganization : has
-    Team }o--o{ WorkspaceTeamSetting : has
-    Workspace }o--o{ WorkspaceTeamSetting : has
+    GithubIssue }o--o{ GithubIssueAssignee : assigned_to
+    User }o--o{ GithubIssueAssignee : assigned_to
+    GithubIssue }o--o{ GithubIssueBlocking : blocked_issue_id
+    GithubIssue }o--o{ GithubIssueBlocking : blocking_issue_id
+    GithubIssue }o--o{ GithubIssueLabel : labeled
+    GithubLabel }o--o{ GithubIssueLabel : labeled
+    GithubOrganization }o--o{ GithubOrganizationMember : belongs_to
+    User }o--o{ GithubOrganizationMember : belongs_to
+    GithubPullRequest }o--o{ GithubPullRequestAssignee : assigned_to
+    User }o--o{ GithubPullRequestAssignee : assigned_to
+    GithubIssue }o--o{ GithubPullRequestClosingIssue : has
+    GithubPullRequest }o--o{ GithubPullRequestClosingIssue : has
+    GithubLabel }o--o{ GithubPullRequestLabel : labeled
+    GithubPullRequest }o--o{ GithubPullRequestLabel : labeled
+    GithubRepository }o--o{ GithubRepositoryCollaborator : has
+    User }o--o{ GithubRepositoryCollaborator : has
+    GithubPullRequest }o--o{ GithubRequestedReviewer : reviewed
+    User }o--o{ GithubRequestedReviewer : requested_by_id
+    User }o--o{ GithubRequestedReviewer : user_id
+    GithubPullRequest }o--o{ GithubRequestedTeam : has
+    User }o--o{ GithubRequestedTeam : references
+    GithubTeam }o--o{ GithubRequestedTeam : has
+    GithubTeam }o--o{ GithubTeamMember : belongs_to
+    User }o--o{ GithubTeamMember : belongs_to
+    GithubRepository }o--o{ GithubTeamRepository : has
+    GithubTeam }o--o{ GithubTeamRepository : has
+    Connection }o--o{ GithubWorkspaceOrganization : has
+    GithubOrganization }o--o{ GithubWorkspaceOrganization : has
+    Workspace }o--o{ GithubWorkspaceOrganization : has
+    GitlabIssue }o--o{ GitlabIssueAssignee : assigned_to
+    User }o--o{ GitlabIssueAssignee : assigned_to
+    GitlabIssue }o--o{ GitlabIssueBlocking : blocked_issue_id
+    GitlabIssue }o--o{ GitlabIssueBlocking : blocking_issue_id
+    GitlabIssue }o--o{ GitlabIssueLabel : labeled
+    GitlabLabel }o--o{ GitlabIssueLabel : labeled
+    GitlabMergeRequest }o--o{ GitlabMergeRequestAssignee : assigned_to
+    User }o--o{ GitlabMergeRequestAssignee : assigned_to
+    GitlabIssue }o--o{ GitlabMergeRequestClosingIssue : has
+    GitlabMergeRequest }o--o{ GitlabMergeRequestClosingIssue : has
+    GitCommit }o--o{ GitlabMergeRequestCommit : has
+    GitlabMergeRequest }o--o{ GitlabMergeRequestCommit : has
+    GitlabLabel }o--o{ GitlabMergeRequestLabel : labeled
+    GitlabMergeRequest }o--o{ GitlabMergeRequestLabel : labeled
+    GitlabConnectedProject }o--o{ GitlabProjectAccess : references
+    IdentityProvider }o--o{ GitlabProjectAccess : references
+    Connection }o--o{ GitlabWorkspaceGroup : has
+    GitlabGroup }o--o{ GitlabWorkspaceGroup : has
+    Workspace }o--o{ GitlabWorkspaceGroup : has
+    GitlabGroup }o--o{ GitlabWorkspaceGroupSetting : has
+    Workspace }o--o{ GitlabWorkspaceGroupSetting : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -878,15 +1275,32 @@ erDiagram
 
     class Account referenceEntity
     class Connection referenceEntity
+    class GitRepository referenceEntity
     class IdentityProvider referenceEntity
     class Workspace referenceEntity
-    class Issue primaryEntity
-    class IssueAssignee associationEntity
-    class IssueLabel associationEntity
-    class Label primaryEntity
-    class Milestone primaryEntity
-    class PullRequestRequestedReviewer associationEntity
-    class Repository primaryEntity
-    class RepositoryToMonitor metadataEntity
-    class Team primaryEntity
     class User primaryEntity
+    class GithubConnectedRepository metadataEntity
+    class GithubIssue primaryEntity
+    class GithubIssueAssignee associationEntity
+    class GithubIssueLabel associationEntity
+    class GithubLabel primaryEntity
+    class GithubMilestone primaryEntity
+    class GithubPullRequest primaryEntity
+    class GithubPullRequestAssignee associationEntity
+    class GithubPullRequestLabel associationEntity
+    class GithubRepository primaryEntity
+    class GithubTeam primaryEntity
+    class GithubTeamMember associationEntity
+    class GithubTeamRepository associationEntity
+    class GitlabConnectedProject metadataEntity
+    class GitlabGroup primaryEntity
+    class GitlabGroupMember associationEntity
+    class GitlabIssue primaryEntity
+    class GitlabIssueAssignee associationEntity
+    class GitlabIssueLabel associationEntity
+    class GitlabLabel primaryEntity
+    class GitlabMergeRequest primaryEntity
+    class GitlabMergeRequestAssignee associationEntity
+    class GitlabMergeRequestLabel associationEntity
+    class GitlabMilestone primaryEntity
+    class GitlabProject primaryEntity
