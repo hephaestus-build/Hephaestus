@@ -58,6 +58,7 @@ class WorkOverview {
     private final Clock clock;
 
     public WorkOverviewDTO read(long workspaceId, PersonAct act, Map<String, List<String>> parameters, int size) {
+        WorkReads.requirePageSize(size);
         var asked = new TreeMap<>(parameters);
         asked.remove("size");
         if (!KEYS.containsAll(asked.keySet()))

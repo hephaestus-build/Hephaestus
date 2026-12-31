@@ -148,12 +148,14 @@ public class WorkItemController {
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
             operationId = "getWorkOverview",
-            summary = "Show each tool's work of a period: its numbers, its open work and its latest items",
+            summary =
+                    "Show the work of a period: the numbers and the open work of each tool, and the latest items of all tools",
             description = "A tool in which you can read nothing is not in the answer.")
     public WorkOverviewDTO getWorkOverview(
             WorkspaceContext workspace,
             @ParameterObject WorkOverviewQueryParams keys,
-            @RequestParam(defaultValue = "10") @Parameter(description = "Items of each tool, 1 to 50") int size,
+            @RequestParam(defaultValue = "10") @Parameter(description = "Items in the one list of all tools, 1 to 50")
+                    int size,
             @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
         return overview.read(workspace.id(), PersonAct.fromPrincipal(), parameters, size);
     }

@@ -64,6 +64,7 @@ class GitHubWorkActivityReader implements WorkActivityReader {
             + PULL_REQUEST + """
              w ON w.id=a.source_id
             WHERE a.kind='scm.pull_request' AND w.state='CLOSED' AND w.merged_at IS NULL AND NOT coalesce(w.is_merged,false)
+              AND w.head_ref_oid IS NOT NULL
             UNION ALL
             SELECT a.item_id,'COMMENTED',c.author_id,c.created_at
             FROM readable a JOIN\s""" + COMMENT + """

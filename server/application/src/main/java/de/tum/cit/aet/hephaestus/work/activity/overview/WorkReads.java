@@ -74,6 +74,10 @@ public class WorkReads {
     private final MemberWorkSources sources;
     private final Clock clock;
 
+    static void requirePageSize(int size) {
+        if (size < 1 || size > MAX_SIZE) throw new InvalidInputException("Choose a page size from 1 to 50.");
+    }
+
     /** @param sort {@code -lastEventAt}, the default, or {@code openedAt} */
     public CursorPageDTO<WorkItemRowDTO> list(
             long workspaceId,
@@ -82,7 +86,7 @@ public class WorkReads {
             @Nullable String sort,
             @Nullable String cursor,
             int size) {
-        if (size < 1 || size > MAX_SIZE) throw new InvalidInputException("Choose a page size from 1 to 50.");
+        requirePageSize(size);
         if (sort != null && !Set.of("-lastEventAt", "openedAt").contains(sort))
             throw new InvalidInputException("Sort by -lastEventAt or by openedAt.");
         if (NARROWING.stream().noneMatch(query::has))

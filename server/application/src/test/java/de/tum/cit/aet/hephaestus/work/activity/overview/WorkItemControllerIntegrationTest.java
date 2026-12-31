@@ -712,7 +712,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "/overview",
                 "/overview?from=2026-12-21&to=2026-12-28&tool=unknown",
                 "/overview?from=2026-12-21&to=2026-12-28&type=github.issue",
-                "/overview?from=2026-12-21&to=2026-12-28&size=51",
+                "/overview?from=2026-12-21&to=2026-12-28&tool=gitlab&size=51",
                 "/items?type=github.pull_request&event=REVIEWED",
                 "/items?of=activity&tool=github&event=UNKNOWN&from=2026-12-21&to=2026-12-28"))
             get(workspace, refused).expectStatus().isBadRequest().expectBody(Void.class);
@@ -807,6 +807,12 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             work.setMergedBy(maintainer);
         });
         pull(workspace, repository, author, 2, "Closed", "2026-11-02T09:00:00Z", work -> {
+            work.setState(Issue.State.CLOSED);
+            work.setClosedAt(end);
+            work.setHeadRefOid("a".repeat(40));
+        });
+        // A comment stored this one without its head, so nobody knows whether it was merged.
+        pull(workspace, repository, author, 3, "Closed or merged", "2026-11-02T09:00:00Z", work -> {
             work.setState(Issue.State.CLOSED);
             work.setClosedAt(end);
         });
