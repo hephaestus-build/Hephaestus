@@ -14,16 +14,18 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHReposi
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHSubIssuesSummary;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueProgress;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -42,6 +44,9 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IssueRepository issues;
+
+    @Autowired
+    private StoredWorkReader storedWork;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -142,15 +147,15 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
         // The hook of the closed child: the stored summary no longer counts right, so the stored children do.
         service.invalidateParentCompletionOf(closed.getId());
-        assertThat(progress(parent)).isEqualTo(new IssueProgress(2L, 1L, "children"));
+        assertThat(progress(parent)).isEqualTo(new StoredIssue.Children(2L, 1L, "children"));
 
         sync(repository, summary(parent, repository, 2, 1));
-        assertThat(progress(parent)).isEqualTo(new IssueProgress(2L, 1L, "children"));
+        assertThat(progress(parent)).isEqualTo(new StoredIssue.Children(2L, 1L, "children"));
         assertThat(updatesOf(parent)).isEmpty();
 
         // Different counts are a change, and from then on the summary of GitHub is what is stored.
         sync(repository, summary(parent, repository, 2, 2));
-        assertThat(progress(parent)).isEqualTo(new IssueProgress(2L, 2L, "provider"));
+        assertThat(progress(parent)).isEqualTo(new StoredIssue.Children(2L, 2L, "provider"));
         assertThat(updatesOf(parent))
                 .hasSize(1)
                 .allSatisfy(update ->
@@ -159,7 +164,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         // A child hook that arrives after the sync already counted it changes nothing.
         childOf(parent, open, GitHubWork.State.CLOSED);
         service.invalidateParentCompletionOf(open.getId());
-        assertThat(progress(parent)).isEqualTo(new IssueProgress(2L, 2L, "provider"));
+        assertThat(progress(parent)).isEqualTo(new StoredIssue.Children(2L, 2L, "provider"));
     }
 
     @Test
@@ -178,7 +183,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         sync(repository, child, summary(parent, repository, 2, 1));
 
         assertThat(parentId(unlinked)).contains(parent.getId());
-        assertThat(progress(parent)).isEqualTo(new IssueProgress(2L, 1L, "provider"));
+        assertThat(progress(parent)).isEqualTo(new StoredIssue.Children(2L, 1L, "provider"));
     }
 
     @Test
@@ -191,7 +196,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
         sync(repository, summary(alone, repository, 0, 0));
 
-        assertThat(progress(alone)).isEqualTo(new IssueProgress(0L, 0L, "provider"));
+        assertThat(progress(alone)).isEqualTo(new StoredIssue.Children(0L, 0L, "provider"));
     }
 
     private Issue childOf(Issue parent, Issue child, GitHubWork.State state) {
@@ -219,10 +224,12 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> service.processIssueNodes(List.of(nodes), repository, 1L));
     }
 
-    private IssueProgress progress(Issue parent) {
-        return IssueProgress.of(
-                issues.findById(parent.getId()).orElseThrow(),
-                issues.countChildrenByParentIssueId(parent.getId(), GitHubWork.State.CLOSED));
+    /** The counts that a review reads. */
+    private StoredIssue.@Nullable Children progress(Issue parent) {
+        long id = Objects.requireNonNull(parent.getId());
+        return Objects.requireNonNull(
+                        transactions.execute(status -> storedWork.issue(id).orElseThrow()))
+                .children();
     }
 
     private List<ScmDomainEvent.IssueUpdated> updatesOf(Issue parent) {
