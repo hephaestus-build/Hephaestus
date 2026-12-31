@@ -16,7 +16,6 @@ import type {
 	SlackUserPreferences,
 	ConnectionDetail,
 	ConnectionChannel,
-	ConnectionSummary,
 	ConnectionSyncStatus,
 	ConnectionCollection,
 	FeedbackModeRollup,
@@ -96,6 +95,7 @@ import {
 } from "@/stories/practices-across-the-workspace-story-data";
 import { openProfileReviewDetail, profileReviews } from "@/stories/profile-reviews-story-mock-data";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
+import { connectionsOf } from "@/test/connections";
 import { ConversationFake } from "@/test/conversation-server";
 
 /**
@@ -537,20 +537,11 @@ const INTEGRATION_FAMILY: Record<string, string> = {
 	OUTLINE: "DOCUMENTATION",
 };
 
-const connections = integrations.map(
-	({ kind, displayName, connectionId, connectionState, reference }) =>
-		({
-			id: connectionId,
-			reference,
-			kind,
-			family: INTEGRATION_FAMILY[kind] ?? "SCM",
-			displayName,
-			state: connectionState,
-			createdAt: CREATED,
-			updatedAt: CREATED,
-			etag: '"1"',
-		}) satisfies Wire<ConnectionSummary>,
-);
+const connections = (gitLab: boolean) =>
+	connectionsOf(gitLab ? gitLabIntegrations : integrations).map((connection) => ({
+		...connection,
+		family: INTEGRATION_FAMILY[connection.kind] ?? "SCM",
+	}));
 
 const slackChannel = {
 	nativeId: "C0DEV",
@@ -924,7 +915,12 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", ({ params }) =>
 			HttpResponse.json(gitLab(params.workspaceSlug) ? gitLabIntegrations : integrations),
 		),
-		// Not included yet: turning it on asks first.
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/repositories", () =>
+			HttpResponse.json({ chosenInGitHub: true, repositories: [] }),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/projects/available", () =>
+			HttpResponse.json({ content: [] }),
+		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/projects", () =>
 			HttpResponse.json({ newProjects: false, projects: [] }),
 		),
@@ -949,22 +945,24 @@ export function workspaceHandlers() {
 				etag: '"1"',
 			} satisfies Wire<ConnectionDetail>),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json(connections)),
-		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync", ({ params }) =>
-			HttpResponse.json({
+		http.get("*/workspaces/:workspaceSlug/connections", ({ params }) =>
+			HttpResponse.json(connections(gitLab(params.workspaceSlug))),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync", ({ params }) => {
+			const connection = connections(gitLab(params.workspaceSlug)).find(
+				({ id }) => id === Number(params.connectionId),
+			);
+			return HttpResponse.json({
 				connectionId: Number(params.connectionId),
 				connectionState: "ACTIVE",
-				reference: integrations.find((entry) => entry.connectionId === Number(params.connectionId))
-					?.reference ?? { availability: "UNAVAILABLE" },
+				reference: connection?.reference ?? { availability: "UNAVAILABLE" },
 				health: "HEALTHY",
-				kind:
-					integrations.find(({ connectionId }) => connectionId === Number(params.connectionId))
-						?.kind ?? "GITHUB",
+				kind: connection?.kind ?? "GITHUB",
 				backfillSupported: false,
 				freshness: "NEVER",
 				resourceCounts: { errored: 0, pending: 0, stale: 0, total: 2 },
-			} satisfies Wire<ConnectionSyncStatus>),
-		),
+			} satisfies Wire<ConnectionSyncStatus>);
+		}),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/jobs", () =>
 			HttpResponse.json(page([])),
 		),
