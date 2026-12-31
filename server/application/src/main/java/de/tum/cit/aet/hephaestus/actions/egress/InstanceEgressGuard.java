@@ -1,18 +1,20 @@
 package de.tum.cit.aet.hephaestus.actions.egress;
 
 import de.tum.cit.aet.hephaestus.actions.action.RestoreBarrier;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-/** Reads both stops of the instance again for each write. */
+/** Reads the stops of the instance again for each write. */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 class InstanceEgressGuard implements OutboundEgressGuard {
 
+    private final EmergencyStop emergencyStop;
     private final SilentModeQuery silentModeQuery;
     private final RestoreBarrier restoreBarrier;
 
@@ -35,10 +37,10 @@ class InstanceEgressGuard implements OutboundEgressGuard {
     private Decision decide(String operation) {
         final boolean engaged;
         try {
-            engaged = silentModeQuery.isSilentModeEngaged() || restoreBarrier.isUp();
+            engaged = emergencyStop.isOn() || silentModeQuery.isSilentModeEngaged() || restoreBarrier.isUp();
         } catch (RuntimeException e) {
             log.error(
-                    "Outbound operation blocked: Silent Mode or restore barrier unavailable, operation={}",
+                    "Outbound operation blocked: emergency stop, Silent Mode or restore barrier unavailable, operation={}",
                     operation,
                     e);
             return new Decision(false, e);

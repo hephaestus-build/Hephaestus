@@ -81,12 +81,18 @@ public class ReviewTermination {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean cancel(long workspaceId, UUID reviewId) {
+        return cancel(workspaceId, reviewId, ReviewStopReason.CANCELLED);
+    }
+
+    /** @param reason why Hephaestus cancels the review */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean cancel(long workspaceId, UUID reviewId, ReviewStopReason reason) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         if (review.getStatus().isTerminal()) return false;
         if (!review.requestCancel()) return true;
-        events.publishEvent(new ReviewCancellationRequested(reviewId, workspaceId, ReviewStopReason.CANCELLED));
+        events.publishEvent(new ReviewCancellationRequested(reviewId, workspaceId, reason));
         if (!readinessEdge.hasOpenRun(workspaceId, reviewId))
-            closure.close(review, ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED, clock.instant());
+            closure.close(review, ReviewStatus.CANCELLED, reason, clock.instant());
         return true;
     }
 

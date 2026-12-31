@@ -7,6 +7,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -53,6 +54,7 @@ class RunOutcomes {
     private final RuntimePayments payments;
     private final RunAdmission results;
     private final RunSections sections;
+    private final EmergencyStop stop;
 
     /** The sections that a run has to read whole before {@link #close} accepts what it says about the practice. */
     List<String> required(PinnedPractice practice) {
@@ -215,6 +217,12 @@ class RunOutcomes {
         if (item.getAttemptedAt() == null) item.setAttemptedAt(clock.instant());
     }
 
+    private boolean startedBeforeStop(Review review) {
+        var started = review.firstStartedAt();
+        var stopped = stop.lastOn();
+        return started != null && stopped != null && !started.isAfter(stopped);
+    }
+
     private void seal(Review review) {
         long ws = review.getWorkspaceId();
         UUID id = review.getId();
@@ -241,8 +249,10 @@ class RunOutcomes {
                 item.withhold(reason);
             }
         }
-        var status = partial ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE;
-        var reason = partial ? ReviewStopReason.EXECUTION_INCOMPLETE : null;
+        // The stop refuses the calls of a run, so the run can end before EmergencyStopReviews ends its review.
+        boolean stopped = partial && startedBeforeStop(review);
+        var status = stopped ? ReviewStatus.CANCELLED : partial ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE;
+        var reason = stopped ? ReviewStopReason.EMERGENCY_STOP : partial ? ReviewStopReason.EXECUTION_INCOMPLETE : null;
         closure.close(review, status, reason, clock.instant(), all.stream().anyMatch(t -> t.getResultId() != null));
         var account = review.getRequestedById();
         if (review.isSavedTrial() && account != null && review.getChecks().has("experiment"))

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import java.time.Clock;
 import java.time.Instant;
@@ -47,6 +48,7 @@ class RuntimeStartsTest {
                 evidence,
                 client,
                 outcomes,
+                EmergencyStops.off(),
                 mock(KnownWork.class),
                 Clock.systemUTC(),
                 json);

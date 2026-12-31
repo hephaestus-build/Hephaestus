@@ -53,7 +53,7 @@ const reply = z.union([
 	z.strictObject({ state: z.literal("throttled"), cooldownMs: z.int().positive() }),
 	z.strictObject({
 		state: z.enum(["uncertain", "refused", "failed"]),
-		reason: z.enum(["UNCERTAIN", "PROVIDER_FAILED", "MODEL_UNBOUND"]),
+		reason: z.enum(["UNCERTAIN", "PROVIDER_FAILED", "MODEL_UNBOUND", "STOPPED"]),
 		usage: measured.optional(),
 	}),
 ]);
@@ -109,12 +109,17 @@ export async function purchase(
 	// A repeated dispatch must reconcile, even if the first reply was lost.
 	try {
 		const dispatch = await authorize();
-		if (
-			z
-				.strictObject({ ok: z.literal(false), reason: z.enum(["unbound", "denied", "stale"]) })
-				.safeParse(dispatch).success
-		) {
-			return denied;
+		const refusal = z
+			.strictObject({
+				ok: z.literal(false),
+				reason: z.enum(["unbound", "denied", "stale", "paused"]),
+			})
+			.safeParse(dispatch);
+		if (refusal.success) {
+			// An admin stopped the instance between the grant and this call, so nothing was sent.
+			return refusal.data.reason === "paused" && !replaying
+				? { state: "refused", reason: "STOPPED" }
+				: denied;
 		}
 		if (
 			!z

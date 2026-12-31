@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
@@ -95,6 +96,7 @@ class RunOutcomesTest {
     private final RuntimeControls controls = mock(RuntimeControls.class);
     private final RuntimePayments payments = mock(RuntimePayments.class);
     private final RunSections sections = new RunSections(List.of());
+    private final EmergencyStop stop = mock(EmergencyStop.class);
     private final RunOutcomes outcomes = new RunOutcomes(
             mock(OwnerScope.class),
             runs,
@@ -107,7 +109,8 @@ class RunOutcomesTest {
             controls,
             payments,
             new RunAdmission(reviews, practices, items, modes, admission, json, Clock.systemUTC()),
-            sections);
+            sections,
+            stop);
     private final AccountIdentityQuery accounts = mock(AccountIdentityQuery.class);
     private final RunJudgment evidence = new RunJudgment(
             Map.of(
@@ -537,6 +540,19 @@ class RunOutcomesTest {
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verify(events).publishEvent(new RunUpdates.Change(7, sibling.getRunId()));
         verifyNoMoreInteractions(events);
+    }
+
+    /** The stop refuses the calls of a run, so the run can end itself before the stop ends its review. */
+    @Test
+    void shouldNameTheEmergencyStopWhenItStoppedTheRunBeforeEveryPracticeHadAnAnswer() {
+        assertThat(review.start(Instant.EPOCH)).isTrue();
+        when(stop.lastOn()).thenReturn(Instant.EPOCH.plusSeconds(1));
+        target.close("refused", json.createObjectNode().put("kind", "unchecked"), null, "STOPPED", Instant.EPOCH);
+
+        seal(List.of(target), List.of());
+
+        verify(closure)
+                .close(eq(review), eq(ReviewStatus.CANCELLED), eq(ReviewStopReason.EMERGENCY_STOP), any(), eq(false));
     }
 
     @ParameterizedTest

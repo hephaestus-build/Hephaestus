@@ -145,8 +145,12 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
             case REPLACED -> SilenceReason.NEWER_REVIEW;
             case SOURCES_MOVED -> SilenceReason.WORK_CHANGED;
             // A cancellation and a refusal also stand for causes that only a person may know.
-            case ENGINE_CHANGED, LINKED_WORK_NOT_ACCESSIBLE, CANCELLED, CANCELLED_BY_ADMIN, READINESS_REFUSED ->
-                SilenceReason.NO_FEEDBACK;
+            case ENGINE_CHANGED,
+                    LINKED_WORK_NOT_ACCESSIBLE,
+                    CANCELLED,
+                    CANCELLED_BY_ADMIN,
+                    EMERGENCY_STOP,
+                    READINESS_REFUSED -> SilenceReason.NO_FEEDBACK;
             // A setting, and the data of a person: neither is a failure, and nobody learns here which it was.
             case BOARD_REVIEWS_OFF, STALE_ROLLOUT_REVISION, PERSON_ATTRIBUTION_UNKNOWN, PERSON_DATA_ERASED ->
                 SilenceReason.NO_FEEDBACK;

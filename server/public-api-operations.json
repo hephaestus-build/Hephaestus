@@ -28,6 +28,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /admin/settings/emergency-stop",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /admin/users/{id}/sessions",
 		"access": "internal"
 	},
@@ -407,6 +411,10 @@
 			"webapp",
 			"operator"
 		]
+	},
+	{
+		"operation": "GET /admin/settings/emergency-stop",
+		"access": "internal"
 	},
 	{
 		"operation": "GET /admin/settings/operator",
@@ -2126,6 +2134,10 @@
 	},
 	{
 		"operation": "PUT /admin/product-feedback/destinations",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/settings/emergency-stop",
 		"access": "internal"
 	},
 	{

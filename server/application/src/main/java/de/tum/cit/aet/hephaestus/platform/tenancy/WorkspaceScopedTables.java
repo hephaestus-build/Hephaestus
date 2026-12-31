@@ -101,6 +101,8 @@ public class WorkspaceScopedTables {
             "connection_public_address",
             // Silent mode stops the sends of every workspace; one row for the instance
             "silent_mode",
+            // The emergency stop of every workspace; one row for the instance
+            "emergency_stop",
             // The switch of the public usage page; one row for the instance
             "public_usage_policy",
             // Who runs this server, and when its database was last restored; one row each for the instance

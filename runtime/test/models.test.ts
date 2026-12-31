@@ -208,6 +208,13 @@ void test("an explicit dispatch refusal releases a new grant but cannot release 
 	assert.equal(fresh.state, "refused");
 	assert.equal(lost.state, "uncertain");
 });
+void test("a call that an emergency stop refused was not sent and says so", async () => {
+	const paused = async () => ({ ok: false, reason: "paused" });
+	assert.deepEqual(await purchase(config, "17", grant, messages, paused, forbidden), {
+		state: "refused",
+		reason: "STOPPED",
+	});
+});
 void test("mixed content, a wrong tool and multiple calls are refused with measured usage", async () => {
 	const bindings = JSON.stringify({ "17/workspace:11": { ...endpoint, answerTool: true } });
 	const call = { type: "function", function: { name: "respond", arguments: "{}" } };

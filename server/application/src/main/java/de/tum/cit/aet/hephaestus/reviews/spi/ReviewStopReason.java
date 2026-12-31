@@ -20,6 +20,11 @@ public enum ReviewStopReason {
     BUDGET,
     DEADLINE,
     CANCELLED,
+    /**
+     * An instance admin stopped the work of the whole instance while the review ran. Its results stay. It says nothing
+     * about the work, and nothing carries the review or runs it again.
+     */
+    EMERGENCY_STOP,
     ENGINE_CHANGED,
     MODEL_UNAVAILABLE,
     /** History only: the review ran before its coverage was recorded. No code writes it, and old rows keep it. */

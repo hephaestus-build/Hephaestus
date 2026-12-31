@@ -1,0 +1,99 @@
+package de.tum.cit.aet.hephaestus.actions.emergencystop;
+
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Not gated on the runtime role: each write to a provider asks it, on every role. */
+@Service
+@RequiredArgsConstructor
+@WorkspaceAgnostic("The emergency stop ends the work of the whole instance")
+public class EmergencyStopService implements EmergencyStop {
+    private static final Logger log = LoggerFactory.getLogger(EmergencyStopService.class);
+
+    private final EmergencyStopRepository repository;
+    private final AccountIssuanceHolds accounts;
+    private final AuditLog audit;
+    private final Clock clock;
+
+    /** @param revision the value that a request to release the stop names; null while no row exists */
+    record State(
+            boolean on, @Nullable Instant lastOn, @Nullable UUID revision) {
+        String tag() {
+            return revision == null ? "none" : revision.toString();
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isOn() {
+        return repository.readEngaged();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean holdOff() {
+        return !repository.shareEngaged().orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public @Nullable Instant lastOn() {
+        return current().lastOn();
+    }
+
+    @Transactional(readOnly = true)
+    State current() {
+        return repository
+                .find()
+                .map(row -> new State(row.isEngaged(), row.getStoppedAt(), row.getRevision()))
+                .orElse(new State(false, null, null));
+    }
+
+    /** An admin stops the work of the instance. It needs no precondition, so a stale page can always do it. */
+    @Transactional
+    State turnOn(long actor) {
+        lockActingAdmin(actor);
+        // The time is read behind the lock, so it is later than the start of each work that held the stop off.
+        var _ = repository.lock();
+        repository.turnOn(clock.instant());
+        return changed(true, actor);
+    }
+
+    @Transactional
+    State turnOff(long actor, @Nullable EntityTagPrecondition precondition) {
+        lockActingAdmin(actor);
+        var read = current();
+        EntityTagPrecondition.requireExact(precondition, read.tag());
+        if (read.revision() == null || repository.turnOff(read.revision()) == 0)
+            throw new PreconditionFailedException();
+        return changed(false, actor);
+    }
+
+    private State changed(boolean on, long actor) {
+        log.warn("Emergency stop {}: actor={}", on ? "ON — reviews, model calls and sends stop" : "OFF", actor);
+        audit.adminAction(new AdminAction.EmergencyStopChanged(on));
+        return current();
+    }
+
+    /** The lock order of silent mode: the account of the admin before the row. */
+    private void lockActingAdmin(long actor) {
+        if (!accounts.holdActiveAccount(actor))
+            throw new AccessDeniedException("The acting account is no longer active");
+    }
+}
