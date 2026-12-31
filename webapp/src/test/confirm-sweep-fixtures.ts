@@ -17,6 +17,7 @@ import type {
 	ConnectionDetail,
 	ConnectionChannel,
 	ConnectionSummary,
+	ConnectionRepositoryList,
 	ConnectionSyncStatus,
 	ConnectionCollection,
 	FeedbackModeRollup,
@@ -975,6 +976,12 @@ export function workspaceHandlers() {
 		),
 		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
 			HttpResponse.json({ missingScopes: [] }),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/repositories", () =>
+			HttpResponse.json({
+				chosenInGitHub: false,
+				repositories: [],
+			} satisfies Wire<ConnectionRepositoryList>),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/channels", () =>
 			HttpResponse.json({ channels: slackChannels }),
