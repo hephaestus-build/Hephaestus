@@ -90,15 +90,14 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         var scenario = data.scenario();
         long account = Objects.requireNonNull(scenario.account().getId());
         long workspace = scenario.workspace().getId();
-        var slug = scenario.workspace().getWorkspaceSlug();
         var plan = UUID.randomUUID();
         var connection = connections.saveAndFlush(
                 new Connection(workspace, IntegrationKind.SLACK, new SlackConfig("TGRANT", null, null)));
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
-                INSERT INTO personal_goal(account_id,goal_id,words,revision,workspace_id,workspace_revision)
-                VALUES (?,?,'Write tests first',1,?,1)
-                """, account, UUID.randomUUID(), workspace);
+                INSERT INTO learning_goal(id,account_id,words,started_by,state,revision,created_at)
+                VALUES (?,?,'Write tests first','PERSON','ACTIVE',1,now())
+                """, UUID.randomUUID(), account);
         owner.update("""
                 INSERT INTO slack_personal_context_grant
                     (workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at)
@@ -118,8 +117,9 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 """, account, plan, workspace);
 
         var file = export(account);
-        assertThat(file.path("personalGoal").asString()).isEqualTo("Write tests first");
-        assertThat(file.path("personalGoalWorkspace").asString()).isEqualTo(slug);
+        assertThat(file.path("mentorProfile").path("goals")).singleElement().satisfies(goal -> assertThat(
+                        goal.path("words").asString())
+                .isEqualTo("Write tests first"));
         assertThat(file.path("slackPersonalContext")).singleElement().satisfies(grant -> {
             assertThat(grant.path("slackTeamId").asString()).isEqualTo("TGRANT");
             assertThat(grant.has("revokedAt")).isFalse();
@@ -174,8 +174,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         response(delivered, workspace, "DISAGREE", "The tests already say it.");
 
         var file = export(account);
-        assertThat(file.has("personalGoal")).isFalse();
-        assertThat(file.has("personalGoalWorkspace")).isFalse();
+        assertThat(file.has("mentorProfile")).isFalse();
         assertThat(file.path("slackPersonalContext")).isEmpty();
         assertThat(file.path("mentoringPlanMilestones")).isEmpty();
         var bundle = mapper.treeToValue(file, Contents.class);
@@ -302,7 +301,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 file,
                 "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
                         + " aiChoice? notificationPreferences passkeys conversationMessages feedbackReceived feedbackResponses feedbackCalls"
-                        + " personalGoal? personalGoalWorkspace? mentorProfile? mentorHistory? slackPersonalContext capturedWork boardReviewObservations mentoringPlanMilestones");
+                        + " mentorProfile? mentorHistory? slackPersonalContext capturedWork boardReviewObservations mentoringPlanMilestones");
         fields(
                 file.path("account"),
                 "id displayName primaryEmail? timeZone? status createdAt passkeyProtectionEnabled");

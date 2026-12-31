@@ -242,7 +242,6 @@ enum TableScope {
                         "conversation_turn",
                         "identity",
                         "issued_jwt",
-                        "mentor_check_in",
                         "mentor_contact_settings",
                         "mentoring_plan_person_milestone",
                         "notification_subscription",
@@ -251,7 +250,6 @@ enum TableScope {
                         "learning_goal",
                         "feedback_preference",
                         "own_note",
-                        "personal_goal",
                         "product_feedback_consent",
                         "slack_personal_context_grant");
             // A challenge for passkey sign-in starts before anyone is known. Each other challenge names its account.

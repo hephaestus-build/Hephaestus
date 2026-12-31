@@ -73,10 +73,6 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
                     "an instance-level installation request; workspace_id only names the workspace an adoption"
                             + " created"),
             Map.entry(
-                    "personal_goal",
-                    "an account-owned row under row-level security; workspace_id only names the workspace whose private"
-                            + " answers may use the goal, and is NULL when none may"),
-            Map.entry(
                     "llm_call_permit",
                     "instance-owned admission to shared provider capacity; workspace_id only orders fair grants, and"
                             + " is NULL only for a product feedback call"),

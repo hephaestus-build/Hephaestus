@@ -351,8 +351,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         Set<String> required = tableNames();
         required.removeAll(NOT_PERSONAL_DATA);
         required.removeAll(SECURITY_RETENTION.keySet());
-        // The personal goal and the profile use account export and purge. A staff preview must not identify them.
-        required.remove("personal_goal");
+        // The profile uses account export and purge. A staff preview must not identify them.
         required.removeAll(Set.of("learning_goal", "feedback_preference", "own_note"));
         // The export reads each session in the runtime. The erasure removes the rows with an erasure of each store.
         required.remove("session");
@@ -373,11 +372,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         });
         required.remove("thread_message");
         assertThat(declared)
-                .doesNotContain("personal_goal", "learning_goal", "feedback_preference", "own_note", "session");
+                .doesNotContain("learning_goal", "feedback_preference", "own_note", "session");
         assertThat(beans.getBeansWithAnnotation(ErasesColumns.class).values().stream()
                         .flatMap(bean -> declared(bean).stream()))
                 .contains(
-                        "personal_goal.account_id",
                         "learning_goal.account_id",
                         "feedback_preference.account_id",
                         "own_note.account_id",

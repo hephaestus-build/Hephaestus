@@ -1035,7 +1035,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldForgetARestoredGoalAndExpireTheRestoredExport() throws Exception {
         UUID goal = UUID.randomUUID();
         String words = "Private goal restored from backup";
-        seedGoal(goal, words, 1);
+        seedGoal(goal, words);
         long export = readyExport(ownerAccount, words);
         var exports = PostgreSQLTestContainer.ownerJdbc()
                 .queryForList("SELECT id, status, payload FROM account_export WHERE id = ?", export);
@@ -1048,8 +1048,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover(manifest);
         assertThat(exportStatus(export)).isEqualTo("EXPIRED");
 
-        seedGoal(goal, words, 1);
-        UUID checkIn = seedCheckInAbout(goal);
+        UUID replacement = UUID.randomUUID();
+        seedGoal(goal, words);
+        seedGoal(replacement, "A new goal");
         restoreExports(exports);
         restoreJournal(journal);
         assertThat(exportStatus(export)).isEqualTo("READY");
@@ -1063,53 +1064,19 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .isTrue();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             beans.getBean(OwnerScope.class).ofJob(ownerAccount);
-            assertThat(jdbc.queryForObject(
-                            "SELECT words IS NULL AND goal_id = ? AND revision = 2 FROM personal_goal WHERE account_id = ?",
-                            Boolean.class,
-                            goal,
-                            ownerAccount))
-                    .isTrue();
-            assertThat(jdbc.queryForList("SELECT id FROM mentor_check_in WHERE id = ?", UUID.class, checkIn))
-                    .as("the restored check-in about the forgotten goal goes again")
-                    .isEmpty();
-        });
-
-        UUID replacement = UUID.randomUUID();
-        seedGoal(replacement, "A new goal", 3);
-        recover(manifest);
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            beans.getBean(OwnerScope.class).ofJob(ownerAccount);
-            assertThat(jdbc.queryForObject(
-                            "SELECT words FROM personal_goal WHERE account_id = ? AND goal_id = ?",
-                            String.class,
-                            ownerAccount,
-                            replacement))
-                    .isEqualTo("A new goal");
+            assertThat(jdbc.queryForList(
+                            "SELECT id FROM learning_goal WHERE account_id = ?", UUID.class, ownerAccount))
+                    .containsExactly(replacement);
         });
     }
 
-    /** A check-in that follows up the goal, as the backup holds it. */
-    private UUID seedCheckInAbout(UUID goal) {
-        UUID id = UUID.randomUUID();
+    private void seedGoal(UUID id, String words) {
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             beans.getBean(OwnerScope.class).ofJob(ownerAccount);
             jdbc.update("""
-                    INSERT INTO mentor_check_in(id, account_id, request_id, goal_id, weekday, local_time, time_zone,
-                        state, revision, created_at, updated_at)
-                    VALUES (?, ?, gen_random_uuid(), ?, 'MONDAY', '09:00', 'Europe/Berlin', 'ACTIVE', 1, now(), now())
-                    """, id, ownerAccount, goal);
-        });
-        return id;
-    }
-
-    private void seedGoal(UUID id, String words, long revision) {
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            beans.getBean(OwnerScope.class).ofJob(ownerAccount);
-            jdbc.update("""
-                    INSERT INTO personal_goal (account_id, goal_id, words, revision) VALUES (?, ?, ?, ?)
-                    ON CONFLICT (account_id) DO UPDATE
-                    SET goal_id = EXCLUDED.goal_id, words = EXCLUDED.words, revision = EXCLUDED.revision
-                    """, ownerAccount, id, words, revision);
+                    INSERT INTO learning_goal (id, account_id, words, started_by, state, revision, created_at)
+                    VALUES (?, ?, ?, 'PERSON', 'ACTIVE', 1, now())
+                    """, id, ownerAccount, words);
         });
     }
 

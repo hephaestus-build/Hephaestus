@@ -672,7 +672,6 @@ class CascadeTableTest extends BaseUnitTest {
             "llm_usage_event",
             "mcp_client_grant",
             "membership",
-            "mentor_check_in",
             "mentor_contact_settings",
             "mentoring_plan_person",
             "mentoring_plan_person_milestone",
