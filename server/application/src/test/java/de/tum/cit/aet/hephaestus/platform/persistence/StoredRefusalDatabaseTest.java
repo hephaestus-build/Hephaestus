@@ -55,19 +55,16 @@ class StoredRefusalDatabaseTest {
                 'proof-action','work:v1:proof-action','UNCERTAIN',1,3,now(),'WRITE_UNCONFIRMED',now(),now(),now(),now(), 'PRESENT', 'UNKNOWN');
             """;
 
-    private static final String FROZEN_ROUTE = """
-            INSERT INTO captured_work(id,workspace_id,kind,source_key,created_at)
-            VALUES(978160,978001,'design.board',gen_random_uuid(),now());
-            INSERT INTO mentor_request(id,kind,event_id,review_id,workspace_id,version,state,opened_at,
-                deadline,board_id)
-            VALUES('00000000-0000-0000-0000-000000978160','REVIEW',gen_random_uuid(),'%s',978001,1,'OPEN',now(),
-                now(),978160);
-            INSERT INTO mentor_attempt(id,request_id,request_version,work_class,state,claims,lease_epoch,
-                due_at,deadline,created_at,board_id,workspace_id,route_workspace_id,
-                route_model_catalog,route_model_id,route_connection_id)
-            VALUES('00000000-0000-0000-0000-000000978161','00000000-0000-0000-0000-000000978160',1,'BACKGROUND',
-                'QUEUED',0,0,now(),now(),now(),978160,978001,978001,'INSTANCE',1,1);
-            """.formatted(REVIEW);
+    private static final String GITLAB_APPROVAL = """
+            INSERT INTO identity_provider(id,type,server_url) VALUES(978170,'GITLAB','https://gitlab-978170.test');
+            INSERT INTO "user"(id,native_id,provider_id,login,avatar_url,html_url,type)
+            VALUES(978171,978171,978170,'reviewer','a','h','USER');
+            INSERT INTO gitlab.project(id,provider_id,native_id,path_with_namespace,archived)
+            VALUES(978172,978170,978172,'course/repo',false);
+            INSERT INTO gitlab.merge_request(id,provider_id,native_id,project_id,iid)
+            VALUES(978173,978170,978173,978172,1);
+            INSERT INTO gitlab.approval(merge_request_id,user_id) VALUES(978173,978171);
+            """;
 
     private static final String NUMBERED_ISSUE = """
             INSERT INTO github.repository(id,native_id,provider_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
@@ -201,6 +198,16 @@ class StoredRefusalDatabaseTest {
                     "",
                     "UPDATE result SET summary='other' WHERE id='" + RESULT + "'",
                     "result facts are immutable"),
+            new Refusal(
+                    "a GitLab approval without its reviewer",
+                    GITLAB_APPROVAL,
+                    "UPDATE gitlab.approval SET user_id=NULL WHERE merge_request_id=978173",
+                    "23502"),
+            new Refusal(
+                    "a new GitLab approval without a reviewer",
+                    GITLAB_APPROVAL,
+                    "INSERT INTO gitlab.approval(merge_request_id) VALUES(978173)",
+                    "23502"),
             new Refusal("a pull request with the number of an issue", NUMBERED_ISSUE, """
                     INSERT INTO github.pull_request(provider_id,repository_id,number,state,created_at)
                     SELECT provider_id,id,7,'OPEN',now() FROM github.repository WHERE id=978170""", "already has this number"),
