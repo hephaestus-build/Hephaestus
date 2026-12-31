@@ -673,7 +673,12 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                         .result(
                                 savedWorkspace.getId(),
                                 Objects.requireNonNull(savedWorkspace.getMembershipConnectionId()),
-                                current,
+                                new ScmReviewFixtures.Work(
+                                        current.getId(),
+                                        current.getProject().getId(),
+                                        Objects.requireNonNull(current.getAuthor()),
+                                        Objects.requireNonNull(current.getTitle()),
+                                        current.getDescription()),
                                 issueVersions.of(current.getId()).value(),
                                 at);
                 fixtureJdbc.update(

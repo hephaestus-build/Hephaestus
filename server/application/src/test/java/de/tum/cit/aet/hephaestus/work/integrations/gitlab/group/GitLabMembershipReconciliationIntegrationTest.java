@@ -543,8 +543,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldAdmitAnInheritedStudentAndHoldEachWayOfAMember() {
         gitLab.members(COURSE, member(ASSISTANT, "assistant", 30));
-        gitLab.members(COURSE, "INHERITED", member(STUDENT, "student", 30));
-        gitLab.members(COURSE, "SHARED_FROM_GROUPS", member(ASSISTANT, "assistant", 40));
+        gitLab.membersBy("INHERITED", COURSE, member(STUDENT, "student", 30));
+        gitLab.membersBy("SHARED_FROM_GROUPS", COURSE, member(ASSISTANT, "assistant", 40));
 
         assertThat(sync().rootWhole()).isTrue();
 
@@ -559,7 +559,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     void shouldShowInheritedSubgroupMembersWithoutGrantingWorkspaceAccess() {
         gitLab.list(TEAM_1, TEAM_1_PATH, COURSE_ID);
         gitLab.members(TEAM_1_PATH, member(ASSISTANT, "assistant", 40));
-        gitLab.members(TEAM_1_PATH, "INHERITED", member(STUDENT, "student", 30));
+        gitLab.membersBy("INHERITED", TEAM_1_PATH, member(STUDENT, "student", 30));
         assertThat(sync().complete()).isTrue();
         assertThat(ways(group(TEAM_1), ASSISTANT)).containsExactly("DIRECT MAINTAINER");
         assertThat(ways(group(TEAM_1), STUDENT)).containsExactly("INHERITED DEVELOPER");
@@ -572,7 +572,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(sync().complete()).isFalse();
         assertThat(ways(group(TEAM_1), STUDENT)).containsExactly("INHERITED DEVELOPER");
 
-        gitLab.members(TEAM_1_PATH, "INHERITED");
+        gitLab.membersBy("INHERITED", TEAM_1_PATH);
         assertThat(sync().complete()).isTrue();
         assertThat(ways(group(TEAM_1), STUDENT)).isEmpty();
     }
@@ -707,7 +707,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(coverage.admission(reviewWorkspace).admits(projectItemId, "main", student, true))
                 .isFalse();
 
-        gitLab.members(COURSE, "INHERITED", member(STUDENT, "student", 30));
+        gitLab.membersBy("INHERITED", COURSE, member(STUDENT, "student", 30));
         sync();
 
         var admission = coverage.admission(reviewWorkspace);
@@ -834,7 +834,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldStoreEachWayThatAnEventReportsInPlaceOfTheEarlierOnes() {
-        gitLab.members(COURSE, "INHERITED", member(STUDENT, "student", 30));
+        gitLab.membersBy("INHERITED", COURSE, member(STUDENT, "student", 30));
         sync();
 
         report(

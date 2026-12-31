@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebho
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.dto.GitLabIssueEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -42,8 +43,8 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
         handler = new GitLabIssueEventHandler(issueProcessor, contextResolver);
 
         lenient()
-                .when(contextResolver.resolve(eq(PROJECT_PATH), any(), any()))
-                .thenReturn(ProcessingContext.forWebhook(1L, setupRepository(), "open"));
+                .when(contextResolver.contextFor(eq(PROJECT_PATH), any(), any()))
+                .thenReturn(Optional.of(ProcessingContext.forWebhook(1L, setupRepository(), "open")));
     }
 
     @Test
@@ -200,7 +201,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
         @Test
         void shouldNotPurgeWhenConfidentialIssueOnUntrackedRepo() {
             // No context (repo not monitored) → nothing was ever stored → no purge attempt.
-            when(contextResolver.resolve(eq(PROJECT_PATH), any(), any())).thenReturn(null);
+            when(contextResolver.contextFor(eq(PROJECT_PATH), any(), any())).thenReturn(Optional.empty());
             GitLabIssueEventDTO event = createEvent("update", "opened", true);
 
             handle(handler, event);
@@ -256,7 +257,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
 
         @Test
         void shouldSkipProcessingWhenContextResolverReturnsNull() {
-            when(contextResolver.resolve(eq(PROJECT_PATH), any(), any())).thenReturn(null);
+            when(contextResolver.contextFor(eq(PROJECT_PATH), any(), any())).thenReturn(Optional.empty());
             GitLabIssueEventDTO event = createEvent("open", "opened", false);
 
             handle(handler, event);

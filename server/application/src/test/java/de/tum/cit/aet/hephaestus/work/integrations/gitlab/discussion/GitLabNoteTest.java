@@ -307,7 +307,7 @@ class GitLabNoteTest extends BaseUnitTest {
 
         assertThat(note.getAuthor()).isSameAs(commenter);
         assertThat(note.getWork().getAuthor()).isSameAs(parentAuthor);
-        assertThat(note.getWork().getDescription()).isEqualTo("What the parent says");
+        assertThat(description(note.getWork())).isEqualTo("What the parent says");
     }
 
     @ParameterizedTest
@@ -607,6 +607,12 @@ class GitLabNoteTest extends BaseUnitTest {
                         PROJECT_NATIVE_ID,
                         inDiscussion ? "gid://gitlab/MergeRequest/334047 " + DISCUSSION : null,
                         at));
+    }
+
+    private static @Nullable String description(GitLabWork work) {
+        return work instanceof MergeRequest mergeRequest
+                ? mergeRequest.getDescription()
+                : ((GitLabIssue) work).getDescription();
     }
 
     private GitLabNoteProcessor.@Nullable Result deliver(On on, long actor, @Nullable Long author) {
