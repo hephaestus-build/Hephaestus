@@ -29,6 +29,11 @@ final class TableOwners {
             Map.entry("restore_barrier", "actions"),
             Map.entry("review_history", "reviews"),
             Map.entry("review_person", "reviews"),
+            Map.entry("review_attempt_input", "reviews"),
+            Map.entry("person_evidence_copy", "reviews"),
+            Map.entry("item_connection", "work"),
+            Map.entry("item_stale", "work"),
+            Map.entry("slack_channel_member", "mentor"),
             Map.entry("card_command", "mentor"),
             // The change to the runtime copies these rows and then drops the tables.
             Map.entry("attempt_public_key", "mentor"),
