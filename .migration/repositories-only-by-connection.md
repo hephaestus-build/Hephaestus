@@ -16,7 +16,9 @@ They name a repository or a project by `nativeId`, its ID in GitHub or GitLab.
 | `GET /repositories/selection` | None | `newProjects` in `GET …/projects` |
 | `PATCH /repositories/selection` | None | `PATCH …/projects` with `newProjects` |
 
-`version` is a field of each row in the list.
+Use the `version` from the row that the admin confirmed.
+If Hephaestus cannot confirm that the admin can read a GitHub repository, the row contains only `nativeId` and `name`.
+To resume a paused GitLab project, send `PATCH …/projects/{nativeId}` with `paused: false`.
 `newProjects: true` replaces `ALL`, and `newProjects: false` replaces `SELECTED`.
 Only an admin of the workspace can use these addresses.
 A member finds what they can open under `/workspaces/{workspaceSlug}/work/github/repositories` and `/workspaces/{workspaceSlug}/work/gitlab/projects`.

@@ -98,9 +98,10 @@ Feedback on merged work is withheld.
 
 ## Repositories
 
-A workspace member can see a monitored repository when Hephaestus confirms that every current member can read it on the provider.
-The same rule applies to repositories and repository labels on **People**.
-Workspace admins can see all monitored repositories.
+You can see the repositories and projects that Hephaestus confirms you can read.
+On **People**, Hephaestus shows a repository and its labels only when it confirms that every current member can read it.
+Under **Integrations**, workspace admins can see the name and GitHub ID of each repository.
+Hephaestus shows more details only when it confirms that the admin can read the repository.
 
 For a **GitHub App** installation, change repository access in the app installation on GitHub.
 Hephaestus mirrors the repositories that you grant to the app.
@@ -110,7 +111,8 @@ The connection's page lists these repositories, and **Manage in GitHub** opens t
 For a **token-managed** workspace:
 
 1. Under **Admin**, open **Integrations**, then the organization or group.
-2. For GitHub, enter the full repository name in **Add a repository** under **Repositories**. For GitLab, select **Add projects** under **Projects**, choose the projects, and add them.
+2. For GitHub, enter the full repository name in **Add a repository** under **Repositories**. Then select **Add repository**.
+   For GitLab, select **Add projects** under **Projects**, choose the projects, and select **Add 1 project** or the button with the number of projects you chose.
 
 The first sync takes longer for large repositories and long histories.
 Webhooks and scheduled syncs collect later changes.
@@ -130,7 +132,8 @@ Workspace members follow the new choice at the next sync.
 
 ### Stop reading a repository or project
 
-In a token-managed workspace, select **Remove…** on a GitHub repository under **Repositories**.
+For a GitHub connection that uses a token, select **Remove…** on the repository under **Repositories**.
+If you see only the name and ID, ask an admin who can read the repository to remove it.
 For GitLab, select **Pause** on the project under **Projects**.
 Nothing changes in GitHub or GitLab.
 Before you remove a repository or a project, the dialog says what Hephaestus erases and what stays.
@@ -315,7 +318,7 @@ Hephaestus does not track the expiration of GitHub personal access tokens.
 
 ## Unavailable repositories
 
-When Hephaestus cannot read a monitored repository, **Integrations** shows **Repository not found or not accessible**.
+When Hephaestus cannot read a monitored repository, **Integrations** shows **Not found**.
 The repository may be deleted or renamed, or the connection may have lost access.
 Hephaestus keeps the repository and its stored work, and sync waits.
 
