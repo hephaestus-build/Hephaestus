@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel;
 
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelConsentService.SlackChannelActivatedEvent;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
@@ -33,7 +34,7 @@ public class SlackChannelActivation {
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelConsentEventRepository events;
     private final ApplicationEventPublisher eventPublisher;
-    private final SlackRetentionSweeper retention;
+    private final MessageHistory history;
 
     @Transactional(readOnly = true)
     public boolean isCurrent(long workspaceId, SlackConsentAnnouncement announcement) {
@@ -111,7 +112,7 @@ public class SlackChannelActivation {
             // The announcement says it too.
             channel.setReadersNoticeAt(postedAt);
             // The channel's history is part of its context, as far back as the workspace keeps channel messages.
-            Instant ingestAfter = postedAt.minus(retention.retentionWindow(workspaceId));
+            Instant ingestAfter = postedAt.minus(SlackRetentionSweeper.retentionWindow(history, workspaceId));
             channel.setIngestAfter(ingestAfter);
             channel.setLastHistorySyncedTs(SlackTs.ofInstant(ingestAfter));
             channel.setHistorySyncedAt(null);
