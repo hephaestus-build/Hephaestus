@@ -5,13 +5,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.spi.BoardReviewChoices;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.work.spi.UnlinkedToolReader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -35,8 +32,6 @@ public class MemberWorkSources {
     private final RepositoryReadAccess access;
     private final AccountIdentityQuery identities;
     private final IdentityProviderLookup providers;
-    private final List<UnlinkedToolReader> unlinked;
-    private final SyncConnections stored;
 
     public Map<IntegrationKind, List<ProviderReference>> visible(long workspaceId, long accountId) {
         var sources = new HashMap<IntegrationKind, List<ProviderReference>>();
@@ -68,7 +63,6 @@ public class MemberWorkSources {
                         .add(ProviderReference.Origin.connection(source.connectionId(), kind, source.origin())
                                 .tool(null, false));
         }
-        unlinked(workspaceId, accountId, sources);
         var permitted = submissions.permitted(workspaceId);
         if (!permitted.isEmpty() && choices.forReview(workspaceId, accountId) == BoardReviewChoices.Answer.PERMITTED)
             permitted.forEach(kind -> sources.computeIfAbsent(kind, _ -> new ArrayList<>())
@@ -81,25 +75,6 @@ public class MemberWorkSources {
         return connections.activeSources(workspaceId).stream()
                 .flatMap(source -> Stream.ofNullable(IntegrationKind.of(source.type())))
                 .collect(Collectors.toSet());
-    }
-
-    /** Nobody can link an account of such a tool, so its own reader says who may read. It must still be connected. */
-    private void unlinked(long workspaceId, long accountId, Map<IntegrationKind, List<ProviderReference>> sources) {
-        for (var reader : unlinked) {
-            var kind = reader.kind();
-            if (kind.providerType() != null) continue;
-            for (var origin : reader.connections(workspaceId, accountId))
-                if (isActive(workspaceId, kind, origin))
-                    sources.computeIfAbsent(kind, _ -> new ArrayList<>()).add(origin.tool(null, false));
-        }
-    }
-
-    private boolean isActive(long workspaceId, IntegrationKind kind, ProviderReference.Origin origin) {
-        return kind.name().equals(origin.provider())
-                && origin.sourceKey().matches("[1-9][0-9]{0,17}")
-                && stored.findForSync(workspaceId, Long.parseLong(origin.sourceKey()))
-                        .filter(source -> source.kind().equals(kind) && source.state() == ConnectionState.ACTIVE)
-                        .isPresent();
     }
 
     private static boolean matches(

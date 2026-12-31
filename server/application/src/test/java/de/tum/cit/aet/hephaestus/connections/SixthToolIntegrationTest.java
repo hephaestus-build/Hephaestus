@@ -329,8 +329,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         shelve(library, 3L, "Letter", "Letters", Set.of(library.reader()));
         var sealed = shelve(library, 4L, "Sealed", "Sealed", Set.of());
 
-        assertThat(show("/tools", true).<List<Object>>read("$[?(@.key=='QUILLROOM')].types[*]"))
-                .hasSize(1);
         assertThat(show("/work/quillroom/shelves", true).<List<String>>read("$[*].name"))
                 .containsExactly("Drafts", "Letters");
         String drafts = show("/work/quillroom/shelves", true).read("$[0].id");
@@ -361,7 +359,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         for (var malformed : List.of("documents?size=51", "documents?collection=1", "insights?collection=1"))
             refuse("/work/quillroom/" + malformed, true, 400);
         refuse("/work/quillroom/documents/" + plan, false, 404);
-        assertThat(show("/tools", false).<List<Object>>read("$[*]")).isEmpty();
         assertThat(show("/work/quillroom/shelves", false).<List<Object>>read("$[*]"))
                 .isEmpty();
         assertThat(show("/work/quillroom/documents", false).<List<Object>>read("$.content[*]"))
@@ -375,12 +372,12 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldShowNoDocumentAfterTheConnectionOfItsToolEnded() {
         var library = library();
         var plan = shelve(library, 1L, "Plan", "Drafts", Set.of(library.reader()));
-        assertThat(show("/tools", true).<List<Object>>read("$[*]")).hasSize(1);
+        assertThat(show("/work/quillroom/shelves", true).<List<Object>>read("$[*]"))
+                .hasSize(1);
 
         ConnectionFixtures.reachState(library.connection(), ConnectionState.DISCONNECTED);
         connections.saveAndFlush(library.connection());
 
-        assertThat(show("/tools", true).<List<Object>>read("$[*]")).isEmpty();
         assertThat(show("/work/quillroom/shelves", true).<List<Object>>read("$[*]"))
                 .isEmpty();
         assertThat(show("/work/quillroom/documents", true).<List<Object>>read("$.content[*]"))
