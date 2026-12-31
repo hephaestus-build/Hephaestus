@@ -34,7 +34,3 @@ src/main/resources/db/changelog/next/20261222210100-refactor-connection-names.xm
 # src/main/resources/db/changelog/next/20261222210100-refactor-connection-names.xml:489 h.native_id = p_native_id
 # The rollback restores the function of 20261222145050-fix-connection-columns.xml.
 src/main/resources/db/changelog/next/20261222210100-refactor-connection-names.xml | h.native_id = p_native_id | 3ca0c2ab948ac24eda9987c1f4cb9561407e935a43c478c81bc0a24ca3c30b0e
-
-# src/main/java/de/tum/cit/aet/hephaestus/mentor/together/ClaimedPersonRepository.java:76 subject = :before
-# The subject is the name of an account in a feedback plan. No provider gives it.
-src/main/java/de/tum/cit/aet/hephaestus/mentor/together/ClaimedPersonRepository.java | subject = | 8e89c4eb953fff20e962ce19e5daedaecb6468558b4a8f71fe8f6817824ce3c8
