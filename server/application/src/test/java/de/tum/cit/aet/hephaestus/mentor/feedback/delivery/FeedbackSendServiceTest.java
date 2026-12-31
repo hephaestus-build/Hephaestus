@@ -77,7 +77,7 @@ class FeedbackSendServiceTest {
             .body("Add a focused test.")
             .build();
     final FeedbackSendTransactions transactions = mock(FeedbackSendTransactions.class);
-    final FeedbackTargetResolver targets = mock(FeedbackTargetResolver.class);
+    final FeedbackTargetResolver targets = FeedbackTargetResolverMocks.unmoved();
     final CommentTarget.Item item = mock(CommentTarget.Item.class);
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     final EarlierCommentReadback earlierComments = mock(EarlierCommentReadback.class);
