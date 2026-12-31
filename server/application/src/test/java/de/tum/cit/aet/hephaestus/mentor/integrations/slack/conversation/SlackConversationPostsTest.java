@@ -204,6 +204,7 @@ class SlackConversationPostsTest extends BaseUnitTest {
                 "Your description says what changed.\nSay why, too.",
                 null,
                 421L,
+                null,
                 false);
         ConversationLinkDTO result = new ConversationLinkDTO(
                 ConversationLinkDTO.Kind.RESULT,
@@ -212,6 +213,7 @@ class SlackConversationPostsTest extends BaseUnitTest {
                 "The tests cover the cache.",
                 "explain-decisions",
                 421L,
+                null,
                 false);
 
         SlackConversationPosts.Reply reply = SlackConversationPosts.reply(
@@ -234,7 +236,7 @@ class SlackConversationPostsTest extends BaseUnitTest {
     void shouldQuoteNothingOfAnUnavailableLinkWhenAReplyIsRendered() {
         UUID gone = UUID.randomUUID();
         ConversationLinkDTO unavailable =
-                new ConversationLinkDTO(ConversationLinkDTO.Kind.FEEDBACK, gone, false, null, null, null, false);
+                new ConversationLinkDTO(ConversationLinkDTO.Kind.FEEDBACK, gone, false, null, null, null, null, false);
         ConversationLinkDTO result = new ConversationLinkDTO(
                 ConversationLinkDTO.Kind.RESULT,
                 UUID.randomUUID(),
@@ -242,6 +244,7 @@ class SlackConversationPostsTest extends BaseUnitTest {
                 "The tests cover the cache.",
                 null,
                 421L,
+                null,
                 false);
 
         SlackConversationPosts.Reply reply =
@@ -258,7 +261,7 @@ class SlackConversationPostsTest extends BaseUnitTest {
     @Test
     void shouldLeaveAnEmptyReplyThatWithheldItsSourceWhenTheOnlyLinkIsUnavailable() {
         ConversationLinkDTO unavailable = new ConversationLinkDTO(
-                ConversationLinkDTO.Kind.FEEDBACK, UUID.randomUUID(), false, null, null, null, false);
+                ConversationLinkDTO.Kind.FEEDBACK, UUID.randomUUID(), false, null, null, null, null, false);
 
         SlackConversationPosts.Reply reply =
                 SlackConversationPosts.reply(List.of(hephaestus("", unavailable)), Set.of());

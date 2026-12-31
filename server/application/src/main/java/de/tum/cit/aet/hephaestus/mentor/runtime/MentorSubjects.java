@@ -2,10 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Observation;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.StoredWorkVersion;
 import de.tum.cit.aet.hephaestus.work.contract.OpenableItems;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -22,8 +19,6 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
 class MentorSubjects {
-    private static final String CHANGED = "The work changed after this observation.";
-
     private final OpenableItems work;
     private final AssessmentPort assessments;
 
@@ -60,33 +55,7 @@ class MentorSubjects {
         return assessments
                 .quotedObservation(workspace, account, result)
                 .filter(observation -> observation.itemId() != null && observation.itemId() == item)
-                .map(MentorSubjects::words)
+                .map(MentorResults::words)
                 .orElse(null);
-    }
-
-    private static String words(Observation observation) {
-        var lines = new ArrayList<String>();
-        lines.add("Observation of the practice \""
-                + (observation.practiceName() == null ? observation.practiceSlug() : observation.practiceName())
-                + "\": " + observation.outcome().name());
-        var lapsed = observation.lapsed();
-        if (lapsed != null)
-            lines.add(
-                    switch (lapsed) {
-                        case MARKED_INCORRECT -> "An admin marked this observation incorrect.";
-                        case NEWER_RESULT -> "A newer observation replaces this one.";
-                        case WORK_GONE, WORK_CHANGED -> CHANGED;
-                    });
-        else if (observation.storedWorkVersion() == StoredWorkVersion.DIFFERENT) lines.add(CHANGED);
-        if (observation.summary() != null) lines.add(observation.summary());
-        if (observation.explanation() != null) lines.add(observation.explanation());
-        for (var problem : observation.problems())
-            lines.add("Problem: " + problem.summary()
-                    + (problem.path() == null
-                            ? ""
-                            : " (" + problem.path() + (problem.startLine() == null ? "" : ":" + problem.startLine())
-                                    + ")"));
-        for (var question : observation.openQuestions()) lines.add("Open question: " + question);
-        return String.join("\n", lines);
     }
 }

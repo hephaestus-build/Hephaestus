@@ -327,6 +327,40 @@ const count = async (n: number, conversation = side) =>
 	assert.match(again, /What does it say\?[^\n]*\(about item:46\)/u);
 	assert.match(looked.at(-1)?.[0] ?? "", /"about":\{"item":"46"\}/u);
 	assert.equal(again.includes(heading), false);
+
+	// The Mentor reads the observations of its person. An answer links only to one that this person may read.
+	const given: string[][] = [];
+	const steps = [
+		{ name: "results", arguments: { request: '{"op":"list"}' } },
+		{ name: "results", arguments: { request: '{"op":"one","id":"r1"}' } },
+		{
+			name: "reply",
+			arguments: { text: "It hides an error.", links: [{ id: "r9", text: "The retry" }] },
+		},
+		{
+			name: "reply",
+			arguments: { text: "It hides an error.", links: [{ id: "r1", text: "The retry" }] },
+		},
+	];
+	world.script = (model, owner) => {
+		if (model.asked !== "What did you see?") {
+			return script(model, owner);
+		}
+		given.push(model.results);
+		return steps[model.results.length] ?? script(model, owner);
+	};
+	await accepted(askAbout("What did you see?", {}));
+	await count(14, rest);
+	world.script = script;
+	const [listed, one, refusedLink] = given.at(-1) ?? [];
+	assert.match(listed ?? "", /r1: .*NOT_MET/u);
+	assert.match(one ?? "", /Evidence: catch/u);
+	assert.match(refusedLink ?? "", /Not sent\. No observation has the id r9/u);
+	const linked = z
+		.object({ content: z.array(z.object({ text: z.string(), links: z.array(z.unknown()) })) })
+		.parse(await timeline("page", { conversation: rest }))
+		.content.find((row) => row.text === "It hides an error.");
+	assert.deepEqual(linked?.links, [{ kind: "RESULT", id: "r1", text: "The retry" }]);
 }
 console.log("ok the web app");
 
@@ -472,6 +506,10 @@ console.log("ok a direct message, a closed history and erasure");
 			{ name: "look", arguments: { about: "item:pr1" } },
 			{ name: "note", arguments: { text: "A copy", about: [], sources: [] } },
 			{ name: "profile", arguments: { change: "{}" } },
+			{
+				name: "reply",
+				arguments: { text: "You said: In the tool", links: [{ id: "r1", text: "The retry" }] },
+			},
 		],
 	};
 	const told: string[][] = [];
@@ -487,11 +525,17 @@ console.log("ok a direct message, a closed history and erasure");
 	const before = world.prompts.length;
 	await accepted(write("ts-6", "In the tool", { surface }));
 	await replies(2);
+	// A link shows in the app only, so the answer in the tool keeps none.
+	const sent = z
+		.object({ content: z.array(z.object({ text: z.string(), links: z.array(z.unknown()) })) })
+		.parse(await world.inspect(noor, { op: "timeline", section: "page" }, "6"))
+		.content.find((row) => row.text === "You said: In the tool");
+	assert.deepEqual(sent?.links, []);
 	const direct = world.prompts.slice(before).map(({ raw }) => raw);
 	assert.equal(direct.length, 6);
 	for (const raw of direct) {
 		assert.match(raw, /"name":"practices","description"/u);
-		assert.doesNotMatch(raw, /"name":"(?:look|note|profile|take|read)","description"/u);
+		assert.doesNotMatch(raw, /"name":"(?:look|note|profile|take|read|results)","description"/u);
 		assert.doesNotMatch(raw, /In the app|the audit|Goal of|payments work|Ask one question/u);
 	}
 	const [found, practices, ...refusals] = told.at(-1) ?? [];
@@ -568,6 +612,32 @@ console.log("ok a direct message knows only what was said there");
 	assert.match(world.prompts.at(-1)?.raw ?? "", /See my file\\n\\nThe message had a file\./u);
 	await accepted(write("app-2", "And after that?"));
 	await answered(6);
+	// A message was deleted in the tool, and nobody can say who wrote it. Each Mentor hears it.
+	await accepted(write("ts-0", "Deleted by nobody", { surface }));
+	await answered(8);
+	const unsaid = async (to: typeof lena, person?: string) =>
+		world.post(
+			to,
+			"event",
+			"unsaid",
+			{
+				to,
+				at,
+				cause: { source: "event", id: "unsaid", at },
+				body: { kind: "unsaid", surface, nativeId: "ts-0" },
+			},
+			person,
+		);
+	assert.deepEqual(await unsaid(lena, "9"), denied);
+	const others = await world.answers("6");
+	await accepted(unsaid(world.mentor("6")));
+	assert.deepEqual(await world.answers("6"), others);
+	const unsent = await unsaid(lena);
+	assert.ok(unsent.ok);
+	assert.deepEqual(await unsaid(lena), unsent);
+	const left = await texts();
+	assert.deepEqual(left.slice(6), [""]);
+	assert.ok(!world.stored().includes("Deleted by nobody"));
 	const end = "2026-01-02T00:00:00Z";
 	const forget = async (person?: string) =>
 		world.post(
@@ -676,175 +746,3 @@ console.log("ok a tool that is disconnected");
 	world.script = script;
 }
 console.log("ok a source that a tool showed");
-
-// The conversion of an old conversation. A question that it answered is not asked again.
-{
-	const jonas = world.mentor("8");
-	const room = randomUUID();
-	const request = randomUUID();
-	const turn = randomUUID();
-	const source = { workspace: "17", person: "8", at };
-	const entry = {
-		...source,
-		type: "entry",
-		id: randomUUID(),
-		conversation: room,
-		surface: "APP",
-		request: null as string | null,
-		basis: null,
-		kind: "ANSWER",
-		seq: "1",
-		revision: "3",
-		edited: null,
-		cleared: false,
-		redacted: null as string | null,
-		vote: "HELPFUL" as string | null,
-		turn: null as string | null,
-		native: null,
-		channel: null,
-		team: null,
-		words: "Archived answer",
-		payload: null,
-	};
-	const cleared = {
-		...entry,
-		id: randomUUID(),
-		cleared: true,
-		redacted: at,
-		words: "",
-		vote: null,
-	};
-	const question = {
-		...entry,
-		id: randomUUID(),
-		kind: "USER",
-		turn,
-		request,
-		words: "Original question",
-		vote: null,
-	};
-	const rows = [
-		{
-			...source,
-			type: "room",
-			id: room,
-			parent: null,
-			fork: null,
-			epoch: "1",
-			read: at,
-			cleared: at,
-			active: at,
-			team: null,
-			user: null,
-			channel: null,
-		},
-		entry,
-		cleared,
-		question,
-		{
-			...entry,
-			id: randomUUID(),
-			kind: "USER",
-			surface: "SLACK",
-			words: "Asked in Slack",
-			vote: null,
-			native: "1700000000.000002",
-			channel: "D8",
-			team: "T8",
-		},
-		{
-			...source,
-			type: "turn",
-			id: turn,
-			conversation: room,
-			surface: "APP",
-			request,
-			basis: null,
-			status: "DONE",
-			run: randomUUID(),
-			started: at,
-			finished: at,
-			error: null,
-			details: { attempt: 2 },
-		},
-		null,
-	];
-	const owner = { kind: "session", address: jonas };
-	const move = async (ordinal: number, row: object | null, previous: string, person?: string) =>
-		world.post(
-			jonas,
-			"control",
-			`import-${String(ordinal)}`,
-			{ owner, generation: 1, op: "import", ordinal, row, previous },
-			person,
-		);
-	const receipt = z.object({
-		ok: z.literal(true),
-		value: z.object({ count: z.int(), digest: z.string() }),
-	});
-	assert.deepEqual(await move(0, rows[0] ?? null, "", "8"), denied);
-	let previous = "";
-	for (const [ordinal, row] of rows.entries()) {
-		if (row === cleared) {
-			const refused = await move(ordinal, { ...cleared, redacted: null }, previous);
-			assert.equal(refused.ok, false);
-		}
-		const moved = receipt.parse(await move(ordinal, row, previous));
-		assert.deepEqual(receipt.parse(await move(ordinal, row, previous)), moved, "a repeat");
-		previous = moved.value.digest;
-	}
-	const ask = async (text: string, conversation = "main") =>
-		world.post(
-			jonas,
-			"event",
-			request,
-			{
-				...said(request, text, { conversation }, "8"),
-				to: jonas,
-				cause: cause(request, "8"),
-			},
-			"8",
-		);
-	const submission = async () =>
-		world.inspect(jonas, { op: "timeline", section: "submission", id: request }, "8");
-	const prompts = world.prompts.length;
-	const before = await submission();
-	assert.match(JSON.stringify(before), new RegExp(`${turn}.*"attempt":2`, "u"));
-	await accepted(ask("Original question"));
-	assert.deepEqual(await submission(), before);
-	assert.equal(world.prompts.length, prompts);
-	assert.deepEqual(await ask("Another question"), conflict);
-	assert.deepEqual(await ask("Original question", "elsewhere"), conflict);
-	const entries = async () =>
-		JSON.stringify(
-			await world.inspect(jonas, { op: "entries", conversation: "main", size: 20 }, "8"),
-		);
-	assert.match(await entries(), /Archived answer/u);
-	assert.match(await entries(), /"vote":"up"/u);
-	assert.doesNotMatch(await entries(), new RegExp(cleared.id, "u"), "a cleared entry came back");
-	// A page of feedback opens the conversation by the id that it had before.
-	const byOldId = async (section: string) =>
-		world.inspect(jonas, { op: "timeline", section, conversation: room }, "8");
-	assert.match(JSON.stringify(await byOldId("page")), /Archived answer/u);
-	assert.deepEqual(z.object({ id: z.uuid() }).parse(await byOldId("snapshot")).id, room);
-	const removal = {
-		to: jonas,
-		at,
-		cause: cause("remove", "8"),
-		body: { kind: "mark", conversation: "main", message: question.id, op: "erase" },
-	};
-	await accepted(world.post(jonas, "event", "remove", removal, "8"));
-	assert.deepEqual(await ask("Original question"), conflict);
-	assert.doesNotMatch(await entries(), /Original question/u);
-	assert.match(await entries(), /Asked in Slack/u);
-	const forget = {
-		to: jonas,
-		at,
-		cause: { source: "event", id: "forget", at },
-		body: { kind: "forget", connection: "T8" },
-	};
-	await accepted(world.post(jonas, "event", "forget", forget));
-	assert.doesNotMatch(await entries(), /Asked in Slack/u);
-	assert.match(await entries(), /Archived answer/u);
-}
-console.log("ok a converted conversation");

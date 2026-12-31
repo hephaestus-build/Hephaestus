@@ -767,6 +767,16 @@ The hash is the last eight characters of the script's file name, which name one 
 The mentoring runtime counts its events with `mentoring_events_total`.
 Its `kind` label uses the closed set of event names.
 Each replica counts its own events.
+No series names a workspace or a person.
+
+| `kind` | Meaning |
+| --- | --- |
+| `MENTOR_TURN_DECIDED`, `WORK_TURN_DECIDED` | A turn of a Mentor or of a work session ended with an answer, an action or the decision to do nothing |
+| `MENTOR_TURN_FAILED`, `WORK_TURN_FAILED` | A turn ended after its last try failed |
+| `MENTOR_TURN_LIMITED`, `WORK_TURN_LIMITED` | A turn used its 40 steps, or one hour, without an end |
+
+A turn that a person stopped does not count.
+A turn can count twice after a restart of the runtime.
 
 ## Mentor metrics
 

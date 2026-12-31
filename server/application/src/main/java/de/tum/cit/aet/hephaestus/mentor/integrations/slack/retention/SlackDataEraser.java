@@ -19,8 +19,8 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitored
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
-import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.EndedSources;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -51,7 +51,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
     private final AgentActions actions;
     private final StoredEvents events;
     private final SlackPersonalContextGrantRepository personalContext;
-    private final ToolDisconnects mentors;
+    private final EndedSources ended;
 
     @Override
     public boolean covers(IntegrationKind kind) {
@@ -88,11 +88,11 @@ public class SlackDataEraser implements ConnectionDataErasure {
         eraseRows(ref.workspaceId());
         // Without a team, no message was admitted over this connection.
         String team = ref.providerAccountId();
-        if (team != null) mentors.forgetTool(ref.workspaceId(), team);
+        if (team != null) ended.forgetTool(ref.workspaceId(), team);
         // An answer or a note can repeat a channel message that a tool showed.
         consentEvents
                 .findFirstActiveTime(ref.workspaceId())
-                .ifPresent(since -> mentors.forgetLooks(ref.workspaceId(), since));
+                .ifPresent(since -> ended.forgetLooks(ref.workspaceId(), since));
         log.info("slack.audit: erase — cleared ingested Slack content and consent for workspace={}", ref.workspaceId());
         return ErasureProgress.DONE;
     }

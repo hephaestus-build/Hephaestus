@@ -64,6 +64,28 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReplayARemovedRecordWithEachRecordThatItTookInAlsoFromTheLogs() {
+        var kind = PrivacyJournalKind.RECORD_DELETED;
+        var joined = UUID.fromString("00000000-0000-4000-8000-000000000002");
+        var refs = PrivacyJournalReferences.parse(mapper.readTree("""
+                {"recordId":"00000000-0000-4000-8000-000000000001","joinedIds":["00000000-0000-4000-8000-000000000002"]}
+                """), mapper.reader());
+        PrivacyJournalReferences.validate(kind, refs);
+        assertThat(PrivacyJournalReferences.logTargetIds(refs)).isEqualTo(refs);
+        // A fact that an earlier release recorded names one record.
+        var earlier = UUID.fromString("00000000-0000-4000-8000-000000000003");
+        assertThat(RecoveryOrder.recordDeletions(List.of(
+                        new PersonDataRecovery.Replay(ENTRY, kind, refs, THROUGH),
+                        new PersonDataRecovery.Replay(earlier, kind, Map.of("recordId", earlier), THROUGH))))
+                .containsExactly(ENTRY, joined, earlier);
+
+        for (var wrong : List.<Object>of(List.of(), List.of("text"), joined))
+            assertThatThrownBy(() ->
+                            PrivacyJournalReferences.validate(kind, Map.of("recordId", ENTRY, "joinedIds", wrong)))
+                    .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void shouldReplayTheErasedEntriesThatTheFactNames() {
         var deletion = replayed(parsed("""
                 {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05.000006Z",

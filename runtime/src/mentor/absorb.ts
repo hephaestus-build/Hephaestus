@@ -1,6 +1,7 @@
 import type { Conversation, Entry, Note } from "#src/contract/session.ts";
 import { self, type Journal } from "#src/session/journal.ts";
 import type { Posted, State } from "#src/session/timeline.ts";
+import { sha } from "#src/transport.ts";
 
 export interface Incoming {
 	source: string;
@@ -12,10 +13,14 @@ export interface Incoming {
 }
 
 // The answer to an input that was accepted once. A second delivery gets the same answer.
-export type Receipt = { position: number; person?: string } & (
-	| { digest: string; value?: { position: number; ended?: object } }
-	| { importedTurn: string }
-);
+export interface Receipt {
+	position: number;
+	person?: string;
+	digest: string;
+	value?: { position: number; ended?: object };
+}
+// Where it is kept, by the key that Java sent the input with.
+export const receiptKey = async (key: string) => `cause:${await sha(key)}`;
 
 const positionKey = (prefix: string, n: number) => prefix + String(n).padStart(16, "0");
 
@@ -46,7 +51,7 @@ function row(kv: SyncKvStorage, key: string) {
 	if (key.startsWith("room:")) {
 		return { kind: "room", value: kv.get<Conversation>(key) } as const;
 	}
-	if (/^(?:parent|conversation|erased|original|slack|forgot):/u.test(key)) {
+	if (/^(?:parent|conversation|erased|original|forgot):/u.test(key)) {
 		return { kind: "link", value: kv.get<string | boolean>(key) } as const;
 	}
 }
