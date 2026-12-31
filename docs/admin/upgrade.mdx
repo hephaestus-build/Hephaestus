@@ -566,6 +566,8 @@ The upgrade that removes the `agent_run` table also removes the old review jobs.
 An open erasure can withhold a review only because it selected such a job, and not the review itself.
 Then the migration stops and names the request.
 You must then restore the backup and finish the erasure on the previous release.
+If the previous release was killed during an erasure, the erasure can wait for up to 30 minutes before it continues.
+
 Thus, finish each erasure before this upgrade.
 The check below is stricter than the migration: it refuses each open erasure.
 
