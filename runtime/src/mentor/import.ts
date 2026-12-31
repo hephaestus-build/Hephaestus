@@ -82,10 +82,10 @@ interface Progress {
 function rememberSlackQuestion(kv: SyncKvStorage, row: Extract<RecordRow, { type: "entry" }>) {
 	// The public entry keeps its UUID. Only the recorded DM can revise this
 	// question. A later connection on the main conversation proves nothing.
+	// Its words can be gone by their age already, and its answer is still here.
 	if (
 		row.kind === "USER" &&
 		row.surface === "SLACK" &&
-		row.redacted === null &&
 		row.team !== null &&
 		row.team !== "" &&
 		row.channel?.startsWith("D") === true &&

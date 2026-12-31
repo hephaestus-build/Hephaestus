@@ -704,12 +704,11 @@ export class Journal {
 		this.post(message, undefined, turn);
 		this.record(cause, { kind: "said", conversation, message: nativeId, sender }, at);
 	}
-	private revise(event: Change<"edited">, cause: Cause, at: string) {
-		const person = actor(cause);
-		requireState(person !== undefined);
-		const place = locator(event.surface, event.nativeId);
-		const previous = this.rows<Posted>("message:").find((m) => {
-			if (m.sender !== person) {
+	// The message that has this place in a tool. Hephaestus's own words are never asked for so.
+	private fromTool({ surface, nativeId }: Change<"edited" | "unsaid">, sender?: string) {
+		const place = locator(surface, nativeId);
+		return this.rows<Posted>("message:").find((m) => {
+			if (m.sender === self || (sender !== undefined && m.sender !== sender)) {
 				return false;
 			}
 			if (m.imported === true) {
@@ -717,10 +716,18 @@ export class Journal {
 			}
 			return m.surface.kind === "tool" && locator(m.surface, m.nativeId) === place;
 		});
-		if (!previous || previous.deleted === true) {
-			return;
-		}
-		if (event.text !== null && !newerRevision(previous, event.revision, at)) {
+	}
+	private revise(event: Change<"edited">, cause: Cause, at: string) {
+		const person = actor(cause);
+		requireState(person !== undefined);
+		const previous = this.fromTool(event, person);
+		// The words of a message can have ended by its age before the person deletes it. The
+		// answers that rest on it are younger, and they go now.
+		if (
+			!previous ||
+			(event.text !== null &&
+				(previous.deleted === true || !newerRevision(previous, event.revision, at)))
+		) {
 			return;
 		}
 		if (event.text === null) {
@@ -790,9 +797,7 @@ export class Journal {
 		requireState(msg);
 		if (event.op === "erase") {
 			requireState(msg.sender === actor(cause));
-			if (msg.deleted !== true) {
-				this.redact(event.conversation, event.message);
-			}
+			this.redact(event.conversation, event.message);
 		} else if (event.op === "read") {
 			this.kv.put(`read:${event.conversation}`, msg.at);
 		} else {
@@ -982,7 +987,8 @@ export class Journal {
 			});
 		}
 	}
-	// The words of a message go. Its row stays, so the conversation keeps its order.
+	// The words of a message go. Its row stays, so the conversation keeps its order. What rests on
+	// it and its place in a tool stay known: the person can still delete it, or the tool can end.
 	private blank(row: Posted) {
 		this.kv.put(key("message:", row.position), {
 			...row,
@@ -994,11 +1000,7 @@ export class Journal {
 			attachments: [],
 			change: this.next(),
 		});
-		this.kv.delete(key("uses:", row.position));
 		this.kv.delete(`basis:${row.nativeId}`);
-		if (row.imported === true) {
-			this.kv.delete(`slack:${row.id}`);
-		}
 	}
 	private drop(turn: Turn) {
 		this.kv.delete(key("pending:", turn.position));
@@ -1072,6 +1074,14 @@ export class Journal {
 				this.record(cause, body, at);
 				break;
 			}
+			case "unsaid": {
+				// Every Mentor of the workspace hears it. One of them can have the message.
+				const message = this.fromTool(body);
+				if (message) {
+					this.redact(message.conversation, message.nativeId);
+				}
+				break;
+			}
 			case "uncopy": {
 				this.uncopy(body);
 				this.record(cause, body, at);
@@ -1114,6 +1124,8 @@ export class Journal {
 			this.removed(row);
 			if (whole || !direct.has(row.position) || row.sender === self) {
 				this.kv.delete(key("message:", row.position));
+				this.kv.delete(key("uses:", row.position));
+				this.kv.delete(`slack:${row.id}`);
 			}
 		}
 		return { removed, ids };

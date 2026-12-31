@@ -612,6 +612,32 @@ console.log("ok a direct message knows only what was said there");
 	assert.match(world.prompts.at(-1)?.raw ?? "", /See my file\\n\\nThe message had a file\./u);
 	await accepted(write("app-2", "And after that?"));
 	await answered(6);
+	// A message was deleted in the tool, and nobody can say who wrote it. Each Mentor hears it.
+	await accepted(write("ts-0", "Deleted by nobody", { surface }));
+	await answered(8);
+	const unsaid = async (to: typeof lena, person?: string) =>
+		world.post(
+			to,
+			"event",
+			"unsaid",
+			{
+				to,
+				at,
+				cause: { source: "event", id: "unsaid", at },
+				body: { kind: "unsaid", surface, nativeId: "ts-0" },
+			},
+			person,
+		);
+	assert.deepEqual(await unsaid(lena, "9"), denied);
+	const others = await world.answers("6");
+	await accepted(unsaid(world.mentor("6")));
+	assert.deepEqual(await world.answers("6"), others);
+	const unsent = await unsaid(lena);
+	assert.ok(unsent.ok);
+	assert.deepEqual(await unsaid(lena), unsent);
+	const left = await texts();
+	assert.deepEqual(left.slice(6), [""]);
+	assert.ok(!world.stored().includes("Deleted by nobody"));
 	const end = "2026-01-02T00:00:00Z";
 	const forget = async (person?: string) =>
 		world.post(

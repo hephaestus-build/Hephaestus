@@ -212,6 +212,9 @@ Slack receives no text while a turn runs.
 To stop a turn that was asked in Slack, use the app.
 
 An edit or a deletion in Slack reaches the session. A deletion does so also after the person left the workspace.
+If nobody can say who wrote the deleted message, `ToolDisconnects.forgetMessage` sends each Mentor of the workspace the input `unsaid` with the place of the message.
+Only the session that has a message at that place changes.
+A message whose words expired keeps its row and its place, so a later deletion or disconnect still removes the answers that rest on it.
 
 ### Slack disconnect
 
@@ -219,6 +222,7 @@ After a disconnect, `ToolDisconnects` sends each Mentor of the workspace the inp
 The session erases each message that came over this connection up to that time, and what rests on it.
 A message that arrives later but was written before that time is refused.
 A new connection to the same tool starts with no history.
+A restore can repeat the input with the recorded time.
 
 ### What a tool showed [#copies]
 
