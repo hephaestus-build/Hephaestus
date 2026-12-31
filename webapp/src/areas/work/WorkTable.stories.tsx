@@ -56,7 +56,6 @@ const rows = {
 				},
 			],
 			lastEventAt: minutesBefore(5 + i * 30),
-			commentCount: 2 + i,
 		})),
 	},
 } satisfies WorkTableGroup["rows"];

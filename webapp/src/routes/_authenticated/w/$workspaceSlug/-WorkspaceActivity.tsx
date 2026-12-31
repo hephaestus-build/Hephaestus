@@ -93,6 +93,8 @@ const ACTIVITY_READS = new Set([
 	"getSourceActivitySummary",
 	"getOwnActivityBySource",
 	"getActivityBySource",
+	"getWorkCounts",
+	"listWorkItems",
 ]);
 
 /** Where an account's classification is filed while it saves; the workspace follows it. */
@@ -510,8 +512,8 @@ function useWorkspaceActivityReads(
 		enabled: readsOverview,
 		gcTime: 0,
 	});
-	// The read of code work cannot combine connections under a team: `answered` in use-work-list.ts.
-	// With another tool in the selection, the list comes from the read of all tools, which can.
+	// The read of code work cannot combine connections under a team. With another tool in the
+	// selection, the timeline comes from the read of all tools, which can.
 	const listRefused =
 		selection.all && selection.readCode && !selection.readOther && search.team !== undefined;
 	const timelineRequest = {

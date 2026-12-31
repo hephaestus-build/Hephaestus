@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { getSourceActivitySummaryOptions } from "@/api/@tanstack/react-query.gen";
+import type { ProviderReference, WorkspaceListItem } from "@/api/types.gen";
 import {
 	type ActivityPeriod,
 	periodLabel,
@@ -21,10 +22,11 @@ import { useArtworks, workType } from "@/integrations/registry";
 import { panelState, type PanelState } from "@/lib/panel-state";
 import { capitalise } from "@/lib/text";
 
-import type { WorkSites } from "./use-work-list";
-
-export interface ChartDetailRequest extends WorkSites {
+export interface ChartDetailRequest {
 	workspaceSlug: string;
+	/** What the reader may read: the connections of the workspace, and those of work they submitted. */
+	workspace: Pick<WorkspaceListItem, "activitySources" | "workSources">;
+	grants: readonly ProviderReference[];
 	/** The address of the page. Its view, its tool and its team scope the reads as they scope the page's. */
 	search: WorkSearch;
 	level: ChartLevel;

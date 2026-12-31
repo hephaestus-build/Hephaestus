@@ -247,17 +247,22 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 				}),
 			]),
 		),
-		http.get("*/workspaces/acme/activity/work", () =>
+		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/work/items", () =>
 			HttpResponse.json({
 				content: [
-					{
-						...WORK_LOG[0],
-						work: { ...WORK_LOG[0]?.work, reference: pull },
-						itemId: request.id,
-						hasLinkedWork: false,
-					},
-					{ ...WORK_LOG[1], itemId: bug.id, hasLinkedWork: false },
+					{ id: request.id, type: "github.pull_request", reference: pull, people: [] },
+					{ id: bug.id, type: "github.issue", reference: issue, people: [] },
 				],
+			}),
+		),
+		http.get("*/workspaces/acme/work/counts", ({ request: { url } }) =>
+			HttpResponse.json({
+				asOf: "2026-10-19T13:40:00Z",
+				total: { count: 12, query: new URL(url).searchParams.toString() },
+				groups: [],
+				incomplete: [],
+				moreGroups: false,
 			}),
 		),
 		readItems([]),
@@ -269,6 +274,8 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 	await level.findByText("Loading work…", undefined, ROUTE_RENDER_WAIT);
 	level.getByRole("heading", { level: 2, name: "Pull requests" });
 	const row = await level.findByRole("link", { name: /Save the last stop/u }, ROUTE_RENDER_WAIT);
+	// The page holds two rows of the twelve that the server counts.
+	await level.findByText("12 results");
 
 	const user = userEvent.setup();
 	await user.click(row);
