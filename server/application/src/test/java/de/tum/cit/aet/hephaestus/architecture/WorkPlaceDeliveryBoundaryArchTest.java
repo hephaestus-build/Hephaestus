@@ -73,8 +73,8 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String WORK_ITEMS = BASE_PACKAGE + ".work.scm.domain.item.";
 
     /**
-     * A method that composes learner feedback or sends it, and the packages that may call it. A subtype's method of the
-     * same name is the same door.
+     * A method that composes learner feedback or sends it, and the packages or the classes that may call it. A subtype's
+     * method of the same name is the same door.
      */
     record Door(String owner, Set<String> methods, Set<String> callers) {}
 
@@ -543,11 +543,12 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         var origin = access.getOriginOwner();
         return origin.equals(access.getTargetOwner())
                 || door.callers().stream()
-                        .anyMatch(prefix -> (origin.getPackageName() + ".").startsWith(prefix)
-                                && (!prefix.equals(MENTOR)
-                                        || (MentoringModules.holds(origin.getName())
-                                                && !(origin.getPackageName() + ".")
-                                                        .startsWith(MENTOR + "relationship."))));
+                        .anyMatch(prefix -> origin.getName().equals(prefix)
+                                || ((origin.getPackageName() + ".").startsWith(prefix)
+                                        && (!prefix.equals(MENTOR)
+                                                || (MentoringModules.holds(origin.getName())
+                                                        && !(origin.getPackageName() + ".")
+                                                                .startsWith(MENTOR + "relationship.")))));
     }
 
     private static boolean covers(Set<String> listed, String caller) {
