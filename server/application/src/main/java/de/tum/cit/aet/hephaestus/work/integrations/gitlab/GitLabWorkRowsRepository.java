@@ -184,8 +184,8 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
 
     @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     // A close and a merge are the ones that the work has now, so reopened work has none. A withdrawn approval happened,
-    // but
-    // it no longer counts.
+    // but it no longer counts. GitLab keeps a request for changes only as the state of the reviewer, until they take it
+    // back.
     @NativeQuery(WORK + ", remark AS (" + REMARK + """
         ), event AS (
           SELECT w.target, w.id, w.type || '_OPENED' AS kind, w.created_at AS at, w.author_id AS actor_id,
@@ -210,6 +210,11 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
           SELECT 'review', given.id, 'REVIEW_APPROVED', given.approved_at, given.user_id, NULL, NULL, NULL, NULL,
             CASE WHEN given.withdrawn_at IS NULL THEN 'APPROVED' END, w.web_url
           FROM work w JOIN gitlab.approval given ON given.merge_request_id = w.id
+          UNION ALL
+          SELECT 'reviewer', asked.user_id, 'REVIEW_CHANGES_REQUESTED', asked.state_changed_at, asked.user_id, NULL, NULL, NULL,
+            NULL, 'CHANGES_REQUESTED', w.web_url
+          FROM work w JOIN gitlab.reviewer asked ON asked.merge_request_id = w.id
+          WHERE asked.state = 'REQUESTED_CHANGES' AND asked.user_id IS DISTINCT FROM w.author_id
           UNION ALL
           SELECT 'review', r.id, 'REVIEW_COMMENTED', r.created_at, r.author_id, NULL, NULL, NULL, NULL, 'COMMENTED', r.web_url
           FROM work w JOIN remark r ON r.merge_request_id = w.id
