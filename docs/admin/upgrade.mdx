@@ -533,7 +533,8 @@ The next call starts a new tunnel.
 #### Check for erasure requests
 
 The upgrade that removes the `agent_run` table also removes the old review jobs.
-If such a job is the only reason that an open erasure withholds a review, the migration stops and names the request.
+An open erasure can withhold a review only because it selected such a job, and not the review itself.
+Then the migration stops and names the request.
 You must then restore the backup and finish the erasure on the previous release.
 Thus, finish each erasure before this upgrade.
 

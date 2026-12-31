@@ -19,16 +19,16 @@ BEGIN
         RAISE EXCEPTION 'Some Slack replies still wait to be sent or removed (%). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and let the replies end.', replies;
     END IF;
 
-    -- An unfinished erasure also withholds each result of a job that it froze. A later step drops the jobs. The result stays
-    -- withheld only if the request selected it, if its words are refused, or if they name an erased person.
+    -- An unfinished erasure also withholds each result of a job that it froze. A later step drops the jobs. Then the request
+    -- withholds a result only if it selected the result itself. The people whom a review copied, and its refusal, are no reason to
+    -- go on: the server reads them only of an item that was judged. An id in a stored document can have capitals.
     WITH frozen AS MATERIALIZED (
-        SELECT r.id AS request_id, job.id AS job_id FROM public.person_data_request r CROSS JOIN LATERAL (
+        SELECT r.id AS request_id, lower(job.id) AS job_id FROM public.person_data_request r CROSS JOIN LATERAL (
             SELECT jsonb_path_query(r.selections_json::jsonb, '$.review_job.rows[*].columns.id') #>> '{}'
             UNION SELECT jsonb_path_query(r.selections_json::jsonb, '$.person_evidence_copy.rows[*].columns.job_id') #>> '{}'
         ) job(id)
         WHERE r.state IN ('ERASING', 'FAILED')
     ), source AS (
-        -- An id in a stored document can have capitals. The server reads it as the same id.
         SELECT s.id AS result_id, lower(job.id) AS job_id FROM public.result s
         JOIN public.review_item m ON (m.workspace_id, m.review_id, m.practice_id, m.item_id)
             = (s.workspace_id, s.review_id, s.practice_id, s.item_id)
@@ -41,33 +41,13 @@ BEGIN
         ) job(id)
         -- The review of a migrated result has the id of its job.
         UNION ALL SELECT id, review_id::text FROM public.result
-    ), held AS MATERIALIZED (
-        SELECT DISTINCT f.request_id, s.result_id FROM frozen f JOIN source s ON s.job_id = f.job_id
     ), lost AS (
-        SELECT h.request_id FROM held h JOIN public.person_data_request r ON r.id = h.request_id
-        JOIN public.result s ON s.id = h.result_id
-        LEFT JOIN public.review_item m ON (m.workspace_id, m.review_id, m.practice_id, m.item_id)
-            = (s.workspace_id, s.review_id, s.practice_id, s.item_id)
-        CROSS JOIN LATERAL (SELECT jsonb_typeof(m.detail->'custody') IS NOT DISTINCT FROM 'object' AS own) kept
+        SELECT f.request_id FROM frozen f JOIN source s ON s.job_id = f.job_id
+        JOIN public.person_data_request r ON r.id = f.request_id
         WHERE NOT EXISTS (SELECT FROM (
-                SELECT jsonb_path_query(r.selections_json::jsonb, '$.result.rows[*].columns.id')
-                UNION ALL SELECT jsonb_path_query(r.selections_json::jsonb, '$.migrated_result_text.rows[*].columns.id')
-            ) selected(id) WHERE selected.id #>> '{}' = h.result_id::text)
-          AND NOT (kept.own AND m.detail->'custody'->'refused' IS NOT DISTINCT FROM 'true'::jsonb)
-          -- As in the later step: a capture that never ended counts only for a job without another receipt.
-          AND (kept.own OR NOT COALESCE((SELECT bool_or(c.state NOT IN ('READY', 'CAPTURING')) OR bool_and(c.state = 'CAPTURING')
-                FROM public.person_evidence_copy c WHERE (c.workspace_id, c.job_id) = (m.workspace_id, m.job_id)), false))
-          AND NOT EXISTS (SELECT FROM (
-                SELECT provider_type, provider_origin, subject, team_id FROM public.review_item_copied_identity i
-                WHERE (i.workspace_id, i.review_id, i.practice_id, i.item_id)
-                    = (m.workspace_id, m.review_id, m.practice_id, m.item_id)
-                UNION ALL SELECT person->>'providerType', person->>'providerOrigin', person->>'subject', person->>'teamId'
-                FROM public.person_evidence_copy c
-                CROSS JOIN LATERAL (SELECT jsonb_path_query(c.payload, '$.identities[*]')
-                    UNION ALL SELECT jsonb_path_query(c.payload, '$.writers[*]')) AS copied(person)
-                WHERE NOT kept.own AND c.state = 'READY' AND (c.workspace_id, c.job_id) = (m.workspace_id, m.job_id)) named
-            JOIN public.identity_provider p ON (p.type, p.server_url) = (named.provider_type, named.provider_origin)
-            WHERE public.person_identity_erased(p.id, named.subject, COALESCE(named.team_id, '')))
+            SELECT jsonb_path_query(r.selections_json::jsonb, '$.result.rows[*].columns.id')
+            UNION ALL SELECT jsonb_path_query(r.selections_json::jsonb, '$.migrated_result_text.rows[*].columns.id')
+        ) selected(id) WHERE lower(selected.id #>> '{}') = s.result_id::text)
     )
     SELECT string_agg(DISTINCT request_id::text, ', ') INTO blocked FROM lost;
     IF blocked IS NOT NULL THEN
