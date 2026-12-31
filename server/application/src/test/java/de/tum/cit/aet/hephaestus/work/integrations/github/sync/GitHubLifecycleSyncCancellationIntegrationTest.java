@@ -108,6 +108,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -893,7 +894,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         long id = workspace.getId();
         var scopes = mock(SyncTargetProvider.class);
         when(scopes.getSyncMetadata(eq(id), any()))
-                .thenReturn(Optional.of(new SyncTargetProvider.SyncMetadata(id, "Acme", "acme", 7L, null, null, null)));
+                .thenReturn(Optional.of(new SyncTargetProvider.SyncMetadata(id, "Acme", "acme", null, null, null)));
+        var links = mock(WorkspaceRoots.Organizations.class);
+        when(links.organizationOf(eq(id), any())).thenReturn(Optional.of(7L));
         var org = new Organization();
         org.setNativeId(1234L);
         var organizations = mock(OrganizationRepository.class);
@@ -901,6 +904,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         return new GitHubIssueTypeSyncService(
                 typeRows,
                 organizations,
+                links,
                 scopes,
                 application.getBean(SyncSchedulerProperties.class),
                 sourceWrites,

@@ -156,7 +156,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         "id,sha,repository_id,committer_id,committer_email,committed_at",
                         "id",
                         "committer_id=NULL,committer_email=NULL,committer_erased=TRUE",
-                        unlinkedOrTheirs("t.committer_id"));
+                        unlinkedOrTheirs("t.committer_id")));
     }
 
     /**

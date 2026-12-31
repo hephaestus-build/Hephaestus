@@ -54,12 +54,10 @@ public class ScmRepositoryItemLifecycle {
         // row.
         var items = new HashSet<>(writer.idsOfNativeSource(
                 event.workspaceId(), ScmItemEvents.REPOSITORY.value(), event.providerId(), event.nativeId()));
-        repositories
-                .findByNativeIdAndProviderId(event.nativeId(), event.providerId())
-                .ifPresent(repository -> items.addAll(writer.idsOfSources(
+        stored.repositoryId(event.providerId(), event.nativeId())
+                .ifPresent(repositoryId -> items.addAll(writer.idsOfSources(
                                 event.workspaceId(),
-                                List.of(new ItemIndexService.Source(
-                                        ScmItemEvents.REPOSITORY.value(), repository.getId())))
+                                List.of(new ItemIndexService.Source(ScmItemEvents.REPOSITORY.value(), repositoryId)))
                         .keySet()));
         items.forEach(itemId -> removeWithWork(event.workspaceId(), itemId, event.connectionId()));
     }
@@ -87,10 +85,9 @@ public class ScmRepositoryItemLifecycle {
     private void stop(long workspaceId, long itemId, long repositoryId, @Nullable Long connectionId) {
         if (connectionId == null) writer.remove(workspaceId, itemId, clock.instant());
         else if (!writer.disconnect(workspaceId, itemId, connectionId, clock.instant())) return;
-        repositories
-                .findById(repositoryId)
+        stored.repository(repositoryId)
                 .ifPresent(repository ->
-                        writer.keepNativeId(workspaceId, itemId, repository.getProviderId(), repository.getNativeId()));
+                        writer.keepNativeId(workspaceId, itemId, repository.providerId(), repository.nativeId()));
     }
 
     /** A disconnected source no longer passes the active monitor lookup. A peer can still use the same mirror. */
