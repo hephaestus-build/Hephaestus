@@ -9,9 +9,7 @@ import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
 import { LazyEvidenceExcerpt, Unavailable } from "./evidence-scope";
 import {
-	BoardEvidenceReaderContext,
 	EvidenceReaderContext,
-	type BoardResultEvidenceProps,
 	type EvidenceLocator,
 	type EvidenceState,
 	type ResultEvidenceProps,
@@ -98,39 +96,6 @@ export function ResultEvidence({ resultId, locator }: ResultEvidenceProps) {
 					<LazyEvidenceExcerpt
 						state={state.status === "ready" && state.piece.kind === "SECTION" ? unavailable : state}
 						discussion={discussion}
-					/>
-				)}
-			</Reader>
-		</Disclosure>
-	);
-}
-
-/** The editor supplies its own session. A workspace read cannot open a board selection. */
-export function BoardResultEvidence({
-	boardKey,
-	reviewId,
-	resultId,
-	index,
-}: BoardResultEvidenceProps) {
-	const scope = use(BoardEvidenceReaderContext);
-	if (!scope) {
-		return null;
-	}
-	const { workspaceSlug, reader, auth, Reader } = scope;
-	return (
-		<Disclosure
-			key={JSON.stringify([workspaceSlug, reader, boardKey, reviewId, resultId, index])}
-			label={`Show board selection ${formatNumber(index + 1)}`}
-		>
-			<Reader
-				workspaceSlug={workspaceSlug}
-				reader={reader}
-				auth={auth}
-				request={{ boardKey, reviewId, resultId, index }}
-			>
-				{(state) => (
-					<LazyEvidenceExcerpt
-						state={state.status === "ready" && state.piece.kind !== "SECTION" ? unavailable : state}
 					/>
 				)}
 			</Reader>

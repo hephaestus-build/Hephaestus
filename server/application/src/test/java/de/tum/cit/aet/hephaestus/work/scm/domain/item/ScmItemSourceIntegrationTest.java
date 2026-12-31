@@ -9,9 +9,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.longThat;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -27,6 +31,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -35,6 +40,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
@@ -48,6 +54,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
+import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
 import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
@@ -106,6 +113,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -146,6 +154,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -236,7 +245,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ItemMergeTimeQuery mergeTimes;
 
-    @Autowired
+    @MockitoSpyBean
     private StoredWorkReader stored;
 
     @Autowired
@@ -265,6 +274,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FeedbackRepository feedbackRows;
+
+    @Autowired
+    private FeedbackCopyRepository copies;
 
     @Autowired
     private FeedbackTargetResolver targets;
@@ -1590,8 +1602,215 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
     }
 
-    private void comment(ItemRef pullRef, User author, String body, String createdAt) {
-        message(jdbc, workOf(pullRef), author.getId(), body, Instant.parse(createdAt));
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldCaptureNoCommentThatHephaestusPostedOrThatIsDeleted(IdentityProviderType type) {
+        var fixture = fixture(type);
+        var pullRef = recordedPullRequest(fixture);
+        comment(pullRef, fixture.author(), "The author explains the change", "2026-10-01T11:00:00Z");
+        long posted = comment(pullRef, fixture.author(), "Edited words without a marker", "2026-10-01T12:00:00Z");
+        long deleted = comment(pullRef, fixture.author(), "Words that were taken back", "2026-10-01T13:00:00Z");
+        var feedback = RetainedFeedbackTestData.onWork(
+                jdbc,
+                feedbackRows,
+                pullRef,
+                Objects.requireNonNull(
+                        resultData.member(fixture.workspace().getId()).getId()),
+                FeedbackState.DELIVERED);
+        boolean gitHub = type == IdentityProviderType.GITHUB;
+        copies.saveAndFlush(RetainedFeedbackTestData.posted(
+                feedback,
+                FeedbackCopyKind.SUMMARY,
+                0,
+                gitHub ? "IC_posted" : "gid://gitlab/Note/" + posted,
+                gitHub ? workOf(pullRef).url() + "#issuecomment-" + posted : null));
+
+        assertThat(generalComments(pullRef))
+                .contains("The author explains the change", "Words that were taken back")
+                .doesNotContain("Edited words without a marker");
+
+        jdbc.update("DELETE FROM " + (gitHub ? "github.comment" : "gitlab.note") + " WHERE native_id=?", deleted);
+        assertThat(generalComments(pullRef))
+                .contains("The author explains the change")
+                .doesNotContain("Edited words without a marker", "Words that were taken back");
+        var entry = new DiscussionEntries.Entry(DiscussionEntries.Kind.ISSUE_COMMENT, deleted);
+        assertThat(stored.present(pullRef.workspaceId(), Objects.requireNonNull(pullRef.sourceId()), Set.of(entry)))
+                .isEmpty();
+    }
+
+    private String generalComments(ItemRef pullRef) {
+        var captured = sources.capture(
+                sources.pin(pullRef, null),
+                new CaptureRequest(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        1,
+                        Set.of(PullRequestContentSource.CORE, GeneralReviewCommentContentSource.KIND),
+                        "3.4.0",
+                        3));
+        return new String(
+                Objects.requireNonNull(captured.files().get("context/general_comments.json")), StandardCharsets.UTF_8);
+    }
+
+    /** A review that an earlier release stored can have the id of a pull request, in its own tool or in the other. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldReadAPullRequestWhoseIdIsAlsoTheIdOfAReview(IdentityProviderType type) {
+        var fixture = fixture(type);
+        var pullRef = recordedPullRequest(fixture);
+        var pinned = sources.pin(pullRef, null).version();
+        long id = Objects.requireNonNull(pullRef.sourceId());
+        for (var other : List.of(IdentityProviderType.GITHUB, IdentityProviderType.GITLAB)) {
+            var reviewed = other == type ? fixture : fixture(other);
+            long change =
+                    Objects.requireNonNull(recordedPullRequest(reviewed, 42).sourceId());
+            long reviewer = Objects.requireNonNull(reviewed.author().getId());
+            if (other == IdentityProviderType.GITHUB)
+                jdbc.update(
+                        "INSERT INTO github.review(id,provider_id,native_id,pull_request_id,author_id,state,"
+                                + "is_dismissed) VALUES (?,?,?,?,?,'APPROVED',false)",
+                        id,
+                        reviewed.repository().providerId(),
+                        id,
+                        change,
+                        reviewer);
+            else
+                jdbc.update(
+                        "INSERT INTO gitlab.approval(id,merge_request_id,user_id) VALUES (?,?,?)",
+                        id,
+                        change,
+                        reviewer);
+        }
+
+        assertThat(sources.pin(pullRef, null).version()).isEqualTo(pinned);
+        assertThat(sourceAccess.permits(pullRef, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                .isTrue();
+        assertThat(mergeTimes.mergedAt(pullRef.workspaceId(), List.of(pullRef))).isEmpty();
+    }
+
+    /** The row of a pull request is shared by workspaces, so its real id must open nothing in another workspace. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldRefuseAnotherWorkspaceThatNamesTheRealRowBeforeItReadsTheRow(IdentityProviderType type) {
+        var fixture = fixture(type);
+        var pullRef = recordedPullRequest(fixture);
+        long row = pullRef.sourceId();
+        var stranger = fixture(type);
+        long other = stranger.workspace().getId();
+        var own = recordedPullRequest(stranger);
+        var attempts = List.of(
+                new ItemRef(
+                        other,
+                        pullRef.itemId(),
+                        pullRef.kind(),
+                        row,
+                        pullRef.parentId(),
+                        own.connectionId(),
+                        own.sourceTool()),
+                new ItemRef(
+                        other, own.itemId(), own.kind(), row, own.parentId(), own.connectionId(), own.sourceTool()));
+        assertThat(sources.pin(pullRef, null).item()).isEqualTo(pullRef);
+        assertThat(sources.pin(own, null).item()).isEqualTo(own);
+        clearInvocations(stored);
+
+        attempts.forEach(this::assertRefused);
+        assertThat(itemAccess.labels(other, List.of(pullRef.itemId()))).isEmpty();
+        assertRowNotRead(row);
+
+        var connection = connections
+                .findActive(fixture.workspace().getId(), Objects.requireNonNull(IntegrationKind.of(type)))
+                .orElseThrow();
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        connections.saveAndFlush(connection);
+        clearInvocations(stored);
+
+        attempts.forEach(this::assertRefused);
+        assertRowNotRead(row);
+        assertThat(sources.pin(own, null).item()).isEqualTo(own);
+        assertThat(stored.change(row)).isPresent();
+    }
+
+    /** What Hephaestus stored stays, and nothing gives it out until the connection is back. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldNotReadTheRowOfItsOwnItemWhileTheConnectionIsRevoked(IdentityProviderType type) {
+        var fixture = fixture(type);
+        long workspaceId = fixture.workspace().getId();
+        var pullRef = recordedPullRequest(fixture);
+        var issueRef = writer.upsert(new ItemRegistration(
+                workspaceId,
+                ScmItemEvents.ISSUE,
+                progressIssue(fixture, 75, null).id(),
+                Objects.requireNonNull(pullRef.parentId())));
+        var refs = List.of(pullRef, issueRef);
+        var mergedAt = Instant.parse("2026-10-14T10:00:00Z");
+        change(jdbc, workOf(pullRef), Map.of("merged_at", Timestamp.from(mergedAt)));
+        var pinned = refs.stream().map(ref -> sources.pin(ref, null)).toList();
+        assertThat(sources.labels(workspaceId, refs)).containsOnlyKeys(pullRef.itemId(), issueRef.itemId());
+        assertThat(mergeTimes.mergedAt(workspaceId, refs)).isEqualTo(Map.of(pullRef.itemId(), mergedAt));
+        assertThat(refs)
+                .allSatisfy(ref -> assertThat(sources.currentVersion(ref)).isPresent());
+        var connection = connections
+                .findActive(workspaceId, Objects.requireNonNull(IntegrationKind.of(type)))
+                .orElseThrow();
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        connection = connections.saveAndFlush(connection);
+        clearInvocations(stored);
+
+        assertThat(sources.labels(workspaceId, refs)).isEmpty();
+        assertThat(sources.modelLabels(workspaceId, refs)).isEmpty();
+        assertThat(mergeTimes.mergedAt(workspaceId, refs)).isEmpty();
+        for (var snapshot : pinned) {
+            var ref = snapshot.item();
+            assertThat(sourceAccess.permits(ref, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                    .isFalse();
+            assertUnavailable(ref, ItemCaptureCode.ITEM_NOT_VISIBLE);
+            assertNotVisible(() -> sources.currentVersion(ref));
+            var source =
+                    ref.kind().equals(ScmItemEvents.ISSUE) ? IssueContentSource.CORE : PullRequestContentSource.CORE;
+            assertNotVisible(() -> sources.capture(
+                    snapshot, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(source), "3.4.0", 3)));
+            assertRowNotRead(ref.sourceId());
+        }
+
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        connections.saveAndFlush(connection);
+        assertThat(sources.labels(workspaceId, refs)).containsOnlyKeys(pullRef.itemId(), issueRef.itemId());
+        assertThat(sources.pin(pullRef, null).item()).isEqualTo(pullRef);
+    }
+
+    private static void assertNotVisible(ThrowingCallable read) {
+        assertThatThrownBy(read)
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
+    }
+
+    private void assertRefused(ItemRef item) {
+        assertThat(sourceAccess.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                .isFalse();
+        assertUnavailable(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
+        assertThatThrownBy(() -> mergeTimes.mergedAt(item.workspaceId(), List.of(item)))
+                .isInstanceOf(ItemCaptureException.class);
+    }
+
+    private void assertRowNotRead(long row) {
+        verify(stored, never()).change(row);
+        verify(stored, never()).revision(row);
+        verify(stored, never()).issue(row);
+        verify(stored, never()).sources(argThat(ids -> ids != null && ids.contains(row)));
+    }
+
+    private long comment(ItemRef pullRef, User author, String body, String createdAt) {
+        return message(jdbc, workOf(pullRef), author.getId(), body, Instant.parse(createdAt));
     }
 
     /** A part of the work that its people keep from AI holds back the results that rest on it, and no others. */

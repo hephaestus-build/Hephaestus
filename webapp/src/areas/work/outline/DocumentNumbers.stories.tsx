@@ -50,7 +50,7 @@ export const UnresolvedNotKnown = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByText("Unresolved comments")).toHaveLength(1);
+		await expect(canvas.queryByText("Unresolved comments")).toBeNull();
 	},
 });
 

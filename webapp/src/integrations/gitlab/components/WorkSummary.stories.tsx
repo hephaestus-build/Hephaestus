@@ -11,9 +11,7 @@ const request = {
 	tool: "gitlab",
 	kind: merge.kind,
 	reference: merge,
-	state: "opened",
 	draft: false,
-	labels: [{ name: "area::map" }],
 	people: [{ role: "author", person: { key: "member.7", name: "Sam Lee", account: sam } }],
 	openedAt: daysBefore(1),
 	lastEventAt: minutesBefore(65),
@@ -31,7 +29,6 @@ const issueRow = {
 	id: "issue-42",
 	kind: issue.kind,
 	reference: issue,
-	labels: [],
 } satisfies WorkListItem;
 
 const meta = preview.meta({
@@ -45,7 +42,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 });
 
-/** A merge request in a list: its state, title, labels, project and number, why it waits and its author. */
+/** A merge request in a list: its state, title, project and number, why it waits and its author. */
 export const Default = meta.story({
 	args: { reason: "requests", aside: "Lee Park asked you for a review on Friday" },
 	play: async ({ canvas }) => {
@@ -55,7 +52,6 @@ export const Default = meta.story({
 		await expect(title).toHaveAttribute("href", "#work-18");
 		await expect(canvas.getAllByRole("link")).toHaveLength(1);
 		await expect(canvas.getByText("atlas/web!18")).toBeVisible();
-		await expect(canvas.getByText("map")).toBeVisible();
 		await expect(canvas.getByText("Review requested")).toBeVisible();
 		await expect(canvas.getByText("1 day ago").parentElement).toHaveTextContent(
 			/^created 1 day ago by Sam Lee$/u,
@@ -109,14 +105,14 @@ export const Draft = meta.story({
 });
 
 export const Merged = meta.story({
-	args: { item: { ...request, state: "merged" } },
+	args: { reference: { ...merge, state: { code: "MERGED", name: "Merged" } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("img", { name: "Merge request · Merged" })).toBeVisible();
 	},
 });
 
 export const Closed = meta.story({
-	args: { item: { ...request, state: "closed" } },
+	args: { reference: { ...merge, state: { code: "CLOSED", name: "Closed" } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("img", { name: "Merge request · Closed" })).toBeVisible();
 	},
@@ -151,7 +147,7 @@ export const NoTitle = meta.story({
 	},
 });
 
-/** Only the facts that the tool sent: no dates, no author, no label. */
+/** Only the facts that the tool sent: no dates and no author. */
 export const TitleOnly = meta.story({
 	args: {
 		item: {
@@ -159,8 +155,6 @@ export const TitleOnly = meta.story({
 			tool: "gitlab",
 			kind: merge.kind,
 			reference: merge,
-			state: "opened",
-			labels: [],
 			people: [],
 		},
 		link: undefined,

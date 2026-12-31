@@ -309,6 +309,7 @@ ALTER TABLE gitlab.connected_project ALTER COLUMN id SET DEFAULT nextval('public
     ADD CONSTRAINT uk_connected_project_native UNIQUE (workspace_id, connection_id, native_id),
     ADD FOREIGN KEY (workspace_id) REFERENCES public.workspace, ADD FOREIGN KEY (provider_id) REFERENCES public.identity_provider,
     ADD FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection (id, workspace_id);
+ALTER TABLE gitlab.connected_project ENABLE ROW LEVEL SECURITY;
 CREATE UNIQUE INDEX uk_connected_project_path ON gitlab.connected_project (workspace_id, connection_id, lower(path_with_namespace));
 CREATE UNIQUE INDEX uk_connected_project_chosen ON gitlab.connected_project (workspace_id, provider_id, native_id) WHERE chosen_to_act;
 CREATE INDEX idx_connected_project_native ON gitlab.connected_project (provider_id, native_id, id);
@@ -435,9 +436,12 @@ CREATE VIEW gitlab.project_proof WITH (security_invoker = true) AS
                     ELSE 'AWAITING_READERS'::character varying
                 END AS proof_reason) shown);
 
+-- Many workspaces can connect one project, and one answer of GitLab about it can end their access. A transaction that has bound one workspace sees only its own
+-- rows, so the functions that must reach every workspace run as the owner: end_listings_of_deleted_project, forget_project_readers, narrow_connected_projects and
+-- move_connected_projects. They only take access away or follow a path. The others name the workspace and run with the rights of the caller.
 CREATE FUNCTION gitlab.end_listings_of_deleted_project()
  RETURNS trigger
- LANGUAGE plpgsql AS $$
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
 BEGIN
     PERFORM 1 FROM gitlab.connected_project m
     WHERE m.provider_id = OLD.provider_id AND m.native_id = OLD.native_id
@@ -463,26 +467,6 @@ BEGIN
         visibility_class = 'UNPROVEN', proof_state = 'PENDING', proof_reason = 'AWAITING_READERS'
     WHERE id = NEW.id AND workspace_id = NEW.workspace_id;
     RETURN NULL;
-END
-$$;
-
-CREATE FUNCTION gitlab.end_project_listings(p_provider bigint, p_native bigint)
- RETURNS integer
- LANGUAGE plpgsql AS $$
-DECLARE
-    ended integer;
-BEGIN
-    PERFORM 1 FROM gitlab.connected_project AS m
-    WHERE m.provider_id = p_provider AND m.native_id = p_native
-    ORDER BY m.id FOR UPDATE OF m;
-    UPDATE gitlab.connected_project AS m
-    SET proof_generation = m.proof_generation + 1,
-        visibility_class = CASE WHEN m.visibility_class = 'RESTRICTED' THEN 'UNPROVEN' ELSE m.visibility_class END,
-        proof_state = CASE WHEN m.visibility_class = 'RESTRICTED' THEN 'PENDING' ELSE m.proof_state END,
-        proof_reason = CASE WHEN m.visibility_class = 'RESTRICTED' THEN 'AWAITING_READERS' ELSE m.proof_reason END
-    WHERE m.provider_id = p_provider AND m.native_id = p_native;
-    GET DIAGNOSTICS ended = ROW_COUNT;
-    RETURN ended;
 END
 $$;
 
@@ -512,10 +496,8 @@ $$;
 -- These people lose these projects in every workspace, until GitLab lists the readers again. NULL is everybody.
 CREATE FUNCTION gitlab.forget_project_readers(p_provider bigint, p_projects bigint[], p_readers bigint[])
  RETURNS integer
- LANGUAGE plpgsql AS $$
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
 DECLARE
-    previous_workspace text := pg_catalog.current_setting('hephaestus.owner_workspace', true);
-    target bigint;
     moved integer;
 BEGIN
     PERFORM 1 FROM gitlab.connected_project AS m
@@ -525,15 +507,10 @@ BEGIN
     SET proof_generation = m.proof_generation + 1
     WHERE m.provider_id = p_provider AND m.native_id = ANY (p_projects);
     GET DIAGNOSTICS moved = ROW_COUNT;
-    FOR target IN SELECT DISTINCT m.workspace_id FROM gitlab.connected_project m
-        WHERE m.provider_id = p_provider AND m.native_id = ANY (p_projects) ORDER BY m.workspace_id LOOP
-        PERFORM pg_catalog.set_config('hephaestus.owner_workspace', target::text, true);
-        DELETE FROM gitlab.project_access AS rr USING gitlab.connected_project m
-        WHERE m.provider_id = p_provider AND m.native_id = ANY (p_projects) AND m.workspace_id = target
-            AND rr.workspace_id = target AND rr.connected_project_id = m.id AND rr.provider_id = p_provider
-            AND (p_readers IS NULL OR rr.reader_native_id = ANY (p_readers));
-    END LOOP;
-    PERFORM pg_catalog.set_config('hephaestus.owner_workspace', COALESCE(previous_workspace, ''), true);
+    DELETE FROM gitlab.project_access AS rr USING gitlab.connected_project m
+    WHERE m.provider_id = p_provider AND m.native_id = ANY (p_projects)
+        AND rr.workspace_id = m.workspace_id AND rr.connected_project_id = m.id AND rr.provider_id = p_provider
+        AND (p_readers IS NULL OR rr.reader_native_id = ANY (p_readers));
     RETURN moved;
 END
 $$;
@@ -562,7 +539,7 @@ $$;
 
 CREATE FUNCTION gitlab.narrow_connected_projects(p_provider_id bigint, p_native_id bigint)
  RETURNS integer
- LANGUAGE plpgsql AS $$
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
 DECLARE
     narrowed integer;
 BEGIN
@@ -576,6 +553,22 @@ BEGIN
     GET DIAGNOSTICS narrowed = ROW_COUNT;
     RETURN narrowed;
 END
+$$;
+
+-- The connections of a project that lost its path to another project, also those that ended, get the path that its row has now.
+CREATE FUNCTION gitlab.move_connected_projects(p_provider bigint, p_native bigint, p_from text) RETURNS void
+    LANGUAGE sql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+    UPDATE gitlab.connected_project m SET path_with_namespace = p.path_with_namespace
+    FROM gitlab.project p WHERE p.provider_id = p_provider AND p.native_id = p_native
+        AND m.provider_id = p.provider_id AND m.native_id = p.native_id AND m.path_with_namespace = p_from
+$$;
+
+-- Every connection of a project in every workspace, for a decision about the project itself: whether anybody still uses it, and whose public proof ends.
+CREATE FUNCTION gitlab.connections_of_project(p_provider bigint, p_native bigint) RETURNS TABLE (workspace_id bigint, connection_id bigint, has_public_proof boolean)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+    SELECT m.workspace_id, m.connection_id, proof.connection_id IS NOT NULL AND proof.public_observation_at IS NOT NULL
+    FROM gitlab.connected_project m JOIN gitlab.project_proof proof ON proof.monitor_id = m.id
+    WHERE m.provider_id = p_provider AND m.native_id = p_native
 $$;
 
 CREATE FUNCTION gitlab.narrow_connections_of_project()
@@ -723,6 +716,7 @@ DECLARE
     metadata_current boolean := true;
     mirror_current boolean;
     written bigint;
+    moved_native bigint;
     constraint_name text;
 BEGIN
     IF p_workspace = 0 THEN
@@ -789,21 +783,16 @@ BEGIN
                 -- path that no provider permits, until its own next answer names its present one. A locked copy stays,
                 -- because another transaction writes it or its work, and the next sync asks again.
                 -- Its monitors follow, including those on disconnected sources of the same provider.
-                WITH moved AS (
-                    UPDATE gitlab.project AS r
-                    SET path_with_namespace = left(r.path_with_namespace, 129) || '~' || r.native_id
-                    WHERE r.id = (
-                        SELECT held.id FROM gitlab.project AS held
-                        WHERE held.provider_id = p_provider AND held.path_with_namespace = candidate.path_with_namespace
-                            AND held.native_id <> p_native
-                            AND (held.metadata_observed_at IS NULL OR held.metadata_observed_at < p_observed_at)
-                        FOR UPDATE SKIP LOCKED)
-                    RETURNING r.provider_id, r.native_id, r.path_with_namespace
-                )
-                UPDATE gitlab.connected_project AS m
-                SET path_with_namespace = moved.path_with_namespace
-                FROM moved WHERE m.provider_id = moved.provider_id AND m.native_id = moved.native_id
-                    AND m.path_with_namespace = candidate.path_with_namespace;
+                UPDATE gitlab.project AS r
+                SET path_with_namespace = left(r.path_with_namespace, 129) || '~' || r.native_id
+                WHERE r.id = (
+                    SELECT held.id FROM gitlab.project AS held
+                    WHERE held.provider_id = p_provider AND held.path_with_namespace = candidate.path_with_namespace
+                        AND held.native_id <> p_native
+                        AND (held.metadata_observed_at IS NULL OR held.metadata_observed_at < p_observed_at)
+                    FOR UPDATE SKIP LOCKED)
+                RETURNING r.native_id INTO moved_native;
+                IF FOUND THEN PERFORM gitlab.move_connected_projects(p_provider, moved_native, candidate.path_with_namespace); END IF;
             END IF;
             IF current_row.id IS NULL AND candidate.path_with_namespace IS NOT NULL AND p_workspace <> 0 THEN
                 INSERT INTO gitlab.project (
@@ -1063,9 +1052,17 @@ ORDER BY r.pull_request_id, r.author_id, r.submitted_at DESC NULLS LAST, r.state
 -- A stored review without a successor was made up from a comment, or is an older approval of the same person, so its item ends. It never had words or people of its own.
 UPDATE item i SET removed_at = coalesce(i.removed_at, now()) FROM pull_request_review r JOIN gitlab.merge_request g ON g.id = r.pull_request_id
 WHERE i.kind = 'scm.pull_request_review' AND i.source_id = r.id AND NOT EXISTS (SELECT FROM gitlab.approval a WHERE a.id = r.id);
+-- A discussion gets a new id: the old reviews and the old threads had a sequence each, so one id can name both, and both are read as a review.
+-- An approval keeps its id, because an item can name it. Nothing stored names a thread by its id, except its comments, which follow below.
+-- The owner of the database may not create temporary tables.
+CREATE TABLE gitlab.moved_thread AS
+SELECT o.id AS was, nextval('public.tool_row_id_seq') AS id
+FROM (SELECT t.id FROM pull_request_review_thread t JOIN gitlab.merge_request g ON g.id = t.pull_request_id ORDER BY t.id) o;
+ALTER TABLE gitlab.moved_thread ADD PRIMARY KEY (was);
+ANALYZE gitlab.moved_thread;
 INSERT INTO gitlab.discussion (id, provider_id, native_id, merge_request_id, resolved, resolved_by_id, resolved_at, resolution_changed_at, created_at, updated_at)
-SELECT t.id, t.provider_id, t.node_id, t.pull_request_id, t.state = 'RESOLVED', t.resolved_by_id, t.resolved_at, t.resolution_changed_at, t.created_at, t.updated_at
-FROM pull_request_review_thread t JOIN gitlab.merge_request g ON g.id = t.pull_request_id;
+SELECT n.id, t.provider_id, t.node_id, t.pull_request_id, t.state = 'RESOLVED', t.resolved_by_id, t.resolved_at, t.resolution_changed_at, t.created_at, t.updated_at
+FROM pull_request_review_thread t JOIN gitlab.moved_thread n ON n.was = t.id;
 -- Until 1.0.0-rc.31 an edit could store the editor as the author of a note. No stored row says who wrote it, so an edited note
 -- comes without author and words, and the next sync reads it again. Its erasure mark is copied, never set here.
 -- A comment keeps its id. A comment on a line gets a new one, because its old id can also be the id of a comment.
@@ -1082,13 +1079,14 @@ SELECT c.provider_id, c.native_id, t.merge_request_id, t.id, CASE WHEN c.updated
     CASE WHEN c.updated_at = c.created_at AND o.same IS NOT FALSE THEN c.body END, c.html_url, c.commit_id, CASE WHEN c.side = 'LEFT' THEN c.path END,
     CASE WHEN c.side IS DISTINCT FROM 'LEFT' THEN c.path END, CASE WHEN c.side = 'LEFT' THEN c.line END, CASE WHEN c.side IS DISTINCT FROM 'LEFT' THEN c.line END,
     c.authored_text_erased OR coalesce(o.erased, false), c.created_at, c.updated_at
-FROM pull_request_review_comment c JOIN gitlab.discussion t ON t.id = c.thread_id
+FROM pull_request_review_comment c JOIN gitlab.moved_thread n ON n.was = c.thread_id JOIN gitlab.discussion t ON t.id = n.id
 -- The other copy of a note that both old tables hold. An erasure that reached one copy holds for the note. Two copies that differ in author, words or time
 -- prove neither, so the note comes without author and words, and the next read brings them.
 LEFT JOIN LATERAL (SELECT bool_or(o.authored_text_erased) AS erased,
         bool_and((o.author_id, o.body, o.created_at, o.updated_at) IS NOT DISTINCT FROM (c.author_id, c.body, c.created_at, c.updated_at)) AS same
     FROM issue_comment o WHERE o.provider_id = c.provider_id AND o.native_id = c.native_id) o ON true
 ORDER BY c.id;
+DROP TABLE gitlab.moved_thread;
 INSERT INTO gitlab.deleted_item SELECT d.repository_id, CASE WHEN d.kind IN ('COMMENT', 'REVIEW_COMMENT') THEN 'NOTE' ELSE d.kind END, d.native_id
 FROM deleted_item d JOIN gitlab.project g ON g.id = d.repository_id ON CONFLICT DO NOTHING;
 -- By name, in the order of the old table: both have the same columns, some with a new name.
@@ -1264,7 +1262,8 @@ ALTER TABLE gitlab.project ENABLE ALWAYS TRIGGER project_takes_its_git_repositor
 
 -- 8 What a list shows. Each tool answers in three views of its own schema and public joins them, so public names no table of a tool.
 --   item_roots: the repositories. item_facts: the work, and whether a list may show it. item_people: the people of the work.
--- An id names one row in all tools (tool_row_id_seq), so the answers of two tools never meet.
+-- An id names one row of its kind in all tools: the old rows of both tools come from one table, and the new ones take an id from tool_row_id_seq.
+-- So the answers of two tools never meet.
 -- No work is in doubt any more: part 4 took the words and the author from each such row, and the sync reads it first. So the state of a connection lists nothing.
 DROP TRIGGER item_watch_connection ON public.connection;
 DROP TRIGGER item_watch_import ON public.item_connection;
@@ -1516,6 +1515,9 @@ GRANT USAGE, SELECT, UPDATE ON SEQUENCE public.tool_row_id_seq TO hephaestus_app
 DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['project_access', 'stopped_project', 'item_retry', 'workspace_group', 'workspace_group_settings'] LOOP
     EXECUTE format('CREATE POLICY %1$s_owner ON gitlab.%1$I TO hephaestus_app USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace())', t);
 END LOOP; END $$;
+-- Several workspaces can connect one project, and a read of the project can write the rows of all. Without a bound workspace each statement names the workspaces.
+CREATE POLICY connected_project_owner ON gitlab.connected_project TO hephaestus_app USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id))
+    WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
 CREATE POLICY workspace_group_reservation ON gitlab.workspace_group FOR SELECT TO hephaestus_app USING (true);
 DO $$ DECLARE t regclass; BEGIN
     FOR t IN SELECT c.oid FROM pg_class c WHERE c.relkind = 'r' AND (c.relnamespace = 'gitlab'::regnamespace OR c.oid IN ('git_repository'::regclass, 'item'::regclass, 'item_person'::regclass,

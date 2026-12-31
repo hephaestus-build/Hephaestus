@@ -87,7 +87,7 @@ public class WorkItemController {
             @Nullable
             @Schema(
                     description =
-                            "Ids of GitLab groups, as the list of teams gives them: the work in the projects of the group and of its subgroups. With `team` too, the work of both")
+                            "Ids of GitLab groups, as the list of groups gives them: the work in the projects of the group and of its subgroups. With `team` too, the work of both")
             List<String> group,
 
             @Nullable @Schema(description = "Keys of people, or `me`")

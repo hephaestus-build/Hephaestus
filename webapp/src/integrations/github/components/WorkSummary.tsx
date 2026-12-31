@@ -5,8 +5,6 @@ import type { NativeWorkProps, WorkReason } from "@/integrations/define-integrat
 import { adapter } from "@/integrations/github/artwork";
 import { workMetadata } from "@/integrations/items/work-list-links";
 import { firstNonBlank } from "@/lib/text";
-import { GitHubBranch } from "./Reference";
-import { RepositoryLabel } from "./RepositoryLabel";
 import { State } from "./State";
 import { decisions, issues, pulls, reviewers, rollup, type GitHubSignal } from "./states";
 import { Timestamp } from "./Timestamp";
@@ -23,7 +21,7 @@ const reasons = {
 function rowState({ item, reference }: NativeWorkProps) {
 	const pull = reference.kind === "scm.pull_request";
 
-	const phase = item.state?.toUpperCase() ?? reference.state?.code;
+	const phase = reference.state?.code;
 	const draft = pull && phase === "OPEN" && item.draft === true;
 	const state =
 		phase === undefined ? undefined : adapter.state(reference.kind, draft ? "DRAFT" : phase);
@@ -32,7 +30,7 @@ function rowState({ item, reference }: NativeWorkProps) {
 }
 
 export function WorkSummary(props: NativeWorkProps) {
-	const { item, reference, link, reason, aside, size } = props;
+	const { reference, link, reason, aside, size } = props;
 
 	const now = new Date(useNow());
 	const { state, Icon } = rowState(props);
@@ -64,12 +62,9 @@ export function WorkSummary(props: NativeWorkProps) {
 			</InlineLink>
 		);
 	}
-	const { address, attribution, extra, requested } = workMetadata(
-		props,
-		title,
-		(name) => <GitHubBranch name={name} />,
-		(when) => <Timestamp at={when} asOf={now} />,
-	);
+	const { address, attribution, extra, requested } = workMetadata(props, title, (when) => (
+		<Timestamp at={when} asOf={now} />
+	));
 	return (
 		<div className={cn(s.base, "@container/work-row")}>
 			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5">
@@ -81,12 +76,6 @@ export function WorkSummary(props: NativeWorkProps) {
 								<bdi>{title}</bdi>
 							</b>
 						</InlineLink>
-						{item.labels.map((label) => (
-							<RepositoryLabel
-								key={label.name}
-								label={{ name: label.name, color: label.color ?? "" }}
-							/>
-						))}
 					</div>
 					<small className={cn(s.muted, "flex flex-wrap items-center gap-x-2 gap-y-1")}>
 						{address}

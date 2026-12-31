@@ -276,16 +276,22 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long subgroup = rows.gitLabGroup(server, group, "course/tools");
         long shut = rows.gitLabGroup(server, group, "course/shut");
         long project = rows.gitLabProject(server, subgroup, "course/tools/app");
+        long direct = rows.gitLabProject(server, group, "course/plan");
         long unreadable = rows.gitLabProject(server, shut, "course/shut/exam");
         rows.connect(Tool.GITLAB, space, connection, project, reader);
+        rows.connect(Tool.GITLAB, space, connection, direct, reader);
         rows.connect(Tool.GITLAB, space, connection, unreadable, stranger);
         index(space, connection, project, rows.gitLabMergeRequest(project, 1, "Inside", stranger, DAY));
+        index(space, connection, direct, rows.gitLabMergeRequest(direct, 1, "Direct", stranger, DAY));
         index(space, connection, unreadable, rows.gitLabMergeRequest(unreadable, 1, "Exam", stranger, DAY));
 
+        List<String> shown = JsonPath.read(read(account, "/gitlab/groups"), "$[*].id");
+        assertThat(shown).containsExactlyInAnyOrder(Long.toString(group), Long.toString(subgroup));
         for (String base : BOTH) {
             // Nobody has to be a member: a group stands for its projects, and GitLab shows a group that holds a
             // project which the reader can open.
-            for (String places : List.of("group=" + group, "group=" + subgroup, "project=" + project))
+            assertThat(titles(account, base + "group=" + group)).as(base).containsExactlyInAnyOrder("Inside", "Direct");
+            for (String places : List.of("group=" + subgroup, "project=" + project))
                 assertThat(titles(account, base + places)).as(base + places).containsExactly("Inside");
             // A group with only an unreadable project is not shown, and a group is no team.
             likeNoTeam(account, base + "group=" + shut);
@@ -297,6 +303,9 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             for (String base : BOTH) {
                 if (hidden) likeNoTeam(account, base + "group=" + subgroup);
                 else assertThat(titles(account, base + "group=" + subgroup)).containsExactly("Inside");
+                assertThat(titles(account, base + "group=" + group))
+                        .as("%s hidden: %s", base, hidden)
+                        .containsExactlyInAnyOrderElementsOf(hidden ? List.of("Direct") : List.of("Inside", "Direct"));
             }
         }
     }

@@ -90,7 +90,7 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(item));
         lenient()
                 .when(items.findAllIndexed(WORKSPACE, List.of(ITEM)))
-                .thenReturn(Map.of(ITEM, new ItemIndexService.IndexedItem(item, false, null)));
+                .thenReturn(Map.of(ITEM, new ItemIndexService.IndexedItem(item, false, null, false)));
         lenient()
                 .when(versions.states(eq(WORKSPACE), any()))
                 .thenReturn(Map.of(new SubmittedVersions.Ref(BOARD, version), SubmittedVersions.State.AVAILABLE));

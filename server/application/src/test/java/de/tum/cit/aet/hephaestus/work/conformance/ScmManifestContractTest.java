@@ -149,8 +149,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 .thenReturn(List.of(new Monitored(5L, connection.getId(), "owner/repo", repository)));
         when(providers.requireByIds(Set.of(1L)))
                 .thenReturn(Map.of(1L, new IdentityProviderLookup.Provider(1L, tool.scmProviderType(), origin())));
-        var monitored =
-                new ScmMonitoredRepositoryQuery(new ScmItemRows(queries, stored, providers, connections), connections);
+        var monitored = new ScmMonitoredRepositoryQuery(new ScmItemRows(queries, stored, providers), connections);
         assertThat(monitored.repositories(WORKSPACE)).isEmpty();
         when(connections.activeSources(WORKSPACE)).thenReturn(List.of(source(connection, origin())));
         assertThat(monitored.repositories(WORKSPACE)).containsOnlyKeys(16L);
@@ -226,6 +225,16 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                         "CODE_COMMENTED",
                         "ISSUE_OPENED",
                         "ISSUE_CLOSED");
+    }
+
+    /** The number is of work, so its name must not read as a number of comments. */
+    @Test
+    void shouldNameACountOfCommentsAsWorkWithComments() {
+        assertThat(manifest().activityWords().stream()
+                        .filter(word -> Set.of("COMMENTED", "CODE_COMMENTED").contains(word.code())))
+                .isNotEmpty()
+                .allSatisfy(word -> assertThat(word.counted().many())
+                        .matches("(pull requests|merge requests|issues) with (code )?comments"));
     }
 
     @Test

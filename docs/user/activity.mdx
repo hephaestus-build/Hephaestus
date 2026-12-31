@@ -216,6 +216,7 @@ Slack counts threads, Outline counts documents, and FigJam counts submitted boar
 
 Each count is a number of pieces of work, not of events.
 For example, if you review the same pull request twice in the period, it counts as one reviewed pull request.
+A pull request with 20 comments counts as one pull request with comments.
 If Hephaestus could not count the work of a tool, its card says why.
 If the history of a tool is not complete, its card says that the counts can be low.
 
@@ -225,9 +226,9 @@ The charts count by UTC day or week. Weeks start on Monday.
 
 ### Who receives a count
 
-- A merge or a close without a merge counts for the author, whoever took the action.
-- A closed issue counts for its author, whoever closed it.
-- A review of your own work does not count. Your comments on it count as comments.
+- A merge counts for the person who merged. A close counts for the person who closed.
+- If the tool does not say who did it, the count belongs to nobody. It never goes to the author instead.
+- A review of your own work does not count. If you comment on your own work, it counts as work with comments.
 - Bots do not count as people.
 
 These counts do not measure time spent planning, pairing or helping someone.

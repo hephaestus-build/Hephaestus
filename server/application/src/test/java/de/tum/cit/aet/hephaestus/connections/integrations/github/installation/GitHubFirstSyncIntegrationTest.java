@@ -18,21 +18,27 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency.GitHubIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.GitHubIssueTypeSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.GitHubDeletionSweepService;
@@ -40,6 +46,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.team.GitHubTeamSyncSer
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -47,9 +54,13 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStartupListener;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
+import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
@@ -57,6 +68,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.core.task.support.TaskExecutorAdapter;
@@ -74,6 +86,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Every way to a source connection starts exactly one sync of the workspace. */
 @MockitoBean(
@@ -157,6 +171,18 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private WebTestClient client;
 
+    @Autowired
+    private ProviderEventReceiver receiver;
+
+    @Autowired
+    private ProviderEventConsumer consumer;
+
+    @Autowired
+    private GitHubSubjectKeyDeriver deriver;
+
+    @Autowired
+    private ObjectMapper mapper;
+
     private long installationId;
     private long accountId;
     private String login = "";
@@ -181,6 +207,66 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertJobs(connected(), INITIAL);
         verify(dataSync).syncAllRepositories(eq(connected()), any());
+    }
+
+    /** From GitHub's first delivery to the page of the first issue, with nothing stored before. */
+    @Test
+    void shouldStoreTheFirstIssueOfANewInstallationOnceAndShowItToItsReaders() throws IOException {
+        var issue = delivered("issues.opened");
+        var repository = (ObjectNode) issue.path("repository");
+        repository.put("private", true).put("visibility", "private");
+        long nativeId = repository.path("id").asLong();
+        String name = repository.path("name").asString();
+        String fullName = repository.path("full_name").asString();
+        repositories.returns(List.of(new InstallationRepository(nativeId, fullName, name, true)));
+        doReturn(false).when(appTokens).isInstallationSuspended(installationId);
+        var installation = delivered("installation.created");
+        installation
+                .putArray("repositories")
+                .addObject()
+                .put("id", nativeId)
+                .put("name", name)
+                .put("full_name", fullName)
+                .put("private", true);
+
+        receive("installation", installation, UUID.randomUUID().toString(), 1);
+        handleAll();
+
+        long workspaceId = connected();
+        var workspace = workspaces.findById(workspaceId).orElseThrow();
+        long connection = WorkspaceTestFixtures.sourceId(workspaceId);
+        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.ACTIVE);
+        assertThat(jdbc.queryForList(
+                        "SELECT connection_id FROM github.connected_repository WHERE workspace_id = ? AND native_id = ?",
+                        Long.class,
+                        workspaceId,
+                        nativeId))
+                .containsExactly(connection);
+
+        String delivery = UUID.randomUUID().toString();
+        receive("issues", issue, delivery, 1);
+        handleAll();
+        var stored = itemsReadBy(connection, issue);
+        assertThat(stored).hasSize(1);
+
+        receive("issues", issue, delivery, 0);
+        handleAll();
+        assertThat(itemsReadBy(connection, issue)).isEqualTo(stored);
+
+        User reader = member(workspace, "reader-" + accountId);
+        User other = member(workspace, "other-" + accountId);
+        long repositoryId = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM github.repository WHERE native_id = ?", Long.class, nativeId));
+        WorkspaceTestFixtures.completeListing(
+                jdbc, repositoryId, Duration.ZERO, Map.of(Objects.requireNonNull(reader.getId()), Permission.READ));
+        long item = stored.getFirst();
+        open(workspace, item, reader)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.item.reference.title")
+                .isEqualTo(issue.path("issue").path("title").asString());
+        open(workspace, item, other).expectStatus().isNotFound().expectBody(Void.class);
     }
 
     @Test
@@ -428,6 +514,63 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .untilAsserted(() -> assertThat(workspaces.findById(workspace.getId()))
                         .map(Workspace::getStatus)
                         .contains(status));
+    }
+
+    /** A recorded delivery of GitHub, sent by the installation of this test. */
+    private ObjectNode delivered(String name) throws IOException {
+        var payload =
+                (ObjectNode) mapper.readTree(new ClassPathResource("github/" + name + ".json").getContentAsByteArray());
+        ((ObjectNode) payload.path("installation")).put("id", installationId);
+        return payload;
+    }
+
+    private void receive(String event, ObjectNode payload, String delivery, int added) {
+        assertThat(receiver.receive(
+                        IntegrationKind.GITHUB,
+                        deriver.read(payload, Map.of("X-GitHub-Event", event)),
+                        delivery,
+                        mapper.writeValueAsBytes(payload)))
+                .isEqualTo(new Stored(added));
+    }
+
+    private void handleAll() {
+        for (int handled = 0; consumer.claimAndHandle(); handled++)
+            assertThat(handled).isLessThan(20);
+    }
+
+    /** Each item of the stored issue under the import of its repository, once for each connection that reads it. */
+    private List<Long> itemsReadBy(long connection, ObjectNode issue) {
+        var found = jdbc.queryForList(
+                """
+                SELECT i.id AS item, x.connection_id AS connection
+                FROM github.issue stored
+                    JOIN github.repository r ON r.id = stored.repository_id
+                    JOIN item i ON i.kind = 'scm.issue' AND i.source_id = stored.id AND i.removed_at IS NULL
+                    JOIN item p ON p.id = i.parent_id AND p.kind = 'scm.repository' AND p.source_id = r.id
+                    LEFT JOIN item_reader x ON x.item_id = i.id AND x.ended_at IS NULL
+                WHERE r.native_id = ? AND stored.number = ?
+                """,
+                issue.path("repository").path("id").asLong(),
+                issue.path("issue").path("number").asInt());
+        assertThat(found).extracting(row -> row.get("connection")).containsOnly(connection);
+        return found.stream()
+                .map(row -> (Long) Objects.requireNonNull(row.get("item")))
+                .toList();
+    }
+
+    private User member(Workspace workspace, String name) {
+        User member = persistUser(name);
+        TestUserFactory.ensureAccountForUser(accountRepository, identities, member);
+        ensureMembership(workspace, member, WorkspaceRole.MEMBER);
+        return member;
+    }
+
+    private WebTestClient.ResponseSpec open(Workspace workspace, long item, User member) {
+        long account = accountId(member);
+        return client.get()
+                .uri("/workspaces/{workspaceSlug}/work/items/{item}", workspace.getWorkspaceSlug(), item)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .exchange();
     }
 
     private void event(String action, boolean suspended) {

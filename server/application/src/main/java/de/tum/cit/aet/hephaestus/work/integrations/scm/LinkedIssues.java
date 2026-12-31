@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.stream.Gatherers;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -48,6 +49,8 @@ public class LinkedIssues {
      * @param references each place in the record that names an issue, by the field of the record
      * @param unresolved the numbers that the change names and this record has no item for
      * @param related the items that a copy of this record depends on
+     * @param listUnread whether the reader may read issues, but nobody read which issues the provider links. Then the
+     *     first gap says so.
      */
     public record Linked(
             List<Item> items,
@@ -56,7 +59,8 @@ public class LinkedIssues {
             List<IssueMentions.Elsewhere> otherRepositories,
             List<Text> texts,
             List<String> gaps,
-            List<Long> related) {
+            List<Long> related,
+            @JsonIgnore boolean listUnread) {
         public Linked {
             items = List.copyOf(items);
             references = List.copyOf(references);
@@ -67,20 +71,26 @@ public class LinkedIssues {
             related = List.copyOf(related);
         }
 
-        /** Whether the words of the change were all read, and the change closes and names no issue. */
-        public boolean namesNothing() {
-            // The one gap is the list of the provider, which nobody read for this copy.
-            return gaps.size() == 1
-                    && items.isEmpty()
-                    && references.isEmpty()
-                    && unresolved.isEmpty()
-                    && otherRepositories.isEmpty();
+        /** The issues of the repository that this record says the change closes. */
+        public Set<Integer> closing() {
+            return items.stream()
+                    .filter(item -> item.how().equals(CLOSES))
+                    .map(Item::number)
+                    .collect(Collectors.toUnmodifiableSet());
         }
 
-        /** This record after the provider itself said that a change that {@link #namesNothing} closes no issue. */
+        /** This record after the provider itself listed exactly the issues of {@link #closing}. Other gaps stay. */
         public Linked withClosingConfirmed() {
+            if (!listUnread) return this;
             return new Linked(
-                    items, references, unresolved, otherRepositories, texts, gaps.subList(1, gaps.size()), related);
+                    items,
+                    references,
+                    unresolved,
+                    otherRepositories,
+                    texts,
+                    gaps.subList(1, gaps.size()),
+                    related,
+                    false);
         }
 
         public List<PersonIdentity> writers() {
@@ -242,7 +252,8 @@ public class LinkedIssues {
                 mentions.elsewhere(),
                 texts,
                 gaps,
-                List.copyOf(related));
+                List.copyOf(related),
+                issuesReadable && listed == null);
     }
 
     /** An issue without a title was only named by other work, and nobody has read it yet. */

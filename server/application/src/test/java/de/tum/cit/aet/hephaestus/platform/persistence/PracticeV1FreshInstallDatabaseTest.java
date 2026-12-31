@@ -49,8 +49,8 @@ class PracticeV1FreshInstallDatabaseTest {
                 .containsExactly("true");
         assertThat(PracticeMigrationFixture.column(
                         database,
-                        "SELECT count(*)::text FROM information_schema.columns WHERE table_schema='public' AND"
-                                + " table_name IN ('repository','issue','pull_request_review') AND"
+                        "SELECT count(*)::text FROM information_schema.columns WHERE table_schema IN ('github','gitlab') AND"
+                                + " table_name IN ('repository','project','issue','review','approval') AND"
                                 + " column_name='workspace_id'"))
                 .containsExactly("0");
     }

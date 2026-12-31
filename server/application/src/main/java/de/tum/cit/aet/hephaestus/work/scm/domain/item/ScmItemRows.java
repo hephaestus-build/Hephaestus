@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Node;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Reader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
@@ -27,7 +26,6 @@ public class ScmItemRows {
     private final ScmItemQueryRepository items;
     private final StoredWorkReader stored;
     private final IdentityProviderLookup providers;
-    private final ActiveConnections connections;
 
     /** @param work null for a repository */
     public record Row(
@@ -42,6 +40,21 @@ public class ScmItemRows {
      */
     List<Row> find(long workspaceId, List<Long> ids) {
         return ids.isEmpty() ? List.of() : join(items.nodes(workspaceId, ids));
+    }
+
+    /**
+     * {@link #find} of the items whose connection is active and reads the server of their repository. It reads no stored
+     * work of any other item.
+     */
+    List<Row> findConnected(long workspaceId, List<Long> ids) {
+        if (ids.isEmpty()) return List.of();
+        var connected = items.nodes(workspaceId, ids).stream()
+                .filter(node -> node.getConnectedProviderId() != null)
+                .toList();
+        return join(connected).stream()
+                .filter(row -> Objects.equals(
+                        row.item().getConnectedProviderId(), row.repository().providerId()))
+                .toList();
     }
 
     /** The connections that read and monitor the repository of each row now, by the item of the repository. */
@@ -69,18 +82,6 @@ public class ScmItemRows {
     /** The items of an issue or a change in each workspace, for something that happened to a comment on it. */
     public List<Node> commented(long workId) {
         return items.inEachWorkspace(workId);
-    }
-
-    /** Whether the connection of the item is active and reads the server of the item. */
-    boolean isConnected(long workspaceId, Row row) {
-        Long connection = row.item().getConnectionId();
-        if (connection == null) return false;
-        return connections
-                .findActive(workspaceId, connection)
-                .filter(source ->
-                        source.kind().name().equals(row.provider().type().name()))
-                .filter(source -> source.isAt(row.provider().serverUrl()))
-                .isPresent();
     }
 
     /** The repositories that the workspace monitors at the path which the tool gives them now. */
@@ -120,6 +121,9 @@ public class ScmItemRows {
         return found;
     }
 
+    /** Both, because a review from an earlier release can have the id of an issue or a change. */
+    private record Source(String kind, long id) {}
+
     private List<Row> join(List<Node> nodes) {
         if (nodes.isEmpty()) return List.of();
         var repositories = stored
@@ -136,14 +140,15 @@ public class ScmItemRows {
                                 .map(Node::getSourceId)
                                 .toList())
                         .stream()
-                        .collect(Collectors.toMap(StoredSource::id, Function.identity()));
+                        .collect(Collectors.toMap(
+                                work -> new Source(work.kind().value(), work.id()), Function.identity()));
         var rows = new ArrayList<Row>();
         for (var node : nodes) {
             var repository = repositories.get(node.getRootSourceId());
             if (repository == null) continue;
             var provider = Objects.requireNonNull(servers.get(repository.providerId()));
             if (!provider.type().name().equals(node.getTool())) continue;
-            var work = isRepository(node) ? null : works.get(node.getSourceId());
+            var work = isRepository(node) ? null : works.get(new Source(node.getKind(), node.getSourceId()));
             if (isRepository(node) || (work != null && matches(node, work)))
                 rows.add(new Row(node, repository, provider, work));
         }
@@ -151,7 +156,7 @@ public class ScmItemRows {
     }
 
     private static boolean matches(Node node, StoredSource work) {
-        if (!work.kind().value().equals(node.getKind()) || work.repositoryId() != node.getRootSourceId()) return false;
+        if (work.repositoryId() != node.getRootSourceId()) return false;
         return !work.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
                 || (ScmItemEvents.PULL_REQUEST.value().equals(node.getHolderKind())
                         && Objects.equals(work.changeId(), node.getHolderSourceId()));

@@ -47,7 +47,7 @@ class DocumentBasisTest {
         var id = UUID.randomUUID();
         var basis = new ConversationBasis(edges, mock(), mock(), mock(), outline, items, List.of(reader));
         when(edges.findSourceIds(7L, id, "DOCUMENT_ITEM")).thenReturn(List.of(42L));
-        var indexed = Map.of(42L, new ItemIndexService.IndexedItem(original, false, 22L));
+        var indexed = Map.of(42L, new ItemIndexService.IndexedItem(original, false, 22L, true));
         when(items.findAllIndexed(7L, List.of(42L))).thenReturn(indexed);
         when(items.findAllIndexed(7L, Set.of(42L))).thenReturn(indexed);
         assertThat(basis.lostSource(7L, 8L, id)).isFalse();
