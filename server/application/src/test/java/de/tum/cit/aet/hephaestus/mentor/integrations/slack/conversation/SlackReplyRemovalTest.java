@@ -88,12 +88,15 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                 .thenAnswer(invocation -> mapper.treeToValue(
                         invocation.<JsonNode>getArgument(0), ConversationSlackReplies.Payload.class));
         return new SlackMessageContent(
-                        mock(AgentActions.class),
-                        mock(FeedbackCopyLocations.class),
                         beans.getBeanProvider(SlackMessageService.class),
                         replies,
                         mock(ConversationSlackMessages.class),
-                        mock(ConversationTurnCompletion.class),
+                        new SlackMessageEnds(
+                                mock(AgentActions.class),
+                                mock(FeedbackCopyLocations.class),
+                                mock(ConversationSlackMessages.class),
+                                mock(ConversationTurnCompletion.class),
+                                mapper),
                         mock(LinkHosts.class),
                         mapper,
                         mock(Workspaces.class),

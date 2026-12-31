@@ -1,0 +1,38 @@
+package de.tum.cit.aet.hephaestus.mentor.integrations.slack.events;
+
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelMembers;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** What Hephaestus stores of a channel: its messages, its threads, what depends on them, and who is in it. */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@Transactional(propagation = Propagation.MANDATORY)
+public class SlackChannelContent {
+    private final SlackThreadRepository threads;
+    private final SlackThreadRemoval threadRemoval;
+    private final List<ItemErasure> modules;
+    private final SlackMessageRepository messages;
+    private final SlackChannelMembers members;
+
+    /** The caller holds the channel and revoked its consent, so nothing stores more of it. */
+    public void erase(long workspaceId, String channelId) {
+        List<Long> threadIds = threads.findIdsByWorkspaceIdAndSlackChannelId(workspaceId, channelId);
+        members.removeAll(workspaceId, channelId);
+        if (!threadIds.isEmpty())
+            modules.forEach(module ->
+                    module.erase(workspaceId, ThreadEvents.THREAD, threadIds, ItemErasure.Reason.REMOVED_HERE));
+        messages.deleteByWorkspaceIdAndSlackChannelId(workspaceId, channelId);
+        threadRemoval.remove(workspaceId, threadIds);
+    }
+}

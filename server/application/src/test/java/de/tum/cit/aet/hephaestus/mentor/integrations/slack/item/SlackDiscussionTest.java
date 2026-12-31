@@ -37,6 +37,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
@@ -136,21 +137,24 @@ class SlackDiscussionTest extends BaseUnitTest {
         allow(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         var details =
                 new SlackMessageDetails(Map.of("eyes", 3), Map.of("F1", new SlackMessageDetails.File("pdf", 19, null)));
-        var newest = IntStream.iterate(200, stamp -> stamp > 149, stamp -> stamp - 1)
-                .mapToObj(stamp -> turn(String.format(Locale.ROOT, "1790000000.%06d", stamp), null))
+        // The row after a full part only says that there are earlier messages. Nothing of it is read.
+        var newest = Stream.concat(
+                        IntStream.iterate(200, stamp -> stamp > 150, stamp -> stamp - 1)
+                                .mapToObj(stamp -> turn(String.format(Locale.ROOT, "1790000000.%06d", stamp), null)),
+                        Stream.of(mock(SlackThreadRows.Message.class)))
                 .toList();
         var opening = turn(ROOT, json.writeValueAsString(details));
         when(rows.messages(
                         ArgumentMatchers.eq(7L),
                         ArgumentMatchers.eq(21L),
                         ArgumentMatchers.eq("T1"),
-                        ArgumentMatchers.eq("C1"),
-                        ArgumentMatchers.eq(ROOT),
-                        ArgumentMatchers.eq(ROOT),
-                        ArgumentMatchers.any(),
-                        ArgumentMatchers.eq(51)))
+                        ArgumentMatchers.argThat(part -> part != null
+                                && part.channel().equals("C1")
+                                && part.root().equals(ROOT)
+                                && part.size() == 51)))
                 .thenReturn(newest);
-        when(rows.messages(7, 21, "T1", "C1", ROOT, ROOT, REPLY, 1)).thenReturn(List.of(opening));
+        when(rows.messages(7, 21, "T1", new SlackThreadRows.Part("C1", ROOT, REPLY, 1)))
+                .thenReturn(List.of(opening));
         when(messages.fitsEvidenceWindow(7, "T1", "C1", ROOT)).thenReturn(false);
         when(live.confirm(ArgumentMatchers.any(), ArgumentMatchers.eq("C1"), ArgumentMatchers.any()))
                 .thenReturn(Map.of(ROOT, details));

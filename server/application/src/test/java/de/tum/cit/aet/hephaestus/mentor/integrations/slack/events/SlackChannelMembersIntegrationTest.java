@@ -45,6 +45,9 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
     private SlackChannelMemberService members;
 
     @Autowired
+    private SlackLinkedPeople people;
+
+    @Autowired
     private SlackParticipantConsentService choices;
 
     @Autowired
@@ -215,7 +218,7 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private void read(String channelId, Instant askedAt, String... found) {
         transactions.executeWithoutResult(status -> {
-            var linked = members.holdLinked(team, List.of(found));
+            var linked = people.hold(team, List.of(found));
             members.store(locks.hold(workspace, channelId).orElseThrow(), linked, askedAt);
         });
     }

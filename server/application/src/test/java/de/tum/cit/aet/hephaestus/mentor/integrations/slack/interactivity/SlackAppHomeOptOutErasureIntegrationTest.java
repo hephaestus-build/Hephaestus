@@ -38,19 +38,18 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackEventFixture;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackConversationService;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackLooks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.onboarding.SlackAppHomeService;
-import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -267,8 +266,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                                 contextFence,
                                 events,
                                 resolver,
-                                mock(SlackChannelConsentEventRepository.class),
-                                mock(ToolDisconnects.class)),
+                                mock(SlackLooks.class)),
                         removals,
                         resolver,
                         mock(SlackChannelMembers.class)),
@@ -496,8 +494,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 contextFence,
                 events,
                 racing,
-                mock(SlackChannelConsentEventRepository.class),
-                mock(ToolDisconnects.class));
+                mock(SlackLooks.class));
 
         try {
             transactions.executeWithoutResult(status -> erasure.onOptOutResultErasure(

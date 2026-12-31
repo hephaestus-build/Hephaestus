@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface("items")
 @Schema(name = "WorkCount", description = "A number of work items with the query that lists exactly those items")
 public record WorkCountDTO(
         @NonNull Integer count,

@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRe
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelConsentGate;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelContent;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentGate;
@@ -108,13 +109,14 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 new SlackChannelErasure(
                         new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         mock(StoredEvents.class),
-                        threadRepository,
-                        mock(SlackThreadRemoval.class),
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
-                        List.of(erasure),
-                        messageRepository,
-                        mock(SlackChannelMembers.class),
+                        new SlackChannelContent(
+                                threadRepository,
+                                mock(SlackThreadRemoval.class),
+                                List.of(erasure),
+                                messageRepository,
+                                mock(SlackChannelMembers.class)),
                         mock(ConversationEntryService.class),
                         mock(ConversationContextFence.class),
                         mock(ToolDisconnects.class),
@@ -140,13 +142,14 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 new SlackChannelErasure(
                         new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         mock(StoredEvents.class),
-                        threadRepository,
-                        mock(SlackThreadRemoval.class),
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
-                        List.of(erasure),
-                        messageRepository,
-                        mock(SlackChannelMembers.class),
+                        new SlackChannelContent(
+                                threadRepository,
+                                mock(SlackThreadRemoval.class),
+                                List.of(erasure),
+                                messageRepository,
+                                mock(SlackChannelMembers.class)),
                         mock(ConversationEntryService.class),
                         mock(ConversationContextFence.class),
                         mock(ToolDisconnects.class),

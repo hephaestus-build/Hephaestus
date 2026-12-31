@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRe
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelEvents;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackLooks;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -56,8 +57,7 @@ class SlackParticipantRecoveryAdapterTest extends BaseUnitTest {
                 mock(GitProviderRegistry.class),
                 mock(AgentActions.class),
                 mock(ConversationContextFence.class),
-                consentEvents,
-                mentors);
+                new SlackLooks(consentEvents, mentors));
     }
 
     @Test

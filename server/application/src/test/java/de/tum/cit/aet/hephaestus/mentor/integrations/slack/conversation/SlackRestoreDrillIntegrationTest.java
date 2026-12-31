@@ -141,12 +141,15 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         conversations.bindSlackIdentity(workspace, main.getId(), TEAM, "U1", DM);
         var beans = new StaticListableBeanFactory(Map.of("slack", slack));
         adapter = new SlackMessageContent(
-                        mock(AgentActions.class),
-                        mock(FeedbackCopyLocations.class),
                         beans.getBeanProvider(SlackMessageService.class),
                         replies,
                         messages,
-                        completion,
+                        new SlackMessageEnds(
+                                mock(AgentActions.class),
+                                mock(FeedbackCopyLocations.class),
+                                messages,
+                                completion,
+                                mapper),
                         linkHosts,
                         mapper,
                         workspaceSummaries,

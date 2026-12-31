@@ -32,12 +32,15 @@ public final class SlackPostTestSupport {
         var beans = new StaticListableBeanFactory(Map.of("deletion", slack));
         var client = beans.getBeanProvider(SlackMessageService.class);
         return new SlackMessageContent(
-                        mock(AgentActions.class),
-                        mock(FeedbackCopyLocations.class),
                         client,
                         context.getBean(ConversationSlackReplies.class),
                         context.getBean(ConversationSlackMessages.class),
-                        context.getBean(ConversationTurnCompletion.class),
+                        new SlackMessageEnds(
+                                mock(AgentActions.class),
+                                mock(FeedbackCopyLocations.class),
+                                context.getBean(ConversationSlackMessages.class),
+                                context.getBean(ConversationTurnCompletion.class),
+                                context.getBean(ObjectMapper.class)),
                         context.getBean(LinkHosts.class),
                         context.getBean(ObjectMapper.class),
                         context.getBean(Workspaces.class),

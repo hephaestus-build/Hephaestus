@@ -54,10 +54,12 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipa
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelConsentGate;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelContent;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackIngestService;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackLooks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackPersonErasureService;
@@ -294,13 +296,14 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 new SlackChannelErasure(
                         new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         mock(StoredEvents.class),
-                        threadRepository,
-                        threadRemoval,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
-                        modules,
-                        messageRepository,
-                        mock(SlackChannelMembers.class),
+                        new SlackChannelContent(
+                                threadRepository,
+                                threadRemoval,
+                                modules,
+                                messageRepository,
+                                mock(SlackChannelMembers.class)),
                         mock(ConversationEntryService.class),
                         contextFence,
                         mock(ToolDisconnects.class),
@@ -352,8 +355,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                                 contextFence,
                                 event -> {},
                                 identityResolver,
-                                mock(SlackChannelConsentEventRepository.class),
-                                mock(ToolDisconnects.class)),
+                                mock(SlackLooks.class)),
                         removals,
                         identityResolver,
                         mock(SlackChannelMembers.class)),

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation;
 
 import com.slack.api.model.Message;
 import com.slack.api.model.block.LayoutBlock;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.actions.action.ActionEnded;
@@ -11,7 +10,6 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionRef;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.CheckResult;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackKind;
@@ -32,8 +30,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages.SlackTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentBlocks;
@@ -76,12 +72,10 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         this.mentor = runtime;
     }
 
-    private final AgentActions actions;
-    private final FeedbackCopyLocations locations;
     private final ObjectProvider<SlackMessageService> slack;
     private final ConversationSlackReplies replies;
     private final ConversationSlackMessages messages;
-    private final ConversationTurnCompletion completion;
+    private final SlackMessageEnds ends;
     private final LinkHosts linkHosts;
     private final ObjectMapper mapper;
     private final Workspaces workspaces;
@@ -560,7 +554,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     public void ended(ActionEnded ended) {
         if (ended.wanted() == Wanted.GONE) return;
         if (ended.kind().equals(SlackMessageAdapter.NOTICE)) {
-            if (ended.idempotencyKey().contains(":mentor:")) endMentorNotice(ended);
+            if (ended.idempotencyKey().contains(":mentor:")) ends.mentorNotice(ended, mentor);
             return;
         }
         if (ended.kind().equals(SlackMessageAdapter.CONSENT)) {
@@ -574,64 +568,9 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                     micros);
             return;
         }
-        settle(ended);
+        ends.reply(ended);
         replies.forgetRedacted(
                 Objects.requireNonNull(ended.workspaceId()),
                 List.of(ConversationSlackReplies.entryOf(ended.idempotencyKey())));
-    }
-
-    /** The delivery key stays with the original account. The subject follows a verified account claim. */
-    private void endMentorNotice(ActionEnded ended) {
-        long workspace = Objects.requireNonNull(ended.workspaceId());
-        var key = ended.idempotencyKey().split(":", -1);
-        if (key.length != 8
-                || !"slack_notice".equals(key[0])
-                || !Long.toString(workspace).equals(key[1])
-                || !"mentor".equals(key[5])) throw new IllegalStateException("Invalid mentor notice key");
-        var receipt = ended.state() == ActionState.DONE && ended.readbackRef() != null
-                ? Receipt.from(mapper, ended.readbackRef())
-                : null;
-        if (ended.state() == ActionState.DONE || ended.state() == ActionState.UNCERTAIN) {
-            var owner = actions.subjectAccount(workspace, ended.id());
-            if (owner.isPresent()) {
-                locations.keepSlackAnswer(
-                        workspace,
-                        owner.orElseThrow(),
-                        ended.id(),
-                        receipt == null
-                                ? SlackReplyDeletion.possible(key[2], key[3], key[4])
-                                : SlackReplyDeletion.locator(
-                                        key[2],
-                                        receipt.channelId(),
-                                        receipt.ts(),
-                                        ended.id().toString()));
-            }
-        }
-        if (mentor != null) mentor.ended(ended, key[7], receipt != null);
-    }
-
-    private void settle(ActionEnded ended) {
-        long workspace = Objects.requireNonNull(ended.workspaceId());
-        UUID entry = ConversationSlackReplies.entryOf(ended.idempotencyKey());
-        Receipt receipt = ended.state() == ActionState.DONE && ended.readbackRef() != null
-                ? Receipt.from(mapper, ended.readbackRef())
-                : null;
-        messages.turnForQuestion(workspace, entry).ifPresent(turn -> {
-            if (turn.getStatus() != ConversationTurn.Status.DONE) return;
-            if (receipt != null) {
-                var delivered = messages.slackTurn(workspace, turn.getId());
-                // An answer redacted since the post is still in Slack, and the reply can no longer tell what it showed.
-                if (delivered.isEmpty() || delivered.get().answerRedacted()) {
-                    UUID taken = turn.getId();
-                    messages.linkTakenBack(workspace, taken, receipt.ts());
-                    return;
-                }
-                var answer = delivered.get();
-                if (answer.answerId() != null) messages.link(workspace, answer.answerId(), receipt.ts());
-            } else if (ended.state() != ActionState.UNCERTAIN) {
-                if (ended.state() != ActionState.DONE) messages.forgetDestination(workspace, entry);
-                if (ended.reason() == ActionStopReason.SILENCED) completion.recordSilenced(workspace, turn.getId());
-            }
-        });
     }
 }

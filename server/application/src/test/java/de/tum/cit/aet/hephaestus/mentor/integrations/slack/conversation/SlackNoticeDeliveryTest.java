@@ -87,12 +87,15 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
     void setUp() {
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         adapter = new SlackMessageContent(
-                        actions,
-                        locations,
                         beans.getBeanProvider(SlackMessageService.class),
                         mock(ConversationSlackReplies.class),
                         mock(ConversationSlackMessages.class),
-                        mock(ConversationTurnCompletion.class),
+                        new SlackMessageEnds(
+                                actions,
+                                locations,
+                                mock(ConversationSlackMessages.class),
+                                mock(ConversationTurnCompletion.class),
+                                mapper),
                         mock(LinkHosts.class),
                         mapper,
                         workspaces,

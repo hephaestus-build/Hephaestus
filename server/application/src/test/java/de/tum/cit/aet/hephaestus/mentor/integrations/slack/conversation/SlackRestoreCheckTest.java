@@ -85,12 +85,15 @@ class SlackRestoreCheckTest extends BaseUnitTest {
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         var slack = beans.getBeanProvider(SlackMessageService.class);
         var content = new SlackMessageContent(
-                mock(AgentActions.class),
-                mock(FeedbackCopyLocations.class),
                 slack,
                 replies,
                 messages,
-                mock(ConversationTurnCompletion.class),
+                new SlackMessageEnds(
+                        mock(AgentActions.class),
+                        mock(FeedbackCopyLocations.class),
+                        messages,
+                        mock(ConversationTurnCompletion.class),
+                        mapper),
                 mock(LinkHosts.class),
                 mapper,
                 mock(Workspaces.class),
