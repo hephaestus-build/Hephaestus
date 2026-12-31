@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import {
 	getActivityPeopleQueryKey,
-	getSourceActivityInfiniteQueryKey,
 	listGitHubTeamMembersQueryKey,
+	listWorkItemsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 
 import { resetWorkspaceReads } from "./invalidate-workspace-reads";
@@ -18,9 +18,9 @@ describe("member visibility reads", () => {
 			path: { workspaceSlug: "acme" },
 			query: { team: "core" },
 		});
-		const acmeWork = getSourceActivityInfiniteQueryKey({
+		const acmeWork = listWorkItemsQueryKey({
 			path: { workspaceSlug: "acme" },
-			query: { range: "90d", own: false },
+			query: { of: "activity", from: "2026-09-01", to: "2026-10-01" },
 		});
 		const betaTeams = listGitHubTeamMembersQueryKey({ path: { workspaceSlug: "beta", id: "7" } });
 		for (const key of [acmeTeams, acmePeople, acmeWork, betaTeams]) {

@@ -1,12 +1,11 @@
-import { useId } from "react";
 import { type DateSpan, deltaPhrase } from "@/components/patterns/metrics/time-buckets";
 import { useActivityGrammar } from "./activity-grammar";
 import { ActionTrends } from "./WorkspaceTrends";
 
 import { cn } from "cn";
-import { STAT_TILE_GRID, StatTile } from "@/components/patterns/metrics/StatTile";
+import { STAT_TILE_GRID, StatTile, StatTileSkeleton } from "@/components/patterns/metrics/StatTile";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { FOCUS_RING } from "@/components/ui/focus";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise } from "@/lib/text";
 
@@ -23,12 +22,9 @@ import { activityTile, tallyActions } from "./activity-kind-defs";
 import { ACTIVITY_CATEGORIES, type ActivityCategory } from "./activity-search";
 import type { ActivityOverview } from "./activity-tally";
 import { ACTIVITY_TONES } from "./activity-tones";
-import { CategoryLink } from "./CategoryLink";
-import { ActivityTileSkeleton } from "./MemberSectionsLoading";
 
 export interface ActivityTilesProps {
 	state: ActivityOverviewState;
-	onCategory?: (category: ActivityCategory) => void;
 	/** The page counts the requests elsewhere: no tile of them, and no block of them in the trend under the tiles. */
 	hideRequests?: boolean;
 }
@@ -36,10 +32,9 @@ export interface ActivityTilesProps {
 /**
  * One tile per kind of work, like the stat tiles of GitHub's Pulse and Apple Health's summary: the
  * headline number, its bars over the range on the tile's own scale from zero, and chips for the
- * rest. Kinds of different units never share a number or an axis. A tile opens its category's
- * level; one with nothing behind it opens nothing, since an empty list one press away is a dead end.
+ * rest. Kinds of different units never share a number or an axis.
  */
-export function ActivityTiles({ state, onCategory, hideRequests = false }: ActivityTilesProps) {
+export function ActivityTiles({ state, hideRequests = false }: ActivityTilesProps) {
 	const categories = hideRequests
 		? ACTIVITY_CATEGORIES.filter((category) => category !== "pull-requests")
 		: ACTIVITY_CATEGORIES;
@@ -65,7 +60,6 @@ export function ActivityTiles({ state, onCategory, hideRequests = false }: Activ
 						{state.status === "ready" ? (
 							<ActivityTile
 								category={category}
-								onCategory={onCategory}
 								overview={state.overview}
 								span={readSpan(state)}
 								previous={state.stale ? undefined : state.previous}
@@ -102,8 +96,7 @@ function ActivityTile({
 	overview,
 	span,
 	previous,
-	onCategory,
-}: Pick<ActivityTilesProps, "onCategory"> & {
+}: {
 	category: ActivityCategory;
 	overview: ActivityOverview;
 	/** The span the overview was read for; none while it is the previous range's. */
@@ -111,24 +104,23 @@ function ActivityTile({
 	/** The period before, once it is in; without it the tile makes no comparison. */
 	previous: PreviousPeriod | undefined;
 }) {
-	const descriptionId = useId();
 	const grammar = useActivityGrammar();
 	const def = activityTile(category, grammar);
 	const Icon = def.icon;
 	const headline = def.headline.count(overview.tally);
 	const chips = tallyActions(overview.tally, def.chips);
-	const opens = headline > 0 || chips.length > 0;
+	const active = headline > 0 || chips.length > 0;
 	const delta =
 		previous && deltaPhrase(headline, def.headline.count(previous.tally), previous.name);
-	const card = (
+	return (
 		<StatTile
-			variant={opens ? "interactive" : "muted"}
+			variant={active ? undefined : "muted"}
 			icon={
 				<Icon
 					size={16}
 					className={cn(
 						"shrink-0",
-						opens ? (def.ink ?? ACTIVITY_TONES[def.tone]) : "text-muted-foreground",
+						active ? (def.ink ?? ACTIVITY_TONES[def.tone]) : "text-muted-foreground",
 					)}
 				/>
 			}
@@ -141,38 +133,15 @@ function ActivityTile({
 				<TileChart def={def} overview={overview} span={span} />
 			)}
 			{chips.length > 0 && <ActionChips actions={chips} display="labelled" />}
-		</StatTile>
-	);
-	if (!opens) {
-		return card;
-	}
-	const trigger = {
-		"aria-describedby": descriptionId,
-		className: cn("flex w-full rounded-xl text-start", FOCUS_RING),
-	};
-	return (
-		<>
-			{onCategory ? (
-				<button type="button" {...trigger} onClick={() => onCategory(category)}>
-					{card}
-				</button>
-			) : (
-				<CategoryLink category={category} {...trigger}>
-					{card}
-				</CategoryLink>
+			{active && (
+				<span className="sr-only">
+					{weeksSummary(overview, span, def.headline.count, def.headline.noun)}
+				</span>
 			)}
-			<span id={descriptionId} hidden>
-				{[weeksSummary(overview, span, def.headline.count, def.headline.noun), delta]
-					.filter((part) => part !== undefined)
-					.join(". ")}
-			</span>
-		</>
+		</StatTile>
 	);
 }
 
-/**
- * The category level holds the breakdown by kind.
- */
 function TileChart({
 	def,
 	overview,
@@ -192,5 +161,15 @@ function TileChart({
 				fill={def.ink === undefined ? def.fill : "currentColor"}
 			/>
 		</div>
+	);
+}
+
+/** A tile's shape while the summary loads: the title, the number, the bars and a chip. */
+function ActivityTileSkeleton() {
+	return (
+		<StatTileSkeleton>
+			<Skeleton className="h-16 w-full" />
+			<Skeleton className="h-4 w-20" />
+		</StatTileSkeleton>
 	);
 }
