@@ -588,7 +588,10 @@ export async function finishedWorkReview(
 	};
 }
 
-/** A completed run and the source and account links that survive expiry of its evidence object. */
+/**
+ * A completed run and the source and account links that survive expiry of its evidence object. A result belongs to the
+ * first run that is stored for it, so a later run of the same review ends without one.
+ */
 export async function storedRun(result: string, marker: string) {
 	const run = randomUUID();
 	const target = randomUUID();
@@ -607,7 +610,8 @@ export async function storedRun(result: string, marker: string) {
 			INSERT INTO review_target (id, workspace_id, review_id, run_id, practice_version_id, practice_id,
 				item_id, person_account_id, role, closed_at, closure_digest, closure, result_id)
 			SELECT $8, workspace_id, review_id, run_id, practice_version_id, practice_id,
-				item_id, person_account_id, about_role, now(), $3, $4::jsonb, id
+				item_id, person_account_id, about_role, now(), $3, $4::jsonb,
+				CASE WHEN EXISTS (SELECT FROM review_target t WHERE t.result_id = subject.id) THEN NULL ELSE id END
 			FROM subject JOIN run USING (workspace_id, review_id)
 		), event AS (
 			INSERT INTO run_event (workspace_id, run_id, position, digest, event)
