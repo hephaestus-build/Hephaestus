@@ -658,8 +658,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         "comments", pageOf(2, List.of(message(base + 7, "Second page", person()))),
                         "reviewThreads", pageOf(2, List.of(later))));
 
-        var read =
-                discussionReader().read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(pull));
+        var read = discussionReader().read(workspaceId, integration().connectionId(), GitHubTestEntities.target(pull));
 
         assertThat(read.outcome()).isEqualTo(Outcome.WHOLE);
         assertThat(jdbc.queryForList(
@@ -704,7 +703,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         answerDiscussion("GetPullRequestDiscussion", "pullRequest", Map.of("comments", pageOf(2, List.of(first))));
 
         assertThat(discussionReader()
-                        .read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(pull))
+                        .read(workspaceId, integration().connectionId(), GitHubTestEntities.target(pull))
                         .outcome())
                 .isEqualTo(Outcome.COUNT_MISMATCH);
         assertThat(jdbc.queryForObject(
