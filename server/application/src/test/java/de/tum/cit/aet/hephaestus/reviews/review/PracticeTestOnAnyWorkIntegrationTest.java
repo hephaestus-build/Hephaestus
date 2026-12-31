@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -39,7 +38,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
-import de.tum.cit.aet.hephaestus.work.evidence.pin.InMemoryEvidenceObjects;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -64,11 +62,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.context.bean.override.mockito.MockReset;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -139,23 +133,9 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     @Autowired
     private OpenWork openWork;
 
+    /** The access check of each tool has its own tests. Here a test says what the check answers. */
     @Autowired
     private SourceOperations sources;
-
-    /** The access check of each tool has its own tests. Here a test says what the check answers. */
-    @TestConfiguration(proxyBeanMethods = false)
-    static class Evidence {
-        @Bean
-        @Primary
-        SourceOperations checkedSources() {
-            return mock(SourceOperations.class, MockReset.after());
-        }
-
-        @Bean
-        InMemoryEvidenceObjects evidenceObjects() {
-            return new InMemoryEvidenceObjects();
-        }
-    }
 
     @BeforeEach
     void openEveryWork() {
