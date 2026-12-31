@@ -432,7 +432,10 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         plans.picture(ws, item).n(),
                         TEXT,
                         List.of(),
-                        Stream.of(covers).collect(Collectors.toMap(Function.identity(), _ -> TEXT))),
+                        // The words that tell each entry. Two entries cannot name the same ones.
+                        Stream.of(covers)
+                                .collect(Collectors.toMap(
+                                        Function.identity(), one -> one.equals(entry) ? TEXT : "no error path"))),
                 StampIntegration.STAMP.value(),
                 Map.of("text", TEXT),
                 "writer-1");
