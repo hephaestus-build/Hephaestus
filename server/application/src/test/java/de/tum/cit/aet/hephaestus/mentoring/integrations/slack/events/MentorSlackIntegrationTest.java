@@ -640,7 +640,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return numbers.computeIfAbsent(ts, ignored -> numbers.size() + 1);
     }
 
-    private Map<String, Object> noticeOf(String ts) {
+    private Map<String, @Nullable Object> noticeOf(String ts) {
         return jdbc.queryForMap("""
                 SELECT state, stop_reason, payload, readback_ref FROM agent_action
                 WHERE workspace_id = ? AND kind = 'SLACK_NOTICE' AND position(? IN idempotency_key) > 0

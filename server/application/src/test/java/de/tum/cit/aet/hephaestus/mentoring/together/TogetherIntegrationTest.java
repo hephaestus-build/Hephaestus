@@ -97,8 +97,9 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"reply:7", "1700000000.000001", "00000000-0000-0000-0000-000000000009"})
     void shouldTakeTheEndOfAMessageWithAnyName(String message) {
-        String removed = "{'session':'%s','conversation':'main','message':'%s'}";
-        assertThat(call(mentor, "removed", removed, mentor, message).path("ok").asBoolean())
+        assertThat(call(mentor, "removed", "{'session':'%s','conversation':'main','message':'%s'}", mentor, message)
+                        .path("ok")
+                        .asBoolean())
                 .isTrue();
     }
 
