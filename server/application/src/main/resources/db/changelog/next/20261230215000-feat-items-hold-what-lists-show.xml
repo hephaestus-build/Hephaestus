@@ -45,7 +45,7 @@ ALTER TABLE public.item_person ENABLE ALWAYS TRIGGER trg_item_person_skips_erase
 -- Only the functions below write what a list shows. The server role holds no right on these columns, so no statement of it can go around them.
 -- An erasure deletes people itself.
 REVOKE INSERT, UPDATE ON public.item FROM hephaestus_app;
-GRANT INSERT (id, workspace_id, kind, parent_id, source_id, path, created_at, removed_at, source_provider_id, source_native_id, connection_id, source_tool),
+GRANT SELECT, DELETE, INSERT (id, workspace_id, kind, parent_id, source_id, path, created_at, removed_at, source_provider_id, source_native_id, connection_id, source_tool),
     UPDATE (workspace_id, parent_id, source_id, path, created_at, removed_at, source_provider_id, source_native_id) ON public.item TO hephaestus_app;
 REVOKE ALL ON public.item_person FROM hephaestus_app;
 GRANT SELECT, DELETE ON public.item_person TO hephaestus_app;
