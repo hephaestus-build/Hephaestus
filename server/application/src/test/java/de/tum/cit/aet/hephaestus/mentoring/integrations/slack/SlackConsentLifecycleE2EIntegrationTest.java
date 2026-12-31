@@ -66,7 +66,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInt
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.onboarding.SlackAppHomeService;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -320,8 +319,8 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 event -> {},
                 new SlackChannelJoinActions(actions, consentEventRepository, mapper),
                 new SlackConsentActions(actions, consentEventRepository, mapper));
-        SlackRetentionSweeper retention = mock(SlackRetentionSweeper.class);
-        when(retention.retentionWindow(workspaceId)).thenReturn(Duration.ofDays(30));
+        MessageHistory retention = mock(MessageHistory.class);
+        when(retention.retentionDays(workspaceId)).thenReturn(30);
         consentExecutor = ActionTestSupport.withAdapter(
                 context,
                 SlackConsentTestSupport.adapter(

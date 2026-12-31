@@ -136,9 +136,10 @@ class GrantedOutlineContentTest extends BaseUnitTest {
                 OutlineClientFixture.client(
                         request -> {
                             calls.incrementAndGet();
-                            return Mono.just(ClientResponse.create(status)
-                                    .header(HttpHeaders.RETRY_AFTER, "2")
-                                    .build());
+                            var refusal = ClientResponse.create(status);
+                            // With this header, a 403 is a rate limit and not a refusal.
+                            if (status != HttpStatus.FORBIDDEN) refusal.header(HttpHeaders.RETRY_AFTER, "2");
+                            return Mono.just(refusal.build());
                         },
                         SERVER));
     }

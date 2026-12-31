@@ -164,9 +164,9 @@ void describe("pull request policy", () => {
 	});
 
 	void it("refuses the retired short name as a word and names the words to use", () => {
-		assert.match(problem(`feat(mentor): ${RETIRED_NAME} reads the thread`), /Ask Hephaestus/u);
+		assert.match(problem(`feat(mentoring): ${RETIRED_NAME} reads the thread`), /Ask Hephaestus/u);
 		assert.match(problem(`fix: the answer from ${RETIRED_NAME}'s turn`), /retired/u);
-		assert.equal(problem("feat(mentor): Hephaestus reads the thread"), "");
+		assert.equal(problem("feat(mentoring): Hephaestus reads the thread"), "");
 		assert.equal(problem("fix(scripts): the heph-tools sandbox stops"), "");
 	});
 

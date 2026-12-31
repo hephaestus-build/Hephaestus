@@ -77,7 +77,7 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
         long totalDeleted = 0;
         Instant now = Instant.now();
         for (Long workspaceId : workspaceIds) {
-            Instant cutoff = now.minus(retentionWindow(workspaceId));
+            Instant cutoff = now.minus(retentionWindow(history, workspaceId));
             try {
                 totalDeleted += retentionPurger.purgeWorkspaceBefore(workspaceId, cutoff);
             } catch (RuntimeException e) {
@@ -101,12 +101,15 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
         Set<Long> workspaceIds = new TreeSet<>(slackMessageRepository.findDistinctWorkspaceIds());
         workspaceIds.addAll(history.findStoredWorkspaceIds());
         Map<Long, Duration> retention = new TreeMap<>();
-        workspaceIds.forEach(workspaceId -> retention.put(workspaceId, retentionWindow(workspaceId)));
+        workspaceIds.forEach(workspaceId -> retention.put(workspaceId, retentionWindow(history, workspaceId)));
         return retention;
     }
 
-    /** How long this workspace keeps its channel messages. */
-    public Duration retentionWindow(long workspaceId) {
+    /**
+     * How long this workspace keeps its channel messages. Static, because a reader of the window must not depend on the
+     * erasure behind the sweep.
+     */
+    public static Duration retentionWindow(MessageHistory history, long workspaceId) {
         int configured = history.retentionDays(workspaceId);
         return Duration.ofDays(Math.min(configured, MAX_RETENTION_DAYS));
     }
