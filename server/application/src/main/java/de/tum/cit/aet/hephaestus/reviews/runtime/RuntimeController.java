@@ -8,7 +8,6 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.BoardTextRun;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -101,12 +100,6 @@ class RuntimeController {
                 long account = person ? Long.parseLong(principal.substring(8)) : 0;
                 var session = new Binding(ws, owner, account, epoch, audience);
                 return object().put("ok", true).set("value", sessions.invoke(session, op, body));
-            }
-            if (owner.startsWith("run:" + BoardTextRun.PREFIX)) {
-                require(principal.equals("system") && audience.equals("OPERATIONAL") && epoch == 1, "denied");
-                String run = owner.substring(4);
-                sameRun(op, body, run);
-                return object().put("ok", true).set("value", texts.invoke(ws, run, op, body));
             }
             var binding = new RuntimeBinding(ws, UUID.fromString(owner.substring(4)), principal, epoch, audience);
             require(owner.equals(binding.owner()), "denied");

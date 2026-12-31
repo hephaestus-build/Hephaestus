@@ -304,6 +304,12 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             nativeQuery = true)
     Optional<BoardRequest> findBoardRequest(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
+    @Query(
+            value = "SELECT v.id FROM review v WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId"
+                    + " AND v.kind = 'ITEM' AND " + BoardReviews.REVIEW_V + " ORDER BY v.created_at DESC, v.id",
+            nativeQuery = true)
+    List<UUID> findOfBoard(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+
     /** See {@link #findBoardRequest}. */
     interface BoardRequest {
         /** Null once the person's data was removed. */
