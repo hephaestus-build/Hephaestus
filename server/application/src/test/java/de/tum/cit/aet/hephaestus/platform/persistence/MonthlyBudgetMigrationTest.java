@@ -55,7 +55,8 @@ class MonthlyBudgetMigrationTest {
                 .containsExactly(
                         "0/INSTALLATION/25.00/ADMIN/-/0.100000/0.000000/0.000000/0/0",
                         "0/PERSONAL/100.00/-/5.00/0.000000/0.200000/0.000000/1/0",
-                        "986011/INSTANCE/12.50/-/-/1.250000/2.500000/2.500000/1/0",
+                        // The upgrade ends the open call: its upper bound still counts, and nothing is open.
+                        "986011/INSTANCE/12.50/-/-/1.250000/2.500000/0.000000/1/0",
                         "986011/WORKSPACE/-/ADMIN/-/0.000000/0.000000/0.000000/0/1",
                         "986012/INSTANCE/-/UPGRADE/-/0.000000/0.000000/0.000000/0/0",
                         "986012/WORKSPACE/-/-/-/0.000000/0.000000/0.000000/0/0",

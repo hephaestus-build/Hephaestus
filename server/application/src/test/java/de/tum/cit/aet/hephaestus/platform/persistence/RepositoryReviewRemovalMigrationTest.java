@@ -208,9 +208,9 @@ class RepositoryReviewRemovalMigrationTest {
             INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience,batch_id)
             VALUES('00000000-0000-4000-8000-000000974481',974450,974452,'scm.pull_request','ITEM','v2','BACKFILL',now(),
                    'ITEM_REVISION','PERSONAL','00000000-0000-4000-8000-000000974459');
-            INSERT INTO review_job(id,review_id,workspace_id,status,processing_status,input,config_snapshot,trace_id,submitted_at,run_id,completed_at)
+            INSERT INTO review_job(id,review_id,workspace_id,status,processing_status,input,config_snapshot,trace_id,submitted_at,run_id,handed_off_run_id,completed_at)
             VALUES(gen_random_uuid(),'00000000-0000-4000-8000-000000974481',974450,'COMPLETED','DONE','{}','{}',repeat('d',32),now(),
-                   '00000000-0000-4000-8000-000000974466',now());
+                   gen_random_uuid(),'00000000-0000-4000-8000-000000974466',now());
             INSERT INTO review_practice(review_id,workspace_id,practice_id,status,level)
             VALUES('00000000-0000-4000-8000-000000974481',974450,974455,'DONE','ITEM');
             INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,state)
@@ -238,8 +238,11 @@ class RepositoryReviewRemovalMigrationTest {
         var owner = PostgreSQLTestContainer.asOwner(database);
         PracticeMigrationFixture.upgradeBefore(owner, "prod", "-feat-runtime.xml");
         execute(owner, seed("seed"));
-        execute(owner, """
-            UPDATE review SET status='FAILED',stop_reason='USAGE_UNVERIFIABLE' WHERE id='00000000-0000-4000-8000-000000974462'
+        // The guard keeps the end of a review, so the replica role writes this one.
+        execute(database, """
+            SET session_replication_role = replica;
+            UPDATE review SET status='FAILED',stop_reason='USAGE_UNVERIFIABLE' WHERE id='00000000-0000-4000-8000-000000974462';
+            RESET session_replication_role;
             """);
         assertStops(owner, "(USAGE_UNVERIFIABLE: 1). It changed nothing.");
     }
