@@ -185,6 +185,45 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
         return new WorkItemQuery(changed);
     }
 
+    /** The question of one group: the list takes it and gives exactly the counted items. */
+    WorkItemQuery narrowed(Map<String, String> by) {
+        var result = this;
+        for (var entry : by.entrySet()) {
+            switch (entry.getKey()) {
+                case "day" -> {
+                    var day = LocalDate.parse(entry.getValue());
+                    result = result.with("from", day.toString())
+                            .with("to", day.plusDays(1).toString());
+                }
+                case "week" -> {
+                    // The period can begin or end inside the week.
+                    var monday = LocalDate.parse(entry.getValue());
+                    var from = day("from");
+                    var to = day("to");
+                    result = result.with("from", (monday.isBefore(from) ? from : monday).toString())
+                            .with("to", (monday.plusDays(7).isAfter(to) ? to : monday.plusDays(7)).toString());
+                }
+                case "person" -> {
+                    result = result.with("person", entry.getValue());
+                    if (!ofActivity()) result = result.with("role", Objects.requireNonNullElse(get("role"), "author"));
+                }
+                default -> result = result.with(entry.getKey(), entry.getValue());
+            }
+        }
+        return result;
+    }
+
+    /**
+     * The period of equal length before the asked one. Null without a period, and for the latest recorded change of
+     * stored work: a later change moved it, so what changed in an earlier period is not known.
+     */
+    @Nullable
+    WorkItemQuery previous(boolean staged) {
+        if (!has("from") || (!ofActivity() && !has("stage") && !staged)) return null;
+        var from = day("from");
+        return with("from", from.minusDays(days()).toString()).with("to", from.toString());
+    }
+
     /** The one text of this question: keys in order, values percent-encoded. A client passes it on unchanged. */
     String text() {
         return values.entrySet().stream()
