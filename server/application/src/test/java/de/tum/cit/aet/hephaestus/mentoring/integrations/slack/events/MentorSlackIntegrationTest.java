@@ -476,10 +476,10 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(session.messages(owner(account))).isEmpty();
         Objects.requireNonNull(session.held.get(owner(account))).put(ts, QUESTION);
 
-        transactions.executeWithoutResult(
-                status -> assertThat(restored.disconnectAgain(workspace, connection.getId(), Instant.now()))
-                        .as("the database has nothing left to erase")
-                        .isFalse());
+        // Recovery opens no transaction, so this must not either.
+        assertThat(restored.disconnectAgain(workspace, connection.getId(), Instant.now()))
+                .as("the database has nothing left to erase")
+                .isFalse();
 
         assertThat(session.messages(owner(account))).isEmpty();
     }
