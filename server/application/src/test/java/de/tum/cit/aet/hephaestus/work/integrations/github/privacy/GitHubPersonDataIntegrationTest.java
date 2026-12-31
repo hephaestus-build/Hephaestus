@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -60,7 +61,9 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         for (var store : personData.stores()) {
             var selection = store.select(scope);
             assertThat(selection.rows()).as(store.store()).hasSize(1);
-            assertThat(store.export(selection, scope)).as(store.store()).hasSize(1);
+            assertThat(((PersonDataCatalog.Store) store).export(selection, scope))
+                    .as(store.store())
+                    .hasSize(1);
             assertThat(store.erase(selection, scope)).as(store.store()).isEqualTo(1);
         }
 
