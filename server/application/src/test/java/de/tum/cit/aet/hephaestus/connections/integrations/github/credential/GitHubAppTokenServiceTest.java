@@ -24,19 +24,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.SocketEffect;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -46,7 +44,6 @@ import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
-import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 
 class GitHubAppTokenServiceTest extends BaseUnitTest {
@@ -105,37 +102,121 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
         assertThat(tokens.installationToken(11)).as("the new token is kept").isEqualTo(renewed);
     }
 
-    /** GitHub lists the installations of the App in pages of 100; an account may be on any page. */
-    @Test
-    void shouldFindAnInstallationOnAnyPageByTheAccountId() {
-        List<String> pages = new ArrayList<>();
+    @ParameterizedTest
+    @CsvSource({"Organization, orgs", "User, users"})
+    void shouldAskForTheInstallationAtTheCurrentLogin(String type, String path) {
+        List<String> requests = new ArrayList<>();
         var tokens = service((request, _) -> {
-            String query = Objects.requireNonNull(request.url().getQuery());
-            pages.add(query);
-            int page = Integer.parseInt(Objects.requireNonNull(UriComponentsBuilder.fromUri(request.url())
-                    .build()
-                    .getQueryParams()
-                    .getFirst("page")));
-            // Page 1 is full with accounts 1 to 100, page 2 holds accounts 101 and 102.
-            int first = page == 1 ? 1 : 101;
-            int count = page == 1 ? 100 : page == 2 ? 2 : 0;
-            String body = IntStream.range(first, first + count)
-                    .mapToObj(id -> "{\"id\":" + (1000 + id) + ",\"account\":{\"id\":" + id + "}}")
-                    .collect(Collectors.joining(",", "[", "]"));
-            return Mono.just(ClientResponse.create(HttpStatus.OK)
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .body(body)
-                    .build());
+            String uri = request.url().getPath();
+            requests.add(uri);
+            if (uri.equals("/user/102")) {
+                assertThat(request.headers().containsHeader(HttpHeaders.AUTHORIZATION))
+                        .isFalse();
+                return Mono.just(account(102, "current", type));
+            }
+            assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer app-jwt");
+            return Mono.just(json("{\"id\":505,\"account\":{\"id\":102}}"));
         });
 
         assertThat(tokens.installedOnAccount(102)).isTrue();
-        assertThat(pages).containsExactly("per_page=100&page=1", "per_page=100&page=2");
+        assertThat(requests).containsExactly("/user/102", "/" + path + "/current/installation");
+    }
 
-        pages.clear();
-        assertThat(tokens.installedOnAccount(7_000))
-                .as("a short page ends the list")
-                .isFalse();
-        assertThat(pages).hasSize(2);
+    @Test
+    void shouldConfirmAbsenceOnlyWhileTheLoginStillNamesTheAccount() {
+        var requests = new ArrayList<String>();
+        var tokens = service((request, _) -> {
+            String uri = request.url().getPath();
+            requests.add(uri);
+            if (uri.equals("/user/102")) return Mono.just(account(102, "team", "Organization"));
+            return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+        });
+
+        assertThat(tokens.installedOnAccount(102)).isFalse();
+        assertThat(requests).containsExactly("/user/102", "/orgs/team/installation", "/user/102");
+    }
+
+    @Test
+    void shouldLeaveAbsenceUnconfirmedWhenTheAccountIsRenamedDuringTheLookup() {
+        var renamed = new AtomicBoolean();
+        var tokens = service((request, _) -> {
+            if (request.url().getPath().equals("/user/102")) {
+                return Mono.just(account(102, renamed.get() ? "new" : "old", "User"));
+            }
+            renamed.set(true);
+            return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+        });
+
+        assertThatThrownBy(() -> tokens.installedOnAccount(102)).isInstanceOf(UncheckedIOException.class);
+    }
+
+    @Test
+    void shouldConfirmAbsenceWhenGitHubHasNoAccountWithThatId() {
+        var requests = new ArrayList<String>();
+        var tokens = service((request, _) -> {
+            requests.add(request.url().getPath());
+            return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+        });
+
+        assertThat(tokens.installedOnAccount(102)).isFalse();
+        assertThat(requests).containsExactly("/user/102");
+    }
+
+    @Test
+    void shouldRespectThePublicReadLimitWithoutBlockingSignedCalls() {
+        var requests = new ArrayList<String>();
+        var tokens = service((request, _) -> {
+            String path = request.url().getPath();
+            requests.add(path);
+            if (path.equals("/app/installations/11")) return Mono.just(installation(false));
+            return Mono.just(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, "60")
+                    .build());
+        });
+
+        assertThatThrownBy(() -> tokens.installedOnAccount(102)).isInstanceOf(UncheckedIOException.class);
+        assertThatThrownBy(() -> tokens.installedOnAccount(103)).isInstanceOf(UncheckedIOException.class);
+        assertThat(tokens.installation(11).id()).isEqualTo(11);
+        assertThat(requests).containsExactly("/user/102", "/app/installations/11");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"incomplete", "other", "unknown", "invalid"})
+    void shouldLeaveAbsenceUnconfirmedWhenTheAccountIsInvalid(String reply) {
+        var tokens = service((request, _) -> {
+            if (!request.url().getPath().equals("/user/102")) {
+                return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+            }
+            return Mono.just(
+                    switch (reply) {
+                        case "other" -> account(999, "team", "Organization");
+                        case "unknown" -> account(102, "team", "Enterprise");
+                        case "invalid" -> account(102, "", "User");
+                        default -> ClientResponse.create(HttpStatus.NO_CONTENT).build();
+                    });
+        });
+
+        assertThatThrownBy(() -> tokens.installedOnAccount(102)).isInstanceOf(UncheckedIOException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"id\":505,\"account\":{\"id\":999}}"})
+    void shouldRejectAnInstallationThatDoesNotIdentifyTheAccount(String body) {
+        var tokens = service((request, _) -> Mono.just(
+                request.url().getPath().equals("/user/102") ? account(102, "team", "Organization") : json(body)));
+
+        assertThatThrownBy(() -> tokens.installedOnAccount(102)).isInstanceOf(UncheckedIOException.class);
+    }
+
+    private static ClientResponse account(long id, String login, String type) {
+        return json("{\"id\":" + id + ",\"login\":\"" + login + "\",\"type\":\"" + type + "\"}");
+    }
+
+    private static ClientResponse json(String body) {
+        return ClientResponse.create(HttpStatus.OK)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .body(body)
+                .build();
     }
 
     /** GitHub sends 403 for a suspended installation, and also when it limits the App. */
@@ -336,13 +417,5 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
         tokens.deleteInstallation(11);
 
         assertThat(requests).containsExactly("DELETE /app/installations/11");
-    }
-
-    @Test
-    void shouldReportNoAnswerWhenGitHubRefusesTheList() {
-        var tokens = service((_, _) ->
-                Mono.just(ClientResponse.create(HttpStatus.BAD_GATEWAY).build()));
-
-        assertThatThrownBy(() -> tokens.installedOnAccount(1)).isInstanceOf(UncheckedIOException.class);
     }
 }

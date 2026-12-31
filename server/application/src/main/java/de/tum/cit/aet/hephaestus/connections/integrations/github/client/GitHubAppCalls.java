@@ -8,19 +8,21 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
 /**
- * GitHub's REST API as this server's App itself, for what no installation may ask. A call ends with an
- * {@link IllegalStateException} while the App is not configured. No connection stores the key, so none hears of it when
- * GitHub refuses it.
+ * The public account lookup and calls signed by this server's GitHub App. A signed call ends with an
+ * {@link IllegalStateException} while the App is not configured. No connection stores the key, so none hears of it
+ * when GitHub refuses it.
  */
 @Component
 @EgressExempt(EgressExemption.TRANSPORT)
 public class GitHubAppCalls {
     private final GitHubAppKey key;
-    private final GitHubRest.Calls rest;
+    private final GitHubRest rest;
+    private final GitHubRest.Calls asApp;
 
     GitHubAppCalls(GitHubAppKey key, GitHubRest rest) {
         this.key = key;
-        this.rest = rest.as(
+        this.rest = rest;
+        this.asApp = rest.as(
                 left -> new GitHubCredential(key.jwt(), GitHubLimits.app(key.appId()), null, null), refused -> {});
     }
 
@@ -32,9 +34,14 @@ public class GitHubAppCalls {
         return key.appId();
     }
 
+    /** Resolves a public account by its durable ID without sending the App JWT. */
+    public <T> ResponseEntity<T> readPublicAccount(Duration longest, Class<T> body, long accountId) {
+        return rest.readPublicAccount(longest, body, accountId);
+    }
+
     /** As {@link de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls.Rest#read}. */
     public <T> ResponseEntity<T> read(Duration longest, Class<T> body, String uri, Object... variables) {
-        return rest.read(longest, body, uri, variables);
+        return asApp.read(longest, body, uri, variables);
     }
 
     /**
@@ -45,6 +52,6 @@ public class GitHubAppCalls {
      */
     public <T> ResponseEntity<T> send(
             Duration longest, HttpMethod method, Class<T> body, String uri, Object... variables) {
-        return rest.send(longest, operation -> {}, "github.app", method, null, body, uri, variables);
+        return asApp.send(longest, operation -> {}, "github.app", method, null, body, uri, variables);
     }
 }
