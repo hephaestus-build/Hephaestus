@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -112,6 +113,9 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
         lenient().when(repositoryPreparer.authorize(any())).thenReturn(KEY);
         // Git disabled by default; the commit-message scan must no-op. Individual tests enable it.
         lenient().when(gitRepositoryManager.isEnabled()).thenReturn(false);
+        lenient()
+                .when(issueRepository.countChildrenByParentIssueId(anyLong(), any()))
+                .thenReturn(new Rollup(0, 0));
         lenient()
                 .when(issueRepository.findAllByRepositoryIdAndNumberIn(eq(REPO_ID), any()))
                 .thenAnswer(invocation -> {

@@ -141,6 +141,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         repository = new Project();
         repository.setId(REPO_ID);
+        repository.setNativeId(4100L);
         repository.setPathWithNamespace(PROJECT_PATH);
         IdentityProvider provider = new IdentityProvider();
         provider.setId(2L);

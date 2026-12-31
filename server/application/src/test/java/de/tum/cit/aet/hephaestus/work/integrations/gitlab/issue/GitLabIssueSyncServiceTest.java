@@ -432,6 +432,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
     void shouldNotCompleteAListLongerThanARunAndResumeItWhereItStopped() {
         Project repository = new Project();
         repository.setId(7L);
+        repository.setNativeId(4100L);
         repository.setPathWithNamespace(FULL_PATH);
         var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         Instant databaseTime = Instant.now().minusSeconds(120);
@@ -659,6 +660,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
     private Project repository() {
         Project repository = new Project();
         repository.setId(7L);
+        repository.setNativeId(4100L);
         repository.setPathWithNamespace(FULL_PATH);
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         return repository;
