@@ -1008,7 +1008,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 null,
                 context);
         EarlierFeedback.write(
-                context,
+                this.context,
                 workspace.getId(),
                 review,
                 List.of(new FeedbackDraft(

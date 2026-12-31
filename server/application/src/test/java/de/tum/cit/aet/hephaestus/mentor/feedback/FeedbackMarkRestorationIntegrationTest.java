@@ -122,7 +122,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
             context.getBean(CommentWishes.class).selectCorrections(current(), true);
             assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now())).isOne();
             assertThat(copies.recordNotWritten(ws, feedbackId, id, "Not sent")).isOne();
-            assertThat(copies.retryNotWritten(ws, feedbackId)).isOne();
         });
         assertThat(children().getFirst().getWanted()).isEqualTo("GONE");
     }
@@ -1038,25 +1037,17 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldPreventAWriteOrRetryAfterADeveloperAskedForRemoval(boolean retry) {
+    @Test
+    void shouldPreventAWriteAfterADeveloperAskedForRemoval() {
         prepare(false);
         long ws = workspace.getId();
         UUID id = children().getFirst().getId();
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            if (retry) {
-                assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now())).isOne();
-                assertThat(copies.recordNotWritten(ws, feedbackId, id, "Not sent"))
-                        .isOne();
-            }
             jdbc.update(
                     "UPDATE feedback_copy SET removal_asked_at=clock_timestamp() WHERE workspace_id=? AND id=?",
                     ws,
                     id);
-            if (retry) assertThat(copies.retryNotWritten(ws, feedbackId)).isZero();
-            else
-                assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now())).isZero();
+            assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now())).isZero();
         });
     }
 

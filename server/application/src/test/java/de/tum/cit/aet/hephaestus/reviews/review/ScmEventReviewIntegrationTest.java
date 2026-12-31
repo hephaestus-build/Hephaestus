@@ -1019,7 +1019,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         UUID id = FeedbackIds.onWork(workspaceId, reviewId, developer);
         UUID copy = FeedbackIds.copy(id, FeedbackCopyKind.SUMMARY, 0);
         EarlierFeedback.write(
-                context,
+                this.context,
                 workspaceId,
                 reviewId,
                 List.of(new FeedbackDraft(
