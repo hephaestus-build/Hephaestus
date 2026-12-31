@@ -239,6 +239,7 @@ To stop a turn that was asked in Slack, use the app.
 An edit or a deletion in Slack reaches the session. A deletion does so also after the person left the workspace.
 If nobody can say who wrote the deleted message, `ToolDisconnects.forgetMessage` sends each Mentor of the workspace the input `unsaid` with the place of the message.
 Only the session that has a message at that place changes.
+
 Before the session hears of an edit or a deletion, `MentorSlack` records a `SLACK_MESSAGE_CHANGED` fact with the place of the message.
 After a restore, recovery sends `unsaid` for each of these facts.
 A message whose words expired keeps its row and its place, so a later deletion or disconnect still removes the answers that rest on it.

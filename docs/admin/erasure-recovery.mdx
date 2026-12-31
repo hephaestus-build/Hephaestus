@@ -184,7 +184,8 @@ Rules for these kinds:
   A second replay on the same database can skip answers once the edit has erased the question.
 - `SLACK_MESSAGE_CHANGED`: a message that its author edited or deleted in Slack. `change` is `EDITED` or `DELETED`.
   In a monitored channel, it is a stored message, and `messageId` names it.
-  In a direct message to Hephaestus, `message` is the ID that Slack gave the message in `channelId`, and `through` is the time of the change.
+  In a direct message to Hephaestus, `message` is the ID that Slack gave the message in `channelId`.
+  `through` is the time of the change.
   Recovery then removes the message from the conversation of its author, with the answers and notes that rest on it.
   This applies to an edit too: the fact does not contain the new words.
 - `SESSION_REVOKED`: `target` is `ACCOUNT`, `SESSION`, `BROWSER_SESSION`, `TOKEN` or `MCP_GRANT`.
