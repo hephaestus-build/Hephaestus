@@ -219,6 +219,7 @@ class WorkDoorTest extends BaseUnitTest {
         refusedRequest();
         when(plans.has(WS, ITEM, "asked:GITHUB:44")).thenReturn(true);
         when(gate.version(WS, ITEM)).thenReturn(Optional.of(new ItemVersion("now", null)));
+        when(evidence.place(WS, ITEM, "now", null)).thenReturn(Optional.of(place(null, "now")));
 
         door.answer(WS, ITEM, "asked:GITHUB:44", true);
 

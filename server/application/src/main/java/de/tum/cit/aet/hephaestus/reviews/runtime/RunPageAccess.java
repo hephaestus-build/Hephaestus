@@ -37,6 +37,7 @@ class RunPageAccess {
 
     RunPageDataDTO page(RunHistory.Reader reader, UUID run) {
         long ws = reader.workspace();
+        readers.requireOpen(reader, run);
         return transactions.writeOfWorkspace(ws, () -> {
             var review = readers.require(reader, run);
             var pin = runs.findByWorkspaceIdAndRunId(ws, run)

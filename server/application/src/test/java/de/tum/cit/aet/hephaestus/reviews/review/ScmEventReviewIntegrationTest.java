@@ -5512,7 +5512,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         syncCommand(prepared, pull, author, type, nativeId(), now.minusSeconds(1), now);
 
         assertThat(itemReviews(prepared)).isEmpty();
-        assertThat(commandReplies(prepared)).isZero();
+        assertThat(refusedCommands(prepared)).isZero();
     }
 
     @ParameterizedTest
@@ -5539,7 +5539,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         }
 
         assertThat(itemReviews(prepared)).hasSize(1);
-        assertThat(commandReplies(prepared)).isZero();
+        assertThat(refusedCommands(prepared)).isZero();
     }
 
     @ParameterizedTest
@@ -5564,7 +5564,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         }
 
         assertThat(itemReviews(prepared)).hasSize(1);
-        assertThat(commandReplies(prepared)).isZero();
+        assertThat(refusedCommands(prepared)).isZero();
     }
 
     private void raceCommandWrite(CountDownLatch together, Runnable write) {
@@ -5594,7 +5594,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldAnswerOnceWhenSyncAndWebhookFindAnUnauthorizedCommand(IdentityProviderType type) {
+    void shouldRecordOneRefusalWhenSyncAndWebhookFindAnUnauthorizedCommand(IdentityProviderType type) {
         var prepared = prepareWebhookCommand(type);
         var pull = commandPull(prepared);
         var provider = providers.findById(pull.getProviderId()).orElseThrow();
@@ -5605,12 +5605,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         Instant at = Instant.now();
 
         syncCommand(prepared, pull, commenter, type, noteId, at, at);
-        assertThat(commandReplies(prepared)).isEqualTo(1);
+        assertThat(refusedCommands(prepared)).isEqualTo(1);
         webhookCommand(prepared, pull, commenter, type, noteId, at).run();
 
         assertThat(commandEvents(prepared, noteId)).hasSize(2);
         assertThat(itemReviews(prepared)).isEmpty();
-        assertThat(commandReplies(prepared)).isEqualTo(1);
+        assertThat(refusedCommands(prepared)).isEqualTo(1);
     }
 
     @ParameterizedTest
@@ -5666,7 +5666,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         Objects.requireNonNull(prepared.item().connectionId())));
         assertThat(commandEvents(prepared, noteId)).isEmpty();
         assertThat(itemReviews(prepared)).isEmpty();
-        assertThat(commandReplies(prepared)).isZero();
+        assertThat(refusedCommands(prepared)).isZero();
     }
 
     @ParameterizedTest
@@ -5694,7 +5694,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         syncCommand(prepared, pull, author, type, noteId, at, at);
         assertThat(commandEvents(prepared, noteId)).isEmpty();
         assertThat(itemReviews(prepared)).isEmpty();
-        assertThat(commandReplies(prepared)).isZero();
+        assertThat(refusedCommands(prepared)).isZero();
         webhookCommand(prepared, pull, author, type, noteId, at).run();
         assertThat(itemReviews(prepared)).hasSize(1);
     }
@@ -5740,7 +5740,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         if (!visible) {
             assertThat(commandEvents(prepared, noteId)).isEmpty();
             assertThat(itemReviews(prepared)).isEmpty();
-            assertThat(commandReplies(prepared)).isZero();
+            assertThat(refusedCommands(prepared)).isZero();
             return;
         }
         assertThat(itemReviews(prepared))
@@ -5928,11 +5928,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         }
     }
 
-    private int commandReplies(Prepared prepared) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'COMMENT'",
-                Integer.class,
-                prepared.item().workspaceId()));
+    /** The commands that started no review, as news for the work session. */
+    private static int refusedCommands(Prepared prepared) {
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        "SELECT count(*) FROM item_news WHERE workspace_id = ? AND news_id LIKE 'asked:%'",
+                        Integer.class, prepared.item().workspaceId()));
     }
 
     @Test

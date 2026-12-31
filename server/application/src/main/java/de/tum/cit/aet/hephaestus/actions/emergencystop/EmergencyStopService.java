@@ -34,7 +34,7 @@ public class EmergencyStopService implements EmergencyStop {
     private final Clock clock;
 
     /** @param revision the value that a request to release the stop names; null while no row exists */
-    record State(
+    public record State(
             boolean on, @Nullable Instant lastOn, @Nullable UUID revision) {
         String tag() {
             return revision == null ? "none" : revision.toString();
@@ -56,11 +56,15 @@ public class EmergencyStopService implements EmergencyStop {
     @Override
     @Transactional(readOnly = true)
     public @Nullable Instant lastOn() {
-        return current().lastOn();
+        return read().lastOn();
     }
 
     @Transactional(readOnly = true)
-    State current() {
+    public State current() {
+        return read();
+    }
+
+    private State read() {
         return repository
                 .find()
                 .map(row -> new State(row.isEngaged(), row.getStoppedAt(), row.getRevision()))
@@ -72,7 +76,7 @@ public class EmergencyStopService implements EmergencyStop {
      * goes on in the same transaction.
      */
     @Transactional
-    State turnOn(long actor) {
+    public State turnOn(long actor) {
         lockActingAdmin(actor);
         // The time is read behind the lock, so it is later than the start of each work that held the stop off.
         var _ = repository.lock();
@@ -83,9 +87,9 @@ public class EmergencyStopService implements EmergencyStop {
 
     /** Ends only the stop: silent mode stays on until an admin allows the sends again. */
     @Transactional
-    State turnOff(long actor, @Nullable EntityTagPrecondition precondition) {
+    public State turnOff(long actor, @Nullable EntityTagPrecondition precondition) {
         lockActingAdmin(actor);
-        var read = current();
+        var read = read();
         EntityTagPrecondition.requireExact(precondition, read.tag());
         if (read.revision() == null || repository.turnOff(read.revision()) == 0)
             throw new PreconditionFailedException();
@@ -95,7 +99,7 @@ public class EmergencyStopService implements EmergencyStop {
     private State changed(boolean on, long actor) {
         log.warn("Emergency stop {}: actor={}", on ? "ON — reviews, model calls and sends stop" : "OFF", actor);
         audit.adminAction(new AdminAction.EmergencyStopChanged(on));
-        return current();
+        return read();
     }
 
     /** The lock order of silent mode: the account of the admin before the row. */

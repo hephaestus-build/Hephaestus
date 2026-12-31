@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
@@ -193,7 +194,8 @@ public class TrialHistory {
         });
     }
 
-    public String detail(long ws, long account, UUID run, JsonNode ref) {
+    /** @param act the request of the person who reads the step. A calibration session has none. */
+    public String detail(long ws, long account, @Nullable PersonAct act, UUID run, JsonNode ref) {
         var id = ref.required("id").asString();
         authority.held(ws, run, locked -> {
             check(locked, account);
@@ -201,7 +203,9 @@ public class TrialHistory {
             if (!ref.equals(event.getEvent().at("/progress/detail"))) throw unknown();
             return locked.binding();
         });
-        var result = history.step(new RunHistory.Reader(ws, account, null, () -> true), run, id);
+        var result = act == null
+                ? history.stepForRun(new RunHistory.Reader(ws, account, null, null, () -> true), run, id)
+                : history.step(RunHistory.Reader.of(ws, act, null, () -> true), run, id);
         var value = result.value();
         if (value == null) throw unknown();
         authority.held(ws, run, locked -> check(locked, account));

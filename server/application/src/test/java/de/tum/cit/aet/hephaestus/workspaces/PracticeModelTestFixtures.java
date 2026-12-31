@@ -227,7 +227,6 @@ public class PracticeModelTestFixtures {
                     .itemKind(work.item().getKind().value())
                     .itemVersion(work.review().getItemVersion())
                     .state(ReviewItemState.LISTED)
-                    .jobId(work.job())
                     .build();
             manager.persist(frozen);
         }

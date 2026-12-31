@@ -21,4 +21,9 @@ class FabricEvidenceCopies implements EvidenceCopies {
     public Copy directory(long workspaceId) throws IOException {
         return layout.spool().directory(workspaceId);
     }
+
+    @Override
+    public int removeAbandoned() {
+        return layout.spool().reconcile();
+    }
 }

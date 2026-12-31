@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -90,21 +92,50 @@ public interface SourceOperations {
      *
      * @param tree the pinned files that complete this section, too many to copy into the evidence object. The entries
      *     are the ones among them that the change touches
+     * @param unread the linked work that the change names and that could not be read. Only staff see it. No model and no
+     *     runtime gets it, because it can say that work exists which the reader may not know. A copy of an earlier
+     *     release has none
      */
     record Section(
             String scope,
             String status,
             List<Entry> entries,
             List<String> omissions,
-            @Nullable Tree tree) {
+            @Nullable Tree tree,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Unread> unread) {
         public Section(String scope, String status, List<Entry> entries, List<String> omissions) {
             this(scope, status, entries, omissions, null);
+        }
+
+        public Section(String scope, String status, List<Entry> entries, List<String> omissions, @Nullable Tree tree) {
+            this(scope, status, entries, omissions, tree, List.of());
         }
 
         public Section {
             entries = List.copyOf(entries);
             omissions = List.copyOf(omissions);
+            unread = List.copyOf(Objects.requireNonNullElse(unread, List.of()));
         }
+
+        public Section withUnread(List<Unread> references) {
+            return new Section(scope, status, entries, omissions, tree, references);
+        }
+    }
+
+    /**
+     * Work that a change names and that could not be read.
+     *
+     * @param reference the work as the tool writes it, such as {@code owner/repo#1}
+     */
+    record Unread(String reference, UnreadReason reason) {}
+
+    /** Say {@code NOT_FOUND} only if the tool answered that. A copy that is missing in the server proves nothing. */
+    enum UnreadReason {
+        NO_ACCESS,
+        NOT_FOUND,
+        PROVIDER_ERROR,
+        /** The server keeps no copies of repositories, and the read needs one. */
+        REPOSITORIES_NOT_STORED
     }
 
     /** One immutable commit in the server's own copy of the repository. */

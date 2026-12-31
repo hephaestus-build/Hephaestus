@@ -78,6 +78,25 @@ it("lists the threads of the period, and a count opens the threads that it count
 	expect(router.state.location.search).toMatchObject({ answered: false, channel: "releases" });
 });
 
+const importing = (updatedAt?: string) =>
+	http.get("*/workspaces/acme/tools", () =>
+		HttpResponse.json([{ ...slack, importing: true, updatedAt }]),
+	);
+
+it("says that Slack still imports only until its first import ends", async () => {
+	serveSlack();
+	server.use(importing());
+	const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=slack");
+	const line = "Slack is still importing, so work can be missing.";
+	await screen.findByRole("table", { name: "Threads" }, ROUTE_RENDER_WAIT);
+	await screen.findByText(line);
+
+	// A later sync of a tool that was read in full makes no list incomplete.
+	server.use(importing("2026-12-30T09:00:00Z"));
+	void queryClient.invalidateQueries();
+	await waitFor(() => expect(screen.queryByText(line)).toBeNull());
+});
+
 it("asks only for the threads that the reader wrote in for Yours", async () => {
 	const { lists, counts } = serveSlack();
 	renderRouteAtWithRouter("/w/acme/work?view=yours&tool=slack");

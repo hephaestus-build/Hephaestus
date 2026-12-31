@@ -271,7 +271,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly(Entry.State.PLANNED, null);
         assertThat(sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
                 .isInstanceOfSatisfying(
-                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.STALE));
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_ALLOWED));
     }
 
     @Test

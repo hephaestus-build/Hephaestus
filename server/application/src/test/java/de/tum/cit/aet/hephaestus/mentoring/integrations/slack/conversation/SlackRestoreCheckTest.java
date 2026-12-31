@@ -58,7 +58,6 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     @Mock
     private SlackMessageService client;
 
-    private SlackMessageAdapter posts;
     private SlackMessageAdapter notices;
     private SlackMessageAdapter consent;
 
@@ -75,7 +74,6 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 EgressGuards.of(() -> true, () -> false),
                 mock(SlackReplyRemoval.class),
                 mock(SlackChannelActivation.class));
-        posts = content.adapter(SlackMessageAdapter.POST);
         notices = content.adapter(SlackMessageAdapter.NOTICE);
         consent = content.adapter(SlackMessageAdapter.CONSENT);
     }

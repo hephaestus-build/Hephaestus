@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -31,7 +33,7 @@ class RunPageAccessTest {
     private final UUID id = UUID.randomUUID();
     private final UUID run = UUID.randomUUID();
     private final UUID targetId = UUID.randomUUID();
-    private final RunHistory.Reader reader = new RunHistory.Reader(9, 8, id, () -> false);
+    private final RunHistory.Reader reader = RunHistory.Reader.of(9, PersonActFixture.self(8), id, () -> false);
     private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
     private final RunReaders readers = mock(RunReaders.class);
     private final ReviewRunRepository runs = mock(ReviewRunRepository.class);
@@ -78,6 +80,13 @@ class RunPageAccessTest {
     @Test
     void neverLoadsThePackageAfterLossOfAccess() {
         when(readers.require(reader, run)).thenThrow(new EntityNotFoundException("Run", "unavailable"));
+        assertThatThrownBy(() -> pages.page(reader, run)).isInstanceOf(EntityNotFoundException.class);
+        verifyNoInteractions(runs, packages);
+    }
+
+    @Test
+    void neverLoadsThePackageForAPersonWhoCannotOpenTheWorkNow() {
+        doThrow(new EntityNotFoundException("Run", "unavailable")).when(readers).requireOpen(reader, run);
         assertThatThrownBy(() -> pages.page(reader, run)).isInstanceOf(EntityNotFoundException.class);
         verifyNoInteractions(runs, packages);
     }
