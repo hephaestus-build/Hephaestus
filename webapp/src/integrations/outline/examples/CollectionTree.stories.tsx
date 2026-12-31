@@ -1,8 +1,8 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { Surface } from "@/integrations/outline/components/Surface";
 import * as d from "@/integrations/outline/foundations/day";
 import { examples } from "@/integrations/outline/foundations/examples";
-import { PartStage } from "@/integrations/outline/foundations/PartStage";
 import { CollectionTree } from "./CollectionTree";
 
 const meta = preview.meta({
@@ -10,9 +10,9 @@ const meta = preview.meta({
 	args: examples.CollectionTree,
 	decorators: [
 		(Story) => (
-			<PartStage name="CollectionTree">
+			<Surface register="native">
 				<Story />
-			</PartStage>
+			</Surface>
 		),
 	],
 });

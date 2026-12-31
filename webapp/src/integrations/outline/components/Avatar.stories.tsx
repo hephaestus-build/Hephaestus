@@ -1,6 +1,6 @@
 import preview from "#.storybook/preview";
+import { Surface } from "@/integrations/outline/components/Surface";
 import { examples } from "@/integrations/outline/foundations/examples";
-import { PartStage } from "@/integrations/outline/foundations/PartStage";
 import { Avatar } from "./Avatar";
 
 const meta = preview.meta({
@@ -8,9 +8,9 @@ const meta = preview.meta({
 	args: examples.Avatar,
 	decorators: [
 		(Story) => (
-			<PartStage name="Avatar">
+			<Surface register="native">
 				<Story />
-			</PartStage>
+			</Surface>
 		),
 	],
 });

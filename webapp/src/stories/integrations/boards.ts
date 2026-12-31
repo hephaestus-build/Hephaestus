@@ -24,18 +24,13 @@ export const tools: readonly Collection[] = [
 		load: async () => import("@/integrations/slack/foundations/Lifecycle/board"),
 	},
 	{
-		prefix: "OL",
-		name: "Outline",
-		load: async () => import("@/integrations/outline/foundations/board"),
-	},
-	{
 		prefix: "FG",
 		name: "Figma",
 		load: async () => import("@/integrations/figma/foundations/board"),
 	},
 ];
 
-/** Keep the index and navigation available while the five independent galleries load. */
+/** Keep the index and navigation available while the independent galleries load. */
 export function useBoards() {
 	const [loaded, setLoaded] = useState<Partial<Record<Prefix, Board | null>>>({});
 	useEffect(() => {

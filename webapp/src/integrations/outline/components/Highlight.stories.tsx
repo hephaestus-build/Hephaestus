@@ -1,17 +1,16 @@
 import preview from "#.storybook/preview";
+import { Surface } from "@/integrations/outline/components/Surface";
 import { examples } from "@/integrations/outline/foundations/examples";
-import { PartStage } from "@/integrations/outline/foundations/PartStage";
 import { Highlight } from "./Highlight";
-import { SearchHighlight } from "./SearchHighlight";
 
 const meta = preview.meta({
 	component: Highlight,
 	args: examples.Highlight,
 	decorators: [
 		(Story) => (
-			<PartStage name="Highlight">
+			<Surface register="native">
 				<Story />
-			</PartStage>
+			</Surface>
 		),
 	],
 });
@@ -25,11 +24,3 @@ export const Pink = meta.story({ args: { tone: "pink" } });
 export const Red = meta.story({ args: { tone: "red" } });
 
 export const Phone = meta.story({ globals: { viewport: { value: "reflow" }, theme: "dark" } });
-
-export const SearchTerm = meta.story({
-	render: () => <SearchHighlight {...examples.SearchHighlight} />,
-});
-export const SearchOnPhone = meta.story({
-	globals: { viewport: { value: "reflow" }, theme: "dark" },
-	render: () => <SearchHighlight {...examples.SearchHighlight} />,
-});

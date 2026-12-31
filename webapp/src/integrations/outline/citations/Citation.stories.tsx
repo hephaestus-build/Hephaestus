@@ -3,7 +3,6 @@ import preview from "#.storybook/preview";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import * as d from "@/integrations/outline/foundations/day";
 import { examples } from "@/integrations/outline/foundations/examples";
-import { PartStage } from "@/integrations/outline/foundations/PartStage";
 import { referenceExample } from "@/integrations/outline/foundations/reference-example";
 import { NativeEvidence } from "@/integrations/outline/items/document/Preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -12,9 +11,9 @@ const meta = preview.meta({
 	component: NativeEvidence,
 	args: examples.Evidence,
 	render: (args) => (
-		<PartStage name="Evidence">
+		<>
 			<NativeEvidence {...args} />
-		</PartStage>
+		</>
 	),
 });
 

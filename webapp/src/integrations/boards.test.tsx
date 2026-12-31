@@ -4,10 +4,9 @@ import type { Board } from "./define-integration";
 import { board as figma } from "./figma/foundations/board";
 import { board as github } from "./github/foundations/board";
 import { board as gitlab } from "./gitlab/foundations/Lifecycle/board";
-import { board as outline } from "./outline/foundations/board";
 import { board as slack } from "./slack/foundations/Lifecycle/board";
 
-const boards: Board[] = [figma, github, gitlab, outline, slack];
+const boards: Board[] = [figma, github, gitlab, slack];
 
 describe.each(boards)("$prefix examples", ({ pieces, flows }) => {
 	it("gives each example a unique address and resolves both ends of each transition", () => {
