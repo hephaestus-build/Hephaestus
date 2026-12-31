@@ -72,6 +72,13 @@ erDiagram
         TIMESTAMPTZ posted_at
     }
 
+    EmergencyStop {
+        BIGINT id PK
+        BOOLEAN engaged "NOT NULL"
+        TIMESTAMPTZ stopped_at
+        UUID revision "NOT NULL"
+    }
+
     Notice {
         BIGINT workspace_id PK,FK
         VARCHAR(48) tool PK

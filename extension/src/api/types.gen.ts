@@ -573,7 +573,12 @@ export type AiModelBrand =
 	| "Z_AI"
 	| "MOONSHOT";
 
-export type AiRefusalReason = "PERSON_ERASED" | "NO_AI" | "CHOICE_REQUIRED" | "UNAVAILABLE";
+export type AiRefusalReason =
+	| "PERSON_ERASED"
+	| "NO_AI"
+	| "CHOICE_REQUIRED"
+	| "PAUSED"
+	| "UNAVAILABLE";
 
 export type AllowPublic = {
 	allowPublic: boolean;
@@ -699,6 +704,7 @@ export type AuthEventEventType =
 	| "LOGIN_PROVIDER_UPDATED"
 	| "LOGIN_PROVIDER_DELETED"
 	| "SILENT_MODE_CHANGED"
+	| "EMERGENCY_STOP_CHANGED"
 	| "RESTORE_CHECKS_STOPPED"
 	| "RESTORE_HOLD_RAISED"
 	| "PUBLIC_ADDRESS_CONFIRMED"
@@ -2198,6 +2204,10 @@ export type ConversationLink = {
 	 */
 	itemId?: number;
 	/**
+	 * The name of that item in its tool; absent when itemId is absent
+	 */
+	itemReference?: VisibleReference;
+	/**
 	 * Whether it is about an item that the developer cannot open now, so itemId is absent
 	 */
 	itemUnavailable: boolean;
@@ -3249,6 +3259,18 @@ export type EmailTestResponse = {
 	 * the address it went to, or <code>null</code> when there was no recipient to resolve
 	 */
 	to?: string;
+};
+
+export type EmergencyStop = {
+	engaged: boolean;
+	/**
+	 * The value that a release names in If-Match
+	 */
+	etag: string;
+	/**
+	 * When an admin stopped the instance last, also after the release
+	 */
+	stoppedAt?: string;
 };
 
 export type ErasedNamespace = {
@@ -7577,18 +7599,6 @@ export type PersonalAiSettings = {
 
 export type PersonalAiState = "CHOOSE_AI" | "AI_OFF" | "CONFIRM_SCOPE" | "NOT_SET_UP" | "READY";
 
-/**
- * The goal in the signed-in account's own words, with the revision of the goal slot.
- */
-export type PersonalGoal = {
-	revision: number;
-	/**
-	 * The workspace whose private answers use the goal. Without one, no answer uses it: it was saved outside a workspace or before answers used goals, or the person left the workspace.
-	 */
-	usedIn?: UsedIn;
-	words?: string;
-};
-
 export type PersonalModelProblem = "DISABLED" | "PRICE_INCOMPLETE" | "LIMITS_UNKNOWN";
 
 export type Phase = {
@@ -7873,7 +7883,7 @@ export type PracticeFileCheck = {
  */
 export type PracticeFileCheckRequest = {
 	/**
-	 * File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow.ts and its TypeScript imports
+	 * File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow.ts
 	 */
 	files: {
 		[key: string]: string;
@@ -9975,8 +9985,6 @@ export type ReviewFeedbackOutcome = string;
 
 export type ReviewFeedbackSort = "NEWEST" | "OLDEST";
 
-export type ReviewFeedbackWriting = "WRITTEN" | "NOTHING_TO_SAY" | "FAILED";
-
 /**
  * Current problems with review operation or workspace configuration
  */
@@ -10063,10 +10071,9 @@ export type ReviewListOrder = "NEWEST" | "OLDEST";
 export type ReviewListSort = "NEWEST" | "OLDEST";
 
 /**
- * What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review and its feedback outcome.
+ * What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review.
  */
 export type ReviewLive = {
-	feedbackWriting?: ReviewFeedbackWriting;
 	/**
 	 * The practices that the reader may see. A person sees those that review their own work
 	 */
@@ -10848,6 +10855,10 @@ export type RunAttempt = {
 export type RunDetail = {
 	failure?: RunFailure;
 	state: string;
+	/**
+	 * Linked work that the read of this step could not open, for staff only. Absent if it opened everything, or if the step reads no linked work.
+	 */
+	unread?: Array<RunUnread>;
 	value?: string;
 };
 
@@ -10940,6 +10951,14 @@ export type RunTests = {
 };
 
 /**
+ * Linked work that a read could not open, such as <code>owner/repo#1</code>, and the reason.
+ */
+export type RunUnread = {
+	reason: SourceOperationsUnreadReason;
+	reference: string;
+};
+
+/**
  * Deployment-reported identity: the values the verified lock env handed this process, not an
  * observation of the container. <code>commit</code> and <code>image</code> are absent outside a lock-driven
  * deployment.
@@ -11012,15 +11031,6 @@ export type SaveOwnNote = {
 	text: string;
 };
 
-export type SavePersonalGoal = {
-	revision: number;
-	words: string;
-	/**
-	 * The workspace whose private answers may use the goal, which the person must be a member of. Without one, no answer uses the goal.
-	 */
-	workspaceSlug?: string;
-};
-
 /**
  * A draft of a practice: either the files of its folder, or an edit of a version with instructions, a definition or a workflow package
  */
@@ -11038,7 +11048,7 @@ export type SavePracticeDraftRequest = {
 	 */
 	expectedVersionId?: string;
 	/**
-	 * File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow.ts and its TypeScript imports. Without a workflow package, Hephaestus follows the instructions in practice.md
+	 * File contents by path, such as practice.md, guide.md, visual.svg, figures/<name>.svg and workflow.ts. Without workflow.ts, Hephaestus follows the instructions in practice.md
 	 */
 	files?: {
 		[key: string]: string;
@@ -11557,6 +11567,12 @@ export type SourceOccurrence = {
 	threadId?: string;
 	url?: string;
 };
+
+export type SourceOperationsUnreadReason =
+	| "NO_ACCESS"
+	| "NOT_FOUND"
+	| "PROVIDER_ERROR"
+	| "REPOSITORIES_NOT_STORED";
 
 /**
  * The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.
@@ -12711,14 +12727,6 @@ export type UsagePricingState = "PRICED" | "NO_CHARGE" | "UNPRICED";
  */
 export type UsePracticeVersionsRequest = {
 	targets: Array<PracticeTarget>;
-};
-
-/**
- * One workspace of the account, by its address and its name.
- */
-export type UsedIn = {
-	workspaceName: string;
-	workspaceSlug: string;
 };
 
 /**
@@ -18093,6 +18101,113 @@ export type AdminStopRestoreChecksResponses = {
 export type AdminStopRestoreChecksResponse =
 	AdminStopRestoreChecksResponses[keyof AdminStopRestoreChecksResponses];
 
+export type AdminReleaseEmergencyStopData = {
+	body?: never;
+	headers?: {
+		/**
+		 * ETag of the last read
+		 */
+		"If-Match"?: string;
+	};
+	path?: never;
+	query?: never;
+	url: "/admin/settings/emergency-stop";
+};
+
+export type AdminReleaseEmergencyStopErrors = {
+	/**
+	 * The supplied ETag is stale
+	 */
+	412: ProblemDetail;
+	/**
+	 * If-Match is required
+	 */
+	428: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminReleaseEmergencyStopError =
+	AdminReleaseEmergencyStopErrors[keyof AdminReleaseEmergencyStopErrors];
+
+export type AdminReleaseEmergencyStopResponses = {
+	/**
+	 * The emergency stop is off
+	 */
+	200: EmergencyStop;
+};
+
+export type AdminReleaseEmergencyStopResponse =
+	AdminReleaseEmergencyStopResponses[keyof AdminReleaseEmergencyStopResponses];
+
+export type AdminGetEmergencyStopData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/settings/emergency-stop";
+};
+
+export type AdminGetEmergencyStopErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetEmergencyStopError =
+	AdminGetEmergencyStopErrors[keyof AdminGetEmergencyStopErrors];
+
+export type AdminGetEmergencyStopResponses = {
+	/**
+	 * OK
+	 */
+	200: EmergencyStop;
+};
+
+export type AdminGetEmergencyStopResponse =
+	AdminGetEmergencyStopResponses[keyof AdminGetEmergencyStopResponses];
+
+export type AdminTurnOnEmergencyStopData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/settings/emergency-stop";
+};
+
+export type AdminTurnOnEmergencyStopErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminTurnOnEmergencyStopError =
+	AdminTurnOnEmergencyStopErrors[keyof AdminTurnOnEmergencyStopErrors];
+
+export type AdminTurnOnEmergencyStopResponses = {
+	/**
+	 * OK
+	 */
+	200: EmergencyStop;
+};
+
+export type AdminTurnOnEmergencyStopResponse =
+	AdminTurnOnEmergencyStopResponses[keyof AdminTurnOnEmergencyStopResponses];
+
 export type AdminGetOperatorStatementData = {
 	body?: never;
 	path?: never;
@@ -18422,6 +18537,10 @@ export type AdminUpdateSilentModeData = {
 };
 
 export type AdminUpdateSilentModeErrors = {
+	/**
+	 * The emergency stop is on, so silent mode cannot be turned off
+	 */
+	409: ProblemDetail;
 	/**
 	 * The supplied ETag is stale
 	 */
@@ -21275,104 +21394,6 @@ export type ConfirmPersonalAiScopeResponses = {
 
 export type ConfirmPersonalAiScopeResponse =
 	ConfirmPersonalAiScopeResponses[keyof ConfirmPersonalAiScopeResponses];
-
-export type ForgetPersonalGoalData = {
-	body?: never;
-	path?: never;
-	query: {
-		revision: number;
-	};
-	url: "/user/personal-goal";
-};
-
-export type ForgetPersonalGoalErrors = {
-	/**
-	 * The caller has not signed in recently (problem type step-up-required)
-	 */
-	403: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ForgetPersonalGoalError = ForgetPersonalGoalErrors[keyof ForgetPersonalGoalErrors];
-
-export type ForgetPersonalGoalResponses = {
-	/**
-	 * Goal forgotten
-	 */
-	200: PersonalGoal;
-};
-
-export type ForgetPersonalGoalResponse =
-	ForgetPersonalGoalResponses[keyof ForgetPersonalGoalResponses];
-
-export type GetPersonalGoalData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/user/personal-goal";
-};
-
-export type GetPersonalGoalErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPersonalGoalError = GetPersonalGoalErrors[keyof GetPersonalGoalErrors];
-
-export type GetPersonalGoalResponses = {
-	/**
-	 * OK
-	 */
-	200: PersonalGoal;
-};
-
-export type GetPersonalGoalResponse = GetPersonalGoalResponses[keyof GetPersonalGoalResponses];
-
-export type SavePersonalGoalData = {
-	body: SavePersonalGoal;
-	path?: never;
-	query?: never;
-	url: "/user/personal-goal";
-};
-
-export type SavePersonalGoalErrors = {
-	/**
-	 * The person is not a member of the named workspace
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SavePersonalGoalError = SavePersonalGoalErrors[keyof SavePersonalGoalErrors];
-
-export type SavePersonalGoalResponses = {
-	/**
-	 * Goal saved
-	 */
-	200: PersonalGoal;
-};
-
-export type SavePersonalGoalResponse = SavePersonalGoalResponses[keyof SavePersonalGoalResponses];
 
 export type GetRestoreNoticeData = {
 	body?: never;
@@ -28297,82 +28318,6 @@ export type GetMyReviewResponses = {
 };
 
 export type GetMyReviewResponse = GetMyReviewResponses[keyof GetMyReviewResponses];
-
-export type ListMyReviewCallsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		reviewId: string;
-	};
-	query: {
-		itemId: string;
-	};
-	url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls";
-};
-
-export type ListMyReviewCallsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListMyReviewCallsError = ListMyReviewCallsErrors[keyof ListMyReviewCallsErrors];
-
-export type ListMyReviewCallsResponses = {
-	/**
-	 * OK
-	 */
-	200: ReviewCalls;
-};
-
-export type ListMyReviewCallsResponse =
-	ListMyReviewCallsResponses[keyof ListMyReviewCallsResponses];
-
-export type GetMyReviewCallData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		reviewId: string;
-		callId: string;
-	};
-	query: {
-		itemId: string;
-	};
-	url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls/{callId}";
-};
-
-export type GetMyReviewCallErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetMyReviewCallError = GetMyReviewCallErrors[keyof GetMyReviewCallErrors];
-
-export type GetMyReviewCallResponses = {
-	/**
-	 * OK
-	 */
-	200: ReviewCallDetail;
-};
-
-export type GetMyReviewCallResponse = GetMyReviewCallResponses[keyof GetMyReviewCallResponses];
 
 export type ListMyRunEventsData = {
 	body?: never;

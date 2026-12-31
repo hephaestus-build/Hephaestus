@@ -1,7 +1,7 @@
-import { Volume2, VolumeX } from "lucide-react";
+import { CircleHelp, CirclePlay, OctagonX, Volume2, VolumeX } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 
-import type { SilentMode } from "@/api/types.gen";
+import type { EmergencyStop, SilentMode } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -38,40 +38,89 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { hasText } from "@/lib/text";
 
+import { ResumeDialog, StopDialog } from "./EmergencyStopDialogs";
 import { silentModeActor } from "./silent-mode-actor";
 
 const RELEASE_CONFIRM_WORD = "turn off";
 
-export interface SilentModeCardProps {
+const MODES = {
+	unknown: { label: "Unknown", Icon: CircleHelp, badge: "secondary", text: undefined },
+	live: {
+		label: "Live",
+		Icon: Volume2,
+		badge: "success",
+		text: "Reviews run, and each workspace’s delivery settings apply.",
+	},
+	silent: {
+		label: "Silent",
+		Icon: VolumeX,
+		badge: "destructive",
+		text: "Hephaestus posts nothing to GitHub, GitLab, or Slack and sends no email. Reviews continue and still count toward AI budgets. Silent mode stays on until an admin turns it off.",
+	},
+	stopped: {
+		label: "Stopped",
+		Icon: OctagonX,
+		badge: "destructive",
+		text: "No reviews run, conversations are paused, and nothing is sent. New reviews wait. Silent mode is on too. When you resume, it stays on until an admin turns it off.",
+	},
+} as const;
+
+function operatingMode(stop: EmergencyStop | undefined, silentMode: SilentMode | undefined) {
+	if (stop?.engaged === true) {
+		return "stopped";
+	}
+	if (stop === undefined || silentMode === undefined) {
+		return "unknown";
+	}
+	return silentMode.engaged ? "silent" : "live";
+}
+
+export interface OperatingModeCardProps {
 	/** Undefined when it is not read, for example because the read fails. Silent mode can be turned on without it, and not turned off. */
 	silentMode: SilentMode | undefined;
+	/** Undefined when it is not read. Hephaestus can be stopped without it, and not resumed. */
+	stop: EmergencyStop | undefined;
 	/** The account that reads the page, so that the text can say "you". */
 	readerId: string | undefined;
 	/** The first read has not answered yet. */
 	reading?: boolean;
+	/** Silent mode is changing. */
 	pending: boolean;
+	/** The emergency stop is changing. */
+	stopPending: boolean;
 	/** The state is the last known one: the latest read failed. */
 	releaseDisabled?: boolean;
 	/** Call `onSaved` when silent mode is on: the dialog closes. After a failure it stays, with the typed reason. */
 	onEngage: (reason: string | undefined, onSaved: () => void) => void;
 	/** Call `close` when silent mode is off, or when a refusal opens another dialog. Otherwise the dialog stays. */
 	onRelease: (close: () => void) => void;
+	/** Call `close` when Hephaestus is stopped. After a failure the dialog stays. */
+	onStop: (close: () => void) => void;
+	/** Call `close` when Hephaestus works again, or when a refusal opens another dialog. */
+	onResume: (close: () => void) => void;
 }
 
-export function SilentModeCard({
+export function OperatingModeCard({
 	silentMode,
+	stop,
 	readerId,
 	reading = false,
 	pending,
+	stopPending,
 	releaseDisabled = false,
 	onEngage,
 	onRelease,
-}: SilentModeCardProps) {
-	const engaged = silentMode?.engaged ?? false;
-	const actor = silentMode && silentModeActor(silentMode, readerId);
+	onStop,
+	onResume,
+}: OperatingModeCardProps) {
+	const mode = operatingMode(stop, silentMode);
+	const { label, Icon, badge, text } = MODES[mode];
+	const braked = mode === "silent" || mode === "stopped";
 	const [engageOpen, setEngageOpen] = useState(false);
 	// An admin confirms the state that they saw. When it changes, the dialog closes and they look again.
 	const [releasing, setReleasing] = useState<string>();
+	const [stopOpen, setStopOpen] = useState(false);
+	const [resuming, setResuming] = useState<string>();
 	const [reason, setReason] = useState("");
 	const [confirmWord, setConfirmWord] = useState("");
 	const [mismatch, setMismatch] = useState(false);
@@ -105,42 +154,38 @@ export function SilentModeCard({
 					className="flex items-center gap-2"
 					render={
 						<h2>
-							{engaged ? (
-								<VolumeX className="size-4 text-destructive" aria-hidden />
-							) : (
-								<Volume2 className="size-4 text-muted-foreground" aria-hidden />
-							)}
-							Silent mode
+							<Icon
+								className={braked ? "size-4 text-destructive" : "size-4 text-muted-foreground"}
+								aria-hidden
+							/>
+							Operating mode
 						</h2>
 					}
 				/>
 				<CardDescription>
-					Silent mode stops posts to GitHub, GitLab, and Slack and blocks email across all
-					workspaces. Reviews continue and still count toward AI budgets.
+					Silent mode holds back everything that Hephaestus sends. An emergency stop also ends its
+					reviews and model calls. Both apply to all workspaces.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-2">
 				<div className="flex flex-wrap items-center gap-2">
-					<SilentModeBadge engaged={silentMode?.engaged} reading={reading} />
-					{silentMode && (actor !== undefined || silentMode.changedAt) ? (
+					<Badge variant={badge}>{mode === "unknown" && reading ? "Checking…" : label}</Badge>
+					{mode === "stopped" && stop?.stoppedAt ? (
 						<span className="text-sm text-muted-foreground">
-							{engaged ? "turned on" : "last changed"}
-							{actor === undefined ? "" : ` by ${actor}`}
-							{silentMode.changedAt ? (
-								<>
-									{" "}
-									<RelativeTime value={silentMode.changedAt} />
-								</>
-							) : null}
+							stopped <RelativeTime value={stop.stoppedAt} />
 						</span>
 					) : null}
+					{mode !== "stopped" && silentMode ? (
+						<SilentModeChange silentMode={silentMode} readerId={readerId} />
+					) : null}
 				</div>
-				{engaged && hasText(silentMode?.reason) ? (
+				{text === undefined ? null : <p className="text-sm">{text}</p>}
+				{mode === "silent" && hasText(silentMode?.reason) ? (
 					<p className="text-sm text-muted-foreground">Reason: “{silentMode.reason}”</p>
 				) : null}
 			</CardContent>
 			<CardFooter className="flex-wrap gap-2">
-				{engaged && (
+				{mode === "silent" && (
 					<Button
 						pending={pending}
 						variant="outline"
@@ -151,13 +196,52 @@ export function SilentModeCard({
 						Turn off silent mode…
 					</Button>
 				)}
-				{(!engaged || releaseDisabled) && (
+				{mode === "stopped" && (
+					<Button
+						pending={stopPending}
+						variant="outline"
+						onClick={() => setResuming(stop?.etag)}
+						disabled={stopPending || releaseDisabled}
+					>
+						<CirclePlay aria-hidden />
+						Resume Hephaestus…
+					</Button>
+				)}
+				{(!braked || releaseDisabled) && (
 					<Button pending={pending} variant="destructive-outline" onClick={openEngage}>
 						<VolumeX aria-hidden />
 						Turn on silent mode…
 					</Button>
 				)}
+				{(mode !== "stopped" || releaseDisabled) && (
+					<Button
+						pending={stopPending}
+						variant="destructive-outline"
+						onClick={() => setStopOpen(true)}
+					>
+						<OctagonX aria-hidden />
+						Stop Hephaestus…
+					</Button>
+				)}
 			</CardFooter>
+
+			<StopDialog
+				open={stopOpen}
+				onOpenChange={setStopOpen}
+				pending={stopPending}
+				onConfirm={() => onStop(() => setStopOpen(false))}
+			/>
+			<ResumeDialog
+				open={mode === "stopped" && resuming !== undefined && resuming === stop?.etag}
+				onOpenChange={(open) => {
+					if (!open) {
+						setResuming(undefined);
+					}
+				}}
+				pending={stopPending}
+				unverified={releaseDisabled}
+				onConfirm={() => onResume(() => setResuming(undefined))}
+			/>
 
 			<Dialog open={engageOpen} onOpenChange={setEngageOpen}>
 				<DialogContent>
@@ -204,7 +288,7 @@ export function SilentModeCard({
 			</Dialog>
 
 			<AlertDialog
-				open={engaged && releasing !== undefined && releasing === silentMode?.etag}
+				open={mode === "silent" && releasing !== undefined && releasing === silentMode?.etag}
 				onOpenChange={(open) => {
 					if (!open) {
 						setReleasing(undefined);
@@ -269,9 +353,27 @@ export function SilentModeCard({
 	);
 }
 
-function SilentModeBadge({ engaged, reading }: { engaged: boolean | undefined; reading: boolean }) {
-	if (engaged === undefined) {
-		return <Badge variant="secondary">{reading ? "Checking…" : "Unknown"}</Badge>;
+function SilentModeChange({
+	silentMode,
+	readerId,
+}: {
+	silentMode: SilentMode;
+	readerId: string | undefined;
+}) {
+	const actor = silentModeActor(silentMode, readerId);
+	if (actor === undefined && !silentMode.changedAt) {
+		return null;
 	}
-	return engaged ? <Badge variant="destructive">On</Badge> : <Badge variant="success">Off</Badge>;
+	return (
+		<span className="text-sm text-muted-foreground">
+			{silentMode.engaged ? "silent mode turned on" : "silent mode last changed"}
+			{actor === undefined ? "" : ` by ${actor}`}
+			{silentMode.changedAt ? (
+				<>
+					{" "}
+					<RelativeTime value={silentMode.changedAt} />
+				</>
+			) : null}
+		</span>
+	);
 }

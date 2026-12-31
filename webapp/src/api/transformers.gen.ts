@@ -10,6 +10,7 @@ import type {
 	AdminCreateLoginProviderResponse,
 	AdminDeliverPersonDataResponse,
 	AdminErasePersonDataResponse,
+	AdminGetEmergencyStopResponse,
 	AdminGetLlmUsageReportResponse,
 	AdminGetPersonDataRequestResponse,
 	AdminGetPublicAddressResponse,
@@ -27,7 +28,9 @@ import type {
 	AdminListProductFeedbackResponse,
 	AdminListWorkspacesResponse,
 	AdminPreviewPersonDataResponse,
+	AdminReleaseEmergencyStopResponse,
 	AdminTriageProductFeedbackResponse,
+	AdminTurnOnEmergencyStopResponse,
 	AdminUpdateLlmConnectionResponse,
 	AdminUpdateLlmModelPriceResponse,
 	AdminUpdateLlmModelResponse,
@@ -98,7 +101,6 @@ import type {
 	GetMentoringPlanResponse,
 	GetMentoringPlanVersionResponse,
 	GetMyPersonResponse,
-	GetMyReviewCallResponse,
 	GetMyReviewResponse,
 	GetOutlineDocumentResponse,
 	GetOutlineInsightsResponse,
@@ -179,7 +181,6 @@ import type {
 	ListMentoringPlansResponse,
 	ListMentoringPlanVersionsResponse,
 	ListMyProductFeedbackResponse,
-	ListMyReviewCallsResponse,
 	ListMyReviewsResponse,
 	ListMyRunEventsResponse,
 	ListOutlineDocumentsResponse,
@@ -848,6 +849,34 @@ export const adminGetRestoreBarrierResponseTransformer = async (
 	data: any,
 ): Promise<AdminGetRestoreBarrierResponse> => {
 	data = restoreBarrierSchemaResponseTransformer(data);
+	return data;
+};
+
+const emergencyStopSchemaResponseTransformer = (data: any) => {
+	if (data.stoppedAt) {
+		data.stoppedAt = new Date(data.stoppedAt);
+	}
+	return data;
+};
+
+export const adminReleaseEmergencyStopResponseTransformer = async (
+	data: any,
+): Promise<AdminReleaseEmergencyStopResponse> => {
+	data = emergencyStopSchemaResponseTransformer(data);
+	return data;
+};
+
+export const adminGetEmergencyStopResponseTransformer = async (
+	data: any,
+): Promise<AdminGetEmergencyStopResponse> => {
+	data = emergencyStopSchemaResponseTransformer(data);
+	return data;
+};
+
+export const adminTurnOnEmergencyStopResponseTransformer = async (
+	data: any,
+): Promise<AdminTurnOnEmergencyStopResponse> => {
+	data = emergencyStopSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2292,11 +2321,33 @@ export const getConversationResponseTransformer = async (
 	return data;
 };
 
+const providerStateSchemaResponseTransformer = (data: any) => {
+	if (data.observedAt) {
+		data.observedAt = new Date(data.observedAt);
+	}
+	return data;
+};
+
+const visibleReferenceSchemaResponseTransformer = (data: any) => {
+	if (data.state) {
+		data.state = providerStateSchemaResponseTransformer(data.state);
+	}
+	return data;
+};
+
+const conversationLinkSchemaResponseTransformer = (data: any) => {
+	if (data.itemReference) {
+		data.itemReference = visibleReferenceSchemaResponseTransformer(data.itemReference);
+	}
+	return data;
+};
+
 const conversationEntrySchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	if (data.editedAt) {
 		data.editedAt = new Date(data.editedAt);
 	}
+	data.links = data.links.map((item: any) => conversationLinkSchemaResponseTransformer(item));
 	if (data.thread) {
 		data.thread = conversationThreadSummarySchemaResponseTransformer(data.thread);
 	}
@@ -3621,47 +3672,6 @@ export const getMyReviewResponseTransformer = async (data: any): Promise<GetMyRe
 	return data;
 };
 
-const reviewCallSchemaResponseTransformer = (data: any) => {
-	data.askedAt = new Date(data.askedAt);
-	if (data.endedAt) {
-		data.endedAt = new Date(data.endedAt);
-	}
-	if (data.startedAt) {
-		data.startedAt = new Date(data.startedAt);
-	}
-	return data;
-};
-
-const reviewCallsSchemaResponseTransformer = (data: any) => {
-	data.calls = data.calls.map((item: any) => reviewCallSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listMyReviewCallsResponseTransformer = async (
-	data: any,
-): Promise<ListMyReviewCallsResponse> => {
-	data = reviewCallsSchemaResponseTransformer(data);
-	return data;
-};
-
-const reviewCallDetailSchemaResponseTransformer = (data: any) => {
-	data.askedAt = new Date(data.askedAt);
-	if (data.endedAt) {
-		data.endedAt = new Date(data.endedAt);
-	}
-	if (data.startedAt) {
-		data.startedAt = new Date(data.startedAt);
-	}
-	return data;
-};
-
-export const getMyReviewCallResponseTransformer = async (
-	data: any,
-): Promise<GetMyReviewCallResponse> => {
-	data = reviewCallDetailSchemaResponseTransformer(data);
-	return data;
-};
-
 const runAttemptSchemaResponseTransformer = (data: any) => {
 	if (data.dispatchedAt) {
 		data.dispatchedAt = new Date(data.dispatchedAt);
@@ -3725,20 +3735,6 @@ export const listWorkspaceNoticesResponseTransformer = async (
 	data: any,
 ): Promise<ListWorkspaceNoticesResponse> => {
 	data = data.map((item: any) => workspaceNoticeSchemaResponseTransformer(item));
-	return data;
-};
-
-const providerStateSchemaResponseTransformer = (data: any) => {
-	if (data.observedAt) {
-		data.observedAt = new Date(data.observedAt);
-	}
-	return data;
-};
-
-const visibleReferenceSchemaResponseTransformer = (data: any) => {
-	if (data.state) {
-		data.state = providerStateSchemaResponseTransformer(data.state);
-	}
 	return data;
 };
 
@@ -5913,10 +5909,37 @@ export const getReviewResponseTransformer = async (data: any): Promise<GetReview
 	return data;
 };
 
+const reviewCallSchemaResponseTransformer = (data: any) => {
+	data.askedAt = new Date(data.askedAt);
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
+	return data;
+};
+
+const reviewCallsSchemaResponseTransformer = (data: any) => {
+	data.calls = data.calls.map((item: any) => reviewCallSchemaResponseTransformer(item));
+	return data;
+};
+
 export const listReviewCallsResponseTransformer = async (
 	data: any,
 ): Promise<ListReviewCallsResponse> => {
 	data = reviewCallsSchemaResponseTransformer(data);
+	return data;
+};
+
+const reviewCallDetailSchemaResponseTransformer = (data: any) => {
+	data.askedAt = new Date(data.askedAt);
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
 	return data;
 };
 

@@ -80,6 +80,17 @@ export const Erased = meta.story({
 	},
 });
 
+/** An instance admin stopped Hephaestus. The member can only wait, so there is no link. */
+export const Paused = meta.story({
+	args: { notice: { reason: "paused" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
+			"Hephaestus is paused",
+		);
+		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
+	},
+});
+
 export const Unavailable = meta.story({
 	args: { notice: { reason: "unavailable", choice: "CLOUD" } },
 	play: async ({ canvas }) => {
