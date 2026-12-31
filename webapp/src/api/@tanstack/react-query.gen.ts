@@ -353,14 +353,6 @@ export {
 	getActivityBySourceQueryKey,
 } from "./react-query/getActivityBySource.gen.js";
 export {
-	getActivityFacetsOptions,
-	getActivityFacetsQueryKey,
-} from "./react-query/getActivityFacets.gen.js";
-export {
-	getActivityPeopleOptions,
-	getActivityPeopleQueryKey,
-} from "./react-query/getActivityPeople.gen.js";
-export {
 	getBoardEvidenceOptions,
 	getBoardEvidenceQueryKey,
 } from "./react-query/getBoardEvidence.gen.js";
@@ -548,7 +540,6 @@ export {
 	getOutlineInsightsOptions,
 	getOutlineInsightsQueryKey,
 } from "./react-query/getOutlineInsights.gen.js";
-export { getOwnActivityOptions, getOwnActivityQueryKey } from "./react-query/getOwnActivity.gen.js";
 export {
 	getOwnActivityBySourceOptions,
 	getOwnActivityBySourceQueryKey,
@@ -718,10 +709,6 @@ export {
 	getSlackInsightsOptions,
 	getSlackInsightsQueryKey,
 } from "./react-query/getSlackInsights.gen.js";
-export {
-	getSlackReadersNoticeOptions,
-	getSlackReadersNoticeQueryKey,
-} from "./react-query/getSlackReadersNotice.gen.js";
 export { getSlackScopesOptions, getSlackScopesQueryKey } from "./react-query/getSlackScopes.gen.js";
 export { getSlackThreadOptions, getSlackThreadQueryKey } from "./react-query/getSlackThread.gen.js";
 export {
@@ -1147,29 +1134,13 @@ export {
 } from "./react-query/listRuns.gen.js";
 export { listSessionsOptions, listSessionsQueryKey } from "./react-query/listSessions.gen.js";
 export {
-	listSlackChannelCandidatesOptions,
-	listSlackChannelCandidatesQueryKey,
-} from "./react-query/listSlackChannelCandidates.gen.js";
-export {
-	listSlackChannelConsentEventsOptions,
-	listSlackChannelConsentEventsQueryKey,
-} from "./react-query/listSlackChannelConsentEvents.gen.js";
-export {
 	listSlackChannelMembersOptions,
 	listSlackChannelMembersQueryKey,
 } from "./react-query/listSlackChannelMembers.gen.js";
 export {
-	listSlackChannelsOptions,
-	listSlackChannelsQueryKey,
-} from "./react-query/listSlackChannels.gen.js";
-export {
 	listSlackMembershipsOptions,
 	listSlackMembershipsQueryKey,
 } from "./react-query/listSlackMemberships.gen.js";
-export {
-	listSlackOptOutsOptions,
-	listSlackOptOutsQueryKey,
-} from "./react-query/listSlackOptOuts.gen.js";
 export {
 	listSlackThreadMessagesInfiniteOptions,
 	listSlackThreadMessagesInfiniteQueryKey,
@@ -1230,7 +1201,6 @@ export { narrowResearchReservedDaysMutation } from "./react-query/narrowResearch
 export { openConversationMutation } from "./react-query/openConversation.gen.js";
 export { planPracticeComparisonMutation } from "./react-query/planPracticeComparison.gen.js";
 export { postConnectionReadersNoticeMutation } from "./react-query/postConnectionReadersNotice.gen.js";
-export { postSlackReadersNoticeMutation } from "./react-query/postSlackReadersNotice.gen.js";
 export { previewCatalogPracticeUpdateMutation } from "./react-query/previewCatalogPracticeUpdate.gen.js";
 export {
 	previewGroupAdoptionOptions,
@@ -1262,7 +1232,6 @@ export { refreshHostSessionMutation } from "./react-query/refreshHostSession.gen
 export { refuseHostPairingMutation } from "./react-query/refuseHostPairing.gen.js";
 export { refuseMcpConsentRequestMutation } from "./react-query/refuseMcpConsentRequest.gen.js";
 export { registerPasskeyMutation } from "./react-query/registerPasskey.gen.js";
-export { registerSlackChannelMutation } from "./react-query/registerSlackChannel.gen.js";
 export { releaseConnectionProviderResourceCleanupMutation } from "./react-query/releaseConnectionProviderResourceCleanup.gen.js";
 export { releaseOrphanProviderResourceCleanupMutation } from "./react-query/releaseOrphanProviderResourceCleanup.gen.js";
 export { releaseResearchDatasetMutation } from "./react-query/releaseResearchDataset.gen.js";
@@ -1386,7 +1355,6 @@ export { updateResearchConsentMutation } from "./react-query/updateResearchConse
 export { updateReviewBatchStatusMutation } from "./react-query/updateReviewBatchStatus.gen.js";
 export { updateReviewScheduleMutation } from "./react-query/updateReviewSchedule.gen.js";
 export { updateReviewSettingsMutation } from "./react-query/updateReviewSettings.gen.js";
-export { updateSlackChannelConsentMutation } from "./react-query/updateSlackChannelConsent.gen.js";
 export { updateSlackUserPreferencesMutation } from "./react-query/updateSlackUserPreferences.gen.js";
 export { updateStatusMutation } from "./react-query/updateStatus.gen.js";
 export { updateUserSettingsMutation } from "./react-query/updateUserSettings.gen.js";

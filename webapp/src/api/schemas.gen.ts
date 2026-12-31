@@ -402,27 +402,6 @@ export const ActivityCoverageSchema = {
 	required: ["completeRepositories", "totalRepositories"],
 } as const;
 
-export const ActivityFacetsSchema = {
-	type: "object",
-	description:
-		"The repositories and teams that workspace activity can be narrowed to: the lists the people read also carries.",
-	properties: {
-		repositories: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityRepository",
-			},
-		},
-		teams: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityTeam",
-			},
-		},
-	},
-	required: ["repositories", "teams"],
-} as const;
-
 export const ActivityHighlightsSchema = {
 	type: "object",
 	description: "Identifiers refer only to the people in the same response.",
@@ -14837,25 +14816,6 @@ export const PostReadersNoticeRequestSchema = {
 	required: ["nativeIds"],
 } as const;
 
-export const PostSlackReadersNoticeRequestSchema = {
-	type: "object",
-	description: "The channels that get the notice about who can read them",
-	properties: {
-		slackChannelIds: {
-			type: "array",
-			description: "Slack channel IDs",
-			items: {
-				type: "string",
-				maxLength: 32,
-				minLength: 1,
-			},
-			maxItems: 1000,
-			minItems: 1,
-		},
-	},
-	required: ["slackChannelIds"],
-} as const;
-
 export const PostedCardSchema = {
 	type: "object",
 	description: "The copy is on the work.",
@@ -18507,27 +18467,6 @@ export const RegisterPasskeyRequestSchema = {
 		},
 	},
 	required: ["challengeId", "credentialJson", "label"],
-} as const;
-
-export const RegisterSlackChannelRequestSchema = {
-	type: "object",
-	description: "Allow-list a Slack channel (lands in PENDING)",
-	properties: {
-		channelName: {
-			type: "string",
-			description: "Optional human-readable channel name to store alongside the id",
-			maxLength: 256,
-			minLength: 0,
-		},
-		slackChannelId: {
-			type: "string",
-			description: "Slack public/private channel id (stable C… or G… id)",
-			maxLength: 32,
-			minLength: 0,
-			pattern: "^[CG][A-Z0-9]{8,}$",
-		},
-	},
-	required: ["slackChannelId"],
 } as const;
 
 export const ReleaseChannelSchema = {
@@ -24694,38 +24633,6 @@ export const SlackChannelActionSchema = {
 	enum: ["post_readers_notice", "activate", "pause", "resume", "end"],
 } as const;
 
-export const SlackChannelCandidateSchema = {
-	type: "object",
-	description: "A Slack channel the app can offer in the workspace channel picker",
-	properties: {
-		archived: {
-			type: "boolean",
-			description: "Whether Slack reports the channel as archived",
-		},
-		channelName: {
-			type: "string",
-			description: "Current Slack channel name",
-		},
-		consentState: {
-			$ref: "#/components/schemas/SlackMonitoredChannelConsentState",
-			description: "Existing Hephaestus monitoring state, if already allow-listed",
-		},
-		member: {
-			type: "boolean",
-			description: "Whether the app bot is already a member",
-		},
-		privateChannel: {
-			type: "boolean",
-			description: "Whether this is a private channel",
-		},
-		slackChannelId: {
-			type: "string",
-			description: "Stable Slack channel id",
-		},
-	},
-	required: ["channelName", "slackChannelId"],
-} as const;
-
 export const SlackChannelConsentSchema = {
 	type: "string",
 	enum: ["pending", "activating", "active", "paused", "revoked", "failed"],
@@ -24784,11 +24691,6 @@ export const SlackChannelConsentEventSchema = {
 		"slackChannelId",
 		"toState",
 	],
-} as const;
-
-export const SlackChannelConsentTargetSchema = {
-	type: "string",
-	enum: ["ACTIVE", "PAUSED", "REVOKED"],
 } as const;
 
 export const SlackChannelMemberSchema = {
@@ -25013,99 +24915,9 @@ export const SlackMessageExtrasSchema = {
 	required: ["files", "observedAt", "reactions"],
 } as const;
 
-export const SlackMonitoredChannelSchema = {
-	type: "object",
-	description: "An allow-listed Slack channel with its consent state",
-	properties: {
-		archived: {
-			type: "boolean",
-			description: "Whether the channel is archived in Slack. A restored channel stays paused",
-		},
-		consentAnnouncedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"When the in-channel consent announcement was posted (stamped on first activation)",
-		},
-		consentState: {
-			$ref: "#/components/schemas/SlackMonitoredChannelConsentState",
-			description: "Current per-channel consent lifecycle state",
-		},
-		createdAt: {
-			type: "string",
-			format: "date-time",
-			description: "When the channel was first discovered / allow-listed",
-		},
-		id: {
-			type: "string",
-			description: "Internal allow-list row id",
-			pattern: "^[1-9][0-9]*$",
-		},
-		pauseReason: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/SlackMonitoredChannelPauseReason",
-					description:
-						"Why a paused channel is paused. Null in another state, and for a pause from before reasons were recorded, which an admin ends like every pause",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"Why a paused channel is paused. Null in another state, and for a pause from before reasons were recorded, which an admin ends like every pause",
-		},
-		readersNotice: {
-			$ref: "#/components/schemas/SlackMonitoredChannelReadersNotice",
-			description:
-				"Whether the channel was told that everyone who can open it can read its threads",
-		},
-		readersNoticeAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"When that notice was posted. Before that, only people who wrote in a thread can read it.",
-		},
-		reference: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-		slackChannelId: {
-			type: "string",
-			description: "Slack channel id (stable C…/G… id; the natural key)",
-		},
-		slackTeamId: {
-			type: "string",
-			description: "ID of the Slack workspace that the channel belongs to",
-		},
-	},
-	required: [
-		"archived",
-		"consentAnnouncedAt",
-		"consentState",
-		"createdAt",
-		"id",
-		"pauseReason",
-		"readersNotice",
-		"readersNoticeAt",
-		"reference",
-		"slackChannelId",
-		"slackTeamId",
-	],
-} as const;
-
 export const SlackMonitoredChannelConsentStateSchema = {
 	type: "string",
 	enum: ["PENDING", "ACTIVATING", "ACTIVE", "FAILED", "PAUSED", "REVOKED"],
-} as const;
-
-export const SlackMonitoredChannelPauseReasonSchema = {
-	type: "string",
-	enum: ["ADMIN", "ARCHIVED", "APP_REMOVED", "NOT_FOUND"],
-} as const;
-
-export const SlackMonitoredChannelReadersNoticeSchema = {
-	type: "string",
-	enum: ["NOT_POSTED", "POSTING", "POSTED", "FAILED"],
 } as const;
 
 export const SlackOptOutSchema = {
@@ -27191,24 +27003,6 @@ export const UpdateSilentModeRequestSchema = {
 		},
 	},
 	required: ["engaged"],
-} as const;
-
-export const UpdateSlackChannelConsentRequestSchema = {
-	type: "object",
-	description: "Transition a Slack channel to a target consent state",
-	properties: {
-		consentState: {
-			$ref: "#/components/schemas/SlackChannelConsentTarget",
-			description: "Target consent state",
-		},
-		reason: {
-			type: "string",
-			description: "Optional free-text reason recorded in the immutable audit trail",
-			maxLength: 2000,
-			minLength: 0,
-		},
-	},
-	required: ["consentState"],
 } as const;
 
 export const UpdateSlackUserPreferencesRequestSchema = {
