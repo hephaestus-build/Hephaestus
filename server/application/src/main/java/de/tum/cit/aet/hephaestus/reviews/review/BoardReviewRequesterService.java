@@ -32,6 +32,12 @@ class BoardReviewRequesterService implements BoardReviewRequesters {
 
     @Override
     @Transactional(readOnly = true)
+    public List<UUID> ofBoard(long workspaceId, long itemId) {
+        return reviews.findOfBoard(workspaceId, itemId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     @WorkspaceAgnostic("A person's export and erasure span workspaces")
     public List<UUID> reviewsOf(long accountId) {
         return reviews.findBoardReviewsOf(accountId);

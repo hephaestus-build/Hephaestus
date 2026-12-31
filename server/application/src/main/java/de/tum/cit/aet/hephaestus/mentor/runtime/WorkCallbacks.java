@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import java.time.Clock;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,7 +21,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * What the session of one work item asks of Java. It acts for nobody: it goes on while the workspace is active and has
- * its practices on, with the model of the reviews. What it may read of the item and its people, the database decides at
+ * its practices on, with the model of the reviews. Only the session of a board goes on for the person who asked for the
+ * review of the board, and with that person's choice of a model. What it may read of the item and its people, the database decides at
  * each call.
  */
 @Component
@@ -29,12 +31,14 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @RequiredArgsConstructor
 class WorkCallbacks implements SessionCallbacks {
     private static final String OWNER = "session:";
+    private static final String KIND = "work:";
 
     private final Members members;
     private final Clock clock;
     private final SessionModel models;
     private final SessionCalls calls;
     private final AnotherLook reviews;
+    private final BoardFeedbackDesk boards;
     private final TransactionTemplate transactions;
 
     @Override
@@ -42,33 +46,53 @@ class WorkCallbacks implements SessionCallbacks {
         return "work";
     }
 
-    private ServingAnswer.Go hold(long workspace) {
-        var answer = members.mayServeHeld(
-                new Members.Work(workspace, new Members.Nobody(), ServingUse.STARTED_REVIEW, clock.instant()));
+    /** @param requester whom a board is reviewed for; null for every other item */
+    private record Held(@Nullable Long requester, ServingAnswer.Go go) {}
+
+    private Held hold(long workspace, String session) {
+        var asked = boards.requester(workspace, Long.parseLong(session.substring(KIND.length())))
+                .orElse(null);
+        Long requester = asked == null ? null : asked.accountId();
+        if (asked != null && (requester == null || !asked.current())) throw new SecurityException();
+        var audience = requester == null ? new Members.Nobody() : new Members.Board(requester);
+        var answer =
+                members.mayServeHeld(new Members.Work(workspace, audience, ServingUse.STARTED_REVIEW, clock.instant()));
         if (answer instanceof ServingAnswer.Wait) throw new IllegalStateException("The workspace is busy or paused");
         if (!(answer instanceof ServingAnswer.Go go)) throw new SecurityException();
-        return go;
+        return new Held(requester, go);
     }
 
-    private ModelRoute route(long workspace, ServingAnswer.Go go) {
-        return models.route(workspace, RunModelUse.PRACTICE_REVIEW, null, go.models());
+    private ModelRoute route(long workspace, Held held) {
+        return models.route(
+                workspace,
+                RunModelUse.PRACTICE_REVIEW,
+                held.requester(),
+                held.go().models());
     }
 
     @Override
     @Transactional
     public JsonNode pay(Binding b, String op, Function<ModelRoute, JsonNode> charge) {
-        return charge.apply(route(b.workspace(), hold(b.workspace())));
+        return charge.apply(route(b.workspace(), hold(b.workspace(), session(b))));
     }
 
     @Override
     public JsonNode invoke(Binding b, String op, JsonNode body) {
         long workspace = b.workspace();
-        String session = b.owner().substring(OWNER.length());
+        String session = session(b);
         if (op.equals("review")) return review(workspace, session, body);
         return calls.invoke(
-                new SessionCalls.Caller(workspace, session, () -> hold(workspace), go -> route(workspace, go)),
+                new SessionCalls.Caller(
+                        workspace,
+                        session,
+                        () -> hold(workspace, session).go(),
+                        _ -> route(workspace, hold(workspace, session))),
                 op,
                 body);
+    }
+
+    private static String session(Binding b) {
+        return b.owner().substring(OWNER.length());
     }
 
     /** Only the address of the session names its item. */
@@ -89,7 +113,7 @@ class WorkCallbacks implements SessionCallbacks {
                 SessionCalls.text(cause, first ? "id" : "root"));
         // The review checks the workspace again when it is recorded. The provider can answer slowly, so no transaction
         // stays open meanwhile.
-        transactions.executeWithoutResult(status -> hold(workspace));
+        transactions.executeWithoutResult(status -> hold(workspace, session));
         var answer = JsonNodeFactory.instance.objectNode();
         return switch (reviews.request(look)) {
             case AnotherLook.Answer.Asked asked ->

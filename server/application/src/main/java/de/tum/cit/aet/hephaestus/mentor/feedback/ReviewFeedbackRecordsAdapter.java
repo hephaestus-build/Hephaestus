@@ -3,12 +3,14 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import java.util.List;
@@ -16,7 +18,6 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,7 +39,8 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
     private final ReviewProducerPin producers;
     private final FeedbackOutcomes outcomes;
     private final CommandAnswers answers;
-    private final ApplicationEventPublisher events;
+    private final ReviewSnapshotQuery reviews;
+    private final ItemPlans plans;
 
     /**
      * The feedback rows of these drafts are stored, each in its own state. The caller holds the review. A person's
@@ -78,12 +80,15 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
         // Also when every record is there already: feedback that was withheld during the review waits for its end.
         answers.decidedOnWork(workspace, review);
         if (end.forBoard()) {
-            // The writer of board feedback ends its own record, also when the review did not complete.
-            if (producers.boardPinned(workspace, review)) {
-                var opened =
-                        write(workspace, review, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.OPEN, null);
-                if (opened != null && opened.getChanged())
-                    events.publishEvent(new BoardFeedbackDue(workspace, review, 1));
+            // The work session of the board ends the record, also when the review did not complete. The results of a
+            // board
+            // name no person, so its plan has no entry of them.
+            var board = producers.boardPinned(workspace, review)
+                    ? reviews.audienceFacts(workspace, review).orElse(null)
+                    : null;
+            if (board != null) {
+                write(workspace, review, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.OPEN, null);
+                plans.reviewCompleted(workspace, board.item().itemId(), "board:" + review, "", List.of());
             } else
                 write(
                         workspace,
