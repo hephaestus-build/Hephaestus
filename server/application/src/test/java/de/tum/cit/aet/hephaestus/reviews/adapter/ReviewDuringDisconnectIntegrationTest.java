@@ -15,8 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
@@ -30,16 +28,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Duration;
@@ -67,13 +61,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
     private ReviewAdmissionData admissions;
 
     @Autowired
-    private ReviewJobRepository jobRows;
-
-    @Autowired
-    private AgentRuns agentRuns;
-
-    @Autowired
-    private ReviewRuntimeRepository runtimeRows;
+    private RunStatistics statistics;
 
     @Autowired
     private ConnectionLifecycle lifecycle;
@@ -110,19 +98,8 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         when(custody.find(anyLong(), anyList()))
                 .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
         // The runtime answers from the rows, as in production.
-        var rows = new ReviewRuntimeQueryAdapter(
-                mock(RunStatistics.class),
-                jobRows,
-                runtimeRows,
-                agentRuns,
-                mock(RunModelUsage.class),
-                mock(ReviewTimingFactsQuery.class));
-        when(runtime.runtime(anyLong(), any()))
-                .thenAnswer(call -> rows.runtime(call.getArgument(0), call.getArgument(1)));
         when(runtime.activeJobIds(anyLong(), any()))
-                .thenAnswer(call -> rows.activeJobIds(call.getArgument(0), call.getArgument(1)));
-        when(runtime.unsettledJobIds(anyLong(), any()))
-                .thenAnswer(call -> rows.unsettledJobIds(call.getArgument(0), call.getArgument(1)));
+                .thenAnswer(call -> statistics.activeRunsOf(call.getArgument(0), call.getArgument(1)));
     }
 
     @ParameterizedTest

@@ -73,7 +73,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -82,14 +81,12 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -265,19 +262,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         admissions.running(p, attempt);
         when(runtime.activeJobIds(p.review().getWorkspaceId(), p.review().getId()))
                 .thenReturn(Set.of(p.jobId()));
-        when(runtime.unsettledJobIds(p.review().getWorkspaceId(), p.review().getId()))
-                .thenReturn(Set.of());
-        when(runtime.runtime(p.review().getWorkspaceId(), p.review().getId()))
-                .thenReturn(Optional.of(new ReviewRuntimeSnapshot(List.of(new ReviewJobSnapshot(
-                        p.jobId(),
-                        ReviewJobStatus.RUNNING,
-                        attempt,
-                        ProcessingStatus.PENDING,
-                        Instant.now(),
-                        Instant.now(),
-                        null,
-                        null,
-                        "test-trace")))));
     }
 
     @Autowired
@@ -1214,18 +1198,11 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @Test
-    void shouldWaitForTerminalProcessingBeforeClosingACancelledReview() {
+    void shouldWaitForTheOpenRunBeforeClosingACancelledReview() {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         long workspaceId = scenario.workspace().getId();
         UUID reviewId = pending.review().getId();
-        RuntimeJobTestData.updateJobs(
-                jdbcTemplate,
-                "UPDATE review_job SET status='FAILED',processing_status='PENDING',started_at=now(),completed_at=now()"
-                        + " WHERE workspace_id=? AND id=?",
-                workspaceId,
-                pending.jobId());
-        when(runtime.activeJobIds(workspaceId, reviewId)).thenReturn(Set.of());
-        when(runtime.unsettledJobIds(workspaceId, reviewId)).thenReturn(Set.of(pending.jobId()));
+        when(runtime.activeJobIds(workspaceId, reviewId)).thenReturn(Set.of(UUID.randomUUID()));
         var completion = new ReviewCompletion(
                 ReviewStatus.COMPLETE,
                 null,
@@ -1238,11 +1215,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(reviews.findById(reviewId).orElseThrow().getCompletedAt()).isNull();
         assertThat(reviews.findById(reviewId).orElseThrow().getStatus()).isEqualTo(ReviewStatus.RUNNING);
 
-        jdbc.sql("UPDATE review_job SET processing_status='DONE' WHERE workspace_id=:ws AND id=:id")
-                .param("ws", workspaceId)
-                .param("id", pending.jobId())
-                .update();
-        when(runtime.unsettledJobIds(workspaceId, reviewId)).thenReturn(Set.of());
+        when(runtime.activeJobIds(workspaceId, reviewId)).thenReturn(Set.of());
         service.complete(workspaceId, reviewId, completion);
         assertThat(reviews.findById(reviewId).orElseThrow().getStatus()).isEqualTo(ReviewStatus.CANCELLED);
         assertThat(reviews.findById(reviewId).orElseThrow().getCompletedAt()).isEqualTo(completion.completedAt());
@@ -2488,9 +2461,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         pending.jobId()))
                 .hasSize(1);
         when(runtime.activeJobIds(scenario.workspace().getId(), pending.review().getId()))
-                .thenReturn(Set.of());
-        when(runtime.unsettledJobIds(
-                        scenario.workspace().getId(), pending.review().getId()))
                 .thenReturn(Set.of());
     }
 

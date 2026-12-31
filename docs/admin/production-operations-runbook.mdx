@@ -322,7 +322,6 @@ A successful retry also reads the channel's earlier messages, back to the messag
 
 | `guard` in `Blocked workspace purge` | Action |
 | --- | --- |
-| `ReviewJobWorkspacePurgeGuard` | Check for queued or active reviews and for feedback that still waits for delivery. Wait for them to finish. |
 | `SyncJobWorkspacePurgeGuard` | Check for pending or active jobs in `sync_job` for this workspace. Wait for the sync to stop. |
 | `ResearchDisclosureWorkspacePurge` | After the researchers delete or anonymize every copy, ask an instance admin to [close the dataset](./research-program#close-a-dataset). |
 | `UnresolvedCopyPurgeGuard` | For an answer in a conversation, wait for its receipt. For a comment, Hephaestus checks the work automatically. This can take more than one hour. While the workspace waits for erasure, it is suspended and **Check delivery** is unavailable. If the write stays unresolved, report the workspace ID to the maintainers. |
