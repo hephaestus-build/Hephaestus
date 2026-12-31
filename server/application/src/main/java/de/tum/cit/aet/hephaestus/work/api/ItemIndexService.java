@@ -171,11 +171,11 @@ public class ItemIndexService {
     /** Work under an import is read through the connections of the import. */
     public ItemRef upsert(ItemRegistration registration) {
         Long parentId = registration.parentId();
-        if (parentId == null) return register(registration, null);
+        if (parentId == null) return ref(register(registration, null));
         var parent = repository
                 .findByIdAndWorkspaceId(parentId, registration.workspaceId())
                 .orElseThrow(() -> new IllegalArgumentException("Parent item does not belong to the workspace"));
-        return register(registration, parent.getSourceTool());
+        return ref(register(registration, parent.getSourceTool()));
     }
 
     /**
@@ -189,22 +189,14 @@ public class ItemIndexService {
                 .findForSync(registration.workspaceId(), connectionId)
                 .orElseThrow(() -> new IllegalArgumentException("Connection does not belong to the workspace"));
         var item = register(registration, source.kind().name());
-        var stored = repository
-                .findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
-                .orElseThrow();
-        return stored.getRemovedAt() == null ? connected(stored, connectionId) : item;
+        return item.getRemovedAt() == null ? reconnect(ref(item), connectionId) : ref(item);
     }
 
     /** The connection reads this import again. If it had ended, it comes back with the work under it. */
     public ItemRef reconnect(ItemRef root, long connectionId) {
-        return connected(
-                repository
-                        .findByIdAndWorkspaceId(root.itemId(), root.workspaceId())
-                        .orElseThrow(),
-                connectionId);
-    }
-
-    private ItemRef connected(Item item, long connectionId) {
+        var item = repository
+                .findByIdAndWorkspaceId(root.itemId(), root.workspaceId())
+                .orElseThrow();
         if (repository.connect(item.getWorkspaceId(), item.getId(), connectionId)) {
             repository.refresh(item.getWorkspaceId(), item.getId());
             entities.refresh(item);
@@ -227,7 +219,7 @@ public class ItemIndexService {
         return ended;
     }
 
-    private ItemRef register(ItemRegistration registration, @Nullable String sourceTool) {
+    private Item register(ItemRegistration registration, @Nullable String sourceTool) {
         Long parentId = registration.parentId();
         boolean added = repository.insertIfAbsent(registration, sourceTool, clock.instant()) == 1;
         Item item = repository
@@ -239,7 +231,7 @@ public class ItemIndexService {
                 || !Objects.equals(item.getParentId(), parentId))
             throw new IllegalArgumentException("Item identity and parent are immutable");
         if (added) repository.refresh(registration.workspaceId(), item.getId());
-        return ref(item);
+        return item;
     }
 
     /** Holds the workspace item lock until the caller transaction ends. Requires an active transaction. */
