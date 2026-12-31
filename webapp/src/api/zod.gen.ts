@@ -377,6 +377,22 @@ export const zAutomation = z.object({
 });
 
 /**
+ * A channel that an admin can include
+ */
+export const zAvailableChannel = z.object({
+	name: z.string(),
+	nativeId: z.string(),
+	privateChannel: z.boolean(),
+});
+
+/**
+ * The channels that a Slack connection can read and does not include
+ */
+export const zAvailableChannels = z.object({
+	channels: z.array(zAvailableChannel),
+});
+
+/**
  * A collection that an admin can include
  */
 export const zAvailableCollection = z.object({
@@ -520,6 +536,25 @@ export const zCatalogGroupUpdate = z.object({
 		.gte(0)
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.nullable(),
+});
+
+/**
+ * What the end of a channel removes and keeps
+ */
+export const zChannelEnding = z.object({
+	keeps: z.array(z.string()),
+	removes: z.array(z.string()),
+});
+
+/**
+ * One channel to include
+ */
+export const zChannelToInclude = z.object({
+	nativeId: z
+		.string()
+		.min(0)
+		.max(32)
+		.regex(/^[CG][A-Z0-9]{8,}$/),
 });
 
 export const zCheckState = z.enum([
@@ -762,6 +797,8 @@ export const zConnectOutlineRequest = z.object({
 export const zConnectSlackRequest = z.object({
 	kind: z.enum(["SLACK"]),
 });
+
+export const zConnectionChannelConsentTarget = z.enum(["active", "paused"]);
 
 export const zConnectionHealth = z.enum(["HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"]);
 
@@ -2239,6 +2276,13 @@ export const zInapplicabilityWarrant = z.object({
 });
 
 /**
+ * The channels to include in what a Slack connection reads
+ */
+export const zIncludeChannelsRequest = z.object({
+	channels: z.array(zChannelToInclude).min(1).max(20),
+});
+
+/**
  * The collections to include in what an Outline connection reads
  */
 export const zIncludeCollectionsRequest = z.object({
@@ -3661,6 +3705,13 @@ export const zMentoringPlanPreview = z.object({
 	problems: z.array(zMentoringPlanProblem),
 	revision: z.int(),
 	timelines: z.array(zPlanPreviewTimeline),
+});
+
+/**
+ * The channels that get the notice about who can read them
+ */
+export const zPostReadersNoticeRequest = z.object({
+	nativeIds: z.array(z.string().min(1).max(32)).min(1).max(1000),
 });
 
 /**
@@ -6194,7 +6245,28 @@ export const zSilentMode = z.object({
 	reason: z.string().optional(),
 });
 
+export const zSlackChannelAction = z.enum([
+	"post_readers_notice",
+	"activate",
+	"pause",
+	"resume",
+	"end",
+]);
+
+export const zSlackChannelConsent = z.enum([
+	"pending",
+	"activating",
+	"active",
+	"paused",
+	"revoked",
+	"failed",
+]);
+
 export const zSlackChannelConsentTarget = z.enum(["ACTIVE", "PAUSED", "REVOKED"]);
+
+export const zSlackChannelPauseReason = z.enum(["admin", "archived", "app_removed", "not_found"]);
+
+export const zSlackChannelReading = z.enum(["waiting", "importing", "reading", "paused", "failed"]);
 
 export const zSlackMonitoredChannelConsentState = z.enum([
 	"PENDING",
@@ -6273,6 +6345,58 @@ export const zSlackPersonalContext = z.object({
  */
 export const zSlackReadersNotice = z.object({
 	paragraphs: z.array(z.string()),
+});
+
+export const zSlackReadersNoticeState = z.enum(["not_posted", "posting", "posted", "failed"]);
+
+/**
+ * A channel that a Slack connection includes, also one that is paused or waits for consent
+ */
+export const zConnectionChannel = z.object({
+	archived: z.boolean(),
+	can: z.array(zSlackChannelAction),
+	channelId: z.string(),
+	consent: zSlackChannelConsent,
+	name: z.string(),
+	nativeId: z.string(),
+	pauseReason: zSlackChannelPauseReason.optional(),
+	readersNotice: zSlackReadersNoticeState,
+	readersNoticeAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	reason: z.string().optional(),
+	state: zSlackChannelReading,
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	version: z.string(),
+});
+
+/**
+ * One channel of a Slack connection, and what its end does
+ */
+export const zConnectionChannelDetail = z.object({
+	channel: zConnectionChannel,
+	ending: zChannelEnding,
+});
+
+/**
+ * The channels that a Slack connection includes
+ */
+export const zConnectionChannelList = z.object({
+	channels: z.array(zConnectionChannel),
+});
+
+/**
+ * One channel of the request, included or refused
+ */
+export const zIncludedChannel = z.object({
+	channel: zConnectionChannel.optional(),
+	nativeId: z.string(),
+	refusal: z.string().optional(),
+});
+
+/**
+ * What happened to each channel of a request to include some, in the order of the request
+ */
+export const zIncludedChannels = z.object({
+	results: z.array(zIncludedChannel),
 });
 
 /**
@@ -6976,6 +7100,14 @@ export const zUpdateAccountStatusRequestTargetStatus = z.enum(["ACTIVE", "BLOCKE
  */
 export const zUpdateAccountStatusRequest = z.object({
 	status: zUpdateAccountStatusRequestTargetStatus,
+});
+
+/**
+ * Activate, pause or resume a channel
+ */
+export const zUpdateConnectionChannelRequest = z.object({
+	consent: zConnectionChannelConsentTarget,
+	reason: z.string().min(0).max(2000).optional(),
 });
 
 /**
