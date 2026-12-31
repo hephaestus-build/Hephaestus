@@ -53,7 +53,7 @@ function onProblem(asked: string, { results }: View, person: string): Call | und
 		return (
 			[
 				look,
-				call("take", { item: "pr1", entries: ["p1|7|private"] }),
+				call("take", { item: "item:pr1", entries: ["p1|7|private"] }),
 				call("note", {
 					id: "retry",
 					text: "In an earlier pull request Maya asked about a retry without a limit on her own.",
