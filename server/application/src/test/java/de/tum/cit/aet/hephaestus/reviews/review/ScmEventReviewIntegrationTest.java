@@ -4005,10 +4005,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         for (int number = 2; number <= 6; number++) addPractice(prepared, number);
         var six = admissionStatements(prepared, 6);
 
-        // Each further practice adds only its own rows: the scope, the members and the item's people are read once.
+        // One statement writes or reads the rows of every practice, however many it names.
         var more = new ArrayList<>(six);
         one.forEach(more::remove);
-        assertThat(more).hasSizeLessThanOrEqualTo(5 * 2);
+        assertThat(more).isEmpty();
     }
 
     /** The statements of one manual review request of the item, cancelled so that the item can be requested again. */
@@ -4029,7 +4029,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isEqualTo(practices);
         assertThat(service.cancel(workspace, measured.value())).isTrue();
         outsideRequestCooldown(workspace, measured.value());
-        return measured.sql();
+        return measured.sql().stream()
+                .map(sql -> sql.replaceAll("(?i) in \\(\\?(,\\?)*\\)", " in (?)"))
+                .toList();
     }
 
     private void outsideRequestCooldown(long workspaceId, UUID reviewId) {

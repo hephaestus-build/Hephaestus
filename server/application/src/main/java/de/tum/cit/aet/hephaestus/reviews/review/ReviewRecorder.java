@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.util.LinkedHashSet;
 import java.util.Objects;
@@ -35,8 +36,10 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 class ReviewRecorder {
     private final ReviewRepository reviews;
-    private final ReviewPracticeRepository assignments;
     private final ReviewItemRepository memberships;
+    /** The rows of a new review carry their own keys, so a repository would first look for each one. */
+    private final EntityManager entities;
+
     private final Clock clock;
     private final ReviewClosure closure;
     private final ApplicationEventPublisher events;
@@ -108,7 +111,7 @@ class ReviewRecorder {
             var version = selected.version();
             var definedAbout = version.definition().path("about");
             var about = definedAbout.isString() ? AboutRole.valueOf(definedAbout.stringValue()) : null;
-            var assignment = assignments.save(ReviewPractice.builder()
+            var assignment = ReviewPractice.builder()
                     .reviewId(review.getId())
                     .workspaceId(request.workspaceId())
                     .practiceId(practice.id())
@@ -116,10 +119,11 @@ class ReviewRecorder {
                     .about(about)
                     .captureDecision(selected.reason() == null ? queuedSources : null)
                     .method(Objects.requireNonNull(plan.methods().get(practice.id())))
-                    .build());
+                    .build();
+            entities.persist(assignment);
             if (about != null) for (long account : selected.roles()) people.add(new Holder(about, account));
             var reason = selected.reason();
-            memberships.save(ReviewItem.builder()
+            entities.persist(ReviewItem.builder()
                     .workspaceId(request.workspaceId())
                     .reviewId(review.getId())
                     .practiceId(practice.id())
