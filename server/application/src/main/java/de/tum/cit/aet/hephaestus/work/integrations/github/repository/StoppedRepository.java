@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.workspace;
+package de.tum.cit.aet.hephaestus.work.integrations.github.repository;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -13,10 +13,11 @@ import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A repository that the workspace stopped on one connection. The stop outlives the mirror. {@link WorkspaceStoppedRepositories} is the only reader and writer.
+ * A repository that the workspace stopped on one connection. The stop outlives the mirror. Only an upgrade
+ * writes one, and {@link GitHubStoppedRepositories} is the only reader.
  */
 @Entity
-@Table(name = "stopped_repository")
+@Table(schema = "github", name = "stopped_repository")
 @Getter
 @NoArgsConstructor
 class StoppedRepository {

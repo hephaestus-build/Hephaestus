@@ -85,7 +85,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
-import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -1540,7 +1539,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     private List<Long> stoppedIds(Workspace workspace) {
         return stops.find(workspace.getId()).orElseThrow().stops().stream()
-                .map(StoppedRepositories.Stop::nativeId)
+                .map(ActiveGitLabStops.Stop::nativeId)
                 .toList();
     }
 

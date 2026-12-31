@@ -1,8 +1,6 @@
-package de.tum.cit.aet.hephaestus.work.workspace;
+package de.tum.cit.aet.hephaestus.work.integrations.github.repository;
 
-import java.util.List;
-import java.util.UUID;
-import org.jspecify.annotations.Nullable;
+import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -12,22 +10,15 @@ import org.springframework.stereotype.Repository;
 /** The transaction must have bound the workspace, or row security hides every row and refuses every write. */
 @Repository
 interface StoppedRepositoryRepository extends JpaRepository<StoppedRepository, Long> {
-    record StoppedRow(long nativeId, @Nullable UUID receipt) {}
-
     @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.work.workspace.StoppedRepositoryRepository$StoppedRow(
-                s.nativeId, CASE WHEN s.connectionId IS NULL THEN NULL ELSE s.receipt END)
-            FROM StoppedRepository s WHERE s.workspaceId = :workspaceId AND s.providerId = :providerId
-                AND s.included = false
+            SELECT s.nativeId FROM StoppedRepository s
+            WHERE s.workspaceId = :workspaceId AND s.included = false
                 AND (s.connectionId = :connectionId OR (s.connectionId IS NULL AND NOT EXISTS (
                     SELECT 1 FROM StoppedRepository choice
                     WHERE choice.workspaceId = s.workspaceId AND choice.providerId = s.providerId
                       AND choice.nativeId = s.nativeId AND choice.connectionId = :connectionId)))
             """)
-    List<StoppedRow> findStopped(
-            @Param("workspaceId") long workspaceId,
-            @Param("providerId") long providerId,
-            @Param("connectionId") long connectionId);
+    Set<Long> findStopped(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     @Modifying
     @Query("DELETE FROM StoppedRepository s WHERE s.workspaceId = :workspaceId")

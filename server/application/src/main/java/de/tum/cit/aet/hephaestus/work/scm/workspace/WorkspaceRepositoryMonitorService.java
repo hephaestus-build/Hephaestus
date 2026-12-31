@@ -502,11 +502,7 @@ public class WorkspaceRepositoryMonitorService {
 
     // An upgrade can leave an exclusion even when the original monitor had no provable owner.
     private Set<Long> stoppedInstallationRepositories(long workspaceId, long connectionId) {
-        return stoppedRepositories
-                .stopped(workspaceId, connectionId, IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
-                .stream()
-                .map(StoppedRepositories.Stop::nativeId)
-                .collect(Collectors.toSet());
+        return stoppedRepositories.stopped(workspaceId, connectionId);
     }
 
     private void reconcileInstallationRepositories(
