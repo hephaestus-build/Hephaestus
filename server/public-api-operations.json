@@ -2370,14 +2370,17 @@
 	},
 	{
 		"operation": "GET /admin/settings/emergency-stop",
-		"access": "internal"
+		"access": "public",
+		"callers": ["operator"]
 	},
 	{
 		"operation": "PUT /admin/settings/emergency-stop",
-		"access": "internal"
+		"access": "public",
+		"callers": ["operator"]
 	},
 	{
 		"operation": "DELETE /admin/settings/emergency-stop",
-		"access": "internal"
+		"access": "public",
+		"callers": ["operator"]
 	}
 ]
