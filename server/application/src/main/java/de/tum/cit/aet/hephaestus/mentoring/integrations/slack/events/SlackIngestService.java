@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
@@ -233,7 +234,8 @@ public class SlackIngestService {
      * {@code previous_message.ts}) — NOT the tombstone event's own {@code ts}.
      */
     @Transactional
-    public void tombstoneMessage(String teamId, String channelId, String deletedTs, EventSteps attempt) {
+    public void tombstoneMessage(String teamId, String channelId, Deletion message, EventSteps attempt) {
+        String deletedTs = message.ts();
         if (!conversationIngestEnabled || channelId.isEmpty() || deletedTs.isEmpty()) {
             return;
         }
@@ -262,34 +264,66 @@ public class SlackIngestService {
         if (attempt.claim("slack.message.end-waiting")) channelErasure.endWaiting(workspaceId, channelId, deletedTs);
         if (attempt.claim("slack.message.delete")) {
             messageRepository.tombstone(workspaceId, teamId, channelId, deletedTs, Instant.now());
-            logChange(workspaceId, teamId, channelId, deletedTs, MessageChange.DELETED);
+            logDeletion(workspaceId, teamId, channelId, message);
         }
     }
 
-    /**
-     * An erasure recovery manifest lists each edit and deletion after its recovery point, by the stored row: a restore
-     * brings back the old words. Logged only after commit, by ids alone.
-     */
-    private void logChange(long workspaceId, String teamId, String channelId, String ts, MessageChange change) {
-        messageRepository.findIdOf(workspaceId, teamId, channelId, ts).ifPresent(id -> {
-            Map<String, Object> refs =
-                    new HashMap<>(Map.of("workspaceId", workspaceId, "messageId", id, "change", change));
-            if (change == MessageChange.DELETED) {
-                threadRepository.lockForMessage(workspaceId, id).ifPresent(thread -> {
-                    threadRepository.recount(workspaceId, thread);
-                    refs.putAll(channelErasure.forgetMessage(workspaceId, thread, ts));
-                });
-            }
-            channelErasure.invalidateMessage(workspaceId, teamId, channelId, ts);
-            journal.record(PrivacyJournalKind.SLACK_MESSAGE_CHANGED, Map.copyOf(refs));
-            TransactionCallbacks.afterCommit(() -> log.atInfo()
-                    .addKeyValue("event.name", "slack.message_changed")
-                    .addKeyValue("workspace.id", workspaceId)
-                    .addKeyValue("slack.message.id", id)
-                    .addKeyValue("slack.message.change", change.name())
-                    .log("A Slack message was changed in Slack"));
+    private void logDeletion(long workspaceId, String teamId, String channelId, Deletion message) {
+        messageRepository.findIdOf(workspaceId, teamId, channelId, message.ts()).ifPresent(id -> {
+            Long thread = threadRepository.lockForMessage(workspaceId, id).orElse(null);
+            if (thread != null) threadRepository.recount(workspaceId, thread);
+            var looks = channelErasure.forgetMessage(workspaceId, teamId, channelId, message, thread);
+            record(
+                    new StoredMessage(workspaceId, teamId, channelId, message.ts(), id),
+                    MessageChange.DELETED,
+                    looks.isEmpty() ? List.of(Map.of()) : looks);
         });
     }
+
+    private void logEdit(long workspaceId, String teamId, String channelId, String ts) {
+        messageRepository
+                .findIdOf(workspaceId, teamId, channelId, ts)
+                .ifPresent(id -> record(
+                        new StoredMessage(workspaceId, teamId, channelId, ts, id),
+                        MessageChange.EDITED,
+                        List.of(Map.of())));
+    }
+
+    /**
+     * An erasure recovery manifest lists each edit and deletion after its recovery point, by the stored row and its place
+     * in Slack: a restore brings back the old words. Logged only after commit, by ids alone.
+     *
+     * @param looks one fact for each of them, with what else it names
+     */
+    private void record(StoredMessage message, MessageChange change, List<Map<String, Object>> looks) {
+        long workspaceId = message.workspaceId();
+        channelErasure.invalidateMessage(workspaceId, message.teamId(), message.channelId(), message.ts());
+        for (var look : looks) {
+            Map<String, Object> refs = new HashMap<>(look);
+            refs.putAll(Map.of(
+                    "workspaceId",
+                    workspaceId,
+                    "messageId",
+                    message.id(),
+                    "change",
+                    change,
+                    "slackTeamId",
+                    new NativeId(message.teamId()),
+                    "channelId",
+                    new NativeId(message.channelId()),
+                    "message",
+                    new NativeId(message.ts())));
+            journal.record(PrivacyJournalKind.SLACK_MESSAGE_CHANGED, Map.copyOf(refs));
+        }
+        TransactionCallbacks.afterCommit(() -> log.atInfo()
+                .addKeyValue("event.name", "slack.message_changed")
+                .addKeyValue("workspace.id", workspaceId)
+                .addKeyValue("slack.message.id", message.id())
+                .addKeyValue("slack.message.change", change.name())
+                .log("A Slack message was changed in Slack"));
+    }
+
+    private record StoredMessage(long workspaceId, String teamId, String channelId, String ts, long id) {}
 
     /** How the author changed a stored message in Slack, as the erasure recovery manifest names it. */
     enum MessageChange {
@@ -303,6 +337,13 @@ public class SlackIngestService {
             @Nullable String threadTs,
             @Nullable String authorSlackUserId,
             @Nullable String text) {}
+
+    /** A deleted message. {@code threadTs} is null for a message outside a thread, or if Slack did not say. */
+    public record Deletion(String ts, @Nullable String threadTs) {
+        String rootTs() {
+            return threadTs == null || threadTs.isBlank() ? ts : threadTs;
+        }
+    }
 
     /** One edit of a message: the message's own fields as edited, and {@code editedTs}, Slack's time of the edit. */
     public record Edit(
@@ -354,7 +395,7 @@ public class SlackIngestService {
             if (present
                     && attempt.claim(step)
                     && messageRepository.applyEdit(workspaceId, teamId, channelId, ts, text, editedAt) > 0) {
-                logChange(workspaceId, teamId, channelId, ts, MessageChange.EDITED);
+                logEdit(workspaceId, teamId, channelId, ts);
             }
             return !present;
         }));
@@ -372,7 +413,7 @@ public class SlackIngestService {
             // A base insert that won the race stored the old words, which this edit replaces.
             if (attempt.claim(step)
                     && messageRepository.applyEdit(workspaceId, teamId, channelId, ts, text, editedAt) > 0)
-                logChange(workspaceId, teamId, channelId, ts, MessageChange.EDITED);
+                logEdit(workspaceId, teamId, channelId, ts);
         });
     }
 
@@ -394,7 +435,7 @@ public class SlackIngestService {
                                 Objects.requireNonNullElse(edit.text(), ""),
                                 editedAt)
                         > 0) {
-            logChange(workspaceId, teamId, channelId, edit.ts(), MessageChange.EDITED);
+            logEdit(workspaceId, teamId, channelId, edit.ts());
         }
     }
 

@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
@@ -103,6 +104,21 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     @Query("SELECT t.id FROM SlackThread t WHERE t.workspaceId = :workspaceId AND COALESCE(t.lastTs,t.slackThreadTs) <"
             + " :cutoffTs")
     List<Long> findAgedThreadIds(@Param("workspaceId") Long workspaceId, @Param("cutoffTs") String cutoffTs);
+
+    interface Place {
+        long getId();
+
+        String getSlackTeamId();
+
+        String getSlackChannelId();
+
+        String getSlackThreadTs();
+    }
+
+    /** Where Slack has these threads. The ids are one array, as in {@link #deleteByIds}. */
+    @NativeQuery("SELECT id, slack_team_id, slack_channel_id, slack_thread_ts FROM slack.thread"
+            + " WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))")
+    List<Place> findPlaces(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
 
     /**
      * Deletes these threads of a workspace. Only {@code SlackThreadRemoval} calls it, which also ends their items. The ids

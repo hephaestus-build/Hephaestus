@@ -414,7 +414,7 @@ public class SlackHistoryReconciler {
                 () -> ingestService.tombstoneMessage(
                         channel.getSlackTeamId(),
                         channel.getSlackChannelId(),
-                        message.slackTs(),
+                        new SlackIngestService.Deletion(message.slackTs(), message.slackThreadTs()),
                         EventSteps.untracked()));
     }
 }

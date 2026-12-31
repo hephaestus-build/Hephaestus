@@ -37,6 +37,18 @@ class SlackMessageRecoveryAdapter implements RestoredSlackMessageChanges {
     @Override
     @Transactional
     public boolean eraseAgain(long workspaceId, long messageId, boolean deleted) {
+        return erase(workspaceId, messageId, deleted);
+    }
+
+    @Override
+    @Transactional
+    public boolean eraseAgain(long workspaceId, String slackTeamId, String channelId, String message, boolean deleted) {
+        return messages.findIdOf(workspaceId, slackTeamId, channelId, message)
+                .map(id -> erase(workspaceId, id, deleted))
+                .orElse(false);
+    }
+
+    private boolean erase(long workspaceId, long messageId, boolean deleted) {
         boolean changed = (deleted
                         ? messages.tombstoneAgain(workspaceId, messageId, Instant.now())
                         : messages.eraseEditedText(workspaceId, messageId))

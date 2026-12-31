@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.MentorSlack;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
@@ -56,6 +57,9 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -174,6 +178,9 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private ItemIndexService items;
 
     @Autowired
     private WebTestClient http;
@@ -545,6 +552,49 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         verifyNothingDeleted();
     }
 
+    /** The answer looked at no thread, so only the session is asked about the deleted one. */
+    @Test
+    void shouldSendAWaitingAnswerAfterTheDeletionOfAChannelMessageThatItsSessionDidNotLookAt() throws Exception {
+        String ts = ask(QUESTION);
+        String root = nextTs();
+        long item = channelThread(root);
+        refuseToken(true);
+        answer(ts);
+        deliver();
+
+        var deletion =
+                mapper.createObjectNode().put("subtype", "message_deleted").put("deleted_ts", root);
+        send("EvChannelDeletion", deletion, "CTEAM", "channel");
+        handle();
+        assertThat(session.uncopied).containsExactly(Long.toString(item));
+        assertThat(noticeOf(ts)).containsEntry("state", "ADMITTED");
+        refuseToken(false);
+        deliver();
+
+        assertThat(posts)
+                .singleElement()
+                .satisfies(post -> assertThat(post.text()).startsWith(ANSWER));
+        assertThat(session.receipts).containsExactly("confirmed");
+        verifyNothingDeleted();
+    }
+
+    /** A monitored channel with one message, and the item that a session looks at its thread through. */
+    private long channelThread(String root) {
+        long connection = connections
+                .findActive(workspace, IntegrationKind.SLACK)
+                .orElseThrow()
+                .getId();
+        var slackRows = new SlackThreadTestSupport(jdbc, connection);
+        slackRows.seedChannel(workspace, TEAM, "CTEAM", "ACTIVE");
+        jdbc.update("UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ?", workspace);
+        slackRows.seedMessage(workspace, TEAM, "CTEAM", root, null, "Words in the channel");
+        slackRows.seedThread(workspace, "CTEAM", root, root, 1, "{}");
+        long thread = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM slack.thread WHERE workspace_id = ?", Long.class, workspace));
+        return items.upsert(new ItemRegistration(workspace, ThreadEvents.THREAD, thread, null))
+                .itemId();
+    }
+
     /** The words of the message are gone from the session. Its call that withdraws the answer has not arrived yet. */
     @Test
     void shouldNeverSendAnAnswerThatOnlyTheSessionKnowsIsGoneButSendTheOthers() throws Exception {
@@ -903,7 +953,12 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** Sends the event as Slack does. */
     private void send(String eventId, ObjectNode event) throws GeneralSecurityException {
-        event.put("type", "message").put("channel", DM).put("channel_type", "im");
+        send(eventId, event, DM, "im");
+    }
+
+    private void send(String eventId, ObjectNode event, String channel, String channelType)
+            throws GeneralSecurityException {
+        event.put("type", "message").put("channel", channel).put("channel_type", channelType);
         if (!event.has("event_ts")) event.put("event_ts", SlackTs.ofInstant(Instant.now()));
         var envelope = mapper.createObjectNode()
                 .put("type", "event_callback")
@@ -950,6 +1005,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         private final Map<String, Map<String, String>> held = new LinkedHashMap<>();
         private final Map<String, Map<String, String>> answers = new LinkedHashMap<>();
         private final List<String> receipts = new ArrayList<>();
+        private final List<String> uncopied = new ArrayList<>();
         private final List<String> erased = new ArrayList<>();
         private final List<String> unreadFiles = new ArrayList<>();
         private int said;
@@ -1004,6 +1060,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         assertThat(input.required("connection").asString()).isEqualTo(TEAM);
                         messages.clear();
                     }
+                    case "uncopy" -> input.required("items").forEach(item -> uncopied.add(item.asString()));
                     case "receipt" -> receipts.add(input.required("state").asString());
                     default -> throw new AssertionError("The test session takes no such input");
                 }

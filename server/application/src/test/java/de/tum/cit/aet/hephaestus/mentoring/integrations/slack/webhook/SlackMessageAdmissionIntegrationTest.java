@@ -607,6 +607,8 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
             seedChannel(channelId, ConsentState.ACTIVE);
             new SlackThreadTestSupport(jdbc).seedMessage(workspaceId, TEAM, channelId, ts, null, "private words");
         }
+        String root = SlackTs.ofInstant(Instant.now().minusSeconds(1));
+        new SlackThreadTestSupport(jdbc).seedMessage(workspaceId, TEAM, "CKEPT", root, null, "private words of a root");
         jdbc.update("UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ?", workspaceId);
         accept(channelDelivery("EvWaitsForTheResume", "CGONE", message(SlackTs.ofInstant(Instant.now()))));
         assertThat(state("EvWaitsForTheResume")).isEqualTo("QUEUED");
@@ -618,13 +620,15 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         accept(channelDelivery("EvNewInChannel", "CKEPT", message(later)));
         accept(delivery("EvDmDeleted", deletion(ts)));
         accept(channelDelivery("EvMessageDeleted", "CKEPT", deletion(ts)));
+        accept(channelDelivery("EvRootDeleted", "CKEPT", deletionOfARootWithReplies(root)));
         accept(channelEvent("EvChannelDeleted", "channel_deleted", "CGONE"));
         assertThat(deliveries("EvNewWhileSuspended")).isZero();
         assertThat(deliveries("EvNewInChannel")).isZero();
-        handleQueued(3);
+        handleQueued(4);
 
         assertThat(state("EvDmDeleted")).isEqualTo("DONE");
         assertThat(state("EvMessageDeleted")).isEqualTo("DONE");
+        assertThat(state("EvRootDeleted")).isEqualTo("DONE");
         assertThat(deliveries("EvWaitsForTheResume")).isZero();
         assertThat(jdbc.queryForList(
                         "SELECT text FROM slack.message WHERE workspace_id = ? AND text IS NOT NULL",
@@ -725,6 +729,21 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 .put("event_ts", SlackTs.ofInstant(Instant.now()));
         deletion.set("previous_message", message(deletedTs));
         return deletion;
+    }
+
+    private ObjectNode deletionOfARootWithReplies(String rootTs) {
+        var change = mapper.createObjectNode()
+                .put("subtype", "message_changed")
+                .put("event_ts", SlackTs.ofInstant(Instant.now()));
+        change.set("previous_message", message(rootTs).put("thread_ts", rootTs));
+        change.set(
+                "message",
+                message(rootTs)
+                        .put("subtype", "tombstone")
+                        .put("thread_ts", rootTs)
+                        .put("user", "USLACKBOT")
+                        .put("text", "This message was deleted."));
+        return change;
     }
 
     private byte[] delivery(String eventId, ObjectNode event) {

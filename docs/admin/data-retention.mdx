@@ -251,7 +251,12 @@ A person can also delete one message in a Slack channel.
 Then the answers and notes that can repeat its thread go, in every session of the workspace.
 Those after a read that does not name its work go too. Answers and notes about other work stay.
 
-If the retention already removed the thread, the deletion erases no answer and no note.
+An answer can outlive the stored thread, because the two have their own retention.
+For this case, the record of the thread keeps a number that the server computes from the place of the thread in Slack.
+The number stays until workspace purge. It contains no words and no person.
+Someone who has the database and knows the place of a thread in Slack can check that the thread existed.
+Thus, a deletion in Slack also erases these answers and notes after the retention removed the thread.
+
 An edit of a channel message erases no answer and no note. Thus, they can still repeat the words from before the edit.
 
 The other erasures of Slack messages cannot tell whether an answer used the erased source.

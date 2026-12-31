@@ -107,7 +107,7 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `RECORD_DELETED` | `recordId`, and `joinedIds` when the record took in others: recovery deletes each of them | the fact's object in the journal bucket, or the journal event |
 | `MEMBERSHIP_ENDED` | `workspaceId`, `accountId`, and optionally `endedBy`, `identities` | the journal event: it does not carry `identities` |
 | `SLACK_CHANNEL_ERASED` | `workspaceId`, `channelId`, and optionally `erasedAt`, `copiesErasedThrough`, `collected` | `slack.channel_erased` |
-| `SLACK_MESSAGE_CHANGED` | `workspaceId`, `change`, and `messageId` for a message in a channel. For a direct message to Hephaestus: `slackTeamId`, `channelId`, `message` and `through` instead of `messageId`. For a deleted message in a thread that sessions could read, also `itemId`, `postedAt` and `copiesErasedThrough` | `slack.message_changed` for a channel without `itemId`. For a direct message or a fact with `itemId`, the fact's object in the journal bucket: the event does not carry those fields |
+| `SLACK_MESSAGE_CHANGED` | `workspaceId`, `change`, `messageId`, `slackTeamId`, `channelId` and `message` for a message in a channel. A fact of an earlier release has only `messageId` of the last four. For a direct message to Hephaestus: `slackTeamId`, `channelId`, `message` and `through` instead of `messageId`. For a deleted message in a thread that sessions could read, also `itemId`, `postedAt` and `copiesErasedThrough` | the fact's object in the journal bucket: the event `slack.message_changed` carries only `messageId` |
 | `SLACK_PARTICIPANT_WITHDRAWN` | `workspaceId`, `slackTeamId`, `slackUserIds`, `scope`, `decidedAt` | the journal event |
 | `REPOSITORY_REMOVED` | `workspaceId` and one of `monitorId`, `repositoryId`, or `repositoryId` with `itemId` and optionally `nativeId`, `connectionId` | the journal event |
 | `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed` | `account.deleted` for a self-deletion |
@@ -178,6 +178,8 @@ Rules for these kinds:
   A second replay on the same database can skip answers once the edit has erased the question.
 - `SLACK_MESSAGE_CHANGED`: a message that its author edited or deleted in Slack. `change` is `EDITED` or `DELETED`.
   In a monitored channel, it is a stored message, and `messageId` names it.
+  `slackTeamId`, `channelId` and `message` give its place in Slack. Recovery finds the message by its place.
+  Copy all of them: the place of a message is the same in each backup.
   In a direct message to Hephaestus, `message` is the ID that Slack gave the message in `channelId`.
   `through` is the time of the change.
   Recovery then removes the message from the conversation of its author, with the answers and notes that rest on it.

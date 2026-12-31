@@ -121,6 +121,28 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
         assertThat(kept.at("/event/message/text").asString()).isEqualTo("after");
     }
 
+    /** Slack sends the deletion of a message with replies as a change of the message. */
+    @ParameterizedTest
+    @ValueSource(strings = {"channel", "im"})
+    void shouldRouteTheChangeToADeletedMessageWithRepliesAsItsDeletion(String channelType) {
+        var kept = routed("""
+            {"event_id":"Ev4","team_id":"T1","event":{"type":"message","subtype":"message_changed","hidden":true,
+             "channel":"C1","channel_type":"%s","event_ts":"1790000002.000100",
+             "previous_message":{"user":"U1","text":"before","ts":"1790000000.000100","thread_ts":"1790000000.000100"},
+             "message":{"subtype":"tombstone","user":"USLACKBOT","text":"This message was deleted.",
+             "ts":"1790000000.000100","thread_ts":"1790000000.000100"}}}
+            """.formatted(channelType));
+
+        var event = new SlackSubjectKeyDeriver().read(kept);
+        assertThat(event.onlyRemoves()).isTrue();
+        assertThat(event.whilePaused()).isTrue();
+        assertThat(kept.get("event")).isEqualTo(JsonMapper.shared().readTree("""
+            {"type":"message","subtype":"message_deleted","channel":"C1","channel_type":"%s",
+             "event_ts":"1790000002.000100","deleted_ts":"1790000000.000100",
+             "previous_message":{"user":"U1","ts":"1790000000.000100","thread_ts":"1790000000.000100"}}
+            """.formatted(channelType)));
+    }
+
     private JsonNode routed(String json) {
         byte[] body = json.getBytes(StandardCharsets.UTF_8);
         var verified = (VerificationResult.Verified) verifier.verify(new WebhookRequest(

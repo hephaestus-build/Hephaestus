@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -205,9 +206,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
                     .doesNotContain("New words");
             assertThat(journal.facts())
                     .as("only the edit that replaced words")
-                    .containsExactly(new Fact(
-                            PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
-                            Map.of("workspaceId", 7L, "messageId", 42L, "change", MessageChange.EDITED)));
+                    .containsExactly(
+                            new Fact(PrivacyJournalKind.SLACK_MESSAGE_CHANGED, stored("100.1", MessageChange.EDITED)));
         } finally {
             logger.detachAppender(appender);
         }
@@ -400,15 +400,14 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(messageRepository.findIdOf(7L, "T1", "C1", "100.1")).thenReturn(Optional.of(42L));
         when(messageRepository.findIdOf(7L, "T1", "C1", "100.2")).thenReturn(Optional.empty());
 
-        service.tombstoneMessage("T1", "C1", "100.1", EventSteps.untracked());
+        service.tombstoneMessage("T1", "C1", new SlackIngestService.Deletion("100.1", null), EventSteps.untracked());
         // A message that was never stored has no words to erase again.
-        service.tombstoneMessage("T1", "C1", "100.2", EventSteps.untracked());
+        service.tombstoneMessage("T1", "C1", new SlackIngestService.Deletion("100.2", null), EventSteps.untracked());
 
         assertThat(events).containsExactly(new SourceErased(7, SlackDependencies.message(7, "T1", "C1", "100.1")));
         assertThat(journal.facts())
-                .containsExactly(new Fact(
-                        PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
-                        Map.of("workspaceId", 7L, "messageId", 42L, "change", MessageChange.DELETED)));
+                .containsExactly(
+                        new Fact(PrivacyJournalKind.SLACK_MESSAGE_CHANGED, stored("100.1", MessageChange.DELETED)));
     }
 
     @Test
@@ -422,25 +421,42 @@ class SlackIngestServiceTest extends BaseUnitTest {
         Instant postedAt = Instant.ofEpochSecond(100).plusMillis(100);
         when(mentors.forgetItems(7L, Set.of(900L), postedAt)).thenReturn(through);
 
-        service.tombstoneMessage("T1", "C1", "100.100000", EventSteps.untracked());
+        service.tombstoneMessage(
+                "T1", "C1", new SlackIngestService.Deletion("100.100000", null), EventSteps.untracked());
 
         verifyNoMoreInteractions(mentors);
         assertThat(journal.facts())
                 .containsExactly(new Fact(
                         PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
-                        Map.of(
-                                "workspaceId",
-                                7L,
-                                "messageId",
-                                42L,
-                                "change",
-                                MessageChange.DELETED,
-                                "itemId",
-                                900L,
-                                "postedAt",
-                                postedAt,
-                                "copiesErasedThrough",
-                                through)));
+                        with(
+                                stored("100.100000", MessageChange.DELETED),
+                                Map.of("itemId", 900L, "postedAt", postedAt, "copiesErasedThrough", through))));
+    }
+
+    /** The retention removed the thread once, and a later reply made a new one in its place. */
+    @Test
+    void shouldAlsoEndWhatLookedAtTheThreadBeforeTheRetentionRemovedIt() {
+        Instant through = Instant.parse("2026-01-02T00:05:00Z");
+        when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(7L));
+        when(monitoredChannelRepository.findConsentAnnouncedAt(7L, "T1", "C1")).thenReturn(Optional.of(INGEST_AFTER));
+        when(messageRepository.findIdOf(7L, "T1", "C1", "100.100000")).thenReturn(Optional.of(42L));
+        when(threadRemoval.agedItemsOf(7L, "T1", "C1", "99.000000")).thenReturn(List.of(800L));
+        when(threadRepository.lockForMessage(7L, 42L)).thenReturn(Optional.of(11L));
+        when(threadRemoval.itemOf(7L, 11L)).thenReturn(Optional.of(900L));
+        Instant postedAt = Instant.ofEpochSecond(100).plusMillis(100);
+        when(mentors.forgetItems(7L, Set.of(800L, 900L), postedAt)).thenReturn(through);
+
+        service.tombstoneMessage(
+                "T1", "C1", new SlackIngestService.Deletion("100.100000", "99.000000"), EventSteps.untracked());
+
+        verifyNoMoreInteractions(mentors);
+        assertThat(journal.facts())
+                .extracting(fact -> fact.refs().get("itemId"))
+                .containsExactly(800L, 900L);
+        assertThat(journal.facts())
+                .allSatisfy(fact -> assertThat(fact.refs())
+                        .containsEntry("messageId", 42L)
+                        .containsEntry("copiesErasedThrough", through));
     }
 
     /** An edit ends nothing that a session wrote, and a thread without an item was in no look. */
@@ -460,7 +476,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
                 "C1",
                 new SlackIngestService.Edit("100.1", null, "U1", "New words", "200.1"),
                 EventSteps.untracked());
-        service.tombstoneMessage("T1", "C1", "100.1", EventSteps.untracked());
+        service.tombstoneMessage("T1", "C1", new SlackIngestService.Deletion("100.1", null), EventSteps.untracked());
 
         verifyNoInteractions(mentors);
     }
@@ -533,5 +549,28 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
         // Idempotent retry: the message already existed (0 inserted) → no double thread bookkeeping.
         verify(threadRepository, never()).upsertOnMessage(anyLong(), any(), any(), any(), any(), any());
+    }
+
+    /** A fact names a stored message by its ID and its place: an older backup has the message under another ID. */
+    private static Map<String, Object> stored(String ts, MessageChange change) {
+        return Map.of(
+                "workspaceId",
+                7L,
+                "messageId",
+                42L,
+                "change",
+                change,
+                "slackTeamId",
+                new NativeId("T1"),
+                "channelId",
+                new NativeId("C1"),
+                "message",
+                new NativeId(ts));
+    }
+
+    private static Map<String, Object> with(Map<String, Object> refs, Map<String, Object> more) {
+        var all = new HashMap<>(refs);
+        all.putAll(more);
+        return all;
     }
 }

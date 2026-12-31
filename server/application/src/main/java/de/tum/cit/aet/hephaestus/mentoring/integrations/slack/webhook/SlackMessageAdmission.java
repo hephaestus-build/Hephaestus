@@ -214,7 +214,7 @@ class SlackMessageAdmission implements EventAdmission {
             // A channel that is paused keeps its messages, so a deletion applies in each state after the first
             // activation.
             return channels.findConsentAnnouncedAt(workspaceId, team, channelId).isPresent()
-                    ? new Answer.Later(deletion(team, channelId, event))
+                    ? new Answer.Later(deletion(team, channelId, deleted, text(previous, "thread_ts")))
                     : withoutConsent(workspaceId);
         }
         var source = SlackChannelEvents.message(event);
@@ -293,19 +293,19 @@ class SlackMessageAdmission implements EventAdmission {
         }
     }
 
-    /** Slack quotes the deleted message with its author and words. The event keeps only which message it was. */
-    private String deletion(String team, String channelId, JsonNode event) {
+    /**
+     * Slack quotes the deleted message with its author and words. The event keeps only which message it was, and of which
+     * thread: the stored thread can be gone.
+     */
+    private String deletion(String team, String channelId, String deleted, @Nullable String root) {
         var kept = JsonNodeFactory.instance.objectNode().put("team_id", team);
-        kept.putObject("event")
+        var event = kept.putObject("event")
                 .put("type", "message")
                 .put("subtype", "message_deleted")
                 .put("channel", channelId)
-                .put(
-                        "deleted_ts",
-                        event.path("deleted_ts")
-                                .asString(event.path("previous_message")
-                                        .path("ts")
-                                        .asString("")));
+                .put("deleted_ts", deleted);
+        if (root != null && TIMESTAMP.matcher(root).matches() && root.compareTo(deleted) <= 0)
+            event.putObject("previous_message").put("thread_ts", root);
         return json(kept);
     }
 

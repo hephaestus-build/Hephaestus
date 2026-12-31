@@ -17,6 +17,12 @@ public interface RestoredSlackMessageChanges {
     boolean eraseAgain(long workspaceId, long messageId, boolean deleted);
 
     /**
+     * As {@link #eraseAgain(long, long, boolean)}, by the place of the message in Slack, which is the same in each
+     * backup. The ID of the row is not.
+     */
+    boolean eraseAgain(long workspaceId, String slackTeamId, String channelId, String message, boolean deleted);
+
+    /**
      * Ends again what the sessions wrote after a look at the thread of a deleted message. A session can be newer than
      * the restored database, so this needs neither the message nor the thread there.
      *

@@ -116,6 +116,25 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         verifyNoInteractions(deletions);
     }
 
+    /** The stored thread can be gone, so the deletion of a reply names its thread. */
+    @Test
+    void shouldKeepTheThreadOfADeletedReplyInAChannel() {
+        when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
+        when(channels.findConsentAnnouncedAt(42L, "T1", "C1")).thenReturn(Optional.of(Instant.EPOCH));
+        var reply = deletion(previousMessage().put("thread_ts", "1780000000.000100"))
+                .put("channel", "C1")
+                .put("channel_type", "channel");
+
+        assertThat(receive(reply)).isEqualTo(channelDeletion("1780000000.000100"));
+    }
+
+    private static Answer.Later channelDeletion(String thread) {
+        return new Answer.Later(MAPPER.writeValueAsString(MAPPER.readTree("""
+            {"team_id":"T1","event":{"type":"message","subtype":"message_deleted",
+             "channel":"C1","deleted_ts":"1790000000.000100","previous_message":{"thread_ts":"%s"}}}
+            """.formatted(thread))));
+    }
+
     @Test
     void shouldLeaveTheDmDeletionInTheInboxWithoutAnActiveTeam() {
         when(slack.findActive(42L)).thenReturn(Optional.empty());

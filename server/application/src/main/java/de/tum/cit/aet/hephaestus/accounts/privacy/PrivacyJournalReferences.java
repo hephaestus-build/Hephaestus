@@ -104,7 +104,7 @@ final class PrivacyJournalReferences {
             "slackUserId",
             "endedBy");
 
-    private static final Set<String> SLACK_PLACE = Set.of("slackTeamId", "channelId", "message", "through");
+    private static final Set<String> SLACK_PLACE = Set.of("slackTeamId", "channelId", "message");
     private static final Set<String> SLACK_LOOKS = Set.of("itemId", "postedAt", "copiesErasedThrough");
 
     private PrivacyJournalReferences() {}
@@ -297,17 +297,20 @@ final class PrivacyJournalReferences {
     }
 
     /**
-     * A stored message has an ID. A message that only a session holds has its whole place in Slack instead. A deleted one
-     * that sessions could read in its thread also names the item of the thread and the time of the looks.
+     * A stored message has an ID and its place in Slack. A fact of an earlier release has no place. A message that only a
+     * session holds has its place and the time of the change instead of an ID. A deleted one that sessions could read in
+     * its thread also names the item of the thread and the time of the looks.
      */
     private static boolean validSlackMessage(Map<String, Object> refs) {
         if (SLACK_LOOKS.stream().anyMatch(refs::containsKey)
                 && !(refs.containsKey("messageId")
                         && refs.keySet().containsAll(SLACK_LOOKS)
                         && "DELETED".equals(refs.get("change")))) return false;
+        boolean placed = refs.keySet().containsAll(SLACK_PLACE);
         return refs.containsKey("messageId")
-                ? SLACK_PLACE.stream().noneMatch(refs::containsKey)
-                : refs.keySet().containsAll(SLACK_PLACE);
+                ? !refs.containsKey("through")
+                        && (placed || SLACK_PLACE.stream().noneMatch(refs::containsKey))
+                : placed && refs.containsKey("through");
     }
 
     private static boolean validRepositoryRemoval(Map<String, Object> refs) {
