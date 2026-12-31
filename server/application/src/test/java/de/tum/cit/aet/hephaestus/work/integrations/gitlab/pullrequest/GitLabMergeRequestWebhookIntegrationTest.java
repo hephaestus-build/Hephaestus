@@ -293,7 +293,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
         }
 
         private OpeningAssertions openings() {
-            return new OpeningAssertions(jdbc, workspaceId, project.getId());
+            return new OpeningAssertions(jdbc, workspaceId);
         }
 
         /** A note arrives first, so it stores the work that it is about. */

@@ -30,9 +30,8 @@ A person opens the page to find the work that moved and the people behind it. A 
 
 1. The overview opens with **Moved last**: at most five rows, one for each pull request or issue, the newest first. It is the first page of the timeline, not a read of its own.
 2. Only the act of a person moves work up. An act of an automation alone does not.
-   Enforced by: `ActivityControllerIntegrationTest#shouldNotMoveWorkUpWhenOnlyAnAutomationActsOnIt`.
 3. Members see the **Last work** of each person, and the table starts with the newest. The last work comes only from the repositories that the counts read.
-   Enforced by: `ActivityControllerIntegrationTest#shouldNameTheLatestWorkOfEachPersonInTheRange`, and the story `Default` of `ActivityPeopleTable.stories.tsx` for the order.
+   Enforced by: the story `Default` of `ActivityPeopleTable.stories.tsx` for the order.
 4. No table of people has a position number, on Workspace activity or on the public activity page. People with equal values are in name order, in both directions of a sort. A missing value is not zero: it is last in both directions.
    Enforced by: the stories `EqualValuesByName` and `NoLastWork` of `ActivityPeopleTable.stories.tsx`.
 5. Workspace activity has no column and no sort for active weeks. The weekly charts of a person have them. The public page keeps its column until its own redesign.
@@ -49,7 +48,6 @@ A person opens the page to find the work that moved and the people behind it. A 
 
 ## Confirmation
 
-`ActivityControllerIntegrationTest#shouldNotMoveWorkUpWhenOnlyAnAutomationActsOnIt` and `#shouldNameTheLatestWorkOfEachPersonInTheRange` fail when the server breaks rules 2 and 3.
 The stories `EqualValuesByName` and `NoLastWork` fail when the table breaks rule 4. The stories of `MovedLast.stories.tsx` hold rule 1.
 The stories `Default` and `PublicPage` fail when a column **Position** returns. Under another name, review of `ActivityPeopleTable.tsx` catches it.
 

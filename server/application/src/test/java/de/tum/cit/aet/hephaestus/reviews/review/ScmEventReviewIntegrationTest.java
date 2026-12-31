@@ -7882,17 +7882,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         private void assertRecordedAndReviewedOnce(Prepared known, Found found, ItemEventName name) {
             assertThat(occasions(known, found, name)).hasSize(1);
             assertThat(reviewsOf(known)).isOne();
-            if (name.equals(ScmItemEvents.PULL_REQUEST_CLOSED) || name.equals(ScmItemEvents.PULL_REQUEST_MERGED)) {
-                assertThat(jdbc.queryForList(
-                                "SELECT a.event_type FROM activity_event a JOIN (" + CHANGES
-                                        + ") w ON w.id = a.target_id"
-                                        + " WHERE a.workspace_id = ? AND a.target_type = 'pull_request' AND w.native_id = ?"
-                                        + " AND a.event_type <> 'PULL_REQUEST_OPENED'",
-                                String.class,
-                                known.item().workspaceId(),
-                                found.nativeId()))
-                        .hasSize(1);
-            }
         }
 
         /** GitLab names a ready and a push as an update, and sends no time of a close or a merge. */

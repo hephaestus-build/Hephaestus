@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNot
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.GitHubCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
@@ -128,9 +127,6 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     private static final Instant REPO_UPDATED_AT = Instant.parse("2026-07-01T00:00:00Z");
 
     private static final Instant REPOSITORY_READ_AT = Instant.parse("2026-11-21T02:00:00Z");
-
-    @Mock
-    private ActivityLedgerRepair activityLedgerRepair;
 
     @Mock
     private IdentityProviderLookup identityProviders;
@@ -234,7 +230,6 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 new GitHubExceptionClassifier(metrics),
                 tokenAccounts,
                 graphQlClientProvider,
-                activityLedgerRepair,
                 SourceWritesFixture.over(new PassThroughTransactionTemplate(), () -> connection));
 
         Repository repository = new Repository();
@@ -800,22 +795,23 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStopWhenARepairLosesTheSyncRun() {
+    void shouldStopWhenTheEnrichmentOfCommitsLosesTheSyncRun() {
         var failure = mock(SyncRunLostException.class);
-        when(activityLedgerRepair.reconcileRepository(SCOPE_ID, REPOSITORY_ID)).thenThrow(failure);
+        when(commitMetadataEnrichmentService.enrichCommitMetadata(any(), any(), any()))
+                .thenThrow(failure);
 
         assertThatThrownBy(() -> service.syncSyncTarget(syncTarget(null, null))).isSameAs(failure);
         verify(recentReads, never()).finishRecentRead(eq(SYNC_TARGET_ID), any(), any());
     }
 
     @Test
-    void shouldRecordLedgerFailureWithoutMislabelingProviderSync() {
+    void shouldRecordAFailedEnrichmentWithoutMislabelingProviderSync() {
         var target = syncTarget(null, null);
-        when(activityLedgerRepair.reconcileRepository(SCOPE_ID, REPOSITORY_ID))
+        when(commitMetadataEnrichmentService.enrichCommitMetadata(any(), any(), any()))
                 .thenThrow(new IllegalStateException("Database unavailable"));
 
         assertThat(service.syncSyncTarget(target)).isFalse();
-        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Activity ledger repair failed");
+        verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, "Commit metadata enrichment failed");
     }
 
     @Test

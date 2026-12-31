@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.integrations.GitRefusal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabCommitMergeRequestLinker;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
@@ -135,7 +134,6 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     private final ProjectRepository projects = mock(ProjectRepository.class);
     private final Project stored = new Project();
     private final GitLabProjectSyncService projectSyncService = mock(GitLabProjectSyncService.class);
-    private final ActivityLedgerRepair activityLedgerRepair = mock(ActivityLedgerRepair.class);
 
     // The sync services a test sets; every other one is null, so its phase no-ops and the run reaches the sweep.
     private @Nullable GitLabGroupSyncService groupSyncService;
@@ -1215,7 +1213,6 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.COLLABORATORS), any());
         verify(syncTargetProvider).recordRepositoryReaders(any(), eq(refused));
         verify(backfill).backfillCommits(WORKSPACE_ID, project, renewed.get());
-        verify(activityLedgerRepair).reconcileRepository(WORKSPACE_ID, 99L);
         verify(subIssues).syncSubIssuesForRepository(WORKSPACE_ID, stored, renewed.get());
     }
 
@@ -1375,7 +1372,6 @@ class GitLabScopeSyncTest extends BaseUnitTest {
                 graphQlClientProvider,
                 mock(RepositorySources.class),
                 projectSyncService,
-                activityLedgerRepair,
                 projectAdmission,
                 progress,
                 labelSyncService,

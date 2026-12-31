@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNot
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.GitHubCommitBackfillService;
@@ -195,7 +194,6 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private final WorkspaceRepositoryMonitorService monitors = mock(WorkspaceRepositoryMonitorService.class);
     private final GitHubRepositorySyncService metadata = mock(GitHubRepositorySyncService.class);
     private final CommitRepository commits = mock(CommitRepository.class);
-    private final ActivityLedgerRepair ledger = mock(ActivityLedgerRepair.class);
     private final GitHubIssueSyncService issues = mock(GitHubIssueSyncService.class);
     private final GitHubPullRequestSyncService pullRequests = mock(GitHubPullRequestSyncService.class);
     private GitHubIssueTypeSyncService types = mock(GitHubIssueTypeSyncService.class);
@@ -243,7 +241,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     }
 
     @Test
-    void shouldStopBeforeLedgerRepairWhenTheJobIsLostDuringACommitRead() {
+    void shouldStopWhenTheJobIsLostDuringACommitRead() {
         var old = new SyncJobService(jobRepository, rows, connections, requests, transactions);
         Run run = connect(false, old, 0);
         monitorRepository.delete(monitor(second));
@@ -265,7 +263,6 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         run.initial();
 
         verify(page).execute();
-        verifyNoInteractions(ledger);
         verify(commits, never()).findByShaAndRepositoryId(sha, first.getId());
         var waiting = rows.findFirstByWorkspaceIdAndConnectionIdOrderByCreatedAtDescIdDesc(
                         workspace.getId(), run.connection().getId())
@@ -328,7 +325,6 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(waiting.getStatus()).isEqualTo(SyncJobStatus.PENDING);
         assertThat(waiting.getLost()).isOne();
         verify(pullRequests, never()).syncForRepository(eq(workspace.getId()), eq(first.getId()), any(), any());
-        verify(ledger, never()).reconcileRepository(workspace.getId(), first.getId());
         assertThat(issueRows.findByRepositoryIdAndNumber(first.getId(), 1)).isEmpty();
         assertThat(monitor(first).getIssueRecentCursor()).isEqualTo("next-page");
         assertThat(monitor(first).getIssuesSyncedAt()).isNull();
@@ -449,11 +445,11 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
         assertThat(monitor(first).getIssuesSyncedAt()).isNotNull();
         assertThat(monitor(first).getPullRequestsSyncedAt()).isNotNull();
-        verifyNoInteractions(ledger);
+        verify(pullRequests).rereadPullRequests(workspace.getId(), first);
 
         server(jobs, run.runner()).tick();
 
-        verify(ledger).reconcileRepository(workspace.getId(), first.getId());
+        verify(pullRequests, times(2)).rereadPullRequests(workspace.getId(), first);
         assertCompleted(first);
         assertSuccessful(run);
     }
@@ -529,10 +525,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     void shouldKeepACompletedRepositoryWarningAfterTakeover(boolean waitingOnly) {
         var old = new SyncJobService(jobRepository, rows, connections, requests, transactions);
         Run run = connect(false, old, 15);
-        doThrow(new IllegalStateException("First ledger repair failed"))
-                .doReturn(0)
-                .when(ledger)
-                .reconcileRepository(eq(workspace.getId()), anyLong());
+        when(commits.findShasForMetadata(anyLong()))
+                .thenThrow(new IllegalStateException("First commit read failed"))
+                .thenReturn(List.of());
         doAnswer(invocation -> {
                     if (processed.size() == 2) {
                         Repository repository = invocation.getArgument(1);
@@ -551,12 +546,12 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(processed).hasSize(2);
         Long warned = processed.getFirst();
         Repository warnedRepository = warned.equals(first.getId()) ? first : second;
-        assertThat(monitor(warnedRepository).getRecentSyncError()).isEqualTo("Activity ledger repair failed");
+        assertThat(monitor(warnedRepository).getRecentSyncError()).isEqualTo("Commit metadata enrichment failed");
 
         server(jobs, run.runner()).tick();
 
-        verify(ledger).reconcileRepository(workspace.getId(), warned);
-        assertThat(monitor(warnedRepository).getRecentSyncError()).isEqualTo("Activity ledger repair failed");
+        verify(commits).findShasForMetadata(warned);
+        assertThat(monitor(warnedRepository).getRecentSyncError()).isEqualTo("Commit metadata enrichment failed");
         assertThat(lastJob(run.connection()).getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
     }
 
@@ -1054,7 +1049,6 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 exceptionClassifier,
                 mock(GitHubTokenAccounts.class),
                 graphQlClients,
-                ledger,
                 sourceWrites);
         when(monitors.ensureAllInstallationRepositoriesCovered(123L, null, true))
                 .thenReturn(true);

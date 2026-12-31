@@ -64,8 +64,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
@@ -177,9 +175,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository;
 
     @Autowired
-    private ActivityEventRepository activityEventRepository;
-
-    @Autowired
     private GroupRepository groups;
 
     @Autowired
@@ -264,18 +259,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         slugHistory.setOldSlug("old-" + slug);
         slugHistory.setChangedAt(Instant.now());
         workspaceSlugHistoryRepository.save(slugHistory);
-
-        // Add an activity event
-        activityEventRepository.insertIfAbsent(
-                UUID.randomUUID(),
-                "test:1:" + System.currentTimeMillis(),
-                ActivityEventType.REVIEW_COMMENTED.name(),
-                Instant.now(),
-                owner.getId(),
-                workspace.getId(),
-                null,
-                "pull_request",
-                1L);
 
         IdentityProvider provider = ensureGitLabProvider();
         var group = new Group();
@@ -743,7 +726,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace,
                 Objects.requireNonNull(persistAccount("Rollback owner").getId()));
         assertThat(storesWithHistory(workspaceId)).containsExactlyElementsOf(HISTORY_STORES);
-        assertThat(activityEventRepository.countByWorkspaceId(workspaceId)).isPositive();
 
         lateFailingContributor.setFail(true);
         try {
@@ -757,7 +739,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace reloaded = workspaceRepository.findById(workspaceId).orElseThrow();
         assertThat(storesWithHistory(workspaceId)).containsExactlyElementsOf(HISTORY_STORES);
         assertThat(reloaded.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-        assertThat(activityEventRepository.countByWorkspaceId(workspaceId)).isPositive();
         assertThat(connectionRepository.findByWorkspaceId(workspaceId))
                 .singleElement()
                 .satisfies(connection -> {
@@ -806,18 +787,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             slugHistory.setChangedAt(Instant.now());
             workspaceSlugHistoryRepository.save(slugHistory);
 
-            // Add activity event
-            activityEventRepository.insertIfAbsent(
-                    UUID.randomUUID(),
-                    "test:cleanup:" + System.currentTimeMillis(),
-                    ActivityEventType.REVIEW_COMMENTED.name(),
-                    Instant.now(),
-                    owner.getId(),
-                    workspaceId,
-                    null,
-                    "pull_request",
-                    1L);
-
             // Purge
             workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
 
@@ -835,7 +804,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .isEmpty();
             assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspaceId))
                     .isEmpty();
-            assertThat(activityEventRepository.countByWorkspaceId(workspaceId)).isZero();
         }
     }
 

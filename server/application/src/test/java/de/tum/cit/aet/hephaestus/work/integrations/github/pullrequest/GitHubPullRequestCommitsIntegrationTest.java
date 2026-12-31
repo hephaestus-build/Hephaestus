@@ -298,7 +298,6 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                         repository.getId(),
                         sha("a")))
                 .containsExactly(ada.login());
-        assertThat(ofTheWorkspace("activity_event")).isZero();
     }
 
     @Test
@@ -394,13 +393,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "head_sha = 'newer'",
-                "base_ref_name = 'release'",
-                "deleted_at = now()",
-                "deleted_at = now(), retired = true"
-            })
+    @ValueSource(strings = {"head_sha = 'newer'", "base_ref_name = 'release'", "deleted_at = now()"})
     void shouldStoreNothingWhenThePullRequestIsAnotherOneByThen(String change) {
         PullRequest changing = pullRequest(1, GitHubWork.State.OPEN, NOW);
         lists(changing, commit("a"));
@@ -483,7 +476,6 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         assertThat(linked(reviewed)).containsExactly(sha("of-1"));
         assertThat(ofTheWorkspace("item_event")).isEqualTo(events);
         assertThat(ofTheWorkspace("review")).isZero();
-        assertThat(ofTheWorkspace("activity_event")).isZero();
     }
 
     /** The window reaches back to the last whole pass when that is longer ago than the first window. */

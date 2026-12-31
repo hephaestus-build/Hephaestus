@@ -201,17 +201,6 @@ public class ScmPlaces implements PlaceReader {
     }
 
     /**
-     * The teams on this connection that an account of the reader is in, hidden or not: hiding a team shapes what the
-     * workspace shows, not what its members are asked to do.
-     */
-    public Set<Long> ownTeams(long workspaceId, long accountId, long connectionId) {
-        return groups(workspaceId, accountId, true, references.page(workspaceId)).stream()
-                .filter(group -> group.filter() != null && group.mine() && group.connectionId() == connectionId)
-                .map(ToolPlaces.Group::id)
-                .collect(Collectors.toSet());
-    }
-
-    /**
      * What belongs to groups that the caller read with {@link #selectable}, and whose people the reader may learn.
      *
      * @param repositories the repositories in them

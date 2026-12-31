@@ -1,8 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ToolPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Team;
+import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -15,24 +19,22 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ActivityTeamAccess {
-    private final ActivityPeopleService people;
     private final ScmPlaces places;
 
-    /** @param keys the chosen place and every place inside it */
-    record Chosen(Set<String> keys, ScmPlaces.Within within) {}
-
+    /** A team that the reader may not see, or whose people they may not learn, answers like one that does not exist. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public @Nullable Team resolve(long workspaceId, @Nullable String team) {
-        var chosen = team == null ? null : chosen(people.filters(workspaceId), team);
-        return chosen == null
-                ? null
-                : new Team(chosen.within().accounts(), chosen.within().users());
-    }
-
-    @Nullable
-    Chosen chosen(ActivityFilters filters, @Nullable String team) {
         if (team == null) return null;
-        var keys = filters.withDescendants(team);
-        return new Chosen(keys, places.within(filters.workspaceId(), keys));
+        var offered = SecurityUtils.getCurrentAccountId()
+                .map(reader -> places.selectable(workspaceId, reader))
+                .orElseGet(List::of)
+                .stream()
+                .filter(ScmPlaces.Selectable::peopleReadable)
+                .map(ScmPlaces.Selectable::group)
+                .toList();
+        if (offered.stream().noneMatch(group -> group.key().equals(team)))
+            throw new EntityNotFoundException("Team", team);
+        var within = places.within(workspaceId, ToolPlaces.Group.withDescendants(offered, Set.of(team)));
+        return new Team(within.accounts(), within.users());
     }
 }

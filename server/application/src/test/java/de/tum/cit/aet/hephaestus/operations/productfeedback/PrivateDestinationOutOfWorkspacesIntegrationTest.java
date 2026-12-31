@@ -278,7 +278,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         return number("SELECT COUNT(*) FROM github.connected_repository WHERE LOWER(name_with_owner) = LOWER(?)", name);
     }
 
-    /** What a workspace held of a repository before: an issue, its item with retained words, and Activity. */
+    /** What a workspace held of a repository before: an issue and its item with retained words. */
     private long heldIn(Workspace holder, long nativeId, long issueId) {
         long repository = repositoryId(nativeId);
         jdbc.update(
@@ -304,17 +304,13 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 UUID.randomUUID(),
                 holder.getId(),
                 item);
-        jdbc.update(
-                """
-                INSERT INTO activity_event(id, event_key, event_type, occurred_at, workspace_id, connection_id, repository_id, ingested_at)
-                SELECT ?, ?, 'ISSUE_CREATED', now(), workspace_id, connection_id, ?, now()
-                FROM item WHERE workspace_id = ? AND id = ?
-                """, UUID.randomUUID(), "issue:" + issueId + ":" + holder.getId(), repository, holder.getId(), item);
         return item;
     }
 
-    private long activityOf(Workspace holder) {
-        return number("SELECT COUNT(*) FROM activity_event WHERE workspace_id = ?", holder.getId());
+    private long wordsOf(Workspace holder) {
+        return number(
+                "SELECT COUNT(*) FROM item_event WHERE workspace_id = ? AND evidence::text LIKE '%The words%'",
+                holder.getId());
     }
 
     private void save(String privateRepository) {
@@ -382,7 +378,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         assertThat(number("SELECT COUNT(*) FROM github.repository WHERE native_id = ?", PRIVATE_ID))
                 .isZero();
         assertThat(number("SELECT COUNT(*) FROM github.issue WHERE id = 91")).isZero();
-        assertThat(activityOf(otherWorkspace)).isZero();
+        assertThat(wordsOf(otherWorkspace)).isZero();
         assertThat(number("SELECT COUNT(*) FROM item WHERE id IN (?, ?) AND removed_at IS NOT NULL", item, otherItem))
                 .isEqualTo(2);
         assertThat(number(
@@ -391,7 +387,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .isZero();
 
         assertThat(monitorsOf(PUBLIC)).isEqualTo(2);
-        assertThat(activityOf(workspace)).isEqualTo(1);
+        assertThat(wordsOf(workspace)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT removed_at IS NULL FROM item WHERE id = ?", Boolean.class, keptItem))
                 .isTrue();
         assertThat(number(
@@ -465,7 +461,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         assertThat(destination().getPrivateRepositoryNativeId()).isEqualTo(PRIVATE_ID);
         assertThat(notWithdrawn()).isEqualTo(before);
         assertThat(monitorsOf(PRIVATE)).isZero();
-        assertThat(activityOf(workspace)).isZero();
+        assertThat(wordsOf(workspace)).isZero();
         assertThat(monitorsOf(PUBLIC)).isEqualTo(2);
     }
 
@@ -481,7 +477,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         assertThat(notWithdrawn()).isEqualTo(before + 1);
         assertThat(destination().getPrivateRepositoryNativeId()).isNull();
         assertThat(monitorsOf(PRIVATE)).isEqualTo(2);
-        assertThat(activityOf(workspace)).isOne();
+        assertThat(wordsOf(workspace)).isOne();
         // It stays closed under its name until then.
         assertThat(scopeFilter.isRepositoryAllowed(PRIVATE, PRIVATE_ID)).isFalse();
     }
@@ -529,7 +525,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         save(PRIVATE);
 
         assertThat(monitorsOf(PRIVATE)).isZero();
-        assertThat(activityOf(workspace)).isZero();
+        assertThat(wordsOf(workspace)).isZero();
     }
 
     @Test
@@ -594,8 +590,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         return List.of(
                 monitorsOf(PRIVATE),
                 monitorsOf(PUBLIC),
-                activityOf(workspace),
-                activityOf(otherWorkspace),
+                wordsOf(workspace),
+                wordsOf(otherWorkspace),
                 number("SELECT COUNT(*) FROM github.repository"),
                 number("SELECT COUNT(*) FROM github.issue"),
                 number("SELECT COUNT(*) FROM item WHERE removed_at IS NULL"),
@@ -626,13 +622,13 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                         workspace.getId(),
                         PRIVATE_ID))
                 .isZero();
-        assertThat(activityOf(workspace)).isOne();
+        assertThat(wordsOf(workspace)).isOne();
         assertThat(jdbc.queryForObject("SELECT removed_at IS NULL FROM item WHERE id = ?", Boolean.class, item))
                 .isTrue();
 
         save(PRIVATE);
 
-        assertThat(activityOf(workspace)).isZero();
+        assertThat(wordsOf(workspace)).isZero();
         assertThat(jdbc.queryForObject("SELECT removed_at IS NOT NULL FROM item WHERE id = ?", Boolean.class, item))
                 .isTrue();
         assertThat(number(
@@ -647,7 +643,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     }
 
     @Test
-    void shouldRemoveLiveWorkBelowARemovedItemWhenTheWorkspaceHasNoActivity() {
+    void shouldRemoveLiveWorkBelowARemovedItem() {
         long item = heldIn(workspace, PRIVATE_ID, 91L);
         long below = number("""
                 INSERT INTO item(workspace_id, source_tool, kind, parent_id, source_id, created_at)
@@ -662,7 +658,6 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 workspace.getId(),
                 below);
         jdbc.queryForList("SELECT item_end(?, ?, now())", workspace.getId(), item);
-        jdbc.update("DELETE FROM activity_event WHERE workspace_id = ?", workspace.getId());
         monitors.removeRepositoryMonitorsForInstallation(
                 INSTALLATION, List.of(new RepositoryRemoval(PRIVATE_ID, PRIVATE)));
 
@@ -739,7 +734,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                         workspace.getId(),
                         PRIVATE))
                 .isZero();
-        assertThat(activityOf(workspace)).isZero();
+        assertThat(wordsOf(workspace)).isZero();
     }
 
     @Test
@@ -759,7 +754,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         assertThat(monitorsOf("acme/old-reports")).isZero();
         assertThat(number("SELECT COUNT(*) FROM item WHERE id=? AND removed_at IS NOT NULL", parent))
                 .isOne();
-        assertThat(activityOf(workspace)).isZero();
+        assertThat(wordsOf(workspace)).isZero();
         assertThat(number("SELECT COUNT(*) FROM item WHERE id = ? AND removed_at IS NOT NULL", item))
                 .isEqualTo(1);
         assertThat(number(
@@ -837,7 +832,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
 
         assertThat(monitorsOf("acme/old-reports")).isZero();
         assertThat(monitorsOf(PRIVATE)).isZero();
-        assertThat(activityOf(workspace)).isZero();
+        assertThat(wordsOf(workspace)).isZero();
         assertThat(number("SELECT COUNT(*) FROM item WHERE id = ? AND removed_at IS NOT NULL", item))
                 .isEqualTo(1);
         assertThat(number(
@@ -919,7 +914,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
             status.setRollbackOnly();
         });
         assertThat(monitorsOf(PRIVATE)).isEqualTo(2);
-        assertThat(activityOf(workspace)).isOne();
+        assertThat(wordsOf(workspace)).isOne();
         assertThat(number("SELECT COUNT(*) FROM item WHERE id=? AND removed_at IS NULL", item))
                 .isOne();
 
@@ -929,7 +924,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         });
 
         assertThat(monitorsOf(PRIVATE)).isZero();
-        assertThat(activityOf(workspace)).isZero();
+        assertThat(wordsOf(workspace)).isZero();
         assertThat(number("SELECT COUNT(*) FROM item WHERE id=? AND removed_at IS NOT NULL", item))
                 .isOne();
     }

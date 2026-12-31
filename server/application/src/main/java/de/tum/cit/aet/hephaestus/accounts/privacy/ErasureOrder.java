@@ -100,7 +100,6 @@ final class ErasureOrder {
             new Step(AI, "review_job"),
             new Step(WORK, "activity_automation"),
             new Step(MENTOR, "slack_message"),
-            new Step(WORK, "activity_event"),
             new Step(MENTOR, "slack_thread"),
             new Step(MENTOR, "slack_personal_context_grant"),
             new Step(MENTOR, "slack_channel_consent_event"),

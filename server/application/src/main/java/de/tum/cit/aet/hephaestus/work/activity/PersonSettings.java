@@ -5,11 +5,13 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -25,7 +27,6 @@ public class PersonSettings {
     private final ActivityScmFacts scm;
     private final AuditLog audit;
     private final PersonDataCopyFence fence;
-    private final ActivityPersonWriteAdmission admission;
     private final Removals removals;
 
     @Transactional(readOnly = true)
@@ -36,7 +37,7 @@ public class PersonSettings {
     @Transactional
     public void markAutomated(long workspaceId, long userId, boolean automated) {
         fence.holdForCapture();
-        if (!admission.holdActor(userId)) throw new EntityNotFoundException("Person", userId);
+        if (!holdUser(userId)) throw new EntityNotFoundException("Person", userId);
         var _ = workspaces
                 .findByIdForUpdate(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
@@ -69,6 +70,14 @@ public class PersonSettings {
     public void show(long workspaceId, long accountId) {
         fence.holdForCapture();
         setHidden(workspaceId, accountId, false);
+    }
+
+    /** Holds the person whose mirrored account this is. No account, or one of an erased person, is not held. */
+    private boolean holdUser(long userId) {
+        return scm.user(userId)
+                .map(user -> removals.holdForWrite(List.of(new PersonIdentity(
+                        user.getProviderId(), user.getNativeId().toString(), null))))
+                .orElse(false);
     }
 
     private void setHidden(long workspaceId, long accountId, boolean hidden) {
