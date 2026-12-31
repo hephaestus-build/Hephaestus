@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import liquibase.Contexts;
@@ -131,6 +130,8 @@ class OpenItemReviewMigrationTest {
                   AND staged_attempt IS NULL AND staged_payload IS NULL
                 """, String.class, trial)).containsExactly("WITHHELD");
 
+        // The runtime change stops while a repository review is stored.
+        jdbc.update("DELETE FROM review WHERE id = ?", scan);
         PostgreSQLTestContainer.migrateDatabase(database, "prod");
         PracticeMigrationFixture.execute(database, seed("expect"));
 
@@ -150,11 +151,9 @@ class OpenItemReviewMigrationTest {
             assertThat(ended.getCompletedAt()).isNotNull();
             assertThat(Objects.requireNonNull(session.find(Review.class, trial)).getStatus())
                     .isEqualTo(ReviewStatus.CANCELLED);
-            for (var id : List.of(scan, withJob)) {
-                var stopped = Objects.requireNonNull(session.find(Review.class, id));
-                assertThat(stopped.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
-                assertThat(stopped.getStopReason()).isEqualTo(ReviewStopReason.ENGINE_CHANGED);
-            }
+            var stopped = Objects.requireNonNull(session.find(Review.class, withJob));
+            assertThat(stopped.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
+            assertThat(stopped.getStopReason()).isEqualTo(ReviewStopReason.ENGINE_CHANGED);
         }
         assertThat(jdbc.queryForList("""
                 SELECT p.status || '/' || coalesce(p.reason, '-') || '/' || i.state || '/' || i.reason

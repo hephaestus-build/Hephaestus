@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -25,7 +26,7 @@ import tools.jackson.databind.JsonNode;
  * the account, not from the receipt. So a redaction of the answer, or of its show_feedback result, leaves none in a
  * later export, and expires the ready export that holds them.
  */
-class FeedbackConversationExportIntegrationTest extends AbstractFeedbackIntegrationTest {
+class FeedbackConversationExportIntegrationTest extends AbstractFeedbackIntegrationTest implements EmptyMentorHistory {
     @Autowired
     AccountExportService exports;
 

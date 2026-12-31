@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.RecordedChats;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoredResults;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
@@ -30,7 +29,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -45,9 +43,7 @@ import tools.jackson.databind.ObjectMapper;
  * only the attempts that read work of the person go ({@link #redactReaders}). An attempt without that record goes when it
  * holds a tool result that may copy anyone's data ({@link ConversationEntryRepository#COPIES_PERSON_DATA}), with the
  * answers derived from that result. A tool result that copies no one's, such as a {@code show_feedback} result, stays
- * there: the app reads it to show the feedback Hephaestus showed. Before any step of the erasure, it deletes the physical
- * sandbox copies of those workspaces and of the person's personal space, and a failed deletion stops the erasure until a
- * retry deletes them.
+ * there: the app reads it to show the feedback Hephaestus showed.
  *
  * <p>Outline copies are selected by the documents the person wrote, edited or worked on: every entry of an attempt
  * that opened the archive file holding one of them ({@link ConversationBasis#entriesThatReadSources}), erased entries
@@ -56,8 +52,8 @@ import tools.jackson.databind.ObjectMapper;
  * leaves, so its answers go even after the document is gone. The selection freezes scope, not entries, so entries
  * written after the preview are redacted too.
  * This step runs last, after every step that erases a source that a context folder result ({@code read},
- * {@code bash}, {@code load_context}) reads. It holds the context fence of each workspace it selects and revokes their
- * turn sandboxes ({@link ConversationContextFence}), so a turn there either ended before the step selected, or cannot end
+ * {@code bash}, {@code load_context}) reads. It holds the context fence of each workspace it selects
+ * ({@link ConversationContextFence}), so a turn there either ended before the step selected, or cannot end
  * after it and starts again. A turn that starts after it reads erased sources. They are Hephaestus's runtime
  * memory, not anyone's record, and Hephaestus reads current data again when it needs it. They are never exported.
  */
@@ -96,7 +92,6 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
      */
     private static final String REPOSITORIES = "repositories";
 
-    private static final TypeReference<Set<UUID>> SANDBOX_IDS = new TypeReference<>() {};
     private static final TypeReference<Set<Long>> REPOSITORY_IDS = new TypeReference<>() {};
     private static final TypeReference<List<OutlinePersonCopyScope.Source>> OUTLINE_SOURCES = new TypeReference<>() {};
 
@@ -105,7 +100,6 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
     private final ConversationRedaction redaction;
     private final ConversationContextChanges contextChanges;
     private final ConversationContextFence contextFence;
-    private final ConversationSandboxCopies sandboxCopies;
     private final WorkspaceMemberships memberships;
     private final RecordedChats chats;
     private final Optional<OutlinePersonCopyScope> outline;
@@ -119,7 +113,6 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
             ConversationRedaction redaction,
             ConversationContextChanges contextChanges,
             ConversationContextFence contextFence,
-            ConversationSandboxCopies sandboxCopies,
             WorkspaceMemberships memberships,
             RecordedChats chats,
             Optional<OutlinePersonCopyScope> outline,
@@ -140,7 +133,6 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         this.redaction = redaction;
         this.contextChanges = contextChanges;
         this.contextFence = contextFence;
-        this.sandboxCopies = sandboxCopies;
         this.memberships = memberships;
         this.chats = chats;
         this.outline = outline;
@@ -170,15 +162,12 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         var found = new TreeSet<>(broad);
         found.addAll(legacy);
         found.addAll(documentWorkspaces(person));
-        // The person's personal space too: no other person's conversation runs there, but its sandboxes hold the
-        // person's own copies, and the space's erasure step relies on this store to delete them.
         if (person.accountId() != null) {
             var memberWorkspaces = memberships.workspaceIds(person.accountId());
             found.addAll(memberWorkspaces);
             if (!onlyOutline) broad.addAll(memberWorkspaces);
         }
         List<Long> workspaces = List.copyOf(found);
-        var copies = sandboxCopies.snapshot(Set.copyOf(workspaces));
         // Sorted: the admission compares this selection with the one of the preview.
         String repositories = mapper.writeValueAsString(new TreeSet<>(work.repositoriesOf(person)));
         return new PersonDataSelection(workspaces.stream()
@@ -192,16 +181,12 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                         "outline_sources",
                         mapper.writeValueAsString(legacy.contains(workspace) ? identities : List.of()),
                         REPOSITORIES,
-                        repositories,
-                        "sandbox_ids",
-                        mapper.writeValueAsString(Objects.requireNonNull(copies.get(workspace)).stream()
-                                .sorted()
-                                .toList()))))
+                        repositories)))
                 .toList());
     }
 
     /**
-     * The selection names workspaces and their sandboxes, which stay, and any new turn there changes it. When another
+     * The selection names workspaces, which stay. When another
      * store has rows left, this step runs again after it.
      */
     @Override
@@ -214,38 +199,31 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         return List.of();
     }
 
-    /**
-     * Also every current workspace of the frozen account, its personal space included: a resumed erasure deletes their
-     * physical copies whatever an interrupted attempt left, and a selection frozen before the personal space was
-     * selected here still reaches it.
-     */
+    /** Stops an erasure whose frozen selection misses an Outline document, source or workspace. */
     @Override
     public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
-        var copies = new HashMap<>(frozenCopies(selection));
         outline.ifPresent(source -> {
             if (!source.selectSources(frozenScope).complete())
                 throw new PersonDataSelectionIncomplete("The frozen erasure is missing Outline documents");
             // An Outline server that was connected after the selection adds a source to the person. The selection may
             // lack it as long as no turn names it: there is no copy to leave behind.
             Map<Long, Set<OutlinePersonCopyScope.Source>> required = legacySources(identitySources(frozenScope));
-            for (var row : perWorkspace(selection)) {
+            var frozen = perWorkspace(selection);
+            for (var row : frozen) {
                 if (!outlineSources(row).containsAll(required.getOrDefault(workspace(row), Set.of())))
                     throw new PersonDataSelectionIncomplete("The frozen erasure is missing Outline copy sources");
             }
-            if (!copies.keySet().containsAll(required.keySet())
-                    || !copies.keySet().containsAll(documentWorkspaces(frozenScope)))
+            var workspaces = frozen.stream()
+                    .map(ConversationToolResultCopyPersonDataStore::workspace)
+                    .toList();
+            if (!workspaces.containsAll(required.keySet()) || !workspaces.containsAll(documentWorkspaces(frozenScope)))
                 throw new PersonDataSelectionIncomplete("The frozen erasure is missing Outline copy workspaces");
         });
-        if (frozenScope.accountId() != null)
-            memberships
-                    .workspaceIds(frozenScope.accountId())
-                    .forEach(workspace -> copies.putIfAbsent(workspace, Set.of()));
-        sandboxCopies.erase(copies);
     }
 
     /**
      * One row per workspace. A resumed erasure's selection can hold two rows of a workspace, the frozen one and the one
-     * found since (#5258): the workspace then takes the sources and sandboxes of both, and stays broad once it was.
+     * found since (#5258): the workspace then takes the sources of both, and stays broad once it was.
      */
     private Collection<PersonDataSelection.RowKey> perWorkspace(PersonDataSelection selection) {
         Map<Long, PersonDataSelection.RowKey> merged = new TreeMap<>();
@@ -256,13 +234,10 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
     private PersonDataSelection.RowKey mergeRow(PersonDataSelection.RowKey frozen, PersonDataSelection.RowKey fresh) {
         var sources = new LinkedHashSet<>(outlineSources(frozen));
         sources.addAll(outlineSources(fresh));
-        var sandboxes = new TreeSet<>(frozenSandboxes(frozen));
-        sandboxes.addAll(frozenSandboxes(fresh));
         var merged = new HashMap<>(Map.of(
                 "workspace_id", Long.toString(workspace(frozen)),
                 "broad", Boolean.toString(broad(frozen) || broad(fresh)),
-                "outline_sources", mapper.writeValueAsString(List.copyOf(sources)),
-                "sandbox_ids", mapper.writeValueAsString(List.copyOf(sandboxes))));
+                "outline_sources", mapper.writeValueAsString(List.copyOf(sources))));
         // The commits may be erased by now, so a fresh row cannot stand in for a frozen one that names no repositories.
         repositories(frozen)
                 .ifPresent(before -> repositories(fresh).ifPresent(since -> {
@@ -280,18 +255,6 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
     /** A row frozen before the store recorded it is broad, as {@link #erase} reads it. */
     private static boolean broad(PersonDataSelection.RowKey row) {
         return Boolean.parseBoolean(row.columns().getOrDefault("broad", "true"));
-    }
-
-    private Map<Long, Set<UUID>> frozenCopies(PersonDataSelection selection) {
-        return perWorkspace(selection).stream()
-                .collect(Collectors.toUnmodifiableMap(
-                        row -> Long.valueOf(Objects.requireNonNull(row.columns().get("workspace_id"))),
-                        this::frozenSandboxes));
-    }
-
-    private Set<UUID> frozenSandboxes(PersonDataSelection.RowKey row) {
-        return Objects.requireNonNull(
-                mapper.readValue(Objects.requireNonNull(row.columns().get("sandbox_ids")), SANDBOX_IDS));
     }
 
     private static long workspace(PersonDataSelection.RowKey row) {
@@ -355,8 +318,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
 
     /**
      * Counts workspaces, matching the preview. It holds the context fence of every selected workspace before it selects a
-     * row, so a turn's write in flight there commits first and is found, and its revocation commits with the redaction, so
-     * no turn there stores anything after it. A turn of another workspace keeps what it writes.
+     * row, so a turn's write in flight there commits first and is found. A turn of another workspace keeps what it writes.
      */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
@@ -383,10 +345,9 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                 redaction.redactWithReaders(outlineSeed(workspaceId, sources, null));
             }
             basis.forgetPeople(workspaceId, frozenScope.userIds());
-            // A running turn may hold a physical copy even when it stored no ledger entry yet.
             contextChanges.changed(workspaceId);
         }
-        // A new sandbox can add a second row for a workspace that the step already counted.
+        // A changed source can add a second row for a workspace that the step already counted.
         return workspaces.size() - selection.erasedBefore();
     }
 

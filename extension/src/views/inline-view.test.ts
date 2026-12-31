@@ -85,7 +85,7 @@ it.each([
 	{ status: "QUEUED", text: "Review waiting", interval: SETTLING_REFRESH_MS },
 	{ status: "RUNNING", text: "Review running", interval: SETTLING_REFRESH_MS },
 	{ status: "FAILED", text: "review failed", interval: VISIBLE_REFRESH_MS },
-	{ status: "CANCELLED", text: "review cancelled", interval: VISIBLE_REFRESH_MS },
+	{ status: "CANCELLED", text: "review canceled", interval: VISIBLE_REFRESH_MS },
 ] as const)(
 	"shows a $status request on first load without observations",
 	async ({ status, text, interval }) => {

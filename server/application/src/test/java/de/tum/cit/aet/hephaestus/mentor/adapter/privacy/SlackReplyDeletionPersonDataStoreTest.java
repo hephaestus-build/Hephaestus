@@ -7,9 +7,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
@@ -27,7 +27,6 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
     private final NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
     private final PersonBindings bindings = mock(PersonBindings.class);
     private final ExternalFeedbackPersonDataStore copies = mock(ExternalFeedbackPersonDataStore.class);
-    private final PersonConversationReplies replies = mock(PersonConversationReplies.class);
     private final FeedbackCopyLocationPersonDataStore places =
             new FeedbackCopyLocationPersonDataStore(jdbc, new JsonMapper(), bindings);
     private final PersonScope person = new PersonScope(42L, List.of(), List.of());
@@ -39,11 +38,9 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
                 (workspace, locator, admit) -> new SlackReplyDeletion.Outcome.Deleted());
         var selected = new PersonDataSelection(List.of());
         when(copies.select(person)).thenReturn(selected);
-        when(copies.deletableSlackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
-        when(replies.answersForErasure(42L, List.of(new ExternalDelivery(7L, REPLY))))
-                .thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
+        when(copies.slackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
         var store = new SlackReplyDeletionPersonDataStore(
-                copies, replies, places, beans.getBeanProvider(SlackReplyDeletion.class));
+                copies, places, mock(RunningActions.class), beans.getBeanProvider(SlackReplyDeletion.class));
 
         var frozen = store.select(person);
 
@@ -66,38 +63,52 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
                 (workspace, locator, admit) -> new SlackReplyDeletion.Outcome.Deleted());
         var selected = new PersonDataSelection(List.of());
         when(copies.select(person)).thenReturn(selected);
-        when(copies.deletableSlackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
-        when(replies.answersForErasure(42L, List.of(new ExternalDelivery(7L, REPLY))))
+        var first = new ExternalDelivery(8L, "slack:T0TEAM/D0DM?after=1700000000.000400&answers=1");
+        var second = new ExternalDelivery(8L, "slack:T0TEAM/D0DM?after=1700000000.000500&answers=1");
+        when(copies.slackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY), second));
+        var stored = mock(FeedbackCopyLocationPersonDataStore.class);
+        when(stored.select(person)).thenReturn(selected);
+        when(stored.externalDeliveries(selected))
                 .thenReturn(List.of(
                         new ExternalDelivery(7L, REPLY),
                         new ExternalDelivery(8L, other),
-                        new ExternalDelivery(8L, unconfirmed),
+                        second,
+                        new ExternalDelivery(9L, first.locator()),
                         new ExternalDelivery(8L, "slack:conversation/0b1c2d3e-0000-4000-8000-000000000003")));
+        var actions = mock(RunningActions.class);
+        when(actions.overdueSlackReplies(42L, RunningActions.SLACK_SEND_LIMIT)).thenReturn(List.of(first));
         var store = new SlackReplyDeletionPersonDataStore(
-                copies, replies, places, beans.getBeanProvider(SlackReplyDeletion.class));
+                copies, stored, actions, beans.getBeanProvider(SlackReplyDeletion.class));
 
         assertThat(store.select(person).rows())
                 .containsExactly(
                         new PersonDataSelection.RowKey(Map.of("workspace_id", "7", "locator", REPLY)),
                         new PersonDataSelection.RowKey(Map.of("workspace_id", "8", "locator", other)),
-                        new PersonDataSelection.RowKey(Map.of("workspace_id", "8", "locator", unconfirmed)));
+                        new PersonDataSelection.RowKey(Map.of("workspace_id", "8", "locator", unconfirmed)),
+                        new PersonDataSelection.RowKey(Map.of("workspace_id", "9", "locator", first.locator())));
     }
 
     /** Row 13: with Slack off on this server, nothing is frozen, and the replies stay the administrator's. */
     @Test
     void shouldFreezeNothingWithoutASlackConnection() {
         var store = new SlackReplyDeletionPersonDataStore(
-                copies, replies, places, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
+                copies,
+                places,
+                mock(RunningActions.class),
+                new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
 
         assertThat(store.select(person).rows()).isEmpty();
-        verifyNoInteractions(copies, replies, jdbc);
+        verifyNoInteractions(copies, jdbc);
     }
 
     /** Row 18: live, so a reply that is sent after the preview does not refuse the confirmation. */
     @Test
     void shouldBeALiveStoreBeforeTheCopiesAreDeleted() {
         var store = new SlackReplyDeletionPersonDataStore(
-                copies, replies, places, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
+                copies,
+                places,
+                mock(RunningActions.class),
+                new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
 
         assertThat(store.selectionMustStayUnchanged()).isFalse();
         assertThat(TestDataOwner.position(store.store())).isLessThan(TestDataOwner.position("feedback_copy"));

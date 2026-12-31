@@ -79,13 +79,13 @@ describe("traceVerdict on a review", () => {
 			"This review failed after 9 min and recorded 1 observation, with no feedback listed here.",
 		);
 		expect(verdictOf("cancelled")).toMatchObject({
-			sentence: "This review was cancelled after 1 min with nothing recorded.",
+			sentence: "This review was canceled after 1 min with nothing recorded.",
 			end: { kind: "lost" },
 		});
 	});
 
 	it("says a partial review closed as partial, not that it stopped or what it left out", () => {
-		expect(verdictOf("scan-many-jobs").sentence).toMatch(
+		expect(verdictOf("many-jobs").sentence).toMatch(
 			/^This review closed as partial after .+ and recorded \d+ observations, with no feedback listed here\.$/u,
 		);
 	});

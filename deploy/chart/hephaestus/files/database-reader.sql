@@ -192,7 +192,7 @@ AS $function$
     SELECT q.workspace_id, q.event_id, q.state,
            CASE WHEN q.source_unavailable AND q.state IN ('RECORDED', 'WAITING')
                 THEN 'SOURCE_UNAVAILABLE'::varchar ELSE q.reason END,
-           q.decided_at, q.last_attempted_at, coalesce(q.wake_retry_at, q.retry_at)
+           q.decided_at, q.last_attempted_at, q.retry_at
     FROM public.review_occasion q WHERE q.event_id IS NOT NULL
 $function$;
 
@@ -254,13 +254,13 @@ DECLARE
         "review_job": ["id", "review_id", "workspace_id", "run_id", "attempt", "handed_off_run_id", "trace_id", "status",
             "processing_status", "cancellation_reason", "admission_attempt", "call_pool_id",
             "submitted_at", "admitted_at", "started_at",
-            "execution_started_at", "completed_at", "scan_call_until"],
+            "execution_started_at", "completed_at"],
         "review": ["id", "workspace_id", "item_id", "kind", "version_kind", "item_version", "base_version", "origin",
             "event_id", "batch_id", "requested_by_id", "request_key", "audience",
             "status", "stop_reason", "cancel_requested", "feedback_producer", "rollout_revision",
             "ordered_at", "created_at", "admitted_at", "completed_at", "sealed_at"],
         "review_practice": ["review_id", "practice_id", "workspace_id", "practice_version_id", "status", "reason",
-            "items_listed", "listing_complete", "sealed_feedback_mode"],
+            "sealed_feedback_mode"],
         "review_item": ["review_id", "practice_id", "item_id", "workspace_id", "item_version", "state", "reason",
             "job_id", "attempted_at"],
         "review_batch": ["id", "workspace_id", "kind", "origin", "schedule_id", "status", "pause_reason", "from_at",
@@ -295,8 +295,8 @@ DECLARE
             "reasoning_effort", "forced_tool_choice", "operated_by", "brand", "enabled", "created_at", "updated_at"],
         "llm_call_pool": ["id", "slug", "dedicated", "max_concurrent_calls", "requests_per_minute",
             "tokens_per_minute", "tokens_per_call", "input_tokens_per_minute", "output_tokens_per_minute",
-            "learned_limit", "limit_credit", "throttled_at", "no_call_before", "baseline_first_token_ms",
-            "window_first_token_ms", "window_samples", "created_at", "updated_at"],
+            "learned_limit", "limit_credit", "throttled_at", "no_call_before", "created_at",
+            "updated_at"],
         "llm_call_permit": ["id", "pool_id", "workspace_id", "source_id", "attempt", "band", "state", "worker_id",
             "lapsed", "requests", "tokens", "input_tokens", "output_tokens", "acquired_at",
             "granted_at", "renewed_at", "closed_at"]

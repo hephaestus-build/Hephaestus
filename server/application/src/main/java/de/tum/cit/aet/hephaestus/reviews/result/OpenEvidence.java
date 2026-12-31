@@ -45,8 +45,8 @@ public class OpenEvidence {
 
     private final CurrentDeveloperLookup developer;
     private final StandingWorkspaceAccess access;
-    private final ResultRepository results;
-    private final ProblemRepository problems;
+    private final ResultReaderRepository results;
+    private final ResultProofMapper proofs;
     private final EvidenceAuthorization authorization;
     private final ProductItemQuery items;
     private final ReviewPracticeRepository practices;
@@ -117,17 +117,19 @@ public class OpenEvidence {
         var problemId = position.problemId();
         var discussion = position.discussion();
         long reader = developer.currentDeveloperIdElseThrow();
-        var result = results.findShown(id, workspaceId).orElse(null);
+        // The rule for a result about the work needs access to its item. The evidence reader proves it for this item
+        // before it answers anything.
+        var result = results.find(workspaceId, id, reader).orElse(null);
         if (result == null
                 || result.getWorkspaceId() != workspaceId
-                || !Objects.equals(result.getDeveloperId(), reader)
+                || (result.getAboutAccountId() != null && !ResultRule.isAbout(result, reader))
                 || result.isMigratedHistory()
                 || index < 0
                 || (piece == Piece.PROBLEM) != (problemId != null)
                 || !authorization.permits(workspaceId, result, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
             return null;
         var item = items.find(workspaceId, result.getItemId()).orElse(null);
-        var version = result.getItemVersion();
+        var version = result.getRevision();
         if (item == null
                 || item.workspaceId() != workspaceId
                 || item.itemId() != result.getItemId()
@@ -181,44 +183,40 @@ public class OpenEvidence {
     }
 
     private EvidenceReader.@Nullable Citation citation(Result result, Position position) {
-        var piece = position.piece();
         var index = position.index();
-        var problemId = position.problemId();
-        var evidence = result.getEvidence();
-        var example = result.getExample();
-        JsonNode node = switch (piece) {
-            case CITATION ->
-                evidence == null ? null : evidence.path("citations").path(index);
-            case QUESTION ->
-                evidence == null
-                        ? null
-                        : evidence.path("openQuestions").path(index).path("citation");
-            case EXAMPLE -> example == null || index != 0 ? null : example.path("citation");
-            case PROBLEM ->
-                problems.findByIdAndWorkspaceId(Objects.requireNonNull(problemId), result.getWorkspaceId())
-                        .filter(p -> p.getResultId().equals(result.getId()))
-                        .map(p -> p.getCitations().path(index))
-                        .orElse(null);
-            case HEADER, COMMENT -> null;
-        };
-        if (node == null
-                || !CitationVerification.isVerified(
-                        JsonNodeFactory.instance.arrayNode().add(node))) return null;
+        if (position.piece() == Piece.HEADER || position.piece() == Piece.COMMENT) return null;
         try {
-            // Older problems can contain entries that the presentation omitted. A position alone
-            // cannot prove that the opened text belongs beside the displayed quotation.
+            var quotes = Objects.requireNonNull(
+                    proofs.quotes(result.getWorkspaceId(), List.of(result)).get(result.getId()));
+            var evidence = quotes.evidence();
+            var example = quotes.example();
+            EvidenceCitation c = switch (position.piece()) {
+                case CITATION -> at(evidence.citations(), index);
+                case QUESTION ->
+                    index < evidence.openQuestions().size()
+                            ? evidence.openQuestions().get(index).citation()
+                            : null;
+                case EXAMPLE -> example == null || index != 0 ? null : example.citation();
+                case PROBLEM ->
+                    at(quotes.ofProblem().getOrDefault(Objects.requireNonNull(position.problemId()), List.of()), index);
+                case HEADER, COMMENT -> null;
+            };
+            // The reader opens the item of the result. A quote of another item, or of an item that is gone, is not
+            // there.
+            if (c == null || !Objects.equals(c.itemId(), result.getItemId())) return null;
+            JsonNode node = json.valueToTree(c);
+            if (!CitationVerification.isVerified(
+                    JsonNodeFactory.instance.arrayNode().add(node))) return null;
+            // The text of a quote can end between the page and this read, and the quotes after it then move up. A
+            // position alone cannot prove that the opened text belongs beside the displayed quotation.
             if (position.expected() != null
                     && !position.expected().equals(json.treeToValue(node, EvidenceCitationDTO.class))) return null;
-            var c = json.treeToValue(node, EvidenceCitation.class);
-            if (c == null
-                    || c.sourceKind() == null
-                    || c.path() == null
+            var proof = c.verification();
+            if (proof == null
                     || c.path().length() > 1024
-                    || c.quote() == null
                     || c.quote().isBlank()
                     || c.quote().length() > 4096
-                    || EvidenceReader.plain(c.quote()).length() > 4096
-                    || c.verification() == null) return null;
+                    || EvidenceReader.plain(c.quote()).length() > 4096) return null;
             return new EvidenceReader.Citation(
                     c.sourceKind(),
                     c.path(),
@@ -227,9 +225,13 @@ public class OpenEvidence {
                     c.startLine(),
                     c.endLine(),
                     c.quote(),
-                    c.verification().itemSha256());
+                    proof.itemSha256());
         } catch (JacksonException | IllegalArgumentException malformed) {
             return null;
         }
+    }
+
+    private static @Nullable EvidenceCitation at(List<EvidenceCitation> quotes, int index) {
+        return index < quotes.size() ? quotes.get(index) : null;
     }
 }

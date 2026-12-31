@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation;
 
 import com.slack.api.model.Message;
 import com.slack.api.model.block.LayoutBlock;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.actions.action.ActionEnded;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionRef;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.CheckResult;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackKind;
@@ -31,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages.S
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentBlocks;
@@ -56,6 +59,7 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -65,6 +69,15 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class SlackMessageContent implements SlackMessageAdapter.Owner {
+    private @Nullable MentorSlack mentor;
+
+    @Autowired(required = false)
+    void mentor(MentorSlack runtime) {
+        this.mentor = runtime;
+    }
+
+    private final AgentActions actions;
+    private final FeedbackCopyLocations locations;
     private final ObjectProvider<SlackMessageService> slack;
     private final ConversationSlackReplies replies;
     private final ConversationSlackMessages messages;
@@ -103,14 +116,16 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     @Override
     public boolean mayGo(ActionKind kind, long workspaceId, JsonNode body, boolean writeStarted) {
-        if (kind == ActionKind.SLACK_CONSENT) {
+        if (kind.equals(SlackMessageAdapter.CONSENT)) {
             if (writeStarted) return true;
             requireWriteAllowed();
             return activation.holdCurrent(workspaceId, mapper.treeToValue(body, SlackConsentAnnouncement.class));
         }
-        if (kind == ActionKind.SLACK_NOTICE) {
-            if (!writeStarted) requireWriteAllowed();
-            return true;
+        if (kind.equals(SlackMessageAdapter.NOTICE)) {
+            if (writeStarted) return true;
+            requireWriteAllowed();
+            var notice = mapper.treeToValue(body, SlackNotice.class);
+            return notice.mentor() == null || (mentor != null && mentor.current(workspaceId, notice));
         }
         var payload = replies.payload(body);
         // Nothing takes a person's erasure back.
@@ -145,12 +160,10 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     @Override
     public Plan prepare(ActionAttempt attempt) {
-        return switch (attempt.kind()) {
-            case SLACK_POST -> answer(attempt);
-            case SLACK_NOTICE -> notice(attempt);
-            case SLACK_CONSENT -> announcement(attempt);
-            default -> throw new IllegalArgumentException(attempt.kind().name());
-        };
+        if (attempt.kind().equals(SlackMessageAdapter.POST)) return answer(attempt);
+        if (attempt.kind().equals(SlackMessageAdapter.NOTICE)) return notice(attempt);
+        if (attempt.kind().equals(SlackMessageAdapter.CONSENT)) return announcement(attempt);
+        throw new IllegalArgumentException(attempt.kind().name());
     }
 
     private Plan answer(ActionAttempt attempt) {
@@ -359,12 +372,10 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     @Override
     public CheckResult check(ActionCheck check) {
-        return switch (check.kind()) {
-            case SLACK_POST -> checkReply(check);
-            case SLACK_NOTICE -> checkNotice(check);
-            case SLACK_CONSENT -> checkAnnouncement(check);
-            default -> throw new IllegalArgumentException(check.kind().name());
-        };
+        if (check.kind().equals(SlackMessageAdapter.POST)) return checkReply(check);
+        if (check.kind().equals(SlackMessageAdapter.NOTICE)) return checkNotice(check);
+        if (check.kind().equals(SlackMessageAdapter.CONSENT)) return checkAnnouncement(check);
+        throw new IllegalArgumentException(check.kind().name());
     }
 
     private CheckResult checkReply(ActionCheck check) {
@@ -487,7 +498,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         var client = slack.getIfAvailable();
         long workspace = Objects.requireNonNull(attempt.workspaceId());
         if (client == null
-                || ((attempt.writeStarted() || attempt.kind() == ActionKind.SLACK_CONSENT)
+                || ((attempt.writeStarted() || attempt.kind().equals(SlackMessageAdapter.CONSENT))
                         && !client.isConnected(workspace))) return notConnected(attempt, workspace);
         try {
             var found = client.readWorkspaceMessages(
@@ -529,8 +540,8 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     @Override
     public void hold(ActionRef action) {
-        if (action.kind() == ActionKind.SLACK_NOTICE) return;
-        if (action.kind() == ActionKind.SLACK_CONSENT) {
+        if (action.kind().equals(SlackMessageAdapter.NOTICE)) return;
+        if (action.kind().equals(SlackMessageAdapter.CONSENT)) {
             activation.hold(
                     Objects.requireNonNull(action.workspaceId()),
                     SlackConsentAnnouncement.requestId(action.idempotencyKey()));
@@ -547,8 +558,12 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
      */
     @Override
     public void ended(ActionEnded ended) {
-        if (ended.wanted() == Wanted.GONE || ended.kind() == ActionKind.SLACK_NOTICE) return;
-        if (ended.kind() == ActionKind.SLACK_CONSENT) {
+        if (ended.wanted() == Wanted.GONE) return;
+        if (ended.kind().equals(SlackMessageAdapter.NOTICE)) {
+            if (ended.idempotencyKey().contains(":mentor:")) endMentorNotice(ended);
+            return;
+        }
+        if (ended.kind().equals(SlackMessageAdapter.CONSENT)) {
             Long micros = ended.state() == ActionState.DONE && ended.readbackRef() != null
                     ? Long.valueOf(ended.readbackRef())
                     : null;
@@ -563,6 +578,36 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         replies.forgetRedacted(
                 Objects.requireNonNull(ended.workspaceId()),
                 List.of(ConversationSlackReplies.entryOf(ended.idempotencyKey())));
+    }
+
+    /** The delivery key stays with the original account. The subject follows a verified account claim. */
+    private void endMentorNotice(ActionEnded ended) {
+        long workspace = Objects.requireNonNull(ended.workspaceId());
+        var key = ended.idempotencyKey().split(":", -1);
+        if (key.length != 8
+                || !"slack_notice".equals(key[0])
+                || !Long.toString(workspace).equals(key[1])
+                || !"mentor".equals(key[5])) throw new IllegalStateException("Invalid mentor notice key");
+        var receipt = ended.state() == ActionState.DONE && ended.readbackRef() != null
+                ? Receipt.from(mapper, ended.readbackRef())
+                : null;
+        if (ended.state() == ActionState.DONE || ended.state() == ActionState.UNCERTAIN) {
+            var owner = actions.subjectAccount(workspace, ended.id());
+            if (owner.isPresent()) {
+                locations.keepSlackAnswer(
+                        workspace,
+                        owner.orElseThrow(),
+                        ended.id(),
+                        receipt == null
+                                ? SlackReplyDeletion.possible(key[2], key[3], key[4])
+                                : SlackReplyDeletion.locator(
+                                        key[2],
+                                        receipt.channelId(),
+                                        receipt.ts(),
+                                        ended.id().toString()));
+            }
+        }
+        if (mentor != null) mentor.ended(ended, key[7], receipt != null);
     }
 
     private void settle(ActionEnded ended) {

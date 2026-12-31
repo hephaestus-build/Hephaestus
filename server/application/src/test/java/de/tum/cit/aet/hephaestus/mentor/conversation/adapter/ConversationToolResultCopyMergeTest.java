@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -16,7 +15,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.RecordedChats;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoredResults;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
@@ -40,13 +38,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * #5258: a resumed erasure's selection holds the frozen row and the row found since for the same workspace. The copy
- * store reads them as one workspace with the sandboxes and the repositories of both.
+ * store reads them as one workspace with the repositories of both.
  */
 @Tag("unit")
 class ConversationToolResultCopyMergeTest {
-    private static final UUID FROZEN = UUID.fromString("00000000-0000-0000-0000-000000000001");
-    private static final UUID FOUND_SINCE = UUID.fromString("00000000-0000-0000-0000-000000000002");
-
     /** The recorded answers by the repository that each read. */
     private static final Map<Long, UUID> READERS = Map.of(
             7L, UUID.fromString("00000000-0000-0000-0000-000000000007"),
@@ -58,7 +53,6 @@ class ConversationToolResultCopyMergeTest {
     private final List<UUID> redacted = new ArrayList<>();
     private final NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
     private final ConversationRedaction redaction = mock(ConversationRedaction.class);
-    private final ConversationSandboxCopies sandboxes = mock(ConversationSandboxCopies.class);
     private final ConversationBasis basis = mock(ConversationBasis.class);
     private final ConversationToolResultCopyPersonDataStore store = new ConversationToolResultCopyPersonDataStore(
             jdbc,
@@ -66,7 +60,6 @@ class ConversationToolResultCopyMergeTest {
             redaction,
             mock(ConversationContextChanges.class),
             mock(ConversationContextFence.class),
-            sandboxes,
             mock(WorkspaceMemberships.class),
             mock(RecordedChats.class),
             Optional.empty(),
@@ -98,16 +91,6 @@ class ConversationToolResultCopyMergeTest {
     }
 
     @Test
-    void shouldDeleteTheSandboxesOfBothRowsOfAWorkspaceWhenAResumedSelectionHoldsTwo() {
-        var resumed = new PersonDataSelection(List.of(
-                row(1, true, "[\"" + FROZEN + "\"]"), row(1, false, "[\"" + FOUND_SINCE + "\"]"), row(2, false, "[]")));
-
-        store.prepareErasure(resumed, new PersonScope(null, List.of(), List.of()));
-
-        verify(sandboxes).erase(Map.of(1L, Set.of(FROZEN, FOUND_SINCE), 2L, Set.of()));
-    }
-
-    @Test
     void shouldTakeTheAnswersThatReadARepositoryOfEitherRow() {
         store.erase(
                 new PersonDataSelection(List.of(withRepositories("[7]"), withRepositories("[8]"))),
@@ -120,27 +103,20 @@ class ConversationToolResultCopyMergeTest {
     @Test
     void shouldNotTrustTheRepositoriesFoundSinceWhenThePreviousReleaseFrozeTheSelection() {
         store.erase(
-                new PersonDataSelection(List.of(row(1, true, "[]"), withRepositories("[8]"))),
+                new PersonDataSelection(List.of(row(1, true), withRepositories("[8]"))),
                 new PersonScope(null, List.of(), List.of(5L)));
 
         assertThat(redacted).as("as before the records").containsExactly(RECORDED_RESULT);
     }
 
     private static PersonDataSelection.RowKey withRepositories(String repositories) {
-        var columns = new HashMap<>(row(1, true, "[]").columns());
+        var columns = new HashMap<>(row(1, true).columns());
         columns.put("repositories", repositories);
         return new PersonDataSelection.RowKey(columns);
     }
 
-    private static PersonDataSelection.RowKey row(long workspace, boolean broad, String sandboxIds) {
+    private static PersonDataSelection.RowKey row(long workspace, boolean broad) {
         return new PersonDataSelection.RowKey(Map.of(
-                "workspace_id",
-                Long.toString(workspace),
-                "broad",
-                Boolean.toString(broad),
-                "outline_sources",
-                "[]",
-                "sandbox_ids",
-                sandboxIds));
+                "workspace_id", Long.toString(workspace), "broad", Boolean.toString(broad), "outline_sources", "[]"));
     }
 }

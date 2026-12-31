@@ -5,7 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
+import de.tum.cit.aet.hephaestus.actions.action.ActionAttempts;
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Tag;
@@ -17,8 +17,8 @@ class FeedbackDeliveryFreshnessTest {
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final FeedbackRepository feedback = mock(FeedbackRepository.class);
-    private final AgentActions actions = mock(AgentActions.class);
-    private final FeedbackDeliveryFreshness freshness = new FeedbackDeliveryFreshness(feedback, actions, registry);
+    private final ActionAttempts attempts = mock(ActionAttempts.class);
+    private final FeedbackDeliveryFreshness freshness = new FeedbackDeliveryFreshness(feedback, attempts, registry);
 
     @Test
     void shouldReportTheAgeOfTheOldestWaitingFeedbackAndZeroWhenNoneWaits() {
@@ -46,7 +46,7 @@ class FeedbackDeliveryFreshnessTest {
     @Test
     void shouldReportSendAttemptsAndZeroWhenNoSendWaits() {
         assertThat(attempts()).isNaN();
-        when(actions.maxLiveAttempts(any())).thenReturn(4, 0);
+        when(attempts.maxLive(any())).thenReturn(4, 0);
         freshness.sample();
         assertThat(attempts()).isEqualTo(4);
         freshness.sample();
@@ -55,7 +55,7 @@ class FeedbackDeliveryFreshnessTest {
 
     @Test
     void shouldClearSendAttemptsAfterAFailedReadAndRecoverIndependentlyOfTheAge() {
-        when(actions.maxLiveAttempts(any()))
+        when(attempts.maxLive(any()))
                 .thenReturn(4)
                 .thenThrow(new QueryTimeoutException("fixture"))
                 .thenReturn(2);

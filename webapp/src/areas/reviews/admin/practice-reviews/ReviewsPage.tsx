@@ -75,7 +75,6 @@ export interface ReviewsPageProps {
 	onSearchChange: (patch: Partial<ReviewsSearch>) => void;
 	reviews: PagedListState<ReviewSummary>;
 	requestReview?: ReviewRequestActions;
-	onReviewRepository: () => void;
 	/**
 	 * The answer to the last ask from a row, drawn by the route: why it started nothing, or the way to
 	 * the review it created, which the filtered list may not show.
@@ -100,7 +99,6 @@ export function ReviewsPage({
 	onSearchChange,
 	reviews,
 	requestReview,
-	onReviewRepository,
 	requestOutcome,
 	record,
 	groups,
@@ -189,11 +187,6 @@ export function ReviewsPage({
 
 	return (
 		<section aria-label="Practice reviews" className="space-y-4">
-			<div className="flex justify-end">
-				<Button type="button" variant="outline" size="sm" onClick={onReviewRepository}>
-					Review repository
-				</Button>
-			</div>
 			<ReviewFilters
 				record={record}
 				search={search}

@@ -56,11 +56,6 @@ public class PullRequestReviewItemDescriptor
     }
 
     @Override
-    public Set<ItemKind> memberKinds() {
-        return Set.of();
-    }
-
-    @Override
     public Set<Feature> repositoryFeatures() {
         return Set.of(Feature.CHANGES, Feature.FILES);
     }
@@ -88,7 +83,6 @@ public class PullRequestReviewItemDescriptor
                         "scm.review-threads",
                         "scm.review-decision-bodies",
                         "scm.inline-review-comments",
-                        "scm.general-review-comments"),
-                Set.of());
+                        "scm.general-review-comments"));
     }
 }

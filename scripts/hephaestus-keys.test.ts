@@ -18,7 +18,22 @@ import { asRecord, isRecord, parseJson } from "./lib/json.ts";
 import { bounded, howItEnded } from "./lib/process.ts";
 
 const SCRIPT = fileURLToPath(new URL("../deploy/platform/hephaestus-keys.sh", import.meta.url));
+const STORAGE = {
+	HEPHAESTUS_RUNTIME_MODEL_BINDINGS: '{"test":{}}',
+	HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_BUCKET: "test-1-value",
+	HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_KEY: "test-2-value",
+	HEPHAESTUS_RUNTIME_AWS_ENDPOINT_URL_S3: "test-3-value",
+	HEPHAESTUS_RUNTIME_AWS_REGION: "test-4-value",
+	HEPHAESTUS_RUNTIME_AWS_ACCESS_KEY_ID: "test-5-value",
+	HEPHAESTUS_RUNTIME_AWS_SECRET_ACCESS_KEY: "test-6-value",
+	HEPHAESTUS_EVIDENCE_BUCKET: "test-7-value",
+	HEPHAESTUS_EVIDENCE_ENDPOINT: "test-8-value",
+	HEPHAESTUS_EVIDENCE_REGION: "test-9-value",
+	HEPHAESTUS_EVIDENCE_ACCESS_KEY: "test-10-value",
+	HEPHAESTUS_EVIDENCE_SECRET_KEY: "test-11-value",
+};
 const GENERATED = [
+	"HEPHAESTUS_RUNTIME_TOKEN",
 	"DATABASE_ADMIN_PASSWORD",
 	"DATABASE_ADMIN_USERNAME",
 	"DATABASE_APP_PASSWORD",
@@ -186,6 +201,7 @@ function run({ cluster = {}, args = [], env = {}, tools = {} }: Run = {}) {
 				FAKE_STATE: statePath,
 				FAKE_LOG: logPath,
 				FAKE_FAIL: "",
+				...STORAGE,
 				...env,
 			},
 		});
@@ -241,7 +257,7 @@ await test(
 		assert.equal(result.status, 0, result.output);
 		assert.deepEqual(
 			Object.keys(result.secret).toSorted(byName),
-			[...GENERATED, "GITHUB_OAUTH_CLIENT_SECRET"].toSorted(byName),
+			[...GENERATED, ...Object.keys(STORAGE), "GITHUB_OAUTH_CLIENT_SECRET"].toSorted(byName),
 		);
 		const values = GENERATED.filter((key) => key !== "DATABASE_ADMIN_USERNAME").map(
 			(key) => result.secret[key],
@@ -920,6 +936,8 @@ const RENAMED = new Map(
 const PEM = "-----BEGIN PRIVATE KEY-----\nold-app-key-line\n-----END PRIVATE KEY-----\n";
 /** A Secret of the release before the new names, with a value that names its key. */
 const oldSecret = () => ({
+	...STORAGE,
+	HEPHAESTUS_RUNTIME_TOKEN: "a".repeat(64),
 	...Object.fromEntries([...RENAMED.keys()].map((key) => [key, `value-of-${key.toLowerCase()}`])),
 	GH_APP_PRIVATE_KEY: PEM,
 	DATABASE_ADMIN_USERNAME: "postgres",
@@ -1090,5 +1108,17 @@ await test("--rotate waits until the old keys are gone", { skip }, () => {
 		assert.equal(result.status, 1, key);
 		assert.match(result.output, /run --remove-old-keys/u, key);
 		assert.deepEqual(result.secret, both, key);
+	}
+});
+
+await test("missing runtime storage settings leave the release Secret untouched", { skip }, () => {
+	for (const key of [
+		"HEPHAESTUS_RUNTIME_AWS_SECRET_ACCESS_KEY",
+		"HEPHAESTUS_EVIDENCE_ACCESS_KEY",
+	]) {
+		const result = run({ env: { [key]: "" } });
+		assert.notEqual(result.status, 0);
+		assert.ok(result.output.includes(key));
+		assert.deepEqual(result.secret, {});
 	}
 });

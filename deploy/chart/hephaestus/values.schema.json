@@ -151,38 +151,18 @@
 				}
 			}
 		},
-		"sandboxTemplate": {
-			"type": "object",
-			"additionalProperties": false,
-			"required": ["resources"],
-			"properties": {
-				"resources": {
-					"$ref": "#/definitions/resources"
-				}
-			}
-		},
-		"sandboxQuota": {
-			"type": "object",
-			"additionalProperties": false,
-			"required": ["enabled"],
-			"properties": {
-				"enabled": {
-					"type": "boolean"
-				}
-			}
-		},
 		"cache": {
 			"type": "object",
 			"additionalProperties": false,
 			"required": ["sizeLimit", "snapshotLimit"],
 			"properties": {
 				"sizeLimit": {
-					"description": "This role's Git cache volume, in whole Mi or Gi. Kubernetes reads this quantity as written. The chart keeps one snapshotLimit of it for each review and each conversation load that the server runs at once, and gives the application the rest as its eviction budget. Everything on the volume counts against that budget: above 80 % of it, the server deletes the Git mirrors that it used least recently. The chart refuses a volume that leaves less than 1Gi for the mirrors.",
+					"description": "Size of the Git cache volume in whole Mi or Gi. The chart reserves space for one snapshot and requires at least 1 GiB for the Git mirrors.",
 					"type": "string",
 					"pattern": "^[1-9][0-9]*(?:Mi|Gi)$"
 				},
 				"snapshotLimit": {
-					"description": "The most disk that one snapshot may use, in whole Mi or Gi: a checkout with its history for a review, a conversation's context load, or a scan. A larger repository is refused whole, not captured in part.",
+					"description": "Maximum size of a repository snapshot in whole Mi or Gi.",
 					"type": "string",
 					"pattern": "^[1-9][0-9]*(?:Mi|Gi)$"
 				}
@@ -267,18 +247,15 @@
 			"type": "object",
 			"additionalProperties": false,
 			"required": [
-				"agent",
 				"alertmanager",
 				"postgres",
 				"postgres-exporter",
+				"runtime",
 				"server",
 				"victoria-metrics",
 				"vmalert"
 			],
 			"properties": {
-				"agent": {
-					"$ref": "#/definitions/image"
-				},
 				"alertmanager": {
 					"$ref": "#/definitions/image"
 				},
@@ -286,6 +263,9 @@
 					"$ref": "#/definitions/image"
 				},
 				"postgres-exporter": {
+					"$ref": "#/definitions/image"
+				},
+				"runtime": {
 					"$ref": "#/definitions/image"
 				},
 				"server": {
@@ -637,7 +617,10 @@
 					"description": "How this apply upgrades the bundled 18 cluster to majorVersion 19. Null upgrades nothing.",
 					"enum": [null, "copy", "link"]
 				},
-				"startupMinutes": { "type": "integer", "minimum": 10 },
+				"startupMinutes": {
+					"type": "integer",
+					"minimum": 10
+				},
 				"persistence": {
 					"$ref": "#/definitions/volume"
 				},
@@ -791,7 +774,6 @@
 				"gitCache",
 				"resources",
 				"databasePool",
-				"drainTimeoutSeconds",
 				"inboxClaimers",
 				"jvm",
 				"stopped",
@@ -851,18 +833,6 @@
 				},
 				"resources": {
 					"$ref": "#/definitions/resources"
-				},
-				"drainTimeoutSeconds": {
-					"type": "integer",
-					"minimum": 0,
-					"maximum": 86400,
-					"description": "Whole seconds. The chart emits a Spring Boot Duration for the server's drain and an integer Kubernetes termination grace period."
-				},
-				"modelOutageWindowSeconds": {
-					"type": "integer",
-					"minimum": 0,
-					"maximum": 604800,
-					"description": "Whole seconds from a review's submission that it waits through a model provider outage or rate limit without spending a retry."
 				},
 				"inboxClaimers": {
 					"type": "integer",
@@ -979,10 +949,10 @@
 			}
 		},
 		"priorityClasses": {
-			"description": "Create the three PriorityClasses, or name three that exist: the roles' above the conversations' above the reviews'.",
+			"description": "Create PriorityClasses for services and backups, or supply two existing classes. Services must have a higher priority than backups.",
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["create", "roles", "conversations", "reviews"],
+			"required": ["create", "roles", "backups"],
 			"properties": {
 				"create": {
 					"type": "boolean"
@@ -990,10 +960,7 @@
 				"roles": {
 					"$ref": "#/definitions/name"
 				},
-				"conversations": {
-					"$ref": "#/definitions/name"
-				},
-				"reviews": {
+				"backups": {
 					"$ref": "#/definitions/name"
 				}
 			},
@@ -1010,11 +977,7 @@
 						"type": "string",
 						"const": ""
 					},
-					"conversations": {
-						"type": "string",
-						"const": ""
-					},
-					"reviews": {
+					"backups": {
 						"type": "string",
 						"const": ""
 					}
@@ -1026,188 +989,9 @@
 						"type": "string",
 						"minLength": 1
 					},
-					"conversations": {
+					"backups": {
 						"type": "string",
 						"minLength": 1
-					},
-					"reviews": {
-						"type": "string",
-						"minLength": 1
-					}
-				}
-			}
-		},
-		"sandbox": {
-			"type": "object",
-			"additionalProperties": false,
-			"required": [
-				"enabled",
-				"namespace",
-				"reviewMemory",
-				"quota",
-				"gateway",
-				"runtime",
-				"templates",
-				"conversationTurns"
-			],
-			"properties": {
-				"enabled": {
-					"type": "boolean"
-				},
-				"namespace": {
-					"type": "string",
-					"pattern": "^(?:[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?)?$"
-				},
-				"reviewMemory": {
-					"description": "Memory for review Pods, in whole Mi or Gi, parsed by chart memory conversion and Kubernetes Quantity. Concurrent reviews are this over one review Pod request and its RuntimeClass overhead.",
-					"type": "string",
-					"pattern": "^[1-9][0-9]*(?:Mi|Gi)$"
-				},
-				"quota": {
-					"$ref": "#/definitions/sandboxQuota"
-				},
-				"gateway": {
-					"type": "object",
-					"additionalProperties": false,
-					"required": ["maxConnections"],
-					"properties": {
-						"maxConnections": {
-							"description": "Connections that the sandbox gateway holds open at most.",
-							"type": "integer",
-							"minimum": 1
-						}
-					}
-				},
-				"runtime": {
-					"description": "The node selectors and tolerations shared by sandbox templates.",
-					"type": "object",
-					"additionalProperties": false,
-					"required": ["nodeSelector", "tolerations"],
-					"properties": {
-						"nodeSelector": {
-							"type": "object",
-							"additionalProperties": {
-								"type": "string",
-								"maxLength": 63
-							}
-						},
-						"tolerations": {
-							"type": "array",
-							"items": {
-								"type": "object",
-								"additionalProperties": false,
-								"properties": {
-									"key": {
-										"type": "string"
-									},
-									"operator": {
-										"enum": ["Exists", "Equal"]
-									},
-									"value": {
-										"type": "string"
-									},
-									"effect": {
-										"enum": ["NoSchedule", "PreferNoSchedule", "NoExecute"]
-									},
-									"tolerationSeconds": {
-										"type": "integer",
-										"minimum": 0
-									}
-								}
-							}
-						}
-					}
-				},
-				"templates": {
-					"description": "The SandboxTemplates of the sandbox kinds.",
-					"type": "object",
-					"additionalProperties": false,
-					"required": ["runtimeClassName", "podOverhead", "review", "conversation"],
-					"properties": {
-						"runtimeClassName": {
-							"type": "string"
-						},
-						"review": {
-							"$ref": "#/definitions/sandboxTemplate"
-						},
-						"conversation": {
-							"$ref": "#/definitions/sandboxTemplate"
-						},
-						"podOverhead": {
-							"type": "object",
-							"additionalProperties": false,
-							"required": ["cpuMillis", "memoryMi"],
-							"properties": {
-								"cpuMillis": {
-									"type": "integer",
-									"minimum": 0,
-									"description": "Whole millicores, read as an integer by chart arithmetic. 1000 millicores is one CPU."
-								},
-								"memoryMi": {
-									"type": "integer",
-									"minimum": 0,
-									"description": "Whole mebibytes, read as an integer by chart arithmetic. One mebibyte is 1048576 bytes."
-								}
-							}
-						}
-					}
-				},
-				"controller": {
-					"description": "The agent-sandbox controller in the release namespace, for a cluster whose admins grant it the read-only ClusterRole of the admin bundle.",
-					"type": "object",
-					"additionalProperties": false,
-					"required": ["enabled", "image", "resources"],
-					"properties": {
-						"enabled": {
-							"type": "boolean"
-						},
-						"image": {
-							"description": "The controller image of k3s-agent-sandbox.yaml, by digest. A chart test keeps the two equal.",
-							"type": "string",
-							"pattern": "^registry\\.k8s\\.io/agent-sandbox/agent-sandbox-controller:[^@]+@sha256:[a-f0-9]{64}$"
-						},
-						"resources": {
-							"$ref": "#/definitions/resources"
-						}
-					}
-				},
-				"conversationTurns": {
-					"description": "Concurrent conversation turns: auto derives the largest count within sandbox.budget; an explicit count is checked when a budget is set.",
-					"oneOf": [
-						{
-							"const": "auto"
-						},
-						{
-							"type": "integer",
-							"minimum": 0,
-							"maximum": 2147483647
-						}
-					]
-				},
-				"budget": {
-					"type": "object",
-					"additionalProperties": false,
-					"description": "Allocatable CPU and memory of the nodes that hold this release, at steady state and the drained-upgrade peak. Required for auto admission. The chart keeps 5 % of it and outsideRelease free. No managed-cluster default.",
-					"properties": {
-						"cpu": {
-							"$ref": "#/definitions/quantity"
-						},
-						"memory": {
-							"$ref": "#/definitions/quantity"
-						},
-						"outsideRelease": {
-							"description": "The requests of workloads outside this release on the same nodes, such as the cluster's DNS and Gateway. The chart keeps them out of the budget.",
-							"type": "object",
-							"additionalProperties": false,
-							"properties": {
-								"cpu": {
-									"$ref": "#/definitions/cpuQuantity"
-								},
-								"memory": {
-									"$ref": "#/definitions/quantity"
-								}
-							}
-						}
 					}
 				}
 			}
@@ -1233,7 +1017,6 @@
 				"browserFaultReports",
 				"pageTools",
 				"mcpEnabled",
-				"mentorReviewEnabled",
 				"sync",
 				"credentialKey",
 				"systemKey",
@@ -1332,9 +1115,6 @@
 					"type": "boolean"
 				},
 				"mcpEnabled": {
-					"type": "boolean"
-				},
-				"mentorReviewEnabled": {
 					"type": "boolean"
 				},
 				"sync": {

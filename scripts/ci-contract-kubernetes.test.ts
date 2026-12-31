@@ -50,7 +50,7 @@ void describe("ci-contract: kubernetes", () => {
 		assert.doesNotMatch(cluster, /application-artifact:/u);
 		for (const digests of [
 			"",
-			JSON.stringify({ agent: `sha256:${"a".repeat(64)}` }),
+			JSON.stringify({ runtime: `sha256:${"a".repeat(64)}` }),
 			JSON.stringify({ server: `sha256:${"a".repeat(64)}` }),
 		]) {
 			assert.equal(
@@ -73,7 +73,7 @@ void describe("ci-contract: kubernetes", () => {
 			reusable,
 			/kubernetes-cluster\.ts live|restore-server-build|application-artifact/u,
 		);
-		assert.doesNotMatch(source, /sandbox-isolation-probe\.ts/u);
+		assert.doesNotMatch(reusable, /sandbox-icmp|sandbox-prepull-drill|gvisor/iu);
 	});
 
 	void test("the Kubernetes boot qualification runs on every source it can be broken by", async () => {
@@ -315,7 +315,7 @@ void test("chart lint runs once in its latest-k3s consumer with its parser depen
 				(declaration) =>
 					declaration.uses === "./.github/actions/setup-toolchain" ||
 					(typeof declaration.run === "string" &&
-						declaration.run.includes("node scripts/crd-schemas.ts")),
+						declaration.run.includes("node scripts/kubernetes-cluster.ts render")),
 			)
 			.filter(
 				(declaration) =>
@@ -336,7 +336,7 @@ void test("chart lint runs once in its latest-k3s consumer with its parser depen
 		const lint = selected.find(
 			(declaration) =>
 				typeof declaration.run === "string" &&
-				declaration.run.includes("node scripts/crd-schemas.ts"),
+				declaration.run.includes("node scripts/kubernetes-cluster.ts render"),
 		);
 		assert.equal(Boolean(lint), key === "k3d", key);
 		assert.equal(
@@ -349,24 +349,6 @@ void test("chart lint runs once in its latest-k3s consumer with its parser depen
 		}
 	}
 	assert.equal(linters, 1);
-});
-
-void test("the prepull drill stays on the latest amd64 consumer after flattening cluster jobs", async () => {
-	const workflow = parseDocument(await readFile(".github/workflows/ci-kubernetes.yml", "utf8"));
-	for (const key of ["k3d", "k3d-1-35-amd64", "k3d-1-35-arm64"]) {
-		const prepullStep = namedStep(
-			workflow,
-			["jobs", key],
-			"Start a sandbox on a new node without an image pull",
-		);
-		const environment = workflow.getIn(["jobs", key, "env"]);
-		assert.ok(isMap(environment));
-		assert.equal(
-			expandExpressions(prepullStep.get("if"), { env: environment.toJSON() }),
-			String(key === "k3d"),
-		);
-		assert.match(String(prepullStep.get("run")), /node scripts\/sandbox-prepull-drill\.ts/u);
-	}
 });
 
 void test("an explicit eviction dispatch selects Kubernetes without a Kubernetes path change", async () => {

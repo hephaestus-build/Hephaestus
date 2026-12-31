@@ -16,7 +16,6 @@ import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -33,9 +32,7 @@ class LlmModelCapabilityProbeTest extends BaseUnitTest {
             requests.add(call.getArgument(3, ObjectNode.class));
             return answers.removeFirst();
         });
-        var beans = new StaticListableBeanFactory();
-        beans.addBean("gateway", gateway);
-        return new LlmModelCapabilityProbe(beans.getBeanProvider(LlmModelProbeGateway.class), mapper);
+        return new LlmModelCapabilityProbe(gateway, mapper);
     }
 
     private static LlmProbeTarget target(LlmApiProtocol protocol) {
@@ -115,35 +112,24 @@ class LlmModelCapabilityProbeTest extends BaseUnitTest {
         var gateway = mock(LlmModelProbeGateway.class);
         when(gateway.call(any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("blocked", new TimeoutException("no answer")));
-        var beans = new StaticListableBeanFactory();
-        beans.addBean("gateway", gateway);
-        var timingOut = new LlmModelCapabilityProbe(beans.getBeanProvider(LlmModelProbeGateway.class), mapper);
+        var timingOut = new LlmModelCapabilityProbe(gateway, mapper);
         var result = timingOut.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
         assertThat(result.forcedToolChoice()).isNull();
         assertThat(result.error()).isEqualTo(ToolChoiceTestError.TIMEOUT);
     }
 
     @Test
-    void shouldNotRecordUnsupportedWhenTheProxyRefusesTheForcedCall() {
+    void shouldNotRecordUnsupportedWhenTheForcedCallIsRefusedBeforeTheProvider() {
         var probe = enabledProbe();
         answers.add(new LlmModelProbeGateway.Answer(200, "{}"));
-        answers.add(new LlmModelProbeGateway.Answer(429, "budget reached", "BUDGET"));
+        answers.add(new LlmModelProbeGateway.Answer(429, "budget reached", LlmModelProbeGateway.Refusal.BUDGET));
         var result = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
         assertThat(result.forcedToolChoice()).isNull();
         assertThat(result.error()).isEqualTo(ToolChoiceTestError.BUDGET);
 
-        answers.add(new LlmModelProbeGateway.Answer(400, "bad request", "NOT_STREAMED"));
+        answers.add(new LlmModelProbeGateway.Answer(503, "no free call", LlmModelProbeGateway.Refusal.CAPACITY));
         var refused = probe.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
         assertThat(refused.forcedToolChoice()).isNull();
         assertThat(refused.error()).isEqualTo(ToolChoiceTestError.PROBE_UNAVAILABLE);
-    }
-
-    @Test
-    void shouldLeaveCapabilityUnknownWhenTheAgentRuntimeIsOff() {
-        var beans = new StaticListableBeanFactory();
-        var disabled = new LlmModelCapabilityProbe(beans.getBeanProvider(LlmModelProbeGateway.class), mapper);
-        var result = disabled.probe(MODEL, target(LlmApiProtocol.OPENAI_COMPLETIONS), "alias");
-        assertThat(result.forcedToolChoice()).isNull();
-        assertThat(result.error()).isEqualTo(ToolChoiceTestError.PROBE_UNAVAILABLE);
     }
 }

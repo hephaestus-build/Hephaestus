@@ -406,11 +406,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private String shelve(Library library, long source, String title, String shelf, Set<Long> readers) {
         ItemRef item = items.importRoot(
                 new ItemRegistration(
-                        Objects.requireNonNull(library.workspace().getId()),
-                        DocumentEvents.DOCUMENT,
-                        source,
-                        null,
-                        null),
+                        Objects.requireNonNull(library.workspace().getId()), DocumentEvents.DOCUMENT, source, null),
                 Objects.requireNonNull(library.connection().getId()));
         store.shelve(
                 item, new Document(title, "Text of " + title), new Shelved(shelf, INKED.plusSeconds(source), readers));

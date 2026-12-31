@@ -158,7 +158,6 @@ class PracticeContractAdapter implements Practices, PracticeVersions {
                 version.getName(),
                 version.getMeaningKey(),
                 currentMeaningKey,
-                text(definition.path("scan"), "itemKind"),
                 text(definition, "about"),
                 text(guidance, "whyItMatters"),
                 text(guidance, "whatGoodLooksLike"));

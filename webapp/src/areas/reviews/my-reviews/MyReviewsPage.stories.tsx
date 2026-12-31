@@ -20,6 +20,8 @@ const row: MyReview = {
 };
 const trace: FollowedItemTrace = {
 	...ownItemTrace,
+	runs: [],
+	outcomes: [],
 	live: { status: "COMPLETE", stopping: false, practices: [] },
 };
 const loading = { status: "loading" } as const;
@@ -40,7 +42,12 @@ const meta = preview.meta({
 		detail: { status: "ready", data: trace },
 	},
 });
-export const Completed = meta.story({});
+export const Completed = meta.story({
+	args: { runs: <a href="/runs">Open Run</a> },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Open Run" })).toBeVisible();
+	},
+});
 export const Loading = meta.story({ args: { reviews: loading } });
 export const Unavailable = meta.story({ args: { reviews: error } });
 export const Empty = meta.story({

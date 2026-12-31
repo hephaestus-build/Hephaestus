@@ -782,6 +782,6 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     Optional.of(revisions)));
         }
         return index.importRoot(
-                new ItemRegistration(workspace, DocumentEvents.DOCUMENT, doc.getId(), null, null), connection.getId());
+                new ItemRegistration(workspace, DocumentEvents.DOCUMENT, doc.getId(), null), connection.getId());
     }
 }

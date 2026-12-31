@@ -2552,7 +2552,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                         jdbc,
                                         beans.getBean(RestoredMessageDeletions.class),
                                         beans.getBean(RestoredConversationDeletions.class),
-                                        (owner, ids) -> {}),
+                                        List.of()),
                                 beans.getBean(RestoredSlackChannelErasures.class),
                                 beans.getBean(RestoredSlackMessageChanges.class),
                                 beans.getBean(RestoredAccounts.class),

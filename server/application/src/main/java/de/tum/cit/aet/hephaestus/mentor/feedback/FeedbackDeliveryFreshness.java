@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
-import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
+import de.tum.cit.aet.hephaestus.actions.action.ActionAttempts;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.util.EnumSet;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -32,13 +32,13 @@ class FeedbackDeliveryFreshness {
     private static final Logger log = LoggerFactory.getLogger(FeedbackDeliveryFreshness.class);
 
     private final FeedbackRepository feedback;
-    private final AgentActions actions;
+    private final ActionAttempts attempts;
     private final AtomicReference<@Nullable Integer> sendAttempts = new AtomicReference<>();
     private final AtomicReference<@Nullable Double> oldest = new AtomicReference<>();
 
-    FeedbackDeliveryFreshness(FeedbackRepository feedback, AgentActions actions, MeterRegistry registry) {
+    FeedbackDeliveryFreshness(FeedbackRepository feedback, ActionAttempts attempts, MeterRegistry registry) {
         this.feedback = feedback;
-        this.actions = actions;
+        this.attempts = attempts;
         Gauge.builder(FeedbackMetrics.FEEDBACK_OLDEST_WAITING, oldest, FeedbackDeliveryFreshness::seconds)
                 .description("Seconds since the oldest feedback on the work that may be sent and has no posted copy;"
                         + " 0 when none waits, NaN before the first read and after a failed read")
@@ -67,7 +67,7 @@ class FeedbackDeliveryFreshness {
                     e.getClass().getName());
         }
         try {
-            sendAttempts.set(actions.maxLiveAttempts(EnumSet.of(ActionKind.WORK_COMMENT)));
+            sendAttempts.set(attempts.maxLive(Set.of(FeedbackSendAdapter.KIND)));
         } catch (RuntimeException e) {
             sendAttempts.set(null);
             log.warn(

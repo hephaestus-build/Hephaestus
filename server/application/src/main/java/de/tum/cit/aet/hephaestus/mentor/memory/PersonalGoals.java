@@ -10,8 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -23,8 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The account's personal goal. Only a private answer to the person reads its words ({@link #goalForAnswer}). Other
- * packages of the mentor ask for its id, and {@code PersonalGoalReadersArchitectureTest} refuses each other call.
+ * The account's personal goal. Only the owner's route and export read its words. Other packages of the
+ * mentor ask for its id, and {@code PersonalGoalReadersArchitectureTest} refuses each other call.
  */
 @Service
 @ConditionalOnServerRole
@@ -83,22 +81,6 @@ public class PersonalGoals {
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
     public @Nullable UUID keptGoalId(long accountId) {
         return findKeptGoalId(accountId);
-    }
-
-    /**
-     * The goal for one private answer to the account in the workspace. It is empty unless the person saved the goal for
-     * this workspace, so no other workspace's model gets the words. The caller's transaction binds the account as its
-     * owner.
-     */
-    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
-    public Optional<GoalForAnswer> goalForAnswer(long accountId, long workspaceId) {
-        return goals.findById(accountId)
-                .filter(goal -> Objects.equals(goal.getWorkspaceId(), workspaceId))
-                .flatMap(goal -> {
-                    UUID id = goal.getGoalId();
-                    String words = goal.getWords();
-                    return id == null || words == null ? Optional.empty() : Optional.of(new GoalForAnswer(id, words));
-                });
     }
 
     /** The export publisher already holds the owner and export source fence. */

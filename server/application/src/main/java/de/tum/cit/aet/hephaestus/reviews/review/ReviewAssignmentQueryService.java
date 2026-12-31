@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
@@ -129,23 +128,23 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
             List<Long> people) {
         var method = pinned.getMethod();
         String itemVersion = member.getItemVersion();
-        if (method == null || itemVersion == null) return Optional.empty();
+        if (method == null
+                || itemVersion == null
+                || parent.getItemId() != id.itemId()
+                || ref.workspaceId() != parent.getWorkspaceId()
+                || ref.itemId() != id.itemId()) return Optional.empty();
         var raw = version.definition();
         if (!raw.has("about")) return Optional.empty();
         var definition = PracticeDefinition.readable(json, raw);
         if (definition == null) return Optional.empty();
-        if (parent.getKind().checksOneItem() && definition.about() != null && people.isEmpty()) return Optional.empty();
+        if (definition.about() != null && people.isEmpty()) return Optional.empty();
         return Optional.of(new ReviewAssignmentSnapshot(
                 id,
                 ref,
-                // A file of a scan is versioned within the scanned commit; the item itself keeps its own version.
-                new ItemVersion(
-                        itemVersion,
-                        pinned.getLevel() == PracticeLevel.MEMBER ? parent.getItemVersion() : parent.getBaseVersion()),
+                new ItemVersion(itemVersion, parent.getBaseVersion()),
                 people,
                 version.practiceSlug(),
-                new PinnedPractice(
-                        id.practiceId(), version.id(), definition, version.reviewDigest(), method, pinned.getLevel())));
+                new PinnedPractice(id.practiceId(), version.id(), definition, version.reviewDigest(), method)));
     }
 
     /**
@@ -176,7 +175,6 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
                 .stream()
                 .filter(BoardAudience::shown)
                 .collect(Collectors.toMap(Review::getId, Function.identity()));
-        // Only each run's own rows: a scan's review holds every file it lists, and a run reviews one of them.
         var known = readable.stream()
                 .filter(run -> reviewById.containsKey(run.reviewId()))
                 .toList();

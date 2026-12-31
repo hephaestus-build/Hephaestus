@@ -139,7 +139,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(peer, ConnectionState.ACTIVE);
         connections.saveAndFlush(peer);
         monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, peer.getId(), "group/project", 9001L));
-        var root = new ItemRegistration(ws, new ItemKind("scm.repository"), repository, null, null);
+        var root = new ItemRegistration(ws, new ItemKind("scm.repository"), repository, null);
         long firstRoot = items.importRoot(root, first.getId()).itemId();
         long peerRoot = items.importRoot(root, peer.getId()).itemId();
         var other = importedWork(peer);
@@ -400,13 +400,13 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
                 INSERT INTO feedback (id, workspace_id, review_id, item_id,item_kind, person_account_id, destination, state, body,
                     created_at)
-                SELECT ?, workspace_id, review_id, item_id,(SELECT i.kind FROM item i WHERE i.id=result.item_id AND i.workspace_id=result.workspace_id), person_account_id, 'PRACTICE_PAGE', 'READY',
+                SELECT ?, workspace_id, review_id, item_id,(SELECT i.kind FROM item i WHERE i.id=result.item_id AND i.workspace_id=result.workspace_id), about_account_id, 'PRACTICE_PAGE', 'READY',
                     'Name the failing case in the test.', now()
                 FROM result WHERE id = ?
                 """, id, basis);
         jdbc.update("""
                 INSERT INTO text_source (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
-                SELECT ?, workspace_id, ?, id, person_account_id, 0 FROM result WHERE id = ?
+                SELECT ?, workspace_id, ?, id, about_account_id, 0 FROM result WHERE id = ?
                 """, UUID.randomUUID(), id, basis);
         return id;
     }

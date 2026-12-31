@@ -96,7 +96,7 @@ public class SlackThreadEventScheduler {
                 Boolean recorded = transactions.execute(status -> {
                     var item = items.importRoot(
                             new ItemRegistration(
-                                    candidate.workspaceId(), ThreadEvents.THREAD, candidate.threadId(), null, null),
+                                    candidate.workspaceId(), ThreadEvents.THREAD, candidate.threadId(), null),
                             connectionId);
                     ItemSnapshot pinned;
                     try {

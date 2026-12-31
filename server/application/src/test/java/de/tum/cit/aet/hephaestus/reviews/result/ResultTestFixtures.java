@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -22,20 +20,22 @@ public final class ResultTestFixtures {
                 .practiceVersionId(row.getPracticeVersionId())
                 .itemId(row.getItemId())
                 .itemKind(row.getItemKind())
-                .itemPath(row.getItemPath())
-                .itemVersion(row.getItemVersion())
-                .developerId(row.getDeveloperId())
+                .revision(row.getRevision())
+                .aboutAccountId(row.getAboutAccountId())
+                .aboutRole(row.getAboutRole())
+                .targetId(row.getTargetId())
+                .workflowKey(row.getWorkflowKey())
+                .workflowVersionId(row.getWorkflowVersionId())
                 .outcome(row.getOutcome())
-                .severity(row.getSeverity())
                 .summary(row.getSummary())
                 .explanation(row.getExplanation())
-                .evidence(row.getEvidence())
-                .example(row.getExample())
+                .warrants(row.getWarrants())
+                .exampleNote(row.getExampleNote())
+                .evidenceCopyId(row.getEvidenceCopyId())
+                .recordedSourceKinds(row.getRecordedSourceKinds())
                 .facts(row.getFacts())
                 .evidenceVersion(row.getEvidenceVersion())
-                .recordedAt(row.getRecordedAt())
-                .endedAt(row.getEndedAt())
-                .endReason(row.getEndReason());
+                .recordedAt(row.getRecordedAt());
     }
 
     /** The facts of each of {@code rows}, as a read of results passes them on. */
@@ -52,32 +52,19 @@ public final class ResultTestFixtures {
         });
     }
 
-    /** {@code view} with its result ended for {@code reason} at {@code at}. */
-    public static ResultView ended(ResultView view, ResultEndReason reason, Instant at) {
-        var f = view.result();
-        return new ResultView(
-                copy(f, f.itemId(), f.practiceVersionId(), f.migratedHistory(), at, reason, f.sourceKinds()),
-                view.practice(),
-                view.version(),
-                view.review(),
-                view.item(),
-                view.freshness(),
-                view.sealedFeedbackMode());
-    }
-
     /** {@code facts} of the same result on another work item. */
     public static ResultFacts onItem(ResultFacts f, long itemId) {
-        return copy(f, itemId, f.practiceVersionId(), f.migratedHistory(), f.endedAt(), f.endReason(), f.sourceKinds());
+        return copy(f, itemId, f.practiceVersionId(), f.migratedHistory(), f.sourceKinds());
     }
 
     /** {@code facts} of the same result recorded before the current result model. */
     public static ResultFacts migrated(ResultFacts f) {
-        return copy(f, f.itemId(), f.practiceVersionId(), true, f.endedAt(), f.endReason(), f.sourceKinds());
+        return copy(f, f.itemId(), f.practiceVersionId(), true, f.sourceKinds());
     }
 
     /** {@code facts} of the same result, recorded under no practice version. */
     public static ResultFacts withoutPracticeVersion(ResultFacts f) {
-        return copy(f, f.itemId(), null, f.migratedHistory(), f.endedAt(), f.endReason(), f.sourceKinds());
+        return copy(f, f.itemId(), null, f.migratedHistory(), f.sourceKinds());
     }
 
     /** {@code facts} as a history read loads a row that recorded no source kinds. */
@@ -87,7 +74,7 @@ public final class ResultTestFixtures {
 
     /** {@code facts} of the same result that consulted {@code sourceKinds}. */
     public static ResultFacts withSourceKinds(ResultFacts f, @Nullable List<String> sourceKinds) {
-        return copy(f, f.itemId(), f.practiceVersionId(), f.migratedHistory(), f.endedAt(), f.endReason(), sourceKinds);
+        return copy(f, f.itemId(), f.practiceVersionId(), f.migratedHistory(), sourceKinds);
     }
 
     private static ResultFacts copy(
@@ -95,8 +82,6 @@ public final class ResultTestFixtures {
             long itemId,
             @Nullable Long practiceVersionId,
             boolean migratedHistory,
-            @Nullable Instant endedAt,
-            @Nullable ResultEndReason endReason,
             @Nullable List<String> sourceKinds) {
         return new ResultFacts(
                 f.id(),
@@ -105,17 +90,13 @@ public final class ResultTestFixtures {
                 f.practiceId(),
                 practiceVersionId,
                 itemId,
-                f.itemVersion(),
-                f.developerId(),
+                f.revision(),
+                f.about(),
                 f.outcome(),
-                f.severity(),
                 f.summary(),
                 migratedHistory,
                 f.recordedAt(),
-                endedAt,
-                endReason,
                 f.hasExplanation(),
-                f.hasEvidence(),
                 sourceKinds);
     }
 }

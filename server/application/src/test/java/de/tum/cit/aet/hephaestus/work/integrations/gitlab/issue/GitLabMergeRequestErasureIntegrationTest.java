@@ -146,7 +146,7 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
         var kept = new ArrayList<Long>();
         for (long workspace : List.of(workspaceId, otherWorkspaceId)) {
             long repositoryItem = items.importRoot(
-                            new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                            new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repository.getId(), null),
                             WorkspaceTestFixtures.sourceId(workspace))
                     .itemId();
             long mergeRequestItem = item(workspace, ScmItemEvents.PULL_REQUEST, mergeRequest.getId(), repositoryItem);
@@ -190,7 +190,7 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
 
     private long item(long workspace, ItemKind kind, long source, long parent) {
         return Objects.requireNonNull(
-                transactions.execute(status -> items.upsert(new ItemRegistration(workspace, kind, source, parent, null))
+                transactions.execute(status -> items.upsert(new ItemRegistration(workspace, kind, source, parent))
                         .itemId()));
     }
 

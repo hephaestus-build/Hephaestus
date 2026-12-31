@@ -1,0 +1,648 @@
+// An invented workspace for the session tests: Java with the database of working together
+// in memory, a model that follows a script, and workerd on a disk that survives a kill.
+
+import assert from "node:assert/strict";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { globSync, mkdtempDisposableSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
+import { z } from "zod";
+import type { SubjectNow } from "#src/contract/session.ts";
+import { Database, type Facts } from "#src/together/fake.ts";
+import type { Address } from "#src/together/forms.ts";
+
+import { answered, Workers } from "./workers.ts";
+
+export interface Call {
+	name: string;
+	arguments: object;
+}
+// What the model sees in one request, as the script needs it.
+export interface View {
+	mentor: boolean;
+	// The input of the turn: what a person wrote, what arrived, what the turn already did.
+	input: string;
+	// What a person wrote, if this turn answers a person.
+	asked?: string;
+	// The rows that were read for this request only.
+	now: string;
+	// The answers of the tools that this turn called, in order.
+	results: string[];
+	raw: string;
+}
+const wireMessage = z.object({
+	role: z.string(),
+	content: z.union([z.string(), z.array(z.object({ text: z.string().optional() }))]).nullish(),
+});
+const textOf = ({ content }: z.infer<typeof wireMessage>) => {
+	if (typeof content === "string") {
+		return content;
+	}
+	return (content ?? []).map((part) => part.text ?? "").join("");
+};
+const envelope = z.object({
+	op: z.string(),
+	key: z.string(),
+	body: z.looseObject({}),
+});
+
+const none = () => false;
+const noScript = (): Call => ({ name: "end", arguments: { reason: "No script" } });
+export const accepted = async (sent: Promise<{ ok: boolean }>) => {
+	const answer = await sent;
+	assert.ok(answer.ok, JSON.stringify(answer));
+};
+async function bodyOf(request: IncomingMessage) {
+	let raw = "";
+	request.setEncoding("utf8");
+	for await (const chunk of request) {
+		raw += String(chunk);
+	}
+	return raw;
+}
+
+// The calls that Java answers the same each time.
+const always = new Map<string, object>([
+	["resolve", { state: "unavailable" }],
+	["dispatch", { state: "send" }],
+	["settle", { recorded: true }],
+]);
+export class World extends AsyncDisposableStack {
+	readonly token = randomBytes(32).toString("hex");
+	readonly db: Database;
+	readonly workspace: string;
+	// Every request to the model, with the session it came from.
+	readonly prompts: { owner: string; raw: string }[] = [];
+	// What the model was asked to sum up, when a conversation was too long for it.
+	readonly summed: string[] = [];
+	// Every call that a session made to Java, in order.
+	readonly calls: { owner: string; op: string; key: string; cause?: unknown }[] = [];
+	readonly looks = new Map<string, { item: string; question: string }>();
+	readonly appears: string[] = [];
+	// The goals that the Mentors made, beside the one that the person has.
+	// What Java says about the item that a question names. An item without an entry stands as it was.
+	readonly subjects = new Map<string, SubjectNow>();
+	readonly goals: { id: string; words: string; startedBy: string; state: string }[] = [];
+	// Answers in a direct message of a tool, by key.
+	readonly sent = new Map<string, string>();
+	// Wakes for sessions that this package does not run.
+	readonly elsewhere: string[] = [];
+	// Changed by a release: the model that Java binds.
+	model = "one";
+	// The size of its context, in tokens.
+	context = 200_000;
+	// What Java says about the retention: by default nothing is old, and nothing is asked again.
+	retention = {
+		messages: "2000-01-01T00:00:00Z",
+		copies: "2000-01-01T00:00:00Z",
+		next: "2100-01-01T00:00:00Z",
+	};
+	// Wakes that are held back, to choose the order of a scenario.
+	hold: (session: Address) => boolean = none;
+	// The model answers after this. A script that returns "stop" stops the process instead.
+	thinks: Promise<unknown> = Promise.resolve();
+	// How many requests reached the model.
+	asked = 0;
+	script: (view: View, owner: string) => Call | "stop" = noScript;
+	private readonly dies = new Map<string, (() => void) | undefined>();
+	private waking: { session: Address; key: string }[] = [];
+	private readonly workers = this.use(new Workers());
+	private readonly disk = this.use(mkdtempDisposableSync(path.join(tmpdir(), "session-test-")));
+	private host?: Awaited<ReturnType<Workers["serve"]>>;
+	private down: Promise<unknown> = Promise.resolve();
+	private config = "";
+	private javaPort = 0;
+	private wakes = 0;
+	private readonly lost = new Set<string>();
+	private last = "";
+
+	constructor(facts: Facts, db = new Database(facts)) {
+		super();
+		this.db = db;
+		this.workspace = facts.workspace;
+	}
+	// The process stops when Java gets this call: before Java does it, or after it and before
+	// the answer. `then` runs while the process is down.
+	dieOn(op: string, when: "before" | "after", then?: () => void) {
+		this.dies.set(`${op}:${when}`, then);
+	}
+	// Java does the next call of this kind, and its answer is lost. The process stays.
+	lose(op: string) {
+		this.lost.add(op);
+	}
+	get pendingDeaths() {
+		return [...this.dies.keys()];
+	}
+	private die(label: string) {
+		if (!this.dies.has(label)) {
+			return false;
+		}
+		const then = this.dies.get(label);
+		this.dies.delete(label);
+		this.stop(then);
+		return true;
+	}
+	private stop(then?: () => void) {
+		const again = async () => {
+			await this.kill();
+			then?.();
+			await this.start();
+		};
+		this.down = again();
+	}
+	private java(owner: string, op: string, key: string, body: Record<string, unknown>): unknown {
+		switch (op) {
+			case "together": {
+				const request = z.object({ op: z.string(), request: z.looseObject({}) }).parse(body);
+				// The fake checks nothing of the wire. The session's own types did.
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the operation and its request arrive as data
+				return this.db.call(request.op as "inbox", request.request as never);
+			}
+			case "model": {
+				return {
+					id: "instance:17",
+					digest: createHash("sha256").update(this.model).digest("hex"),
+					context: this.context,
+					maxOutput: 16_384,
+				};
+			}
+			case "profile": {
+				const asked = z
+					.object({
+						change: z.object({
+							goal: z.object({ id: z.string().optional(), words: z.string(), state: z.string() }),
+						}),
+					})
+					.safeParse(body).data?.change.goal;
+				if (asked) {
+					const id = asked.id ?? `made-${key}`;
+					const goal = this.goals.find((one) => one.id === id);
+					if (goal) {
+						Object.assign(goal, { words: asked.words, state: asked.state });
+					} else if (asked.id === undefined) {
+						this.goals.push({ id, words: asked.words, startedBy: "mentor", state: asked.state });
+					}
+				}
+				return {
+					goals: [
+						{
+							id: "g1",
+							words: `Goal of ${owner}: handle errors on purpose`,
+							startedBy: "person",
+							state: "active",
+						},
+						...this.goals.filter((one) => one.state !== "ended"),
+					],
+					preferences: [{ on: "always", words: "Ask one question before you explain" }],
+					note: { text: "I lead the payments work.", revision: 1 },
+				};
+			}
+			case "about": {
+				const { subject } = z.object({ subject: z.object({ item: z.string() }) }).parse(body);
+				return this.subjects.get(subject.item) ?? { state: "open" };
+			}
+			case "practices": {
+				return {
+					workspace: "Payments",
+					practices: [
+						{
+							id: "p1",
+							title: "Errors are handled on purpose",
+							criteria: "Each error has an owner",
+						},
+					],
+				};
+			}
+			case "retention": {
+				return this.retention;
+			}
+			case "reply": {
+				this.sent.set(key, z.object({ text: z.string() }).parse(body).text);
+				return { state: "pending", reason: "Waiting for the tool" };
+			}
+			case "opens": {
+				const { of } = z.object({ of: z.array(z.unknown()) }).parse(body);
+				return { open: of.map(() => false) };
+			}
+			case "appears": {
+				const { subjects } = z.object({ subjects: z.array(z.string()) }).parse(body);
+				this.appears.push(...subjects.map((subject) => `${owner}|${subject}`));
+				return { recorded: true };
+			}
+			case "review": {
+				const asked = z.object({ item: z.string(), question: z.string() }).parse(body);
+				this.looks.set(key, asked);
+				return { review: `look-${String([...this.looks.keys()].indexOf(key) + 1)}` };
+			}
+			case "reserve": {
+				return {
+					state: "granted",
+					lease: "a",
+					expires: "2030-01-01T00:00:00Z",
+					binding: { id: "instance:17", digest: createHash("sha256").update("test").digest("hex") },
+					maxOutput: 16_384,
+				};
+			}
+			default: {
+				const same = always.get(op);
+				assert.ok(same, `No fake for ${op}`);
+				return same;
+			}
+		}
+	}
+	private complete(raw: string): Call | "stop" | { summary: string } {
+		const { messages } = z.object({ messages: z.array(wireMessage) }).parse(JSON.parse(raw));
+		const texts = messages.map((message) => ({ role: message.role, text: textOf(message) }));
+		if (texts[0]?.text.startsWith("You are a context summarization assistant") === true) {
+			this.summed.push(texts.at(-1)?.text ?? "");
+			return { summary: `Summary ${String(this.summed.length)}` };
+		}
+		const last = texts.findLastIndex(
+			({ role, text }) => role === "user" && text.startsWith("Input of this turn."),
+		);
+		const now = texts.at(-1);
+		const input = texts[last];
+		assert.ok(
+			input && now?.role === "user" && now.text.startsWith("Now."),
+			"the rows of now are last",
+		);
+		assert.equal(
+			texts.filter(({ role, text }) => role === "user" && text.startsWith("Now.")).length,
+			1,
+			"a request holds one copy of the rows of now",
+		);
+		const direct = raw.includes("in a direct message of another tool");
+		const view: View = {
+			mentor: direct || raw.includes("You are this person's Mentor"),
+			input: input.text,
+			asked: /^The person wrote:\n(?<text>[^\n]*)/mu.exec(input.text)?.groups?.text,
+			now: now.text,
+			results: texts
+				.slice(last + 1, -1)
+				.flatMap(({ role, text }) => (role === "tool" ? [text] : [])),
+			raw,
+		};
+		// The rows of now name the session: a Mentor's profile and a work session's item. A direct
+		// message holds neither, so there the call to Java before the request names it.
+		let owner = `session:work:${String(/On item:(?<id>[^\s:]+)/u.exec(now.text)?.groups?.id)}`;
+		if (view.mentor) {
+			const sender = this.calls.findLast((one) => one.op === "dispatch")?.owner;
+			owner = String(direct ? sender : /session:mentor:\d+\/\d+/u.exec(raw)?.[0]);
+		}
+		this.prompts.push({ owner, raw });
+		return this.script(view, owner);
+	}
+	private async serve(request: IncomingMessage, response: ServerResponse) {
+		try {
+			await this.answer(request, response);
+		} catch (error) {
+			console.error(error);
+			response.statusCode = 500;
+			response.end();
+		}
+	}
+	private async answer(request: IncomingMessage, response: ServerResponse) {
+		const raw = await bodyOf(request);
+		const op = request.url?.split("/").at(-1) ?? "";
+		if (op === "completions") {
+			this.asked += 1;
+			await this.thinks;
+			if (this.die("provider:before")) {
+				response.destroy();
+				return;
+			}
+			const call = this.complete(raw);
+			if (call === "stop") {
+				this.stop();
+				response.destroy();
+				return;
+			}
+			const chunk = {
+				id: "one",
+				created: 1,
+				model: "test",
+				object: "chat.completion.chunk",
+				choices: [
+					{
+						index: 0,
+						delta: {
+							role: "assistant",
+							...("summary" in call
+								? { content: call.summary }
+								: {
+										tool_calls: [
+											{
+												index: 0,
+												id: `call-${randomUUID()}`,
+												type: "function",
+												function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+											},
+										],
+									}),
+						},
+						finish_reason: "summary" in call ? "stop" : "tool_calls",
+					},
+				],
+				usage: { prompt_tokens: Math.ceil(raw.length / 4), completion_tokens: 10 },
+			};
+			response.setHeader("Content-Type", "text/event-stream");
+			response.end(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`);
+			return;
+		}
+		const owner = String(request.headers["x-runtime-owner"]);
+		const wire = envelope.parse(JSON.parse(raw));
+		const name = op === "together" ? z.object({ op: z.string() }).parse(wire.body).op : op;
+		this.calls.push({ owner, op: name, key: wire.key, cause: wire.body.cause });
+		if (this.die(`${name}:before`)) {
+			response.destroy();
+			return;
+		}
+		const value = this.java(owner, op, wire.key, wire.body);
+		if (this.die(`${name}:after`)) {
+			response.destroy();
+			return;
+		}
+		if (this.lost.delete(name)) {
+			response.destroy();
+			return;
+		}
+		response.end(JSON.stringify({ ok: true, value }));
+	}
+	async open() {
+		const server = createServer((request, response) => {
+			void this.serve(request, response);
+		});
+		server.listen(0, "127.0.0.1");
+		await once(server, "listening");
+		this.defer(() => {
+			server.closeAllConnections();
+			server.close();
+		});
+		const address = server.address();
+		assert.ok(address !== null && typeof address === "object");
+		this.javaPort = address.port;
+		this.config = `session-${randomUUID()}`;
+		const file = `dist/${this.config}.capnp`;
+		writeFileSync(
+			file,
+			readFileSync("dist/engine.capnp", "utf8").replace(
+				/\(name="provider",network=.*\),/u,
+				`(name="provider",external=(address="127.0.0.1:${String(address.port)}",http=())),`,
+			),
+		);
+		this.defer(() => unlinkSync(file));
+		await this.start();
+	}
+	private async start() {
+		this.host = await this.workers.serve(
+			this.config,
+			[
+				`--external-addr=java=127.0.0.1:${String(this.javaPort)}`,
+				`--directory-path=do-storage=${this.disk.path}`,
+			],
+			{
+				HEPHAESTUS_RUNTIME_TOKEN: this.token,
+				MODEL_BINDINGS: JSON.stringify({
+					"instance:17": { model: "test", url: "https://provider/v1/chat/completions" },
+				}),
+			},
+		);
+	}
+	private async kill() {
+		const worker = this.host?.worker;
+		if (!worker || worker.exitCode !== null || worker.signalCode !== null) {
+			return;
+		}
+		const exit = once(worker, "exit");
+		worker.kill("SIGKILL");
+		await exit;
+	}
+	// The process stops without a warning and starts again on the same disk.
+	async restart(then?: () => void) {
+		await this.down;
+		this.stop(then);
+		await this.down;
+	}
+	// Java repeats a request with the same key until it has an answer.
+	async post(
+		address: Address,
+		op: string,
+		key: string,
+		body: object,
+		person?: string,
+		headers: Record<string, string> = {},
+	) {
+		for (let attempt = 0; ; attempt += 1) {
+			await this.down;
+			try {
+				return await this.once(address, op, key, body, person, headers);
+			} catch (error) {
+				if (attempt === 40) {
+					throw error;
+				}
+				await delay(50);
+			}
+		}
+	}
+	private async once(
+		address: Address,
+		op: string,
+		key: string,
+		body: object,
+		person: string | undefined,
+		headers: Record<string, string>,
+	) {
+		const response = await answered(async () =>
+			fetch(`http://127.0.0.1:${String(this.host?.port)}/internal/runtime/${op}`, {
+				method: "POST",
+				headers: {
+					authorization: `Bearer ${this.token}`,
+					"x-runtime-workspace": this.workspace,
+					"x-runtime-principal": person === undefined ? "system" : `account:${person}`,
+					"x-runtime-generation": "1",
+					"x-runtime-owner": `session:${address}`,
+					"x-runtime-audience": address.startsWith("mentor:") ? "PERSONAL" : "OPERATIONAL",
+					...headers,
+				},
+				body: JSON.stringify({ workspace: this.workspace, key, body, op }),
+			}),
+		);
+		assert.equal(response.status, 200);
+		return z
+			.union([
+				z.object({ ok: z.literal(true), value: z.looseObject({}) }),
+				z.object({ ok: z.literal(false), reason: z.string() }),
+			])
+			.parse(await response.json());
+	}
+	/** Guards `forgets`: it proves nothing about a text that the store never held. */
+	async holds(texts: string[]) {
+		assert.deepEqual(this.written(texts), texts);
+		await this.workers.holds(texts);
+	}
+	/** Nothing of these texts is left: no file, also not in its free pages, and no object of the bucket. */
+	async forgets(texts: string[]) {
+		assert.deepEqual(this.written(texts), []);
+		await this.workers.forgets(texts);
+	}
+	private written(texts: string[]) {
+		// In a cluster, a directory can have such a name too.
+		const files = globSync("**/*.sqlite*", { cwd: this.disk.path, withFileTypes: true })
+			.filter((entry) => entry.isFile())
+			.map((entry) => readFileSync(path.join(entry.parentPath, entry.name)));
+		return texts.filter((text) => files.some((file) => file.includes(text)));
+	}
+	// Every stored row of every session as text: its key-value rows and its transcripts.
+	stored() {
+		let all = "";
+		for (const file of globSync("**/*.sqlite", { cwd: this.disk.path })) {
+			if (file.endsWith("metadata.sqlite")) {
+				continue;
+			}
+			using db = new DatabaseSync(path.join(this.disk.path, file), {
+				readOnly: true,
+				readBigInts: true,
+			});
+			for (const { name } of db
+				.prepare("SELECT name FROM sqlite_master WHERE type='table'")
+				.all()) {
+				for (const row of db.prepare(`SELECT * FROM "${String(name)}"`).all()) {
+					for (const value of Object.values(row)) {
+						all +=
+							value instanceof Uint8Array ? new TextDecoder("latin1").decode(value) : String(value);
+					}
+				}
+			}
+		}
+		return all;
+	}
+	mentor(person: string): Address {
+		return `mentor:${this.workspace}/${person}`;
+	}
+	// A person writes to their Mentor in the app.
+	async say(
+		person: string,
+		text: string,
+		key: string = randomUUID(),
+		at = new Date().toISOString(),
+	) {
+		return this.post(
+			this.mentor(person),
+			"event",
+			key,
+			{
+				to: this.mentor(person),
+				at,
+				cause: { source: "person", id: person, at, root: key },
+				body: {
+					kind: "said",
+					message: {
+						conversation: "main",
+						surface: { kind: "app" },
+						sender: person,
+						nativeId: key,
+						revision: "1",
+						at,
+						text,
+						attachments: [],
+					},
+				},
+			},
+			person,
+		);
+	}
+	async inspect(address: Address, query: object, person?: string) {
+		const answer = await this.post(
+			address,
+			"inspect",
+			"inspect",
+			{ owner: { kind: "session", address }, query },
+			person,
+		);
+		assert.ok(answer.ok, JSON.stringify(answer));
+		return z.object({ page: z.object({ value: z.unknown() }) }).parse(answer.value).page.value;
+	}
+	async answers(person: string) {
+		const page = z
+			.object({ content: z.array(z.object({ sender: z.string(), text: z.string() })) })
+			.parse(
+				await this.inspect(
+					this.mentor(person),
+					{ op: "entries", conversation: "main", size: 100 },
+					person,
+				),
+			);
+		return page.content
+			.filter((message) => message.sender === "hephaestus")
+			.map((message) => message.text)
+			.toReversed();
+	}
+	// Java wakes a session until the session has taken the wake. A wake has one key.
+	private async pump() {
+		for (const wake of this.db.takeWakes()) {
+			if (!wake.session.startsWith("mentor:") && !wake.session.startsWith("work:")) {
+				this.elsewhere.push(wake.session);
+			} else if (!this.waking.some((one) => one.session === wake.session)) {
+				this.wakes += 1;
+				this.waking.push({ session: wake.session, key: `wake-${String(this.wakes)}` });
+			}
+		}
+		const taken = new Set<string>();
+		for (const wake of this.waking) {
+			if (this.hold(wake.session)) {
+				continue;
+			}
+			const at = new Date().toISOString();
+			const sent = await this.post(wake.session, "event", wake.key, {
+				to: wake.session,
+				at,
+				cause: { source: "event", id: wake.key, at },
+				body: { kind: "wake" },
+			}).catch(() => undefined);
+			if (sent?.ok === true) {
+				taken.add(wake.key);
+			}
+		}
+		this.waking = this.waking.filter((wake) => !taken.has(wake.key));
+	}
+	// The session has no open turn, owes Java nothing and has read every wake that is not held.
+	async idle(address: Address) {
+		const status = await this.post(address, "control", "status", {
+			owner: { kind: "session", address },
+			generation: 1,
+			op: "status",
+		}).catch(() => undefined);
+		this.last = `${address}: ${JSON.stringify(status)}`;
+		return (
+			status?.ok === true &&
+			status.value.state === "waiting" &&
+			!this.waking.some((wake) => wake.session === address && !this.hold(address))
+		);
+	}
+	// Waits until the condition holds. Wakes go out meanwhile, as Java sends them.
+	async until(label: string, done: () => boolean | Promise<boolean>, seconds = 30) {
+		for (let i = 0; i < seconds * 20; i += 1) {
+			await this.down;
+			await this.pump();
+			if (this.waking.every((wake) => this.hold(wake.session)) && (await done())) {
+				return;
+			}
+			await delay(50);
+		}
+		assert.fail(`Not reached: ${label}. ${this.last} waking ${JSON.stringify(this.waking)}`);
+	}
+	async settled(label: string, ...sessions: Address[]) {
+		await this.until(label, async () => {
+			for (const session of sessions) {
+				if (!(await this.idle(session))) {
+					return false;
+				}
+			}
+			return this.pendingDeaths.length === 0;
+		});
+	}
+}

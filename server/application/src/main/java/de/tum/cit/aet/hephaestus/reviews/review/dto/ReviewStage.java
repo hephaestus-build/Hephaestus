@@ -32,7 +32,7 @@ public enum ReviewStage {
     /**
      * @param ended practices that an attempt ended, as {@link ReviewProgressDTO#practicesEnded} counts them
      * @param continuing whether a waiting review moved on, as {@link ReviewProgressDTO#continuing} says
-     * @param unsettled items that no seal has decided yet: listed
+     * @param unsettled items that still wait for a run
      * @param checked items that the review decided with an observation, or a trial's
      * @param withheld items that the review ended without checking
      */

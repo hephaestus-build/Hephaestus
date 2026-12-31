@@ -1,16 +1,9 @@
 package de.tum.cit.aet.hephaestus.agentruns.runtime;
 
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
-import java.time.Duration;
-import java.util.regex.Pattern;
 import org.springframework.modulith.NamedInterface;
 
-/**
- * Shared constants for the Pi sandbox workspace ABI documented at
- * {@code docs/contributor/agent/agent-workspace-abi.mdx}. Avoid duplicating these literals —
- * they are the wire contract between the server-side workspace materialiser and the in-container
- * runner.
- */
+/** Paths and contract versions of a captured evidence folder. A saved case of an earlier release has the same names. */
 @NamedInterface(name = "sandbox", propagate = false)
 public final class SandboxLayout {
 
@@ -19,107 +12,11 @@ public final class SandboxLayout {
     public static final int PRACTICE_CONTRACT_VERSION = 3;
     public static final String SOURCE_CONTRACT_VERSION = ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE;
 
-    /** Container workspace root. */
-    public static final String WORKSPACE_ROOT = "/workspace";
-
-    /** Each scratch place, {@code /tmp} and {@code ~/.local}: a bounded disk volume in Kubernetes. */
-    public static final long SCRATCH_BYTES = 1024L * 1024 * 1024;
-
-    /** A tools Pod's workspace: a bounded disk volume in Kubernetes. */
-    public static final long TURN_WORKSPACE_BYTES = 512L * 1024 * 1024;
-
-    // ── Job folder (ADR 0041): read-only inputs and separate writable mounts ──────────────────────────────
-    //   context/, repos/, inputs/, INDEX.* — the read-only job folder
-    //   work/    — scratch the agent + practice scripts write during the run; NEVER collected
-    //   out/     — the ONLY directory collected back into SQL
-    //   .pi/     — the Pi SDK runtime home (vendor dir)
-
-    /** Workspace-relative prefix for the read-only input subtree. */
-    public static final String INPUTS_PREFIX = "inputs/";
-
-    public static final String REPO_MOUNT = WORKSPACE_ROOT + "/repos/reviewed";
-
-    /** Workspace-relative prefix the agent cites for repo files ({@code repos/reviewed/<path>}). */
-    public static final String REPO_MOUNT_RELATIVE = "repos/reviewed/";
-
     /** Output directory the sandbox collects after the run. */
     public static final String OUTPUT_PREFIX = "out/";
-
-    public static final String OUTPUT_PATH = WORKSPACE_ROOT + "/out";
 
     /** Workspace-relative prefix every {@link ContentSource} must write under. */
     public static final String CONTEXT_PREFIX = "context/";
 
     public static final String MANIFEST_PATH = "INDEX.json";
-
-    /**
-     * Workspace-relative prefix for what earlier reviews recorded and already said.
-     *
-     * <p>Separate from {@link #CONTEXT_PREFIX}, which contains the work under review. A history path
-     * identifies authorized records from earlier reviews when staged; naming the path does not
-     * establish availability or complete coverage.
-     */
-    public static final String HISTORY_PREFIX = INPUTS_PREFIX + "history/";
-
-    /** Workspace-relative prefix for per-practice catalog files (index, criteria). */
-    public static final String PRACTICES_PREFIX = INPUTS_PREFIX + "practices/";
-
-    /**
-     * Workspace-relative prefix for the writable scratch region (ADR 0020). Everything the agent +
-     * practice script write during a run lives here; the sandbox makes this subtree writable by the
-     * container uid while {@link #INPUTS_PREFIX} stays read-only. Never collected back into SQL.
-     */
-    public static final String WORK_PREFIX = "work/";
-
-    public static final String PRACTICE_SCRIPT_PREFIX = WORK_PREFIX + "practice-scripts/";
-
-    public static final String PRACTICE_SCRIPT_LIBRARY_LINK = PRACTICE_SCRIPT_PREFIX + "lib";
-
-    public static final String PRACTICE_SCRIPT_IMAGE_ROOT = "/opt/practice-scripts";
-    public static final String PRACTICE_SCRIPT_LIBRARY_TARGET = PRACTICE_SCRIPT_IMAGE_ROOT + "/lib";
-
-    /** Workspace-relative directory name of the Pi SDK agent dir. */
-    private static final String PI_AGENT_NAME = ".pi";
-
-    /** Workspace-relative path of the Pi SDK agent dir — settings.json, AGENTS.md, extensions/. */
-    public static final String PI_AGENT_PREFIX = PI_AGENT_NAME + "/";
-
-    /** Absolute container path of the Pi SDK agent dir — value of {@code PI_CODING_AGENT_DIR}. */
-    public static final String PI_AGENT_DIR = WORKSPACE_ROOT + "/" + PI_AGENT_NAME;
-
-    /** Workspace-relative filename of the runner script copied from the classpath. */
-    public static final String RUNNER_SCRIPT_FILENAME = ".run-pi.js";
-
-    /**
-     * Workspace-relative filename of the non-secret LLM-provider spec written by
-     * {@link PiRuntimeFactory#buildProviderConfigJson}: wire protocol, upstream model id, capability
-     * envelope. The proxy URL is not in it — that arrives as {@code $LLM_PROXY_URL}.
-     */
-    public static final String PROVIDER_CONFIG_FILENAME = "pi-provider.json";
-
-    public static final String NODE_PACKAGE_JSON_FILENAME = "package.json";
-
-    /** Workspace-relative filename of the shared provider-registration ES module both runners import. */
-    public static final String PROVIDER_HELPER_FILENAME = "pi-provider.js";
-
-    /** Workspace-relative directory for Pi SDK session JSONL files. */
-    public static final String SESSIONS_DIR = ".sessions";
-
-    /** Time for the last gateway calls after the model deadline. */
-    public static final Duration GATEWAY_GRACE = Duration.ofMinutes(10);
-
-    /** OCI label declaring the agent image runtime contract. */
-    public static final String RUNTIME_CONTRACT_LABEL = "hephaestus.agent.runtime-contract";
-
-    /** Runtime contract required by the staged runners. */
-    public static final int RUNTIME_CONTRACT_VERSION = 21;
-
-    /** Node major required by the staged runners. */
-    public static final int NODE_MAJOR = 26;
-
-    /** Pi SDK major required by the staged runners. */
-    public static final int PI_SDK_MAJOR = 1;
-
-    /** Practice slug pattern enforced at the handler boundary as defense-in-depth against FS-path injection. */
-    public static final Pattern PRACTICE_SLUG = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
 }

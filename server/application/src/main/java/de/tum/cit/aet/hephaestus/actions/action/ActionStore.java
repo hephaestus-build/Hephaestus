@@ -10,7 +10,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.io.Serial;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -95,12 +94,8 @@ class ActionStore {
         }
     }
 
-    private static final List<String> AT_MOST_ONCE = Arrays.stream(ActionKind.values())
-            .filter(ActionKind::atMostOnce)
-            .map(ActionKind::name)
-            .toList();
-
     private final AgentActionRepository actions;
+    private final ActionKinds registry;
     private final ObjectMapper mapper;
     private final MeterRegistry meters;
 
@@ -209,14 +204,24 @@ class ActionStore {
         if (evaluation != null)
             evaluation.record(new EvaluationObservations.ActionQueued(
                     id,
-                    request.kind(),
+                    request.kind().name(),
                     new EvaluationObservations.Authority(request.workspaceId(), request.subjectAccountId())));
     }
 
     /** Takes one admitted lane head now ({@link AgentActionRepository#claimById}). */
     @Transactional
     public Optional<Claim> claim(UUID id, Duration lease) {
-        return actions.claimById(id, lease.toSeconds(), ActionKind.names()).map(ActionStore::claim);
+        return actions.claimById(id, lease.toSeconds(), registry.names()).map(this::claim);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Long> subjectAccount(long workspaceId, UUID id) {
+        return actions.subjectAccount(workspaceId, id);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Long> newestSubjectInLane(long workspaceId, String laneKey) {
+        return actions.newestSubjectInLane(workspaceId, laneKey);
     }
 
     @Transactional(readOnly = true)
@@ -273,8 +278,8 @@ class ActionStore {
     /** Takes up to {@code limit} due lane heads under a new lease ({@link AgentActionRepository#claim}). */
     @Transactional
     public List<Claim> claim(int limit, Duration lease) {
-        return actions.claim(limit, lease.toSeconds(), AT_MOST_ONCE, ActionKind.names()).stream()
-                .map(ActionStore::claim)
+        return actions.claim(limit, lease.toSeconds(), registry.atMostOnce(), registry.names()).stream()
+                .map(this::claim)
                 .toList();
     }
 
@@ -320,9 +325,9 @@ class ActionStore {
         return record(claim.id(), claim.epoch(), step, ref, decisionCode, owners);
     }
 
-    private static MessageRule.Message message(AgentActionRepository.LiveRow row, boolean startedEarlier, Seen seen) {
+    private MessageRule.Message message(AgentActionRepository.LiveRow row, boolean startedEarlier, Seen seen) {
         return new MessageRule.Message(
-                ActionKind.valueOf(row.getKind()),
+                registry.of(row.getKind()),
                 Wanted.valueOf(row.getWanted()),
                 row.getAttempts(),
                 row.getMaxAttempts(),
@@ -380,7 +385,7 @@ class ActionStore {
                     case MessageRule.Step.Write _, MessageRule.Step.LookFirst _, MessageRule.Step.ReadFirst _ ->
                         Optional.<AgentActionRepository.SettledRow>empty();
                 })
-                .map(ActionStore::settled);
+                .map(row -> settled(row, registry));
         settled.flatMap(ended -> ended.ended(decisionCode)).ifPresent(owners::ended);
         if (evaluation != null && settled.isPresent()) {
             Settled outcome = settled.get();
@@ -403,17 +408,17 @@ class ActionStore {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LaneAction> newestInLane(long workspaceId, String laneKey) {
-        return actions.newestInLane(workspaceId, laneKey).map(ActionStore::lane);
+        return actions.newestInLane(workspaceId, laneKey).map(this::lane);
     }
 
     Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {
-        return actions.newestWithKeyPrefix(workspaceId, prefix).map(ActionStore::lane);
+        return actions.newestWithKeyPrefix(workspaceId, prefix).map(this::lane);
     }
 
     Optional<LaneAction> newestWithKeyPrefixExcept(
             long workspaceId, String prefix, String suffix, @Nullable Instant before) {
         return actions.newestWithKeyPrefixExcept(workspaceId, prefix, suffix, before)
-                .map(ActionStore::lane);
+                .map(this::lane);
     }
 
     void absorbAccount(long claimedAccountId, long unclaimedAccountId) {
@@ -424,15 +429,15 @@ class ActionStore {
         return actions
                 .newestWithKeyPrefixes(workspaceId, prefixes.stream().distinct().toArray(String[]::new))
                 .stream()
-                .map(ActionStore::lane)
+                .map(this::lane)
                 .toList();
     }
 
-    private static LaneAction lane(AgentActionRepository.LaneRow row) {
+    private LaneAction lane(AgentActionRepository.LaneRow row) {
         String reason = row.getStopReason();
         return new LaneAction(
                 row.getId(),
-                ActionKind.valueOf(row.getKind()),
+                registry.of(row.getKind()),
                 row.getIdempotencyKey(),
                 ActionState.valueOf(row.getState()),
                 row.getAttempts(),
@@ -478,7 +483,7 @@ class ActionStore {
     /** A reserved answer can end uncertain here without an executor attempt to count it. */
     List<Settled> withdrawUnmarked(long workspaceId, Collection<UUID> ids) {
         var uncertain = actions.withdraw(workspaceId, ids).stream()
-                .map(ActionStore::settled)
+                .map(row -> settled(row, registry))
                 .toList();
         if (!uncertain.isEmpty())
             TransactionCallbacks.afterCommit(() -> uncertain.forEach(end -> ActionExecutor.recordEnd(meters, end)));
@@ -500,7 +505,7 @@ class ActionStore {
     /** Up to {@code limit} actions that {@link #endStale} can end. */
     @Transactional(readOnly = true)
     public List<UUID> findStale(int limit) {
-        return actions.findStale(AT_MOST_ONCE, ActionKind.names(), limit);
+        return actions.findStale(registry.atMostOnce(), registry.names(), limit);
     }
 
     /**
@@ -510,8 +515,8 @@ class ActionStore {
      */
     @Transactional
     public Optional<Settled> endStale(UUID id, ActionOwners owners) {
-        actions.findRef(id).ifPresent(owners::hold);
-        return actions.lockLive(id, ActionKind.names())
+        actions.findRef(id, registry.names()).map(registry::ref).ifPresent(owners::hold);
+        return actions.lockLive(id, registry.names())
                 .flatMap(row -> MessageRule.due(message(row, row.getWriteStarted(), Seen.valueOf(row.getSeen())))
                                 instanceof MessageRule.Step.End end
                         ? record(id, row.getEpoch(), end, null, null, owners)
@@ -529,12 +534,12 @@ class ActionStore {
         return actions.deleteEndedBefore((int) retention.toDays());
     }
 
-    static Settled settled(AgentActionRepository.SettledRow row) {
+    static Settled settled(AgentActionRepository.SettledRow row, ActionKinds registry) {
         String reason = row.getStopReason();
         return new Settled(
                 row.getId(),
                 row.getWorkspaceId(),
-                ActionKind.valueOf(row.getKind()),
+                registry.of(row.getKind()),
                 row.getIdempotencyKey(),
                 Wanted.valueOf(row.getWanted()),
                 ActionState.valueOf(row.getState()),
@@ -542,11 +547,11 @@ class ActionStore {
                 row.getReadbackRef());
     }
 
-    private static Claim claim(AgentActionRepository.ClaimRow row) {
+    private Claim claim(AgentActionRepository.ClaimRow row) {
         return new Claim(
                 row.getId(),
                 row.getWorkspaceId(),
-                ActionKind.valueOf(row.getKind()),
+                registry.of(row.getKind()),
                 row.getIdempotencyKey(),
                 row.getDeliveryKey(),
                 row.getPayload(),

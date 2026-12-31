@@ -1,0 +1,339 @@
+import type {
+	Workflow,
+	Read,
+	Answer,
+	Meta,
+	Page,
+	Quote,
+	Branch,
+	Claim,
+	Problem,
+} from "@hephaestus/workflow";
+
+export const meta = {
+	name: "Resolve review threads before merging",
+	inputs: ["record", "decisions", "discussion", "targets"],
+	roles: { judge: { kind: "decision", required: true } },
+} satisfies Meta;
+export default (async (kit) => {
+	const scopes = ["record", "decisions", "discussion"] as const;
+	const evidence: Read[] = [];
+	const missing: Read["receipt"]["omitted"][number][] = [];
+	for (const scope of scopes) {
+		if (scope !== "record" && parse(evidence[0]?.pages[0]?.text ?? "")?.state !== "MERGED") {
+			break;
+		}
+		let cursor: string | undefined;
+		const seen = new Set<string>();
+		for (;;) {
+			const part = await kit.read("source", {
+				op: "source",
+				scope,
+				...(cursor === undefined ? {} : { cursor }),
+			});
+			evidence.push(part);
+			if (part.receipt.status === "complete") {
+				break;
+			}
+			cursor = part.receipt.cursor;
+			if (
+				part.receipt.matches > part.pages.length ||
+				cursor === undefined ||
+				seen.has(cursor) ||
+				evidence.length >= 128
+			) {
+				missing.push(...part.receipt.omitted);
+				break;
+			}
+			seen.add(cursor);
+		}
+	}
+	return kit.each("targets", kit.targets, async (target): Promise<Answer> => {
+		const [first, ...rest] = missing;
+		if (first) {
+			return { kind: "partial", missing: [first, ...rest] };
+		}
+
+		const record = evidence[0]?.pages[0];
+		const change = parse(record?.text ?? "");
+		if (!record || !change || typeof change.state !== "string") {
+			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
+		}
+		if (change.state !== "MERGED") {
+			const summary = "The change has not merged.";
+			return {
+				kind: "result",
+				judgment: {
+					outcome: "DOES_NOT_APPLY",
+					summary,
+					evidence: [{ kind: "observed", statement: summary, quotes: [cite(record)] }],
+				},
+			};
+		}
+		const pages = evidence.filter((r) => r.receipt.scope === "decisions").flatMap((r) => r.pages);
+		const reviews = pages[0];
+		const history = reviewHistory(reviews);
+		if (!reviews || pages.length !== 1 || !history) {
+			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
+		}
+		const quotes = [cite(record), cite(reviews)] as const;
+
+		const merge = timeOf(change.mergedAt);
+		if (!Number.isFinite(merge)) {
+			return undecided(quotes);
+		}
+		const comments = evidence
+			.filter((r) => r.receipt.scope === "discussion")
+			.flatMap((r) => r.pages)
+			.map((p) => parse(p.text));
+		if (
+			!Array.isArray(history.threads) ||
+			!history.threads.every(object) ||
+			!comments.every(object) ||
+			comments.some((note) => note.leftOut === true)
+		) {
+			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
+		}
+		const { gates, decisions, notes } = atReview(
+			merge,
+			change.author,
+			history.threads,
+			history.decisions,
+			comments,
+		);
+		const results = await kit.parallel(
+			"gates",
+			gates.map((gate, index) => ({ id: String(index), gate })),
+			async ({ gate }) =>
+				kit.agent(
+					"judge",
+					`Assess this item as a possible gate at merge. Use zero-based indices into decisions and notes. Match notes to threads by thread ID. Check the full discussion for explicit holds and waivers. Keep tied or conflicting dates uncertain.\n${JSON.stringify(
+						{ gate, decisions, notes },
+					)}`,
+					{
+						role: "judge",
+						label: "Judge the review state at merge",
+						schema: kit.answer,
+						evidence,
+						target,
+						tools: {},
+					},
+				),
+		);
+		const summary = "No captured review gate still stood at the merge.";
+		return combine(results, {
+			kind: "result",
+			judgment: {
+				outcome: "MET",
+				summary,
+				evidence: [{ kind: "observed", statement: summary, quotes }],
+			},
+		});
+	});
+}) satisfies Workflow;
+function cite({ source, revision, from, to, text }: Page): Quote {
+	return { source, revision, from, to, quote: text };
+}
+function object(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function parse(text: string) {
+	try {
+		const value: unknown = JSON.parse(text);
+		return object(value) ? value : undefined;
+	} catch {
+		return null;
+	}
+}
+
+interface Decision {
+	state: string;
+	author?: string;
+	authorId?: number;
+	bot: boolean;
+	submittedAt?: string;
+	dismissed?: boolean;
+	body?: string;
+	observedAt?: string;
+}
+function validDecision(d: unknown): d is Decision {
+	return (
+		object(d) &&
+		typeof d.state === "string" &&
+		["COMMENTED", "APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(d.state) &&
+		typeof d.bot === "boolean" &&
+		(d.dismissed === undefined || typeof d.dismissed === "boolean") &&
+		(d.authorId === undefined || typeof d.authorId === "number") &&
+		[d.author, d.submittedAt, d.observedAt, d.body].every(
+			(item) => item === undefined || typeof item === "string",
+		)
+	);
+}
+function undecided(quotes: readonly [Quote, Quote]): Answer {
+	const summary = "The captured decisions do not settle the review state at the merge.";
+	return {
+		kind: "result",
+		judgment: {
+			outcome: "COULD_NOT_DETERMINE",
+			summary,
+			question: "Which review decisions and requests stood at the merge?",
+			settledBy: "Dated decisions and withdrawals, with their accounts, through the merge.",
+			evidence: [{ kind: "observed", statement: summary, quotes }],
+		},
+	};
+}
+
+function timeOf(value: unknown) {
+	if (
+		typeof value !== "string" ||
+		!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u.test(value)
+	) {
+		return Number.NaN;
+	}
+	return Date.parse(value);
+}
+function atReview(
+	merge: number,
+	author: unknown,
+	threads: Record<string, unknown>[],
+	rows: Decision[],
+	comments: Record<string, unknown>[],
+) {
+	const atMerge = (time: unknown) => {
+		const date = timeOf(time);
+		if (date < merge) {
+			return "before";
+		}
+		if (date > merge) {
+			return "after";
+		}
+		return "unknown";
+	};
+	const notes = comments.map((note) => ({
+		thread: note.thread,
+		author: note.author,
+		when: atMerge(note.createdAt),
+	}));
+	const commentsByThread = Map.groupBy(comments, (note) => note.thread);
+	const threadFacts = threads.flatMap((thread) => {
+		const replies = thread.id === undefined ? [] : (commentsByThread.get(thread.id) ?? []);
+		const opened = atMerge(thread.createdAt);
+		const existed =
+			opened === "before" || replies.some((note) => atMerge(note.createdAt) === "before");
+		const resolved = atMerge(thread.resolvedAt);
+		// Even two post-merge dates can put the resolution or a reply before the opening.
+		const start = timeOf(thread.createdAt);
+		if (
+			opened === "after" &&
+			(thread.resolvedAt === undefined || timeOf(thread.resolvedAt) >= start) &&
+			replies.every((note) => timeOf(note.createdAt) >= start)
+		) {
+			return [];
+		}
+		let status = "unknown";
+		if (opened !== "after" && !(timeOf(thread.resolvedAt) < start)) {
+			if (resolved === "before") {
+				status = "resolved";
+			} else if (existed && (thread.state === "UNRESOLVED" || resolved === "after")) {
+				status = "open";
+			}
+		}
+		return { kind: "thread", ...thread, status, opened, resolved };
+	});
+
+	const decisions = rows.map((d) => {
+		const laterApproval =
+			d.state === "CHANGES_REQUESTED" && d.author !== undefined
+				? rows.findIndex(
+						(approval) =>
+							approval.author === d.author &&
+							approval.state === "APPROVED" &&
+							approval.dismissed !== true &&
+							atMerge(approval.submittedAt) === "before" &&
+							timeOf(approval.submittedAt) > timeOf(d.submittedAt),
+					)
+				: -1;
+		return {
+			...d,
+			when: atMerge(d.submittedAt),
+			laterApproval: laterApproval < 0 ? null : laterApproval,
+		};
+	});
+	const gates = [
+		...threadFacts,
+		...decisions.flatMap((decision, index) =>
+			(decision.when !== "after" ||
+				(decision.observedAt !== undefined &&
+					!(timeOf(decision.observedAt) >= timeOf(decision.submittedAt)))) &&
+			(decision.state === "CHANGES_REQUESTED" || (decision.body?.trim().length ?? 0) > 0)
+				? [{ kind: "decision", index }]
+				: [],
+		),
+		...notes.flatMap((note, index) =>
+			(note.author === undefined || note.author !== author) && note.when !== "after"
+				? [{ kind: "comment", index }]
+				: [],
+		),
+	];
+
+	return { gates, decisions, notes };
+}
+function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
+	const gaps: Read["receipt"]["omitted"][number][] = [];
+	const claims: Claim[] = [];
+	const problems: Problem[] = [];
+	let uncertain: Answer | undefined;
+	for (const result of results) {
+		if (!result.ok) {
+			gaps.push({ reason: result.reason });
+			continue;
+		}
+		const answer = result.value;
+		if (answer.kind === "partial") {
+			gaps.push(...answer.missing);
+		} else if (answer.kind === "unchecked") {
+			gaps.push({ reason: answer.reason });
+		} else if (answer.kind === "checked") {
+			gaps.push({ reason: "INVALID_ANSWER" });
+		} else if (answer.judgment.outcome === "NOT_MET") {
+			problems.push(...answer.judgment.problems);
+		} else if (answer.judgment.outcome === "COULD_NOT_DETERMINE") {
+			uncertain ??= answer;
+		} else if (answer.judgment.outcome === "MET") {
+			claims.push(...answer.judgment.evidence);
+		}
+	}
+	const [first, ...rest] = problems;
+	if (first) {
+		return {
+			kind: "result",
+			judgment: { outcome: "NOT_MET", summary: first.statement, problems: [first, ...rest] },
+		};
+	}
+	const [gap, ...other] = gaps;
+	if (gap) {
+		return { kind: "partial", missing: [gap, ...other] };
+	}
+	if (uncertain) {
+		return uncertain;
+	}
+	const [claim, ...others] = claims;
+	return claim
+		? {
+				kind: "result",
+				judgment: { outcome: "MET", summary: claim.statement, evidence: [claim, ...others] },
+			}
+		: fallback;
+}
+function reviewHistory(reviews?: Page) {
+	const data = parse(reviews?.text ?? "");
+	if (
+		!data ||
+		data.truncated === true ||
+		!Array.isArray(data.decisions) ||
+		!data.decisions.every(validDecision)
+	) {
+		return;
+	}
+	return { decisions: data.decisions, threads: data.threads };
+}

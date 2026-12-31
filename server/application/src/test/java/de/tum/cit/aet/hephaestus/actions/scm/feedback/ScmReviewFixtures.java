@@ -72,11 +72,10 @@ public final class ScmReviewFixtures {
                     workspaceId,
                     ScmItemEvents.REPOSITORY,
                     Objects.requireNonNull(issue.getRepository()).getId(),
-                    null,
                     null);
             var repository = connectionId == null ? items.upsert(root) : items.importRoot(root, connectionId);
             var item = items.upsert(
-                    new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), repository.itemId(), null));
+                    new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.getId(), repository.itemId()));
             long practiceId = sequence("practice");
             long versionId = sequence("practice_version");
             String slug = "fixture-" + UUID.randomUUID();
@@ -97,7 +96,6 @@ public final class ScmReviewFixtures {
             reviewedBy.putArray("limits");
             definition.put("criteria", "Break work into trackable steps.");
             definition.putNull("script");
-            definition.putNull("scan");
             definition.put("lineNotes", false);
             var guidance = definition.putObject("guidance");
             for (String key : new String[] {"whyItMatters", "whatGoodLooksLike", "goingWell", "visual", "guide"})
@@ -140,40 +138,28 @@ public final class ScmReviewFixtures {
                     Timestamp.from(at));
             jdbc.update(
                     "INSERT INTO"
-                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,level)"
-                            + " VALUES (?,?,?,?,'DONE','ITEM')",
+                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status)"
+                            + " VALUES (?,?,?,?,'DONE')",
                     review,
                     practiceId,
                     workspaceId,
                     versionId);
             jdbc.update(
-                    "INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state) VALUES"
-                            + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'LISTED')",
+                    "INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_version,state) VALUES"
+                            + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'LISTED')",
                     workspaceId,
                     review,
                     practiceId,
                     item.itemId(),
                     item.itemId(),
                     workspaceId,
-                    item.itemId(),
-                    workspaceId,
                     version);
             String quote = issue.getBody() == null || issue.getBody().isBlank() ? issue.getTitle() : issue.getBody();
-            var citation = mapper.createObjectNode()
-                    .put("sourceKind", "scm.issue.core")
-                    .put("sourcePath", "inputs/context/description.md")
-                    .put("path", "inputs/context/description.md")
-                    .put("startLine", 1)
-                    .put("endLine", quote.lines().count())
-                    .put("quote", quote);
-            citation.putObject("verification").put("status", "VERIFIED").put("sourceHash", hash(quote));
-            var citations = mapper.createArrayNode().add(citation);
-            var evidence = mapper.createObjectNode().set("citations", citations);
             jdbc.update(
                     "INSERT INTO"
-                            + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,severity,summary,explanation,evidence,evidence_version,recorded_at)"
-                            + " VALUES (?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,?,'NOT_MET','MAJOR','Work needs trackable steps','The fixture work"
-                            + " contains no trackable steps.',?::jsonb,1,?)",
+                            + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,explanation,source_kinds,evidence_version,recorded_at)"
+                            + " VALUES (?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,?,'AUTHOR','NOT_MET','Work needs trackable steps','The fixture work"
+                            + " contains no trackable steps.',ARRAY['scm.issue.core'],1,?)",
                     result,
                     workspaceId,
                     review,
@@ -182,22 +168,42 @@ public final class ScmReviewFixtures {
                     item.itemId(),
                     item.itemId(),
                     workspaceId,
-                    item.itemId(),
-                    workspaceId,
                     version,
                     developer,
-                    evidence.toString(),
                     Timestamp.from(at));
             jdbc.update(
-                    "INSERT INTO"
-                            + " problem(id,workspace_id,result_id,position,severity,summary,explanation,citations,basis)"
-                            + " VALUES (?,?,?,0,'MAJOR','Work needs trackable steps','The fixture work contains no"
-                            + " trackable steps.',?::jsonb,?::jsonb)",
+                    "INSERT INTO problem(id,workspace_id,item_id,practice_id,about_account_id,about_role,key)"
+                            + " VALUES (?,?,?,?,?,'AUTHOR','trackable-steps')",
                     problem,
                     workspaceId,
+                    item.itemId(),
+                    practiceId,
+                    developer);
+            jdbc.update(
+                    "INSERT INTO"
+                            + " sighting(result_id,problem_id,workspace_id,seen,position,severity,statement,explanation,basis)"
+                            + " VALUES (?,?,?,true,0,'MAJOR','Work needs trackable steps','The fixture work contains no"
+                            + " trackable steps.',?::jsonb)",
                     result,
-                    citations.toString(),
-                    "{\"type\":\"state\",\"explanation\":\"The full issue" + " description has no trackable steps.\"}");
+                    problem,
+                    workspaceId,
+                    "{\"type\":\"state\",\"explanation\":\"The full issue description has no trackable steps.\"}");
+            jdbc.update(
+                    "INSERT INTO"
+                            + " evidence(id,workspace_id,result_id,problem_id,ordinal,use,item_id,revision,source,source_path,path,from_pos,to_pos,quote,digest,source_digest)"
+                            + " VALUES (?,?,?,?,0,'CLAIM',?,?,'scm.issue.core',?,?,1,?,?,?,?)",
+                    UUID.randomUUID(),
+                    workspaceId,
+                    result,
+                    problem,
+                    item.itemId(),
+                    version,
+                    "inputs/context/description.md",
+                    "inputs/context/description.md",
+                    quote.lines().count(),
+                    quote,
+                    hash(quote),
+                    hash(quote));
             jdbc.update(
                     "UPDATE review_item SET state='JUDGED' WHERE workspace_id=? AND review_id=? AND"
                             + " practice_id=? AND item_id=?",

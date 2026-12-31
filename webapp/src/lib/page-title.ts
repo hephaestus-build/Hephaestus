@@ -13,14 +13,6 @@ export function pageTitle(...parts: string[]): string {
 	return [...ENVIRONMENT, ...parts, APP_NAME].join(SEPARATOR);
 }
 
-/** The page alone, as its title names it: `"Practice profile · Hephaestus"` becomes `"Practice profile"`. */
-export function pageOfTitle(title: string): string {
-	const prefix = ENVIRONMENT.map((name) => `${name}${SEPARATOR}`).join("");
-	const suffix = `${SEPARATOR}${APP_NAME}`;
-	const page = title.startsWith(prefix) ? title.slice(prefix.length) : title;
-	return page.endsWith(suffix) ? page.slice(0, -suffix.length) : page;
-}
-
 export function instanceAdminHead(page: string) {
 	return () => ({ meta: [{ title: pageTitle(page, "Instance administration") }] });
 }

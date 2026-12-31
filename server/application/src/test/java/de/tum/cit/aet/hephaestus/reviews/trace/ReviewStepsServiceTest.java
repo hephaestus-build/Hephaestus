@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistory;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -65,6 +66,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         when(own.followed(1L, 3L, id)).thenReturn(page);
         var steps = mock(ReviewStepQuery.class);
         var service = new ReviewStepsService(
+                mock(RunHistory.class),
                 mock(ReviewSummaryQueryService.class),
                 steps,
                 people,
@@ -89,6 +91,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         when(reviews.requireForTrialReader(1L, id, 2L)).thenReturn(review);
         var steps = mock(ReviewStepQuery.class);
         var service = new ReviewStepsService(
+                mock(RunHistory.class),
                 reviews,
                 steps,
                 mock(ReviewItemRepository.class),
@@ -125,6 +128,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         when(steps.ofReview(1L, id)).thenReturn(List.of(kept));
         when(steps.one(1L, id, call)).thenReturn(Optional.of(kept));
         var service = new ReviewStepsService(
+                mock(RunHistory.class),
                 reviews,
                 steps,
                 mock(ReviewItemRepository.class),
@@ -174,6 +178,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         var work = mock(OpenWork.class);
         lenient().when(work.opens(eq(1L), any(), eq(3L))).thenReturn(true);
         var service = new ReviewStepsService(
+                mock(RunHistory.class),
                 reviews,
                 steps,
                 mock(ReviewItemRepository.class),
@@ -289,6 +294,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         var privateCalls = mock(PrivateFeedbackCalls.class);
         when(privateCalls.readable(1L, 2L, List.of(callId))).thenReturn(Set.of());
         var service = new ReviewStepsService(
+                mock(RunHistory.class),
                 mock(ReviewSummaryQueryService.class),
                 steps,
                 mock(ReviewItemRepository.class),
@@ -375,6 +381,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
 
     private static ReviewStepsService own(ReviewStepQuery steps, OwnItemTraceQueryService own) {
         return new ReviewStepsService(
+                mock(RunHistory.class),
                 mock(ReviewSummaryQueryService.class),
                 steps,
                 mock(ReviewItemRepository.class),
@@ -404,6 +411,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ReviewRefDTO.class),
                 List.of(),
                 results,
-                new ReviewLiveDTO(status, false, null, rows, null));
+                new ReviewLiveDTO(status, false, null, rows, null),
+                List.of(),
+                List.of());
     }
 }

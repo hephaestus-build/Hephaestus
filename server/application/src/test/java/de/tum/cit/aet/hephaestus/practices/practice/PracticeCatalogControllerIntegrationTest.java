@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewedBy;
-import de.tum.cit.aet.hephaestus.practices.version.ScanDefinition;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -86,7 +85,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CreatePracticeRequestDTO(
-                        "scans",
+                        "reviews",
                         "scm.pull_request",
                         DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                         null,
@@ -97,13 +96,13 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .expectBody()
                 .jsonPath("$.errors.slug")
                 .exists();
-        assertThat(practices.findByWorkspaceIdAndSlug(workspace.getId(), "scans"))
+        assertThat(practices.findByWorkspaceIdAndSlug(workspace.getId(), "reviews"))
                 .isEmpty();
         client.post()
                 .uri("/workspaces/{workspace}/practice-groups", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new CreatePracticeGroupRequestDTO("scans", "Scan work", null, null, null, null, true))
+                .bodyValue(new CreatePracticeGroupRequestDTO("reviews", "Reviews", null, null, null, null, true))
                 .exchange()
                 .expectStatus()
                 .isCreated()
@@ -111,18 +110,20 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .valueEquals(
                         "Location",
                         authProperties.apiBaseUrl() + "/workspaces/" + workspace.getWorkspaceSlug()
-                                + "/practice-groups/scans")
+                                + "/practice-groups/reviews")
                 .expectBody(Void.class);
-        assertThat(groups.findByWorkspaceIdAndSlug(workspace.getId(), "scans")).isPresent();
+        assertThat(groups.findByWorkspaceIdAndSlug(workspace.getId(), "reviews"))
+                .isPresent();
     }
 
     @Test
     @WithAdminUser
-    void shouldPersistAnEventFreeScanWithItsOwnReadRequirements() {
+    void shouldKeepFileExtensionsOnChangeReviews() {
         var owner = persistUser("admin");
-        var workspace = createWorkspace("wire-scan", "Scan", "wire-scan-org", AccountType.ORG, owner);
+        var workspace = createWorkspace("wire-change", "Change", "wire-change-org", AccountType.ORG, owner);
         var reads = new PracticeReads(
-                List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
+                List.of(new PracticeReadSource(new SourceKind("scm.pull-request.diff"), ReadNeed.COMPLETE)),
+                List.of(".ts"));
         var definition = new PracticeDefinition(
                 "Keep repository code clear",
                 new ReviewOn(List.of(), Map.of()),
@@ -132,31 +133,23 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 "Each selected file clearly expresses its purpose.",
                 null,
-                new ScanDefinition(
-                        new ItemKind("scm.file"),
-                        List.of("src/**/*.ts"),
-                        List.of("dist/**"),
-                        List.of("src/**/*"),
-                        reads),
                 false,
                 new PracticeGuidance(null, null, null, null, null));
         var request = new CreatePracticeRequestDTO(
-                "repository-scan", "scm.repository", DefinitionTestFixtures.authoring(definition), null, null);
-        for (var path : List.of("/definition/reads", "/definition/scan/reads")) {
-            ObjectNode old = JsonMapper.builder().build().valueToTree(request);
-            ((ObjectNode) old.at(path)).put("contract", "3.0.0");
-            client.post()
-                    .uri("/workspaces/{workspace}/practices", workspace.getWorkspaceSlug())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(old)
-                    .exchange()
-                    .expectStatus()
-                    .isBadRequest()
-                    .expectBody()
-                    .jsonPath("$.detail")
-                    .isEqualTo("Remove the contract line from reads.");
-        }
+                "code-changes", "scm.pull_request", DefinitionTestFixtures.authoring(definition), null, null);
+        ObjectNode old = JsonMapper.builder().build().valueToTree(request);
+        ((ObjectNode) old.at("/definition/reads")).put("contract", "3.0.0");
+        client.post()
+                .uri("/workspaces/{workspace}/practices", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(old)
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("Remove the contract line from reads.");
         client.post()
                 .uri("/workspaces/{workspace}/practices", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
@@ -169,31 +162,29 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .valueEquals(
                         "Location",
                         authProperties.apiBaseUrl() + "/workspaces/" + workspace.getWorkspaceSlug()
-                                + "/practices/repository-scan")
+                                + "/practices/code-changes")
                 .expectBody()
                 .jsonPath("$.currentVersion.definition.reviewOn.events")
                 .isEmpty()
                 .jsonPath("$.currentVersion.definition.about")
                 .isEmpty()
-                .jsonPath("$.currentVersion.definition.scan.reads.sources[0].need")
+                .jsonPath("$.currentVersion.definition.reads.sources[0].need")
                 .isEqualTo("COMPLETE");
         client.get()
-                .uri("/workspaces/{workspace}/practices/repository-scan", workspace.getWorkspaceSlug())
+                .uri("/workspaces/{workspace}/practices/code-changes", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.kind")
-                .isEqualTo("scm.repository")
-                .jsonPath("$.currentVersion.definition.scan.itemKind")
-                .isEqualTo("scm.file")
-                .jsonPath("$.currentVersion.definition.scan.reads.contract")
+                .isEqualTo("scm.pull_request")
+                .jsonPath("$.currentVersion.definition.reads.contract")
                 .doesNotExist()
-                .jsonPath("$.currentVersion.definition.scan.reads.sources[0].source")
-                .isEqualTo("scm.repository.tree")
-                .jsonPath("$.currentVersion.definition.scan.context[0]")
-                .isEqualTo("src/**/*");
+                .jsonPath("$.currentVersion.definition.reads.sources[0].source")
+                .isEqualTo("scm.pull-request.diff")
+                .jsonPath("$.currentVersion.definition.reads.extensions[0]")
+                .isEqualTo(".ts");
     }
 
     @Test
@@ -209,7 +200,6 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 new PracticeReads(List.of()),
                 new ReviewedBy(ReviewedByKind.NOBODY, null, List.of()),
                 "Discuss the decisions that affect the team.",
-                null,
                 null,
                 false,
                 new PracticeGuidance("Keeps the team informed.", null, null, null, null));

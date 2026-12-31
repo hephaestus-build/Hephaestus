@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.actions.action.CheckResult;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.actions.action.RestoreScopeRule;
 import de.tum.cit.aet.hephaestus.actions.action.ToolActionAdapter;
 import de.tum.cit.aet.hephaestus.actions.contract.Message;
 import de.tum.cit.aet.hephaestus.actions.contract.MessageOwner;
@@ -44,7 +45,11 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
+public class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
+    /** One answer to a review command. Every attempt checks the command and its reply marker before posting. */
+    public static final ActionKind KIND =
+            ActionKind.readBack("REVIEW_COMMAND_REPLY", "reply", RestoreScopeRule.NOT_NEEDED);
+
     private static final Duration SHORTEST_WAIT = Duration.ofSeconds(1);
 
     private final AgentActions actions;
@@ -82,7 +87,7 @@ class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
 
     @Override
     public ActionKind kind() {
-        return ActionKind.REVIEW_COMMAND_REPLY;
+        return KIND;
     }
 
     private Optional<ScmCommentReplySink> sink(Payload payload) {

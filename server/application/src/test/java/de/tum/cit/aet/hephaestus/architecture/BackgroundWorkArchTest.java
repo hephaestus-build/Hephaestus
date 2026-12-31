@@ -54,15 +54,9 @@ class BackgroundWorkArchTest extends HephaestusArchitectureTest {
      * Startup paths that start threads for the requests a process serves, not work of its own, so they run wherever those
      * requests can. A {@code LISTEN} connection is such a thread when the requests of this process wait for what it
      * delivers: the integration tests of these requests need it. A subscriber that acts on its own, such as one that
-     * posts to a provider or starts a sandbox, is background work.
+     * posts to a provider, is background work.
      */
     private static final Map<String, String> REQUEST_WORK = Map.of(
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits.start",
-            "renews and fences the permits that this process's model calls hold, and wakes the calls that wait for one",
-            "de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextWaits.start",
-            "wakes the sandbox next requests that wait on this process; each woken request claims its own run",
-            "de.tum.cit.aet.hephaestus.reviews.call.ScanCallLeases.<init>",
-            "renews the scan call leases that this process's calls hold",
             "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline$PartialAnswersConfiguration.conversationPartialAnswers",
             "keeps the partial answers of running turns, which conversation reads and live streams return");
 

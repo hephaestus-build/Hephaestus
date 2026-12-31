@@ -23,8 +23,7 @@ import org.springframework.stereotype.Component;
 /**
  * What stops the reviews of the practices that Hephaestus reviews, by the rules that stop them: {@link ReviewGate}'s
  * for the workspace and for a practice's definition, and the review model that {@link ReviewPlanner} asks for. A
- * practice that people or nobody review is not stopped: an admin chose that. What a definition stops is a review of an
- * item of the practice's kind: a scan can still select the practice for the files of a repository.
+ * practice that people or nobody review is not stopped: an admin chose that.
  */
 @Component
 @ConditionalOnServerRole

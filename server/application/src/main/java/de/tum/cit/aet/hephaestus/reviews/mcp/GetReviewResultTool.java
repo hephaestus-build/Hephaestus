@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.PracticeReviewOutputController;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultDetails;
 import de.tum.cit.aet.hephaestus.reviews.trace.ReviewStepsService;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -26,14 +26,13 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class GetReviewResultTool implements McpTool {
-    private final ReviewResultQueryService service;
+    private final ReviewResultDetails service;
     private final WorkReadAccess work;
     private final ReviewStepsService steps;
     private final JsonMapper mapper;
     private final McpSchema.Tool definition;
 
-    GetReviewResultTool(
-            ReviewResultQueryService service, WorkReadAccess work, ReviewStepsService steps, JsonMapper mapper) {
+    GetReviewResultTool(ReviewResultDetails service, WorkReadAccess work, ReviewStepsService steps, JsonMapper mapper) {
         this.service = service;
         this.work = work;
         this.steps = steps;
@@ -68,7 +67,7 @@ class GetReviewResultTool implements McpTool {
         long ws = WorkspaceContextHolder.getContext().id();
         long account = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        var result = service.get(ws, McpTools.requiredId(arguments, "resultId"));
+        var result = service.result(ws, McpTools.requiredId(arguments, "resultId"), account);
         var fields = McpTools.fields(mapper, result);
         // A result can also back private feedback. Follow only the links found by the shared feedback read.
         fields.keySet()

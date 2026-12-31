@@ -30,6 +30,8 @@ class InactiveWorkspaceArchTest extends HephaestusArchitectureTest {
                         "STARTED_WRITE: GitHubLineNoteWriter.findPosted",
                         "STARTED_WRITE: GitLabLineNoteWriter.findPosted",
                         "STARTED_WRITE: ReviewCommandReplyAdapter.answer",
+                        "STARTED_WRITE: GitHubReviewThreadCalls.readBack",
+                        "STARTED_WRITE: GitLabThreadCalls.readBack",
                         "RESTORE_READBACK: GitHubCredentials.afterRestore",
                         "RESTORE_READBACK: GitLabClient.afterRestore",
                         "PERSON_ERASURE: SlackReplyDeletionAdapter.delete",

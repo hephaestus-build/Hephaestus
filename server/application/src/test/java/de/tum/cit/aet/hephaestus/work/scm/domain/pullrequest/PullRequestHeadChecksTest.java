@@ -210,13 +210,13 @@ class PullRequestHeadChecksTest extends BaseUnitTest {
 
     @Test
     void shouldBoundTheRunsThatTheWorkItselfNamesAndCallALongerListIncomplete() {
-        var runs = IntStream.range(0, 201)
+        var runs = IntStream.range(0, HeadCheckRuns.MAX_RUNS + 1)
                 .mapToObj(n -> new HeadCheckRuns.Run("run " + n, null, "success", true, null, null, null))
                 .toList();
 
         var bounded = new HeadCheckRuns(HEAD, runs, true, READ_AT, null);
 
-        assertThat(bounded.runs()).hasSize(200);
+        assertThat(bounded.runs()).hasSize(HeadCheckRuns.MAX_RUNS);
         assertThat(bounded.complete()).isFalse();
         assertThat(new HeadCheckRuns.Run("x".repeat(500), "y".repeat(500), "success", true, null, null, null).name())
                 .hasSize(200);

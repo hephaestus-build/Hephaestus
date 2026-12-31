@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.OpenEvidence.Snapshot;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
@@ -29,7 +30,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -37,6 +40,7 @@ class ActivityResultAdapterTest extends BaseUnitTest {
     private final CurrentDeveloperLookup developer = mock(CurrentDeveloperLookup.class);
     private final StandingWorkspaceAccess access = mock(StandingWorkspaceAccess.class);
     private final ResultRepository results = mock(ResultRepository.class);
+    private final ResultReaders readers = mock(ResultReaders.class);
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final ResultVisibilityPolicy visibility = mock(ResultVisibilityPolicy.class);
     private final WorkspaceAccessService roles = mock(WorkspaceAccessService.class);
@@ -45,7 +49,18 @@ class ActivityResultAdapterTest extends BaseUnitTest {
     private final WorkReadAccess history = mock(WorkReadAccess.class);
     private final ProductReferenceQuery references = mock(ProductReferenceQuery.class);
     private final ActivityResultAdapter query = new ActivityResultAdapter(
-            developer, access, results, practices, visibility, roles, assurance, reviews, history, references);
+            developer,
+            access,
+            results,
+            readers,
+            new Snapshot(),
+            practices,
+            visibility,
+            roles,
+            assurance,
+            reviews,
+            history,
+            references);
 
     @Test
     void shouldReadNothingForAnotherReaderOrAfterMembershipEnds() {
@@ -54,22 +69,22 @@ class ActivityResultAdapterTest extends BaseUnitTest {
         assertThat(query.forItem(1, 3, 5)).isEmpty();
         verifyNoInteractions(access);
         assertThat(query.forReader(1, 2, List.of(5L))).isEmpty();
-        verifyNoInteractions(results, practices, visibility);
+        verifyNoInteractions(results, readers, practices, visibility);
     }
 
     @Test
     void shouldOmitTheWholeReviewWhenOneResultIsWithheld() {
         var review = UUID.randomUUID();
         var later = result(review, 5, 2, ResultOutcome.MET);
-        var earlier = result(review, 5, 1, ResultOutcome.NOT_MET);
+        var earlier = result(review, 5, 1, ResultOutcome.NOT_MET, null);
         var other = result(UUID.randomUUID(), 6, 3, ResultOutcome.MET);
         var items = List.of(5L, 6L);
-        var rows = List.of(later, other, earlier);
+        var rows = List.of(earlier, later, other);
         var ids = rows.stream().map(Result::getId).toList();
         when(developer.currentDeveloperId()).thenReturn(Optional.of(2L));
         when(access.isMember(1, 2)).thenReturn(true);
-        when(results.latestOwnActivityResults(1, 2, items)).thenReturn(ids);
-        when(results.findByWorkspaceIdAndIdIn(1, ids)).thenReturn(rows);
+        when(readers.onItems(1, 2, Set.copyOf(items)))
+                .thenReturn(new TreeMap<>(Map.of(5L, List.of(earlier, later), 6L, List.of(other))));
         when(visibility.permitsShown(1, ResultTestFixtures.facts(rows), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.copyOf(ids))
                 .thenReturn(Set.of(other.getId(), earlier.getId()));
@@ -79,6 +94,7 @@ class ActivityResultAdapterTest extends BaseUnitTest {
             assertThat(outcome.reviewId()).isEqualTo(review);
             assertThat(outcome.recordedAt()).isEqualTo(later.getRecordedAt());
             assertThat(outcome.resultIds()).containsExactly(earlier.getId(), later.getId());
+            assertThat(outcome.aboutYou()).containsExactly(later.getId());
             assertThat(outcome.counts()).containsEntry("NOT_MET", 1).containsEntry("MET", 1);
         });
         assertThat(query.forReader(1, 2, items)).containsOnlyKeys(6L);
@@ -89,12 +105,11 @@ class ActivityResultAdapterTest extends BaseUnitTest {
         var review = UUID.randomUUID();
         var first = result(review, 5, 1, ResultOutcome.MET);
         var second = result(review, 5, 2, ResultOutcome.NOT_MET);
-        var rows = List.of(second, first);
-        var ids = List.of(second.getId(), first.getId());
+        var rows = List.of(first, second);
+        var ids = List.of(first.getId(), second.getId());
         when(developer.currentDeveloperId()).thenReturn(Optional.of(2L));
         when(access.isMember(1, 2)).thenReturn(true);
-        when(results.latestOwnActivityResults(1, 2, List.of(5L))).thenReturn(ids);
-        when(results.findByWorkspaceIdAndIdIn(1, ids)).thenReturn(rows);
+        when(readers.onItems(1, 2, Set.of(5L))).thenReturn(Map.of(5L, rows));
         when(visibility.permitsShown(1, ResultTestFixtures.facts(rows), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.copyOf(ids))
                 .thenReturn(Set.of(first.getId()));
@@ -166,6 +181,10 @@ class ActivityResultAdapterTest extends BaseUnitTest {
     }
 
     private static Result result(UUID review, long item, long second, ResultOutcome outcome) {
+        return result(review, item, second, outcome, 2L);
+    }
+
+    private static Result result(UUID review, long item, long second, ResultOutcome outcome, @Nullable Long about) {
         return Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
@@ -173,12 +192,12 @@ class ActivityResultAdapterTest extends BaseUnitTest {
                 .practiceId(second)
                 .practiceVersionId(second + 10)
                 .itemId(item)
-                .itemVersion("version")
-                .developerId(2L)
+                .revision("version")
+                .aboutAccountId(about)
+                .aboutRole(about == null ? null : "AUTHOR")
                 .outcome(outcome)
                 .summary("Result")
                 .explanation("Reason " + second)
-                .evidence(JsonNodeFactory.instance.objectNode())
                 .recordedSourceKinds(new String[] {"source"})
                 .recordedAt(Instant.ofEpochSecond(second))
                 .build();

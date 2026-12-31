@@ -90,6 +90,8 @@ async function follow(linked = false, privateCall = false) {
 				? HttpResponse.json({ status: 404 }, { status: 404 })
 				: HttpResponse.json({
 						...ownItemTrace,
+						runs: [],
+						outcomes: [],
 						results: [metOwnResult],
 						live: {
 							status: state,

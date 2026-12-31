@@ -32,11 +32,7 @@
 
 	"env": { "node": true, "es2023": true },
 
-	// The toolkit link beside the runner (`tsconfig.node.json#rootDirs`) is linted once, at home.
-	"ignorePatterns": [
-		"server/application/src/main/resources/agent/work/**",
-		"figma-plugin/src/api/**"
-	],
+	"ignorePatterns": ["figma-plugin/src/api/**"],
 
 	"rules": {
 		// -- One way to write it ---------------------------------------------------------------------
@@ -544,16 +540,7 @@
 			}
 		},
 		{
-			// Java source sets split resources across `src/test/resources` and `src/main/resources`, so a
-			// spec reaches its subject across that boundary and no alias spans it.
-			"files": ["server/application/src/test/resources/agent/**"],
-			"rules": { "import/no-relative-parent-imports": "off" }
-		},
-		{
-			// `tsconfig.node.json` overlays this directory with `docker/agents/practice-scripts`
-			// through `rootDirs`, and the agent image reproduces that layout under
-			// `/opt/practice-scripts`. Relative imports between lib/core and domain kits must
-			// resolve in both layouts. The runner's fixtures use the same staged directories.
+			// The domain kits, lib/core and the fixtures import each other across directories.
 			"files": [
 				"docker/agents/practice-scripts/fixtures/**",
 				"docker/agents/practice-scripts/lib/core/**",
@@ -562,28 +549,18 @@
 			"rules": { "import/no-relative-parent-imports": "off" }
 		},
 		{
-			// The runner and the workflow packages execute on Node inside the agent sandbox, and a CLI
+			// The workflow toolkit and the scripts execute on Node, and a CLI
 			// entry point ends the process rather than returning a status nobody reads.
-			"files": [
-				"server/application/src/main/resources/agent/**",
-				"server/application/src/test/resources/agent/**",
-				"docker/agents/practice-scripts/**",
-				"scripts/**"
-			],
+			"files": ["docker/agents/practice-scripts/**", "scripts/**"],
 			"rules": { "unicorn/no-process-exit": "off" }
 		},
 		{
 			// Per-item validators branch on each contract rule; orchestration specs use a separate override.
 			"files": [
-				"server/application/src/main/resources/agent/**",
 				"server/application/src/main/resources/workflows/bundled/**",
 				"docker/agents/practice-scripts/**"
 			],
 			"rules": { "complexity": ["error", { "max": 40 }] }
-		},
-		{
-			"files": ["server/application/src/test/resources/agent/*.spec.ts"],
-			"rules": { "complexity": "off" }
 		},
 		{
 			// These compiled-only fixtures state an expression after `void` so that `tsc` checks its type.

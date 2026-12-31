@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.util.List;
@@ -76,26 +75,5 @@ public record FeedbackDraft(
         copies = List.copyOf(copies);
         checks = Map.copyOf(checks);
         copiedPeople = copiedPeople == null ? null : List.copyOf(copiedPeople);
-    }
-
-    /** This draft, composed from the words of these people; {@code null} when not all of them are known. */
-    public FeedbackDraft withCopiedPeople(@Nullable List<PersonCopyIdentity> people) {
-        return new FeedbackDraft(
-                id,
-                workspaceId,
-                reviewId,
-                itemId,
-                developerId,
-                destination,
-                state,
-                stopReason,
-                body,
-                basis,
-                copies,
-                checks,
-                composition,
-                page,
-                model,
-                people);
     }
 }

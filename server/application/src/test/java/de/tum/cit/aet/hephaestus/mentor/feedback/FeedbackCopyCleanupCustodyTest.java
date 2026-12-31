@@ -8,12 +8,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.LaneAction;
 import de.tum.cit.aet.hephaestus.actions.action.Wanted;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -82,7 +82,7 @@ class FeedbackCopyCleanupCustodyTest {
         when(actions.newestWithKeyPrefix(WORKSPACE, prefix))
                 .thenReturn(Optional.of(new LaneAction(
                         SEND,
-                        ActionKind.WORK_COMMENT,
+                        FeedbackSendAdapter.KIND,
                         prefix + key,
                         state,
                         8,
@@ -105,10 +105,8 @@ class FeedbackCopyCleanupCustodyTest {
         when(row.getItemId()).thenReturn(5L);
         when(feedback.findByWorkspaceIdAndIdIn(anyLong(), any())).thenReturn(List.of(row));
         when(work.items(WORKSPACE, Set.of(5L)))
-                .thenReturn(List.of(new WorkItems.Stored(5, "scm.pull_request", 50L, null, null, null)));
-        when(labels.labels(
-                        WORKSPACE,
-                        List.of(new ItemRef(WORKSPACE, 5, new ItemKind("scm.pull_request"), 50L, null, null))))
+                .thenReturn(List.of(new WorkItems.Stored(5, "scm.pull_request", 50L, null, null)));
+        when(labels.labels(WORKSPACE, List.of(new ItemRef(WORKSPACE, 5, new ItemKind("scm.pull_request"), 50L, null))))
                 .thenReturn(Map.of(
                         5L,
                         new ItemLabel(

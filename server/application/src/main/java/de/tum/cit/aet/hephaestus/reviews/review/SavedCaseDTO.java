@@ -44,5 +44,6 @@ public record SavedCaseDTO(
     public record ExpectedAnswerDTO(
             @NonNull ResultOutcome outcome,
             @Nullable Long setByAccountId,
-            @NonNull Instant setAt) {}
+            @NonNull Instant setAt,
+            @JsonProperty(required = true) @NonNull String expectationVersion) {}
 }

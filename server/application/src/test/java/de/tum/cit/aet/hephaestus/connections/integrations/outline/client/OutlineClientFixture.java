@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.client;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
@@ -9,7 +11,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineComments;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderReadsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
@@ -62,6 +66,13 @@ public final class OutlineClientFixture {
     /** What Work reads with: the real key and grant handling in front of {@code client}. */
     public static OutlineContent content(OutlineConnectionResolver connections, OutlineApiClient client) {
         return new GrantedOutlineContent(connections, client);
+    }
+
+    /** The comments as Delivery calls them, with this key for every grant. */
+    public static OutlineComments comments(String key, OutlineApiClient client) {
+        var keys = mock(OutlineKeys.class);
+        lenient().when(keys.keyOf(any())).thenReturn(Optional.of(new BearerToken(key, null)));
+        return new GrantedOutlineComments(keys, client);
     }
 
     public static Outline sources(OutlineConnectionResolver resolver) {

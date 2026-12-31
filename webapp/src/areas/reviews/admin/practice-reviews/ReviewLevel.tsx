@@ -1,37 +1,31 @@
-import { Link, useRouter } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { Fragment, use, type ReactNode, Suspense } from "react";
+import { Fragment, type ReactNode } from "react";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 
 import type {
 	FeedbackCheck,
 	ReviewDetail,
-	ReviewJob,
 	ReviewResultCounts,
 	ReviewCalls as CallJournal,
 	Trial,
 	ReviewTrace,
 	ReviewUsage,
+	RunSummary,
 } from "@/api/types.gen";
 import { FeedbackChecks } from "@/areas/reviews/practice-trace/FeedbackChecks";
 import {
 	FOUND_BY_DESCRIPTIONS,
 	FOUND_BY_LABELS,
 } from "@/areas/reviews/practice-trace/trace-format";
-import type {
-	FileCoverageState,
-	FileCoverageTreeProps,
-} from "@/areas/reviews/review-coverage/FileCoverageTree";
 import {
 	PERSONAL_OUTCOMES,
 	PERSONAL_CALLS,
 	showsTimes,
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
-import { DetailStackAnchors } from "@/components/patterns/details/drawer/DetailStackAnchors";
 import { Section } from "@/components/patterns/page/Section";
 import { SectionStack } from "@/components/patterns/page/SectionStack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -40,28 +34,16 @@ import {
 	type StatusDef,
 	statusToneClass,
 } from "@/components/patterns/status/status-def";
-import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	isActiveReview,
 	partialReviewScope,
-	REVIEW_JOB_PROCESSING_DEFS,
-	REVIEW_JOB_STATUS_DEFS,
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
 	reviewProgressWords,
 	shownReviewStatusDef,
 } from "@/components/practice-vocabulary/review-status-defs";
-import { buttonVariants } from "@/components/ui/button";
-import {
-	CodeBlock,
-	CodeBlockActions,
-	CodeBlockContent,
-	CodeBlockHeader,
-	CodeBlockTitle,
-} from "@/components/ui/code-block";
-import { CopyButton } from "@/components/ui/copy-button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
@@ -69,17 +51,16 @@ import { useNow } from "@/hooks/use-now";
 import { PracticeTestResult } from "@/integrations/citations/PracticeTestResult";
 import { refText } from "@/integrations/items/sentence";
 import { durationBetween, durationText } from "@/lib/dates";
-import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
 import { formatOptionalNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 import { ReviewPageWorkspace, ReviewRecordLink } from "./ReviewRecordLink";
 
+import { runReason, runState } from "@/areas/reviews/admin/workflows/run-history";
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { firstStartedAt } from "./job-utils";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import {
@@ -92,7 +73,7 @@ import {
 	type TechnicalFact,
 } from "./RecordSheet";
 import { REQUEST_BLOCKED, RequestReviewAction } from "./RequestReviewAction";
-import { itemLevel, resultLevel } from "./review-levels";
+import { itemLevel } from "./review-levels";
 import { feedbackSlots, type ReviewListTarget } from "./review-outcomes";
 import { neverStarted } from "./review-practices";
 import { isLongWait } from "./review-queue";
@@ -138,8 +119,6 @@ export interface ReviewLevelProps {
 	/** The calls that the review recorded. */
 	calls?: PanelState<{ journal: CallJournal }>;
 	callDetail?: ReviewCallsProps["detail"];
-	/** Which files each practice covered; each observation opens over this review. */
-	coverage?: FileCoverageState;
 }
 
 function kindLabel(review: ReviewDetail): string {
@@ -149,7 +128,7 @@ function kindLabel(review: ReviewDetail): string {
 		: "Review of the work";
 }
 
-export const JOBS_EXPIRED = "Details of its jobs are no longer available.";
+export const NO_RUNS = "No run of this review is available.";
 
 /** "9 min" between two times, or undefined while either is missing or they are out of order. */
 function between(from: Date | null | undefined, to: Date | null | undefined): string | undefined {
@@ -207,7 +186,6 @@ export function ReviewLevel({
 	trace,
 	calls,
 	callDetail,
-	coverage,
 }: ReviewLevelProps) {
 	const review = state.status === "ready" ? state.review : undefined;
 	const Body = path === undefined ? "div" : DrawerBody;
@@ -275,23 +253,9 @@ export function ReviewLevel({
 					<p role="status">No feedback was written for this review.</p>
 				)}
 				<SectionStack>
-					<SheetSection part="what" foldKey={levelFoldKey("review", "what")}>
-						<ReviewWhat
-							workspaceSlug={workspaceSlug}
-							review={review}
-							eventLabel={eventLabel}
-							nothingPosted={nothingPosted}
-						/>
-					</SheetSection>
-					<SheetSection part="state" foldKey={levelFoldKey("review", "state")}>
-						<ReviewHistory
-							review={review}
-							trace={trace?.status === "ready" ? trace.trace : undefined}
-						/>
-					</SheetSection>
 					<SheetSection
 						part="details"
-						title={review.origin === "TRIAL" ? "Practice test" : "Every practice"}
+						title={review.origin === "TRIAL" ? "Practice test" : "Results"}
 						foldKey={levelFoldKey("review", "practices")}
 					>
 						{review.origin === "TRIAL" ? (
@@ -310,7 +274,36 @@ export function ReviewLevel({
 						) : (
 							<ReviewPracticeList workspaceSlug={workspaceSlug} review={review} trace={trace} />
 						)}
+						{review.audience !== "PERSONAL" &&
+							review.runs.map((run) => (
+								<InlineLink
+									key={run.run}
+									render={
+										<Link
+											to="/w/$workspaceSlug/admin/runs/$reviewId/$run"
+											params={{ workspaceSlug, reviewId: review.id, run: run.run }}
+										/>
+									}
+								>
+									{review.runs.length === 1 ? "Open Run" : `Open Run · ${run.workflow ?? "Review"}`}
+								</InlineLink>
+							))}
 					</SheetSection>
+					<SheetSection part="what" foldKey={levelFoldKey("review", "what")}>
+						<ReviewWhat
+							workspaceSlug={workspaceSlug}
+							review={review}
+							eventLabel={eventLabel}
+							nothingPosted={nothingPosted}
+						/>
+					</SheetSection>
+					<SheetSection part="state" foldKey={levelFoldKey("review", "state")}>
+						<ReviewHistory
+							review={review}
+							trace={trace?.status === "ready" ? trace.trace : undefined}
+						/>
+					</SheetSection>
+
 					{review.audience === "PERSONAL" ? (
 						<Section level={3} size="lg" title="Review calls" description={PERSONAL_CALLS} />
 					) : (
@@ -331,16 +324,12 @@ export function ReviewLevel({
 							/>
 						)
 					)}
-					{coverage !== undefined && <ReviewFiles state={coverage} />}
 					{feedbackChecks !== undefined && <ReviewFeedbackChecks state={feedbackChecks} />}
 					<SheetTechnical
 						facts={technicalFacts(workspaceSlug, review)}
 						foldKey={levelFoldKey("review", "technical")}
 					>
-						{review.audience !== "PERSONAL" && (
-							<ReviewJobs jobs={review.runtime?.jobs} times={showsTimes(review.contentState)} />
-						)}
-						<GeneratedPaths review={review} />
+						{review.audience !== "PERSONAL" && <ReviewRuns runs={review.runs} />}
 					</SheetTechnical>
 				</SectionStack>
 			</Body>
@@ -372,7 +361,7 @@ export function ReviewLevel({
  * attempt; a run time would leave out the attempts before the latest.
  */
 function ReviewStatusLine({ review }: { review: ReviewDetail }) {
-	const started = firstStartedAt(review.runtime);
+	const { firstStartedAt: started } = review;
 	const utcDay = !showsTimes(review.contentState);
 	let at: { label: string; date: Date; utcDay: boolean } = {
 		label: "asked for",
@@ -381,7 +370,7 @@ function ReviewStatusLine({ review }: { review: ReviewDetail }) {
 	};
 	if (review.completedAt !== null) {
 		at = { label: "finished", date: review.completedAt, utcDay };
-	} else if (started !== undefined) {
+	} else if (started !== null) {
 		at = { label: "started", date: started, utcDay };
 	}
 	// Days hold no duration.
@@ -564,13 +553,11 @@ function ReviewWhat({
 	return (
 		<DescriptionList variant="grid">
 			<DescriptionListRow label="Kind">{kindLabel(review)}</DescriptionListRow>
-			{review.kind !== "SCAN" && (
-				<DescriptionListRow label="Reviewed work">
-					<InlineLink render={<ReviewRecordLink entry={itemLevel(review.item.id)} single />}>
-						See every review of this work
-					</InlineLink>
-				</DescriptionListRow>
-			)}
+			<DescriptionListRow label="Reviewed work">
+				<InlineLink render={<ReviewRecordLink entry={itemLevel(review.item.id)} single />}>
+					See every review of this work
+				</InlineLink>
+			</DescriptionListRow>
 			<DescriptionListRow label="Started by">
 				<span className="space-y-0.5">
 					<span className="block" title={origin.description}>
@@ -606,29 +593,16 @@ function ReviewWhat({
 					)}
 				</DescriptionListRow>
 			)}
-			{review.kind !== "SCAN" && (
-				<DescriptionListRow label="Feedback">
-					<span className="space-y-0.5">
-						<span className="block">
-							<FeedbackCountLinks workspaceSlug={workspaceSlug} review={review} />
-						</span>
-						{workFeedback !== undefined && (
-							<span className="block text-muted-foreground">{workFeedback}</span>
-						)}
+			<DescriptionListRow label="Feedback">
+				<span className="space-y-0.5">
+					<span className="block">
+						<FeedbackCountLinks workspaceSlug={workspaceSlug} review={review} />
 					</span>
-				</DescriptionListRow>
-			)}
-			{review.kind === "SCAN" && review.contentState === "SHOWN" && (
-				<DescriptionListRow label="Report">
-					<Link
-						to="/w/$workspaceSlug/admin/practices/reviews/$reviewId/report"
-						params={{ workspaceSlug, reviewId: review.id }}
-						className={buttonVariants({ variant: "link", size: "inline" })}
-					>
-						Open the report
-					</Link>
-				</DescriptionListRow>
-			)}
+					{workFeedback !== undefined && (
+						<span className="block text-muted-foreground">{workFeedback}</span>
+					)}
+				</span>
+			</DescriptionListRow>
 		</DescriptionList>
 	);
 }
@@ -673,9 +647,8 @@ export function reviewHistory(review: ReviewDetail, trace?: ReviewTrace): SheetE
 			utcDay,
 		},
 	];
-	const jobs = review.runtime?.jobs ?? [];
-	const started = firstStartedAt(review.runtime);
-	if (started !== undefined) {
+	const { firstStartedAt: started } = review;
+	if (started !== null) {
 		events.push({
 			key: "started",
 			at: started,
@@ -683,31 +656,6 @@ export function reviewHistory(review: ReviewDetail, trace?: ReviewTrace): SheetE
 			detail: wait(review.createdAt, started, (length) => `after ${length} in the queue`),
 			utcDay,
 		});
-	}
-	// A later attempt's queue runs from when that attempt became available, not from the request.
-	for (const job of jobs.filter((entry) => entry.attempt > 0)) {
-		if (job.startedAt !== null) {
-			const queued = wait(
-				job.availableAt,
-				job.startedAt,
-				(length) => `, after ${length} in the queue`,
-			);
-			events.push({
-				key: `attempt-${job.id}`,
-				utcDay,
-				at: job.startedAt,
-				title: "Latest attempt started",
-				detail: `${attemptLabel(job.attempt)}${queued ?? ""}.${started === undefined ? " When the review first started is no longer recorded." : ""}`,
-			});
-		} else if (job.status === "QUEUED") {
-			events.push({
-				key: `retry-${job.id}`,
-				utcDay,
-				at: job.availableAt,
-				title: "Retry due",
-				detail: `${attemptLabel(job.attempt)} waits until then after an earlier attempt ended.`,
-			});
-		}
 	}
 	if (review.completedAt !== null) {
 		const elapsed = span(review.createdAt, review.completedAt);
@@ -761,65 +709,33 @@ function firstDeliveryAfter(
 	return first;
 }
 
-/** What an operator needs to find a job in traces and logs, and how it ended. */
-function ReviewJobs({ jobs, times }: { jobs: ReviewJob[] | undefined; times: boolean }) {
+/** What an operator needs to find a run, and how it ended. */
+function ReviewRuns({ runs }: { runs: readonly RunSummary[] }) {
 	return (
-		<Section level={4} size="sm" title="Jobs" className="space-y-2">
-			{jobs === undefined || jobs.length === 0 ? (
-				<p className="text-sm text-muted-foreground">{JOBS_EXPIRED}</p>
+		<Section level={4} size="sm" title="Runs" className="space-y-2">
+			{runs.length === 0 ? (
+				<p className="text-sm text-muted-foreground">{NO_RUNS}</p>
 			) : (
-				<ol aria-label="Jobs" className="space-y-3 text-sm">
-					{jobs.map((job) => (
-						<ReviewJobEntry key={job.id} job={job} times={times} />
+				<ol aria-label="Runs" className="space-y-3 text-sm">
+					{runs.map((run) => (
+						<li key={run.run} className="min-w-0 space-y-1">
+							<p className="flex flex-wrap items-center gap-2">
+								<span className="font-medium">{runState(run.state)}</span>
+								{run.startedAt !== undefined && run.endedAt !== undefined && (
+									<span className="text-muted-foreground tabular-nums">
+										Ran for {durationBetween(run.startedAt, run.endedAt)}
+									</span>
+								)}
+							</p>
+							{hasText(run.reason) && <p>{runReason(run.reason)}</p>}
+							<p className="text-muted-foreground">
+								Run ID <code className="text-xs break-all">{run.run}</code>
+							</p>
+						</li>
 					))}
 				</ol>
 			)}
 		</Section>
-	);
-}
-
-// A hidden review's job times are UTC days, so a length between them would be false (ADR 0125 decision 14).
-function ReviewJobEntry({ job, times }: { job: ReviewJob; times: boolean }) {
-	// The server records NONE until the job ends, so on an active job it means "not yet", not "nothing".
-	const active = job.status === "QUEUED" || job.status === "RUNNING";
-	return (
-		<li className="min-w-0 space-y-1">
-			<p className="flex flex-wrap items-center gap-2">
-				<span className="font-medium">{attemptLabel(job.attempt)}</span>
-				<StatusBadge def={definitionFor(REVIEW_JOB_STATUS_DEFS, job.status)} />
-				{(!active || job.processingStatus !== "NONE") && (
-					<StatusBadge def={definitionFor(REVIEW_JOB_PROCESSING_DEFS, job.processingStatus)} />
-				)}
-				{times && job.startedAt !== null && job.completedAt !== null && (
-					<span className="text-muted-foreground tabular-nums">
-						Ran for {durationBetween(job.startedAt, job.completedAt)}
-					</span>
-				)}
-			</p>
-			{/* The job's traceId is a random submission reference, not the trace an attempt runs in.
-			    An attempt's spans carry the job id as hephaestus.job.id, its log lines as job.id. */}
-			<p className="text-muted-foreground">
-				Job ID <code className="text-xs break-all">{job.id}</code>, as{" "}
-				<code className="text-xs">hephaestus.job.id</code> in traces and{" "}
-				<code className="text-xs">job.id</code> in logs
-			</p>
-			{hasText(job.errorMessage) && (
-				<CodeBlock size="sm">
-					<CodeBlockHeader>
-						<CodeBlockTitle>Job error</CodeBlockTitle>
-						<CodeBlockActions>
-							<CopyButton
-								value={job.errorMessage}
-								aria-label={`Copy error for ${attemptLabel(job.attempt)}`}
-							/>
-						</CodeBlockActions>
-					</CodeBlockHeader>
-					<CodeBlockContent wrap className="max-h-48">
-						{job.errorMessage}
-					</CodeBlockContent>
-				</CodeBlock>
-			)}
-		</li>
 	);
 }
 
@@ -896,100 +812,6 @@ function callFacts(usage: ReviewUsage, pending: boolean): TechnicalFact[] {
 		},
 		{ label: "Input from cache", value: inputFromCacheText(cache) },
 	].map((fact) => (pending ? { ...fact, value: "Not recorded yet" } : fact));
-}
-
-function GeneratedPaths({ review }: { review: ReviewDetail }) {
-	const { generatedPaths } = review;
-	if (generatedPaths === null) {
-		return null;
-	}
-	return (
-		<Section
-			level={4}
-			size="sm"
-			title="Generated paths"
-			description="Kept as generated output, not judged as hand-written work."
-			className="space-y-2 text-sm"
-		>
-			{generatedPaths.withheld ? (
-				<p className="text-muted-foreground">
-					{hasText(generatedPaths.reason)
-						? generatedPaths.reason
-						: "Generated paths were not checked for this review."}
-				</p>
-			) : (
-				<>
-					<p className="break-all">
-						Patterns:{" "}
-						{generatedPaths.patterns.length > 0
-							? generatedPaths.patterns.join(", ")
-							: "None configured"}
-					</p>
-					{generatedPaths.excludedPaths.length > 0 ? (
-						<ul className="list-inside list-disc">
-							{generatedPaths.excludedPaths.map((excluded) => (
-								<li key={excluded}>
-									<code className="break-all">{excluded}</code>
-								</li>
-							))}
-						</ul>
-					) : (
-						<p className="text-muted-foreground">No changed paths matched.</p>
-					)}
-				</>
-			)}
-		</Section>
-	);
-}
-
-// The tree's code loads with the first review sheet, not with every Practice reviews tab.
-const fileCoverageTree = lazyComponent<FileCoverageTreeProps>(async () => {
-	const tree = await import("@/areas/reviews/review-coverage/FileCoverageTree");
-	return tree.FileCoverageTree;
-});
-
-/** Loads the files tree ahead of its first use, so it then renders in the same pass. */
-export const loadFileCoverageTree = fileCoverageTree.preload;
-
-/** Folds while it has files to show; a saved fold never hides a failed read or its retry. */
-function ReviewFiles({ state }: { state: FileCoverageState }) {
-	const FileCoverageTree = useLazyComponent(fileCoverageTree);
-	const workspaceSlug = use(ReviewPageWorkspace);
-	const router = useRouter();
-	return (
-		<Section
-			level={3}
-			size="lg"
-			title="Files"
-			description="Practice outcomes by file."
-			foldKey={state.status === "error" ? undefined : levelFoldKey("review", "files")}
-			className="min-w-0"
-		>
-			<Suspense fallback={<LevelBodySkeleton />}>
-				{workspaceSlug === undefined ? (
-					<DetailStackAnchors>
-						{(href) => (
-							<FileCoverageTree
-								state={state}
-								observationHref={(resultId) => href(resultLevel(resultId))}
-							/>
-						)}
-					</DetailStackAnchors>
-				) : (
-					<FileCoverageTree
-						state={state}
-						observationHref={(resultId) =>
-							router.buildLocation({
-								to: "/w/$workspaceSlug/admin/practices/reviews/results",
-								params: { workspaceSlug },
-								search: detailSearch(resultLevel(resultId)),
-							}).publicHref
-						}
-					/>
-				)}
-			</Suspense>
-		</Section>
-	);
 }
 
 function ReviewFeedbackChecks({ state }: { state: PanelState<{ checks: FeedbackCheck[] }> }) {

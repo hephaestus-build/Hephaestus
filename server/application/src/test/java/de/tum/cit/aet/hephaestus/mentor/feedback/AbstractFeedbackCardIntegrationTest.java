@@ -52,8 +52,8 @@ abstract class AbstractFeedbackCardIntegrationTest extends AbstractFeedbackDeliv
     }
 
     /**
-     * A copy with a summary and a line note that the review's seal sent on its own, and whose first write had not started
-     * by its deadline (ADR 0122).
+     * A copy with a summary and a line note that the review sent on its own, and whose first write had not started by its
+     * deadline (ADR 0122).
      */
     UUID missed() {
         jdbc.update(

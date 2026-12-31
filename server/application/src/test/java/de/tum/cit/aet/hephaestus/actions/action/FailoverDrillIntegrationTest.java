@@ -53,7 +53,7 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
 
     /** A provider with readback, such as an issue found by its marker. */
     private ActionAdapter readingBack(Runnable afterWrite) {
-        return ActionTestSupport.adapter(ActionKind.FILE_ISSUE, attempt -> {
+        return ActionTestSupport.adapter(IssueActions.KIND, attempt -> {
             if (attempt.writeStarted()) {
                 AtomicInteger written = provider.get(attempt.id());
                 return written == null ? new ActionResult.Retry(Duration.ZERO) : new ActionResult.Done("found");
@@ -129,26 +129,24 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         UUID id = enqueue(lane);
         var cut = new boolean[1];
         var fenced = new boolean[1];
-        var executor =
-                ActionTestSupport.withAdapter(context, ActionTestSupport.adapter(ActionKind.FILE_ISSUE, attempt -> {
-                    try {
-                        outage(true);
-                        cut[0] = !canLogIn();
-                    } catch (SQLException failed) {
-                        throw new IllegalStateException(failed);
-                    }
-                    fenced[0] = true;
-                    boolean admitted;
-                    try {
-                        admitted = attempt.fence().beginWrite();
-                    } catch (RuntimeException refused) {
-                        admitted = false;
-                    }
-                    if (!admitted) return new ActionResult.Abandoned();
-                    provider.computeIfAbsent(attempt.id(), key -> new AtomicInteger())
-                            .incrementAndGet();
-                    return new ActionResult.Done(null);
-                }));
+        var executor = ActionTestSupport.withAdapter(context, ActionTestSupport.adapter(IssueActions.KIND, attempt -> {
+            try {
+                outage(true);
+                cut[0] = !canLogIn();
+            } catch (SQLException failed) {
+                throw new IllegalStateException(failed);
+            }
+            fenced[0] = true;
+            boolean admitted;
+            try {
+                admitted = attempt.fence().beginWrite();
+            } catch (RuntimeException refused) {
+                admitted = false;
+            }
+            if (!admitted) return new ActionResult.Abandoned();
+            provider.computeIfAbsent(attempt.id(), key -> new AtomicInteger()).incrementAndGet();
+            return new ActionResult.Done(null);
+        }));
 
         ActionTestSupport.runLane(executor, jdbc, lane);
         recover();
@@ -217,7 +215,7 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
 
     private UUID enqueue(String lane) {
         return actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.FILE_ISSUE,
+                IssueActions.KIND,
                 null,
                 lane,
                 lane + ":" + UUID.randomUUID(),

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -24,7 +23,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class CaseAccess {
-    private final ActiveConnections connections;
     private final CasePeople people;
     private final CaseSource source;
     private final CaseRepositoryAccess repositories;
@@ -108,12 +106,6 @@ class CaseAccess {
                     : versions.states(ws, List.of(ref)).get(ref);
             if (held != SubmittedVersions.State.AVAILABLE) return Access.ENDED;
             version = new ItemVersion(capture.version(), null);
-        } else if (items.isScanScope(item.kind())) {
-            // The source authorized the repository. CaseEvidence fetches and verifies the saved tree on the worker.
-            return item.connectionId() != null
-                            && connections.findActive(ws, item.connectionId()).isPresent()
-                    ? Access.AVAILABLE
-                    : Access.ENDED;
         }
         try {
             var current = items.pin(item, version);

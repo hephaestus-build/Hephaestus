@@ -118,7 +118,7 @@ public class AgentRun {
     private @Nullable AgentRunHold holdReason;
 
     /**
-     * Until when no claim takes the queued run, because its last claim could not start it ({@link AgentRuns#defer}). It
+     * Until when no claim takes the queued run, because its last claim could not start it. It
      * stays due since {@code available_at}, so it keeps its place in the claim order and its wait counts.
      */
     @Column(name = "deferred_until")
@@ -199,7 +199,7 @@ public class AgentRun {
     }
 
     /**
-     * A run that the server holds ({@link AgentRuns#enqueueServer}). It has a fixed deadline across its claims. Only a
+     * A run that the server holds. It has a fixed deadline across its claims. Only a
      * personal answer has no workspace.
      */
     AgentRun(
@@ -239,10 +239,6 @@ public class AgentRun {
 
     public long getWorkspaceId() {
         return workspaceId == null ? AgentRunRef.INSTANCE_SCOPE : workspaceId;
-    }
-
-    void inheritFirstClaim(@Nullable Instant firstClaim) {
-        startedAt = firstClaim;
     }
 
     public AgentRunRef ref() {

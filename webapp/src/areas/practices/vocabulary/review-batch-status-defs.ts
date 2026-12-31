@@ -1,7 +1,6 @@
 import {
 	CircleCheckIcon,
 	CircleDashedIcon,
-	CircleDollarSignIcon,
 	CircleSlashIcon,
 	LoaderIcon,
 	PauseCircleIcon,
@@ -47,13 +46,6 @@ export const REVIEW_BATCH_STATUS_DEFS = {
 		badgeVariant: "outline",
 		description: "An administrator stopped this batch.",
 	},
-	BUDGET_EXHAUSTED: {
-		label: "Run limit reached",
-		icon: CircleDollarSignIcon,
-		badgeVariant: "outline",
-		description:
-			"This scheduled run ended at its spending limit. Later scheduled checks can start new runs.",
-	},
 } satisfies StatusDefs<ReviewBatch["status"]>;
 
 const REVIEW_BATCH_SKIP_REASON_SENTENCES = {
@@ -67,7 +59,6 @@ const REVIEW_BATCH_SKIP_REASON_SENTENCES = {
 		"No practice could review this work. Hephaestus does not always show the reason here.",
 	OUT_OF_REVIEW_SCOPE: ITEM_EVENT_REASON_SENTENCES.OUT_OF_REVIEW_SCOPE,
 	PRACTICES_DISABLED: ITEM_EVENT_REASON_SENTENCES.PRACTICES_DISABLED,
-	REF_UNSUPPORTED: "A repository review reads only the default branch.",
 	REQUEST_CONFLICT: "A conflict stopped the review request.",
 	SOURCE_UNAVAILABLE: "Hephaestus could not access the source.",
 } satisfies Record<ReviewBatchSkipReason, string>;

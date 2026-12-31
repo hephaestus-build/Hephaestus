@@ -86,8 +86,6 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
             if (!(repository instanceof ProviderReference.Visible place)) continue;
             ProviderReference reference;
             if (kind.equals(ScmItemEvents.REPOSITORY)) reference = place;
-            else if (kind.equals(ScmItemEvents.FILE))
-                reference = page.file(provider, row.getId(), row.getTitle(), place);
             else
                 reference = page.work(
                         provider,

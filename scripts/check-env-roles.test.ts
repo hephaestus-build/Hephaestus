@@ -138,7 +138,7 @@ await test("required settings fail even when every reader omits them", () => {
 		),
 	);
 	const stale = analyse(
-		application.replaceAll("reference:", "removed-reference:"),
+		application.replaceAll("default-server-url:", "removed-default-server-url:"),
 		[["Helm", rendered]],
 		profiles,
 	);
@@ -194,12 +194,11 @@ await test("nested defaults assign ownership to both variables", () => {
 		["OUTER", "INNER"],
 	);
 });
-await test("the render without sandboxes still checks every role", () => {
-	const result = check(renderDeployTopology(REPO_ROOT, false));
-	assert.deepEqual(result.failures, []);
-	assert.equal(result.applicationContainers.length, 2);
-	// The server keeps its role and only loses the agent runtime: no gateway setting reaches it.
-	assert.equal(result.delivered.has("SANDBOX_API_PORT"), false);
+await test("only the server receives the runtime URL", () => {
+	const roles = readDeployContainers(rendered);
+	const readers = roles.filter((c) => c.environment.has("HEPHAESTUS_RUNTIME_URL"));
+	assert.equal(readers.length, 1);
+	assert.equal(readers[0]?.name.endsWith(":server"), true);
 });
 await test("unnamed workloads and non-array environment lists are refused", () => {
 	for (const text of [

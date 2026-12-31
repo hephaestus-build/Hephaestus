@@ -4,6 +4,7 @@
 INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
 VALUES (978600, 'review-engine', 'Review engine', 'review-engine', 'ORG', 'SUSPENDED');
 INSERT INTO account (id, display_name, status) VALUES (978601, 'Reviewed', 'ACTIVE'), (978602, 'Gone', 'DELETED');
+INSERT INTO membership (workspace_id, account_id, role) VALUES (978600, 978601, 'MEMBER');
 DO $$
 DECLARE
     converted boolean := to_regclass('public.review_person') IS NOT NULL;
@@ -12,15 +13,16 @@ BEGIN
     INSERT INTO practice (id, workspace_id, slug, kind, current_version_id)
     VALUES (978604, 978600, 'explain-why', 'scm.pull_request', 978605);
     INSERT INTO practice_version (id, workspace_id, practice_id, number, definition)
-    VALUES (978605, 978600, 978604, 1, (SELECT CASE WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798502432000-1')
-        THEN d #- '{reads,contract}' ELSE d END FROM (VALUES ('{
+    VALUES (978605, 978600, 978604, 1, (SELECT form FROM (VALUES ('{
         "name":"Explain why", "criteria":"Explain the purpose of the change.", "about":"AUTHOR",
         "reviewOn":{"state":{"state":["OPEN"]},"events":["scm.pull_request.opened"]},
         "reads":{"sources":[{"need":"REQUIRED","source":"scm.pull-request.core"}],"contract":"1.3.0"},
         "reviewedBy":{"by":"HEPHAESTUS","limits":[],"humanReason":null},
         "guidance":{"guide":null,"visual":null,"goingWell":null,"whyItMatters":null,"whatGoodLooksLike":null},
         "script":null, "scan":null, "lineNotes":false, "appliesWhen":null
-    }'::jsonb)) AS practice(d)));
+    }'::jsonb)) AS practice(d),
+        LATERAL (VALUES (d - 'scan' #- '{reads,contract}'), (d #- '{reads,contract}'), (d)) AS forms(form)
+        WHERE public.practice_definition_complete(form) LIMIT 1));
     -- Let the insert trigger set the version's meaning key. Only then bypass immutability and result admission.
     SET LOCAL session_replication_role = replica;
     IF to_regclass('public.workflow_version') IS NOT NULL AND NOT converted THEN
@@ -39,8 +41,8 @@ BEGIN
     SELECT written.* FROM jsonb_populate_record(NULL::result, jsonb_build_object(
         'id', '00000000-0000-4000-8000-000000978621', 'workspace_id', 978600,
         'review_id', '00000000-0000-4000-8000-000000978611', 'practice_id', 978604, 'practice_version_id', 978605,
-        'item_id', 978603, 'item_kind', 'scm.pull_request', 'item_version', 'v1', 'person_account_id', 978601,
-        'outcome', 'MET', 'coverage', '{}'::jsonb, 'evidence_version', 0, 'recorded_at', now())) written;
+        'item_id', 978603, 'item_kind', 'scm.pull_request', 'item_version', 'v1', 'revision', 'v1',
+        'person_account_id', 978601, 'about_account_id', 978601, 'about_role', 'AUTHOR', 'outcome', 'MET', 'coverage', '{}'::jsonb, 'evidence_version', 0, 'recorded_at', now())) written;
     INSERT INTO review_practice
     SELECT written.* FROM generate_series(1, 3) n, jsonb_populate_record(NULL::review_practice, jsonb_build_object(
         'review_id', '00000000-0000-4000-8000-00000097861' || n, 'workspace_id', 978600, 'practice_id', 978604,

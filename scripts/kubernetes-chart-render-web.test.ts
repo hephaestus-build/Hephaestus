@@ -17,8 +17,6 @@ import {
 	podSpec,
 	render,
 	rendered,
-	runsReviews,
-	sandboxNamespace,
 	workload,
 	type Resource,
 } from "./kubernetes-chart-render-support.ts";
@@ -176,36 +174,10 @@ for (const name of ["small", "external"] as const) {
 			"no web app workload",
 		);
 		const ingress = list(get(policy("server"), "spec", "ingress"));
-		// The server's sandbox gateway admits the sandboxes and the loop, on its own port.
-		const gatewayRules = runsReviews(name) ? 1 : 0;
-		assert.equal(ingress.length, 1 + gatewayRules, "no scraper is configured");
+		assert.equal(ingress.length, 1, "only the Gateway reaches the HTTP port");
 		// Only the Gateway reaches the application port.
 		assert.deepEqual(get(ingress[0], "from"), [gatewayPeer]);
 		assert.deepEqual(get(ingress[0], "ports"), [{ port: "http", protocol: "TCP" }]);
-		for (const rule of ingress.slice(1)) {
-			// No rule of the sandbox gateway names the Gateway, so no public route reaches port 8081.
-			assert.deepEqual(get(rule, "ports"), [{ port: 8081, protocol: "TCP" }]);
-			assert.ok(!isDeepStrictEqual(get(rule, "from"), [gatewayPeer]));
-		}
-		if (runsReviews(name)) {
-			const [, sandboxes] = list(get(policy("server"), "spec", "ingress"));
-			assert.deepEqual(get(sandboxes, "from"), [
-				{
-					namespaceSelector: {
-						matchLabels: { "kubernetes.io/metadata.name": sandboxNamespace },
-					},
-					podSelector: {
-						matchExpressions: [
-							{
-								key: "hephaestus.build/sandbox-kind",
-								operator: "In",
-								values: ["review", "conversation"],
-							},
-						],
-					},
-				},
-			]);
-		}
 		const serverEgress = list(get(policy("server"), "spec", "egress"));
 		if (name === "external") {
 			assert.ok(
@@ -257,15 +229,6 @@ await test("one value turns the workspace MCP endpoint on for the server, off by
 	);
 	const resources = rendered([...layersFor("small"), { config: { mcpEnabled: true } }]);
 	assert.equal(envValue(workload(resources, "server"), "HEPHAESTUS_MCP_ENABLED"), "true");
-});
-
-await test("one value turns the mentor's review pass on for the server, off by default", () => {
-	assert.equal(
-		envValue(workload(rendered(layersFor("small")), "server"), "HEPHAESTUS_MENTOR_REVIEW_ENABLED"),
-		"false",
-	);
-	const resources = rendered([...layersFor("small"), { config: { mentorReviewEnabled: true } }]);
-	assert.equal(envValue(workload(resources, "server"), "HEPHAESTUS_MENTOR_REVIEW_ENABLED"), "true");
 });
 
 const routeOf = (resources: Resource[]) =>

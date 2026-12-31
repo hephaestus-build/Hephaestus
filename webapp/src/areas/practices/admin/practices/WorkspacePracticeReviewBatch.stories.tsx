@@ -247,7 +247,7 @@ export const Error = meta.story({
 });
 
 export const EndedScheduledRunStaysWithItsSchedule = meta.story({
-	args: { batches: [batch({ origin: "SCHEDULE", status: "BUDGET_EXHAUSTED", scheduleId: "s-1" })] },
+	args: { batches: [batch({ origin: "SCHEDULE", status: "COMPLETED", scheduleId: "s-1" })] },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Reviewing past work")).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: "Resume" })).not.toBeInTheDocument();

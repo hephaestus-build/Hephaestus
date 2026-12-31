@@ -355,7 +355,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                         + WITH_CURRENT_ACCESS + " WHERE id = ?",
                 monitor.getId());
         var root = index.importRoot(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null, null), connectionId);
+                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null), connectionId);
         Issue issue = new Issue();
         issue.setNativeId(nativeId);
         issue.setProviderId(repository.getProviderId());
@@ -367,6 +367,6 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         issue.setCreatedAt(Instant.parse("2026-03-04T12:00:00Z"));
         issue.setUpdatedAt(Instant.parse("2026-03-04T12:00:00Z"));
         long issueId = Objects.requireNonNull(issues.saveAndFlush(issue).getId());
-        index.upsert(new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issueId, root.itemId(), null));
+        index.upsert(new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issueId, root.itemId()));
     }
 }

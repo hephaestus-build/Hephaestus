@@ -395,11 +395,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     Objects.requireNonNull(pull.getMergedAt()));
             long id = workspace.getId();
             var root = items.importRoot(
-                    new ItemRegistration(id, ScmItemEvents.REPOSITORY, monitored.getId(), null, null), github);
-            var pullItem = items.upsert(
-                    new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId(), null));
-            var issueItem =
-                    items.upsert(new ItemRegistration(id, ScmItemEvents.ISSUE, issue.getId(), root.itemId(), null));
+                    new ItemRegistration(id, ScmItemEvents.REPOSITORY, monitored.getId(), null), github);
+            var pullItem =
+                    items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId()));
+            var issueItem = items.upsert(new ItemRegistration(id, ScmItemEvents.ISSUE, issue.getId(), root.itemId()));
             jdbc.update(
                     "INSERT INTO pull_request_closing_issue (pull_request_id, issue_id) VALUES (?,?)",
                     pull.getId(),
@@ -453,7 +452,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     work.setUpdatedAt(at);
                     return work;
                 });
-                items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, open.getId(), root.itemId(), null));
+                items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, open.getId(), root.itemId()));
                 expected.add(open.getId());
                 record(
                         caller,
@@ -481,10 +480,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     now.minus(Duration.ofDays(6)),
                     "/-/merge_requests/");
 
-            var projectItem = items.importRoot(
-                    new ItemRegistration(id, ScmItemEvents.REPOSITORY, project.getId(), null, null), gitlab);
+            var projectItem =
+                    items.importRoot(new ItemRegistration(id, ScmItemEvents.REPOSITORY, project.getId(), null), gitlab);
             var mergeItem = items.upsert(
-                    new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, merge.getId(), projectItem.itemId(), null));
+                    new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, merge.getId(), projectItem.itemId()));
             Function<UriBuilder, UriBuilder> allSources =
                     uri -> uri.queryParam("range", "30d").queryParam("repo", "source:*");
             for (String endpoint : List.of("/me", "/people")) {
@@ -724,10 +723,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             });
             for (var connection : List.of(first, second)) {
                 var root = items.importRoot(
-                        new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, project.getId(), null, null),
+                        new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, project.getId(), null),
                         connection);
                 items.upsert(new ItemRegistration(
-                        workspace.getId(), ScmItemEvents.PULL_REQUEST, shared.getId(), root.itemId(), null));
+                        workspace.getId(), ScmItemEvents.PULL_REQUEST, shared.getId(), root.itemId()));
             }
             var hidden = pullRequest(other, project, work -> work);
             var visible = pullRequest(reader, sibling, work -> work);

@@ -96,7 +96,13 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
     @EnumSource(ReviewStatus.class)
     void shouldReportEachPersistedStateInTheReadersOverviewListAndDetail(ReviewStatus status) {
         var review = data.result(scenario, ResultOutcome.MET, Instant.now(), status);
-        if (!status.isTerminal()) data.activeJob(review, status.name(), null);
+        if (!status.isTerminal())
+            data.run(
+                    review.getWorkspaceId(),
+                    review.getReviewId(),
+                    review.getRecordedAt(),
+                    status == ReviewStatus.RUNNING ? review.getRecordedAt() : null,
+                    null);
 
         get("/practice-profile/overview")
                 .expectStatus()
@@ -269,8 +275,8 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
         var result = data.result(
                 new Scenario(scenario.workspace(), reviewer, practice, work), ResultOutcome.MET, Instant.now());
         jdbc.sql("""
-            INSERT INTO review_practice(workspace_id,review_id,practice_id,practice_version_id,level,status,reason)
-            VALUES(:ws,:review,:practice,:version,'ITEM','WITHHELD','READINESS_REFUSED')
+            INSERT INTO review_practice(workspace_id,review_id,practice_id,practice_version_id,status,reason)
+            VALUES(:ws,:review,:practice,:version,'WITHHELD','READINESS_REFUSED')
             """)
                 .param("ws", ws)
                 .param("review", result.getReviewId())
@@ -278,14 +284,14 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 .param("version", scenario.practice().getCurrentVersion().getId())
                 .update();
         jdbc.sql("""
-            INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,reason,detail)
-            VALUES(:ws,:review,:practice,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),(SELECT path FROM item WHERE id=:item AND workspace_id=:ws),:version,'WITHHELD','OUTSIDE_REVIEW_SCOPE',NULL)
+            INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_version,state,reason,detail)
+            VALUES(:ws,:review,:practice,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:version,'WITHHELD','OUTSIDE_REVIEW_SCOPE',NULL)
             """)
                 .param("ws", ws)
                 .param("review", result.getReviewId())
                 .param("practice", scenario.practice().getId())
                 .param("item", work.getId())
-                .param("version", result.getItemVersion())
+                .param("version", result.getRevision())
                 .update();
         data.freeze(ws, result.getReviewId(), reader, AboutRole.AUTHOR);
         expectNoAttempt();

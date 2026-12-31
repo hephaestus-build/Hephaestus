@@ -55,14 +55,14 @@ describe("the confirm sweep over a member's workspace pages", () => {
 		);
 		const user = userEvent.setup();
 		await user.click(screen.getByRole("button", { name: "Search pages and actions" }));
-		await screen.findByRole("option", { name: "Ask about this page" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("option", { name: "Ask from this page" }, ROUTE_RENDER_WAIT);
 		const command = agent.snapshot().find((entry) => entry.component === "command");
 		assert.isDefined(command);
 		const result = await agent.act({
 			steps: [{ ref: command.ref, action: "run", args: ["ask-hephaestus:page"] }],
 		});
 		expect(result.ok).toBe(false);
-		screen.getByRole("option", { name: "Ask about this page" });
+		screen.getByRole("option", { name: "Ask from this page" });
 		await user.keyboard("{Escape}");
 		await screen.findByRole("link", { name: "Ask Hephaestus, new answer" });
 	});

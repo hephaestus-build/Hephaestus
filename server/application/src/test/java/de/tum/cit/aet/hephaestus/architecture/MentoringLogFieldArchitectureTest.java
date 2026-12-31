@@ -21,21 +21,15 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorReviewCounts;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringEventMetrics;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLog;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogEvent;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogField;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringTrace;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent;
-import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.util.Formatter;
-import java.util.List;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.Timer;
@@ -83,6 +77,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".actions.spi",
                     BASE_PACKAGE + ".practices.spi",
                     BASE_PACKAGE + ".reviews.spi",
+                    BASE_PACKAGE + ".work.contract",
                     BASE_PACKAGE + ".workspaces.authority.spi",
                     BASE_PACKAGE + ".workspaces.contract",
                     BASE_PACKAGE + ".workspaces.spi",
@@ -99,7 +94,9 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     "org.springframework.data.repository",
                     "org.springframework.data.repository.query",
                     // Component wiring, request mapping, scheduling and transactions.
+                    "net.javacrumbs.shedlock.spring.annotation",
                     "org.springframework.boot.context.properties",
+                    "org.springframework.context",
                     "org.springframework.core.annotation",
                     "org.springframework.scheduling.annotation",
                     "org.springframework.security.access.prepost",
@@ -147,14 +144,22 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Answer$Cut",
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Answer$NoCall",
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Answer$Refused",
-            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$PersonalCall",
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Prompt",
+            "de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle",
             "de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle",
             "de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery",
+            "de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice",
             "de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination",
+            "de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices",
             "de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode",
             "de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery",
             "de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces",
+            // The question of a work session for one review. It carries ids and a reason, and no result.
+            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook",
+            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Answer",
+            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Answer$Asked",
+            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Answer$Refused",
+            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Look",
             // What the attempt that wrote an answer read. It writes to no log, meter or span.
             "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis",
             "de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime",
@@ -173,11 +178,15 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys$Kind",
             "de.tum.cit.aet.hephaestus.actions.action.LaneAction",
             "de.tum.cit.aet.hephaestus.actions.action.RestoreScope$SourceTime",
+            "de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt",
             "de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn",
             "de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn$When",
             "de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger",
             "de.tum.cit.aet.hephaestus.accounts.audited.Audited",
             "de.tum.cit.aet.hephaestus.accounts.auth.domain.Account$Status",
+            "de.tum.cit.aet.hephaestus.accounts.people.People",
+            "de.tum.cit.aet.hephaestus.accounts.people.People$AccountView",
+            "de.tum.cit.aet.hephaestus.reviews.contract.ReadableWork",
             "de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice",
             "de.tum.cit.aet.hephaestus.platform.errors.MentoringProblems",
             "de.tum.cit.aet.hephaestus.platform.errors.ProblemType",
@@ -214,11 +223,37 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder",
             "org.springframework.transaction.event.TransactionPhase",
             "org.springframework.transaction.event.TransactionalEventListener",
+            // The sessions of the runtime. None of these types writes a call to a log, meter or span.
+            "de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute",
+            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission",
+            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes",
+            "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse",
+            "de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient",
+            "de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks",
+            "de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks$Binding",
+            "de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections$ConnectionStatus",
+            "de.tum.cit.aet.hephaestus.connections.integrations.ConnectableTool",
+            "de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission",
+            "de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore",
+            "de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO",
+            "de.tum.cit.aet.hephaestus.platform.web.Storable",
+            "de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence",
+            "de.tum.cit.aet.hephaestus.work.evidence.PinnedSources$Access",
+            "de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind",
+            "de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin",
+            "de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget",
+            "de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource",
+            "de.tum.cit.aet.hephaestus.aimodels.catalog.ModelLimits",
+            "de.tum.cit.aet.hephaestus.mentor.conversation.turn.exception.ConversationRefusedException",
+            "de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest",
+            "org.springframework.http.HttpStatusCode",
+            "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty",
+            "org.springframework.context.ApplicationEventPublisher",
+            "org.springframework.modulith.events.ApplicationModuleListener",
             // Which board reviews still wait for feedback, by id, and the kind of a refused write.
             "de.tum.cit.aet.hephaestus.mentor.feedback.OpenBoardFeedback",
             "org.hibernate.exception.ConstraintViolationException",
             "org.hibernate.exception.ConstraintViolationException$ConstraintKind",
-            "de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime",
             "de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole",
             "de.tum.cit.aet.hephaestus.platform.security.SystemSecrets",
             "de.tum.cit.aet.hephaestus.platform.web.LabelDTO",
@@ -310,15 +345,11 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".work.spi")
             .and(DescribedPredicate.not(JDK_WRITE_POINTS));
 
-    /** The typed meter owners. Each fixes its meter names and labels and takes only closed codes. */
-    private static final List<Class<?>> METER_OWNERS =
-            List.of(MentoringEventMetrics.class, MentorCounts.class, MentorReviewCounts.class);
-
     private static boolean emitterDependency(JavaClass owner, JavaClass target) {
         var targetPackage = target.getPackageName();
         if (owner.isEquivalentTo(MentoringLog.class)) return targetPackage.startsWith("org.slf4j");
         if (owner.isEquivalentTo(MentoringTrace.class)) return targetPackage.equals("io.micrometer.tracing");
-        return METER_OWNERS.stream().anyMatch(owner::isEquivalentTo)
+        return owner.isEquivalentTo(MentoringEventMetrics.class)
                 && targetPackage.equals("io.micrometer.core.instrument");
     }
 
@@ -382,8 +413,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
         checkEmitterInputs(classes.get(MentoringLog.class));
         checkEmitterInputs(classes.get(MentoringTrace.class));
         checkEmitterInputs(classes.get(MentoringEventMetrics.class));
-        checkEmitterInputs(classes.get(MentorCounts.class), MentorCount.class, ReplyShape.class);
-        checkEmitterInputs(classes.get(MentorReviewCounts.class), MentorEvent.Reason.class);
     }
 
     private static void checkEmitterInputs(JavaClass emitter, Class<?>... codes) {

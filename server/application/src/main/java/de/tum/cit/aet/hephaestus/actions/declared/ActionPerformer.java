@@ -1,0 +1,105 @@
+package de.tum.cit.aet.hephaestus.actions.declared;
+
+import java.time.Duration;
+import java.util.Map;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Carries out one {@link ActionDeclaration} of one tool that a session proposes. The outbox calls it: it saves the
+ * intent before {@link #perform}, sends one action once and settles the outcome. A performer therefore only talks to
+ * its tool. It stores nothing, and it never repeats a call on its own.
+ */
+public interface ActionPerformer {
+    /**
+     * What the tool allows the account on this target now. Hephaestus asks before it offers the action and again before
+     * it acts. The answer comes from the tool or from what the integration stores about it, and it changes nothing.
+     */
+    Allowed allowed(Target target, ActionDeclaration.Account as);
+
+    /** The one write. An answer that did not arrive is {@link Performed.Unknown}, never a second call. */
+    Performed perform(Call call);
+
+    /**
+     * Whether the action is in the tool, by its marker or its state as the declaration says. Only a complete read
+     * answers {@link Found.Absent}. A declaration with {@link ActionDeclaration.Proof.None} is never asked.
+     */
+    Found find(Call call);
+
+    /**
+     * The work or place of an action.
+     *
+     * @param connectionId the connection of the workspace to the tool
+     * @param kind the kind of the work or place, as its declaration names it
+     * @param item the key of the work or place, as the integration names it. It is an id of the tool, stable for the life
+     *     of the work. It is stored, so it holds no path and no name: either can name a person
+     */
+    record Target(long workspaceId, long connectionId, String kind, String item) {
+        public Target {
+            if (workspaceId <= 0 || connectionId <= 0 || kind.isBlank() || item.isBlank())
+                throw new IllegalArgumentException("Invalid action target");
+        }
+    }
+
+    /**
+     * One action to carry out.
+     *
+     * @param key the key of the action. A text that the action writes carries it, where the tool can hold it, so that
+     *     {@link #find} recognizes the text
+     * @param personAccountId the person who acts with their own access; null when the app acts
+     * @param inputs the declared inputs by name. The value of an {@link ActionDeclaration.Input.Type#OWN} input is the
+     *     native id that the tool gave the earlier action
+     */
+    record Call(
+            Target target,
+            String key,
+            ActionDeclaration.Account as,
+            @Nullable Long personAccountId,
+            Map<String, String> inputs) {
+        public Call {
+            Objects.requireNonNull(target);
+            Objects.requireNonNull(as);
+            inputs = Map.copyOf(inputs);
+            if (key.isBlank()) throw new IllegalArgumentException("An action needs its key");
+            if ((as == ActionDeclaration.Account.PERSON) != (personAccountId != null))
+                throw new IllegalArgumentException("Exactly an action of a person names the person");
+        }
+
+        public String input(String name) {
+            return Objects.requireNonNull(inputs.get(name), name);
+        }
+    }
+
+    sealed interface Allowed {
+        Allowed YES = new Yes();
+
+        record Yes() implements Allowed {}
+
+        /** @param reason why not, in one sentence that names no secret */
+        record No(String reason) implements Allowed {}
+    }
+
+    sealed interface Performed {
+        /** The tool confirmed the action. */
+        record Done(String nativeId) implements Performed {}
+
+        /** The tool refused, and it changed nothing. */
+        record Refused(String reason) implements Performed {}
+
+        /** The tool takes no call now, for example at a rate limit. Nothing was written. */
+        record NotNow(Duration after) implements Performed {}
+
+        /** The call may have reached the tool. */
+        record Unknown() implements Performed {}
+    }
+
+    sealed interface Found {
+        record Present(String nativeId) implements Found {}
+
+        /** A complete read shows that the action is not in the tool. */
+        record Absent() implements Found {}
+
+        /** The read failed or was not complete. */
+        record Unknown() implements Found {}
+    }
+}

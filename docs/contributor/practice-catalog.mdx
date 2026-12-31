@@ -11,7 +11,7 @@ The [product vocabulary](./practice-feedback-language.mdx#practices) owns their 
 
 Bundled resources declare immutable item kind beside their authored definition.
 A local practice entry also needs an explicit kind.
-Do not infer kind from its first event. A scan-only or guidance-only practice can have no event.
+Do not infer kind from its first event. A guidance-only practice can have no event.
 
 `catalog_entry` owns an instance entry's definition, base, order and exclusion state.
 A workspace practice owns its current version, group, order and feedback mode.
@@ -25,8 +25,8 @@ The editor separates Review on, When, About, Reviewed by and Applies when.
 The same definition shape serves both admin consoles.
 Neither console inserts scope-specific fields into shared definition components.
 
-A definition contains reviewOn, appliesWhen, about, reads, reviewedBy, criteria, script, scan, lineNotes and guidance.
-The `reads` and `scan.reads` fields list the sources and the required capture quality for each one.
+A definition contains reviewOn, appliesWhen, about, reads, reviewedBy, criteria, script, lineNotes and guidance.
+The `reads` field lists the sources and the required capture quality for each one.
 Reviewed by retains the human explanation and limits.
 About can be null when no developer is judged.
 The [review pipeline](./practice-review-pipeline.mdx#select-a-review) owns applicability checks and capture refusal behavior.
@@ -101,7 +101,7 @@ It uses no workspace version ID.
 
 ## Review identity
 
-The review digest includes the name, `guidance.whyItMatters`, applicability, About, reads, Reviewed by, criteria, script and scan.
+The review digest includes the name, `guidance.whyItMatters`, applicability, About, reads, Reviewed by, criteria and script.
 The agent reads the name and the reason with the criteria.
 The digest excludes the rest of the guidance, reviewOn, lineNotes and group organization.
 A scheduling change changes the full definition but not what the same evidence establishes.
@@ -114,7 +114,7 @@ Java and TypeScript do not maintain separate canonical digest implementations.
 ### Meaning key
 
 `practice_version.meaning_key` says which versions of one practice expect the same.
-It decides if a result is current, if work was already reviewed, and which problems, standings and scans are compared.
+It decides if a result is current, if work was already reviewed, and which problems and standings are compared.
 The review digest does not decide these. It decides if an earlier result can be used in place of a new check.
 
 The database gives a new version the key of the earlier versions of its practice with the same review digest.
@@ -269,9 +269,6 @@ The practice identifier constraints in `DefinitionSlugs` reserve existing API ro
 
 Supply complete positive criteria and supported evidence requirements.
 A human-only definition has its reason. Guidance-only definitions run no automated script.
-A scan form declares include, exclude and context selections explicitly.
-
-Bundled scan context includes all repository files to retain cross-file evidence dependencies.
 
 ### Accept a bundled change
 
@@ -287,7 +284,7 @@ They include these checks:
 - The database checks each current definition in `practice_definition_complete`. A new kind of Applies when condition changes that function in a new migration. Otherwise, installing the catalog refuses the definition, and creating a workspace fails.
 - A bundled gate that matches changed paths lists every path that could hold its subject. A gate that runs a practice too often costs one session. A gate that misses a path records a wrong Does not apply.
 - Each script with a table for each language has a fixture for each language in the table. Add a matching fixture when you add or change a language row. A file in another language does not show that the practice does not apply.
-- Each automated practice about an issue or a pull request has a case in `criteria-cases.json`. `PracticeCriteriaCaseStagingIntegrationTest` stages each case through the export path.
+- Each automated practice about an issue or a pull request has a case in `criteria-cases.json`. `CatalogCriteriaCasesTest` reads each case.
 - Each bundled practice about a reviewer captures their identity and inline comments from its declared sources. It also captures their review decision with its body.
 - Each bundled practice about a chat thread or a document captures its whole body from its declared source.
 - A practice that people review is not captured, so it has no captured witness.

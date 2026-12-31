@@ -39,6 +39,35 @@ const pluginRepositories = async (file: string) => {
 	return block.replaceAll(/\s*\/\/.*$/gmu, "");
 };
 
+void test("the review shard checks the packaged server against the workflow runtime", async () => {
+	const tests = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));
+	const command = namedStep(
+		tests,
+		["jobs", "server-integration"],
+		"Verify workflow result admission",
+	);
+	assert.equal(command.get("if"), "env.INTEGRATION_SHARD == 'review'");
+	assert.equal(command.get("run"), "node --test runtime/test/review.ts");
+	assert.equal(command.getIn(["env", "HEPHAESTUS_TEST_POSTGRES_IMAGE"]), "hephaestus-postgres:ci");
+	assert.equal(command.getIn(["env", "TESTCONTAINERS_RYUK_DISABLED"]), "true");
+	assert.equal(command.hasIn(["env", "HEPHAESTUS_INTEGRATION_SHARD"]), false);
+
+	const state = namedStep(
+		tests,
+		["jobs", "server-integration"],
+		"Verify runtime state in a bucket",
+	);
+	assert.equal(state.get("if"), "env.INTEGRATION_SHARD == 'review'");
+	assert.equal(state.get("run"), "node --test runtime/test/state.ts");
+	const image = /"(?<image>bitnamilegacy\/minio:[^"]+)"/u.exec(
+		await readFile("runtime/test/state.ts", "utf8"),
+	)?.groups?.image;
+	const loaded = step(tests, ["jobs", "server-integration"], "./.github/actions/pinned-images").get(
+		"images",
+	);
+	assert.ok(image !== undefined && String(loaded).split("\n").includes(image));
+});
+
 void test("Android checks shared build inputs and only iOS paths start the simulator", async () => {
 	const caller = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	const quality = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
@@ -658,8 +687,9 @@ void describe("ci-contract: server", () => {
 			".java-version",
 			"package.json",
 			"pnpm-lock.yaml",
-			"tsconfig.agent-runtime.json",
-			"scripts/compile-agent-runtime.ts",
+			"runtime/package.json",
+			"runtime/src/converter/workflows/default.ts",
+			"runtime/src/graph/publish.ts",
 			".github/actions/setup-toolchain/action.yml",
 			".github/actions/setup-caches/action.yml",
 			".github/workflows/cache-gradle.yml",
@@ -1289,8 +1319,8 @@ void describe("ci-contract: server", () => {
 		assert.doesNotMatch(pathFilter(detection, "server"), /- 'docs\/\*\*'/u);
 		assert.match(pathFilter(detection, "postgres-image"), /- 'docker\/postgres\/\*\*'/u);
 		assert.match(pathFilter(detection, "server-image"), /- 'patches\/\*\*'/u);
-		// The server image packages the hash of the review engine, and that hash reads all of docker/agents.
-		assert.match(pathFilter(detection, "server-image"), /- 'docker\/agents\/\*\*'/u);
+		// The server image packages the hash of the review engine, and that hash reads all of runtime/src.
+		assert.match(pathFilter(detection, "server-image"), /- 'runtime\/src\/\*\*'/u);
 	});
 
 	void test("generates verified Gradle snapshots without giving pull request code write access", async () => {
@@ -1355,7 +1385,7 @@ void describe("ci-contract: server", () => {
 		);
 		for (const [file, expected] of [
 			["pnpm-workspace.yaml", true],
-			["docker/agents/pi/pnpm-workspace.yaml", true],
+			["docker/agents/practice-scripts/pnpm-workspace.yaml", true],
 			["server/gradle.properties", true],
 			["android/gradle.properties", true],
 			["android/gradle/libs.versions.toml", true],

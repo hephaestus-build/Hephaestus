@@ -1,0 +1,28 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-review-detail.tsx",
+			"growthBytes": 18902,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8423",
+			"reason": "A review opens with its live page: the result of each practice from each workflow, the steps of the workflow runs on one time axis, and the parts that the review read."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/runs.$reviewId.$run.tsx?tsr-split=component",
+			"growthBytes": 76603,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8423",
+			"reason": "The run of a review opens the same live page as the review, with its results and their evidence, in place of a list of steps."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews_.$review.runs.$run.tsx?tsr-split=component",
+			"growthBytes": 22276,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8423",
+			"reason": "The run of a reader's own review opens the same live page as the review, in place of a list of steps."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.$reviewId.tsx?tsr-split=component",
+			"growthBytes": 20721,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8423",
+			"reason": "A review opens with its live page: the result of each practice from each workflow, the steps of the workflow runs on one time axis, and the parts that the review read."
+		}
+	]
+}

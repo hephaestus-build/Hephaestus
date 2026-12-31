@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
@@ -56,6 +57,27 @@ public class ReviewOccasions {
                         row.getOccurredAt()));
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean owns(long workspace, long item, ReviewRequest.OccasionClaim claim) {
+        owners.ofWorkspaceJob(workspace);
+        return repository
+                .lockClaim(workspace, item, claim.id(), claim.token(), clock.instant())
+                .isPresent();
+    }
+
+    @Transactional(readOnly = true)
+    public boolean undated(long workspace, UUID id) {
+        return facts.find(workspace, id)
+                .map(row -> row.stop() == ItemEventView.Stop.TIME_UNKNOWN)
+                .orElse(false);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean reviewed(long workspace, long item, String version) {
+        owners.ofWorkspaceJob(workspace);
+        return repository.reviewed(workspace, item, version);
+    }
+
     public boolean pendingAt(long workspaceId, long itemId, String version) {
         // An account erasure can close the last review. Its transaction cannot also bind the workspace.
         var ids = facts.matching(workspaceId, itemId, version);
@@ -74,10 +96,9 @@ public class ReviewOccasions {
         owners.ofWorkspaceJob(ws);
         var fact = found.orElseThrow();
         Instant now = clock.instant();
-        boolean changed =
-                repository.record(ws, event.eventId(), fact, now, now.plus(properties.pendingRetryAfter())) == 1;
+        boolean changed = repository.record(ws, event.eventId(), fact, now) == 1;
         var stop = fact.stop();
-        if (stop != null) {
+        if (stop != null && !waitsForItsVersion(stop, fact)) {
             var outcome = switch (stop) {
                 case DUPLICATE_VERSION -> OccasionSettlement.Outcome.DUPLICATE;
                 case VERSION_MOVED -> OccasionSettlement.Outcome.REFUSED_NEWEST;
@@ -100,10 +121,17 @@ public class ReviewOccasions {
         return changed;
     }
 
+    /** A change without a time stays open for work whose current version decides whether it still counts. */
+    private static boolean waitsForItsVersion(ItemEventView.Stop stop, ItemEventView fact) {
+        return stop == ItemEventView.Stop.TIME_UNKNOWN
+                && fact.itemVersion() != null
+                && ProductItemQuery.hasWorkVersion(fact.name().kind().value());
+    }
+
     /**
      * Work can commit several events of one change, such as a push and the edit of its head, each with its own
-     * publication. The first publication opens the occasions of the others too, so that one window decides them all. They
-     * have no retry time yet, so their own publication still asks for a check when they are open.
+     * publication. The first publication opens the occasions of the others too, so that one window decides them all. Each
+     * has a due time even if its own publication never arrives.
      */
     private void openTogether(long workspaceId, ItemEventView fact, Instant now) {
         var version = Objects.requireNonNull(fact.itemVersion());
@@ -111,8 +139,9 @@ public class ReviewOccasions {
         var cutoff = now.minus(properties.pendingLapseAfter());
         for (var id : repository.unopened(workspaceId, ids))
             facts.find(workspaceId, id)
+                    .filter(other -> other.stop() == null)
                     .filter(other -> other.occurredAt().isAfter(cutoff))
-                    .ifPresent(other -> repository.record(workspaceId, id, other, now, null));
+                    .ifPresent(other -> repository.record(workspaceId, id, other, now));
     }
 
     /** The pinned occasions of the item that no review started and none withheld yet, oldest first. */
@@ -149,7 +178,7 @@ public class ReviewOccasions {
     }
 
     /**
-     * One offer decides the whole window of its event. The held occasions of that window that are due by {@code dueBy}
+     * One offer decides the whole window of its event. The other held occasions of that window that are due by {@code dueBy}
      * wait one more quiet window, so they do not ask for the same decision again. An occasion outside the window, or
      * one held for longer, keeps its time. The caller holds the item lock.
      */
@@ -158,13 +187,10 @@ public class ReviewOccasions {
         owners.ofWorkspaceJob(workspaceId);
         var open = openRows(repository.findOpen(workspaceId, itemId));
         var window = windows.offered(kind, open, eventId);
-        if (window.isEmpty()) return;
-        repository.postponeHeld(
-                workspaceId,
-                itemId,
-                window.stream().map(Open::id).toList(),
-                dueBy,
-                dueBy.plus(windows.quietWindow(kind)));
+        var others =
+                window.stream().map(Open::id).filter(id -> !id.equals(eventId)).toList();
+        if (!others.isEmpty())
+            repository.postponeHeld(workspaceId, itemId, others, dueBy, dueBy.plus(windows.quietWindow(kind)));
     }
 
     /** The open occasions of this window, locked until the caller settles them. */

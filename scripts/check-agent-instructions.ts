@@ -156,29 +156,9 @@ interface ClaimException {
 
 const INTENTIONALLY_MISSING_PATHS = [
 	{
-		document: "docs/contributor/agent/agent-workspace-abi.mdx",
-		value: ".sessions",
-		reason: "a per-run directory created inside the agent workspace",
-	},
-	{
-		document: "docs/contributor/agent/agent-workspace-abi.mdx",
-		value: "description.md",
-		reason: "a captured item written into the agent workspace",
-	},
-	{
 		document: "docs/contributor/practice-review-runtime.mdx",
 		value: "work/notes/review.md",
 		reason: "the review's notes file, created inside the agent workspace",
-	},
-	{
-		document: "docs/contributor/agent/agent-workspace-abi.mdx",
-		value: "context/commits.json",
-		reason: "the staged commit record, written into the agent workspace",
-	},
-	{
-		document: "docs/contributor/agent/agent-workspace-abi.mdx",
-		value: "context/item.json",
-		reason: "the pinned scan item record, written into the agent workspace",
 	},
 	{
 		document: "docs/contributor/practice-catalog.mdx",
@@ -230,21 +210,6 @@ const INTENTIONALLY_MISSING_PATHS = [
 		document: "docs/contributor/local-development.mdx",
 		value: "webapp/.env",
 		reason: "a developer-local environment file that must stay untracked",
-	},
-	{
-		document: "docs/contributor/agent/agent-workspace-abi.mdx",
-		value: "INDEX.md",
-		reason: "a path inside the staged agent workspace, not the repository checkout",
-	},
-	{
-		document: "docs/contributor/agent/agent-workspace-abi.mdx",
-		value: "out/result.json",
-		reason: "a path inside the staged agent workspace, not the repository checkout",
-	},
-	{
-		document: "docs/contributor/agent/agent-workspace-abi.mdx",
-		value: "out/watchdog-killed.json",
-		reason: "a path inside the staged agent workspace, not the repository checkout",
 	},
 	{
 		document: "docs/contributor/practice-review-pipeline.mdx",

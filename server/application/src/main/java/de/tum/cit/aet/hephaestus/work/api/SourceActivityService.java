@@ -7,9 +7,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleRangeParams;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityTeamAccess;
-import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService.Admitted;
 import de.tum.cit.aet.hephaestus.work.api.SourceActivitySummaryDTO.SourceActivityCountDTO;
 import de.tum.cit.aet.hephaestus.work.api.SourceActivitySummaryDTO.SourceActivityPeriodDTO;
+import de.tum.cit.aet.hephaestus.work.api.WorkAdmission.Admitted;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Entry;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Position;
@@ -46,6 +46,7 @@ class SourceActivityService {
     private final List<WorkSources> sources;
     private final WorkDirectoryIndex index;
     private final AdmittedWorkService work;
+    private final WorkAdmission admission;
     private final Clock clock;
 
     public List<ProviderReference> sources(long workspaceId, PersonAct act) {
@@ -193,7 +194,7 @@ class SourceActivityService {
                     .map(entry -> current.get(entry.item().itemId()))
                     .filter(Objects::nonNull)
                     .toList();
-            for (var root : work.admit(query.workspaceId(), query.accountId(), candidates)) {
+            for (var root : admission.admit(query.workspaceId(), query.accountId(), candidates)) {
                 var entry = entries.get(root.ref().itemId());
                 if (entry != null
                         && entry.item().equals(root.ref())

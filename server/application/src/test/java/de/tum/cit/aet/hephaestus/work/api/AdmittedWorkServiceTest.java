@@ -63,6 +63,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     private final ActivityOutcomes outcomes = mock(ActivityOutcomes.class);
     private final ItemOrigins.References words = mock(ItemOrigins.References.class);
     private final SourceOperationManifest manifest = mock(SourceOperationManifest.class);
+    private final WorkAdmission admission;
     private final List<ItemActions> actions = new ArrayList<>();
     private final AdmittedWorkService work;
 
@@ -80,11 +81,12 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         when(manifest.kind()).thenReturn(TOOL);
         when(manifest.reviewContribution())
                 .thenReturn(new IntegrationManifest.ReviewContribution(Set.of(KIND), Set.of(), Map.of()));
+        var manifests = new IntegrationManifestRegistry(List.of(manifest));
+        admission = new WorkAdmission(manifests, words, List.of(reader));
         work = new AdmittedWorkService(
                 index,
-                new IntegrationManifestRegistry(List.of(manifest)),
-                words,
-                List.of(reader),
+                admission,
+                manifests,
                 List.of(links),
                 outcomes,
                 List.of(),
@@ -95,7 +97,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     }
 
     private static Candidate row(long id, @Nullable Long parent) {
-        return new Candidate(4, id, KIND.value(), id + 1000, parent, null, 7L, TOOL.name(), null, null, null);
+        return new Candidate(4, id, KIND.value(), id + 1000, parent, 7L, TOOL.name(), null, null, null);
     }
 
     private static Preview preview(long connection) {
@@ -177,7 +179,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         when(reader.preview(4, 9, selected.values().stream().map(Candidate::ref).toList()))
                 .thenReturn(checked);
         var mine = new ActivityOutcomes.ActivityOutcomeDTO(
-                UUID.randomUUID(), Instant.EPOCH, List.of(UUID.randomUUID()), Map.of("MET", 1), null);
+                UUID.randomUUID(), Instant.EPOCH, List.of(UUID.randomUUID()), List.of(), Map.of("MET", 1), null);
         when(outcomes.forReader(4, 9, List.of(2L))).thenReturn(Map.of(2L, mine));
         var owner = mock(ItemActions.class);
         actions.add(owner);
@@ -331,10 +333,8 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     @Test
     void shouldWithholdASubmissionReplacedBetweenAdmissionAndTheResponse() {
         var kind = ItemKind.CAPTURED_BOARD;
-        var original =
-                new Candidate(4, 101, kind, 45L, null, null, null, null, UUID.randomUUID(), Instant.EPOCH, "Earlier");
-        var changed =
-                new Candidate(4, 101, kind, 45L, null, null, null, null, UUID.randomUUID(), Instant.EPOCH, "Later");
+        var original = new Candidate(4, 101, kind, 45L, null, null, null, UUID.randomUUID(), Instant.EPOCH, "Earlier");
+        var changed = new Candidate(4, 101, kind, 45L, null, null, null, UUID.randomUUID(), Instant.EPOCH, "Later");
         when(words.submission(kind))
                 .thenReturn(Optional.of(new ItemOrigins.Submission(
                         "submission:DRAW", "DRAW", "Draw", new ItemOrigins.Name("board", "boards"))));
@@ -385,7 +385,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
             return found;
         });
         var service = new SourceActivityService(
-                mock(ActivityTeamAccess.class), List.of(source), List.of(), index, work, Clock.systemUTC());
+                mock(ActivityTeamAccess.class), List.of(source), List.of(), index, work, admission, Clock.systemUTC());
         var summary = service.summary(4, person, new Filters(range, true, "7"));
         assertThat(summary.current().counts())
                 .extracting(row -> row.count())
@@ -421,7 +421,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 .thenReturn(Map.of(10L, preview(7), 9L, preview(7), 8L, preview(7)));
         when(index.current(4, person, List.of(9L, 8L))).thenReturn(Map.of(9L, visible));
         var service = new SourceActivityService(
-                mock(ActivityTeamAccess.class), List.of(source), List.of(), index, work, Clock.systemUTC());
+                mock(ActivityTeamAccess.class), List.of(source), List.of(), index, work, admission, Clock.systemUTC());
         assertThat(service.summary(4, person, new Filters(range, false, null))
                         .current()
                         .counts())

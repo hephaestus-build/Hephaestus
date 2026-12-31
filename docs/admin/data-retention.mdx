@@ -59,23 +59,19 @@ Each server keeps these files under `/data/git-repos`, on its `git-cache` volume
 
 | Data | Retention | Setting | Deleted by |
 | --- | --- | --- | --- |
-| Debug transcript of an agent run | 24 hours. It goes earlier when the job's evidence expires. | None | A server sweep every minute |
 | Temporary review capture and context copies | Until close succeeds. A failed close retains custody and is retried. Startup removes abandoned copies before admitting work. Failed startup cleanup stops the server. | None | The copy owner closes it. The existing evidence reconciler retries failed closes. [Temporary evidence and restarts](./practice-review-operations#temporary-evidence-and-restarts) inventories the paths. |
-| Inputs of an attempt, including review gateway archives | Until the result is admitted. Otherwise, a reconcile pass removes them once the attempt stops running. A removal that fails stays for the next pass. A server restart deletes them. An erased copy is removed by reconciliation once its lease is released and removal succeeds. | None | A server reconcile pass every 30 seconds, and at once after each erasure |
 | Checkouts that a server built for another server's capture | As their mirror: they are kept inside it | None | The mirror check every minute |
 | Repository mirrors, one for each workspace and repository | As [Git repository history and short-lived attempts](./dsms/personal-data-map.mdx#git-repository-history-and-short-lived-attempts) describes | None | A server check every minute |
 
 ## PostgreSQL
 
-The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
-
 | Data | Retention | Setting | Deleted by |
 | --- | --- | --- | --- |
 | Capture and output of a review job, why the job ended, and how its measurement ended with the error | 14 days after the job ends. A job that waits for delivery keeps them. The job's own error message can repeat the error and stays with the row. | `hephaestus.agent.payload-retention` | A server job every 6 hours |
 | Review job rows | 90 days after the job ends | `hephaestus.agent.row-retention` | The same job |
-| Evidence-copy receipts | As long as their review job row. After that, a receipt that names a sandbox stays until that sandbox is deleted. It names the sandbox of the last attempt that used the copy. | `hephaestus.agent.row-retention` | The same job. Person erasure and workspace purge clear the identities earlier, and each server retries physical removal until it succeeds. |
-| Recorded files of the work that an open review captured | Until the seal of the review's results or the end of its job. They go earlier when the captured evidence expires, or 24 hours after the capture. They also go when a tool refuses access to the work, or no longer lists the reviewed document. | None | The seal deletes them in its transaction. A server reconcile pass every 30 seconds deletes the others. Person erasure and workspace purge delete them at once. |
+| Evidence-copy receipts | As long as their review job row. | `hephaestus.agent.row-retention` | The same job. Person erasure and workspace purge clear the identities earlier. |
 | Contents of the steps of a review: loop keys, outputs and errors | 14 days after the job ends. A job can stay open, for example in a paused workspace. Then they go when the step is 14 days old and its copy of the work expired. They go when the review is cancelled or loses its access. While the review is open, they also go when a tool refuses access to the work, or the reviewed item is deleted there. They go also when the review captures the work again. If the item is deleted after the review ended, they stay until their time. Without a complete receipt of the copy, they go in the first pass after the end. | `hephaestus.agent.payload-retention` | A server job every 6 hours. Person erasure deletes the steps at once. |
+| State of a review in the runtime, with copies of the work that its steps read | 30 days after the capture of the work, or earlier with an erasure. A review that still runs then ends. | Fixed in the runtime | The runtime, for each review by itself |
 | Steps of a review, without their contents | As long as their review job row | `hephaestus.agent.row-retention` | The same job |
 | Evidence of an item event | Replaced by a marker 30 days after it is recorded | `hephaestus.item-event-ledger.retain-for` | A server job every 15 minutes |
 | Item events that no review references | 30 days after the event or the pending review deadline, whichever comes later | `hephaestus.item-event-ledger.retain-for` | The same job |
@@ -87,7 +83,6 @@ The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
 | The place of a posted copy of deleted feedback: the link or reference of the comment or the Slack reply, without text | 400 days after Hephaestus deleted the feedback. An erasure of the person deletes it earlier, after the copy is resolved. A workspace purge deletes it too. | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | The same job |
 | Practice results and their problems | 400 days after each is recorded, once no kept feedback cites it and no running review reads it | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | The same job |
 | What Hephaestus did for a person after a review: feedback is still to come, feedback was stored, or a reason code for none. It holds no text. | 400 days after its last change, once the person's feedback of that review is gone. The records of the work and of a board name nobody and stay with their review. | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | The same job. Also person erasure |
-| Raw proof of repository reviews | 400 days after the review ends | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | The same job |
 | Workflow packages (`workflow_version`): the programs and prompts that check practices | Until the workspace is purged, also when no practice version names the package | None | The workspace purge |
 | Publications of practice versions (`practice_version_publication`): the answer about the expectation, its written reason, and who published | Until the version or the workspace is deleted. A person erasure removes the person and keeps the reason, unlike the other reasons that an admin writes. | None | The deletion of the version, or the workspace purge |
 | LLM usage records | 400 days. Calls without a workspace stay for the current UTC month because the budgets count them. Personal calls also stay for the previous month. | `HEPHAESTUS_LLM_USAGE_RETENTION` | A server job at 04:15 every day |
@@ -117,7 +112,8 @@ The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
 
 A person can lose access to a repository and stay a member of the workspace.
 While the workspace monitors the repository, they can still read the feedback and practice results on their own work there.
-These can cite lines of the repository.
+Hephaestus hides the quotes from the repository.
+The text can still describe the code and name its files and lines.
 
 ## Work and repositories deleted in GitHub or GitLab
 

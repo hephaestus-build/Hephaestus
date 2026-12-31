@@ -1,65 +1,138 @@
 ---
 title: Practice review runtime
-description: Who owns a review attempt, when it resumes, and how the server ends it.
+description: How a review runs on the workflow runtime, what the server checks, and how model calls share a provider.
 page_type: explanation
 ---
 
 The server owns reviews, assignments, results and feedback.
-The review host runs the open practices against captured work.
-An attempt can end while the review still has open practices.
+The workflow runtime in `runtime/` runs the workflow of a review and keeps its state.
+The runtime proposes. The server checks each request and stores what it accepts.
+
+`runtime/README.md` describes the processes, the storage and the model bindings.
+[Workflow runtime](/admin/sandboxes) gives the setup for an operator.
 
 ## Execution ownership
 
-The server selects the practices and freezes their versions for the review.
-The sandbox claims the run through the server.
-Each claim has a lease epoch.
-The server checks the current claim and authority before model calls and writes.
+A review has one run for each workflow that it needs (`review_assignment`).
+Each practice and person that the run must judge is a target (`review_target`).
 
-An item review checks its assigned work.
-A repository review can contain many file jobs, with one active job at a time.
-The [agent runs guide](./agent-runs.mdx#reviews) owns claims and lease recovery.
+1. `RuntimeStarts` reads the runs without a confirmed start every two seconds. One server does this at a time.
+2. The server checks the people, the work and the AI choices. It then freezes the captured work as the pin of the review.
+3. The server commits the pin before it calls the runtime.
+4. The server sends the run, its workflow version, its targets and the pin to the runtime.
+
+A reply can be lost.
+Thus, the server asks the runtime for the status of a run with a pin before it sends the start again.
+
+## Authority of a request [#authority]
+
+The runtime calls the server at `/internal/runtime/{op}` on a private port, with a shared service token.
+Each request names the workspace, the owner, the principal, the generation and the audience.
+`RunAuthority` compares them with the locked review and run. It also checks these facts again:
+
+- The review and the run are open, and no person cancelled the review.
+- Each person can still receive the review, and the AI choices permit it.
+- The workspace is active, and its review scope admits the work and the people.
+- The assignment names the practice version, the item version and the role that the run started with.
+
+A request that fails a check gets a refusal and changes nothing.
+The settlement of a model call is the exception. The server records the usage of a sent call also after it withdrew the authority.
+
+| Operation | What it does |
+| --- | --- |
+| `reserve`, `dispatch`, `settle` | The three steps of a [model call](#model-calls) |
+| `context` | Gives a workflow version, or a stored step that the run can use again |
+| `read` | Reads captured work of the pin |
+| `detail` | Stores the text of one step |
+| `record` | Stores a progress event |
+| `close` | Closes one target with a result, a check without a result, or a reason |
 
 ## Workflows and models [#scripts-and-models]
 
-The host runs the workflow of each open practice.
-A practice with no custom workflow uses the release's default.
-The host uses the model assignment and limits of the review.
-A workflow can select the strong or quick model from that assignment.
-A workflow that uses code alone needs no agent.
+The run uses the workflow that the practice version names.
+A workflow runs in a separate `workerd` process without credentials and without network access.
+It can read captured work, ask an agent and start another workflow only through the operations of the runtime.
+Captured text is material for a task. It cannot change the instructions or add an operation.
 
-The [workspace ABI](./agent/agent-workspace-abi.mdx) owns execution boundaries.
 The [workflow guide](./write-a-workflow.mdx) owns the author API.
 The [AI provider guide](/admin/ai-providers) owns model configuration.
 
+## Model calls
+
+`RuntimePayments` gives each call one row in `llm_usage_event`.
+
+1. **Reserve.** The server freezes the model and its price and holds the cost bound against the budget. It also takes a place in the call pool.
+   The runtime waits and asks again if the pool has no room, or if open calls hold the budget.
+2. **Dispatch.** The server permits the request once. A reservation without a dispatch expires after 60 seconds.
+3. **Settle.** The runtime reports the measured usage. If the outcome is unknown, the row keeps its cost bound.
+
+A spent budget refuses the call, and the review does not wait for a new budget.
+[LLM cost vocabulary](./llm-cost-vocabulary.mdx) gives the rules for price, bound and spend.
+
+### Call pools
+
+A call pool is one provider quota boundary across servers, models and workspaces.
+The database gives each model a pool of its own.
+A shared host name does not prove a shared quota.
+[AI providers](/admin/ai-providers#6-sharing-provider-capacity) tells how to read the pools.
+
+The row in `llm_call_pool` holds the limit of calls in flight, so all servers share it:
+
+| Event | Effect |
+| --- | --- |
+| New pool | The limit is 4. |
+| A usable answer to a call that took the last free place, with no refusal in the last 10 minutes | The limit rises by 1. |
+| The same, with a refusal in the last 10 minutes | The limit rises by 1 after as many such answers as the limit. |
+| The provider refuses the rate of a call | The limit falls to 70 %, and not below 2. The pool starts no call until the pause of the provider ends. |
+
+Several calls can meet the same refusal. The limit falls once for them.
+`max_concurrent_calls` is a ceiling on the limit.
+A pool can also have limits for requests and tokens each minute.
+
+Reviews leave a quarter of the limit, rounded up, for conversations and report drafts.
+A review that waits has a row in `llm_call_permit`, which it renews.
+The next place goes to the workspace with the fewest calls in flight, then to its run with the fewest.
+
+### Requests that the server sends itself [#server-model-requests]
+
+The server sends a model request itself only to test a connection or a model (`LlmModelProbeGateway`).
+`ModelEgressConfig` refuses every other model request on a client from the application's Spring builders.
+It tells a model request by its shape, not by its address.
+Such a request is a POST, and its JSON body names a model and carries what the model reads.
+
+A WebClient request fails while its body is written.
+Thus, the endpoint can see the request line, but never the prompt.
+The transport of a vendor SDK, such as Slack's, is outside this guard.
+
+`ModelCallBoundaryArchTest` fails in these cases:
+
+- Server code builds its own OkHttp client, or sends a request with Reactor Netty directly.
+- A class outside `aimodels.proxy` reads the provider key of a resolved model.
+
 ## Admission and composition
 
-The host sends the practice result and its reads to the server.
-The server checks both before it stores a result.
-After the review has no open practice, the server can proceed to feedback composition.
-Delivery recovery uses the stored copies and their write records.
+The runtime sends the judgment of a target with the reads behind it.
+The server verifies the quotes against its own copy of the captured work before it stores a result.
+A repeated close with the same content returns the stored outcome.
 
 The [pipeline](./practice-review-pipeline.mdx) owns the admission and delivery rules.
 
 ## Recovery
 
-A later attempt resumes the open practices on the captured copy while that copy is available and permitted.
-The [call journal](./practice-script-runner.mdx#call-identity-and-replay) lets it reuse eligible agent answers.
-Each completed practice keeps its result.
+The runtime keeps the state of a run in its bucket. After a restart, it continues the run.
+A run can also continue an earlier run of the review and use its finished steps again.
+The [call journal](./practice-script-runner.mdx) describes the steps.
 
-The host retries short connection errors, broken streams and empty replies inside a model call.
-Waiting for the gateway call pool does not count as a provider failure.
-An accepted call can be silent while the gateway waits for the provider.
-When calls have failed for two minutes without tokens and no accepted call is open, the attempt hands on.
-The sandbox becomes available for other work while the review waits.
+If the server ends or erases a review, it sends the runtime a stop or an erasure.
+The command stays in the event publication table until the runtime confirms it.
 
-The attempt deadline bounds time spent in one attempt.
-The review window and retry limit bound how long the review continues.
-When those limits end, the server closes open practices with their reason and keeps the results it admitted.
-An erasure or loss of authority stops the attempt.
+The [operations reference](/admin/practice-review-operations) gives the steps to diagnose a stopped practice.
 
-The [operations reference](/admin/practice-review-operations) gives the limits and the steps to diagnose a stopped practice.
+## Runs of an earlier release [#earlier-runs]
+
+`review_job` and `agent_run` hold the attempts of an earlier release.
+Retention, export and erasure still read them.
 
 ## Retention
 
-A review can outlive its jobs.
-The [personal data map](/admin/dsms/personal-data-map) owns retention and erasure of the capture, results and call contents.
+The [personal data map](/admin/dsms/personal-data-map) owns retention and erasure of the captured work, the results and the step contents.

@@ -304,7 +304,7 @@ The gate does not check [posted links](/admin/compatibility-policy#posted-links)
 
 ### Generated file drift
 
-`Build → Generated API` regenerates `server/openapi.yaml`, `server/agent-gateway.yaml`, `webapp/src/api/`, `extension/src/api/` and `figma-plugin/src/api/` from the packaged JAR.
+`Build → Generated API` regenerates `server/openapi.yaml`, `webapp/src/api/`, `extension/src/api/` and `figma-plugin/src/api/` from the packaged JAR.
 It also regenerates the configuration reference in `docs/admin/` and the diagrams in `docs/contributor/erd/`.
 If they differ from the commit, the job fails.
 
@@ -783,7 +783,7 @@ Its `CI Status Gate` job ends in the verdict instead.
 
 **Only what publishes waits for Security.**
 `Images` and `Image publication` start only after `Security / Dependencies, secrets and policy` succeeded or skipped, in every event.
-`Kubernetes`, `Chart upgrade`, `Sandbox qualification`, `Server image startup` and the seeded upgrade wait through `Images`.
+`Kubernetes`, `Chart upgrade`, `Runtime qualification`, `Server image startup` and the seeded upgrade wait through `Images`.
 `Release evidence preflight` waits through `Image publication`.
 Thus, no image is built or published from a tree that the scan refused ([ADR 0174](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md)).
 
@@ -959,7 +959,7 @@ The required checks are job names, so a display name does not change them.
 | `practice-guidance-links.yml`         | PR touching practice guidance, weekly, manual                                 | Checks the web links in bundled practice guides                                                                                                                                                                                  |
 | `scorecard.yml`                       | Push to main, branch-protection change, weekly                                | Publishes the OpenSSF Scorecard                                                                                                                                                                                                  |
 | `semgrep.yml`                         | Pull request, push to main                                                    | Tests and scans the repository's own TLS rule pack                                                                                                                                                                               |
-| `kubernetes-nightly.yml`              | Nightly, manual                                                               | Runs every Kubernetes leg, the chart upgrade, the sandbox qualification and the sandbox footprint benchmark. They use the newest main build that passed CI, with its chart and images. The [main status](#main-status) issue shows a failure |
+| `kubernetes-nightly.yml`              | Nightly, manual                                                               | Runs every Kubernetes leg, the chart upgrade and the runtime qualification. They use the newest main build that passed CI, with its chart and images. The [main status](#main-status) issue shows a failure |
 | `chart-upgrade.yml` | Nightly through `kubernetes-nightly.yml`, `cicd.yml` for a change to the chart, except its alert rules, or to the drill, manual | Installs the latest published release with its own chart and images, then upgrades it to a candidate with the candidate chart |
 | `feedback-eval-panel.yml` | Manual, and adding `eval:run` to a PR from this repository | Composes the whole [model panel](./feedback-quality-evals.mdx#when-the-panel-runs) of the feedback eval gate against the head at that moment. A later push starts nothing. Never runs on a path change or a schedule, never a required check, and never cancels another panel run. Inactive without the [CI model connection](#ci-model-connection) |
 | `extension-provider-slots.yml` | Nightly, manual | Checks the actual extension adapter against six public GitHub and GitLab report layouts and keeps each result |
@@ -1149,15 +1149,14 @@ Database tests, drills and browser suites have their own path conditions.
 
 Kubernetes qualification stays on same-repository pull requests, because it boots this run's own images. A draft does not select it.
 
-The `kubernetes` path filter selects the cluster legs for chart, platform, sandbox, gateway and agent-image changes.
-It also selects them for the model proxy (`aimodels/proxy`), because each turn of the drills calls the model through it.
+The `kubernetes` path filter selects the cluster legs for chart, platform, gateway and runtime changes.
 It selects them for `operations/release/kubernetes` too, because the release history drill proves the revisions that this package reads.
 The filter also names the code that stops and erases a running conversation, because the removal drill proves that erasure.
-That code is `mentor/conversation`, `mentor/runtime`, the cancellation of a run in `agentruns/run` and the agent's `turn.ts`.
+That code is `mentor/conversation`, `mentor/runtime` and the cancellation of a run in `agentruns/run`.
 
 The filter leaves out the content of the dashboards and the alert rules, because no cluster installs them. The tooling tests render the chart with both.
 
-A selected ordinary PR runs the latest-minor `amd64` install, upgrade, isolation probes and adapter qualification.
+A selected ordinary PR runs the latest-minor `amd64` install, upgrade and runtime checks.
 If the inputs of the [replacement-storage recovery drill](#recovery-tests) change, a second job, **Kubernetes / k3s 1.37 amd64 restore**, runs that drill.
 
 The queue tier and nightly runs add **Kubernetes / k3s 1.37 amd64 drills** on a separate cluster.
@@ -1169,9 +1168,8 @@ Eviction runs nightly, on release and on a CI dispatch with `eviction-drill=true
 The nightly and dispatch clusters run roll and eviction as native background steps, and `wait-all` requires both results.
 Eviction fixtures use their own namespace and a tainted disposable node.
 
-The qualification cluster owns chart lint, upgrade checks, adapter probes and new-node image prepull checks.
+The qualification cluster runs chart lint, upgrade checks and runtime checks.
 The drill cluster and the recovery cluster do not repeat them.
-The new-node check runs beside the upgrade, on a cordoned node. The job removes that node before it verifies the upgrade.
 
 If this split increases the measured merge-group verdict median or p90, revert the split or move the roll to nightly.
 A failed roll fails the Kubernetes stage and blocks the merge group through `CI Status Gate`.
@@ -1194,20 +1192,12 @@ Dispatch `chart-upgrade.yml` with a commit whose images exist to run it on a bra
 The release also runs eviction against its captured candidate images before final publication.
 [Release qualification and recovery](release-management.mdx#release-qualification-and-recovery) defines its gate and failure recovery.
 
-The `review` shard holds `ReviewEndToEndIntegrationTest`: one review of a real pull request, from its request to its admitted results, and in three cases to its posted comment.
-Only the sandbox container, the model provider and, for the posted comment, GitHub or GitLab are stubbed.
-It runs when the server suites are selected under the tier and path rules above.
-A change to capture, the gateway, the proxy or admission can stop every review while each unit test still passes.
-The stub fixes the model's judgement, its read receipts and its coverage, so the test does not check how the runner derives them.
-The `review` shard also holds the contract tests, which [Integration shards](#integration-shards) describes.
+The `review` shard holds `ReviewRuntimeIntegrationTest` and the contract tests, which [Integration shards](#integration-shards) describes.
 
-On a selected PR, adapter qualification deliberately exceeds a review container's memory limit through the production sandbox adapter.
-It requires exit code 137 and the recorded `oom_killed` reason, with no `evicted` increment.
-
-Another drill uses a tainted, disposable node and a raised soft memory threshold to exercise the kubelet without exhausting the runner.
-Three synthetic Pods stay below equal memory requests and use the chart's priorities.
+A drill uses a tainted, disposable node and a raised soft memory threshold to exercise the kubelet without exhausting the runner.
+Synthetic Pods stay below equal memory requests and use the chart's priorities.
 Creation order and memory use oppose the expected eviction order.
-The drill requires memory evictions in review, conversation, then role order, with no `OOMKilled` container.
+The drill requires memory evictions in the order of the priorities, backups before roles, with no `OOMKilled` container.
 This checks priority within one request-usage group. It does not qualify loaded node capacity or enable soft eviction in the installation.
 
 Main changes only through the merge queue, and the queue runs the required checks on the merged result
@@ -1331,7 +1321,7 @@ The drills take a median of about 3 runner minutes.
 
 ### Release checks on the change
 
-Three checks guard what a release ships: the chart upgrade, the release evidence and the sandbox qualification.
+Three checks guard what a release ships: the chart upgrade, the release evidence and the runtime qualification.
 The release and the nightly run on `main` run them.
 A change to what one of them guards also runs it on its own CI, so that change fails, not a later release.
 Each check has a path filter in `detect-changes`. In a merge group, the filter reads the diff from where the group leaves `main`.
@@ -1339,12 +1329,15 @@ Each check has a path filter in `detect-changes`. In a merge group, the filter r
 | Check | Job | Runs for a change to | Pull request | Merge group |
 |---|---|---|---|---|
 | Chart upgrade | `Chart upgrade` (`chart-upgrade.yml`) | The chart without its alert rules, the upgrade drill and its libraries | Yes | Yes |
-| Sandbox qualification | `Sandbox qualification` | The agent runtime, the agent images, the server's sandbox and gateway, the qualification and its corpus | Yes | Yes |
+| Runtime qualification | `Runtime qualification` | The runtime image inputs or the qualification script | Yes | Yes |
 | Release evidence | `Release evidence preflight` | The image build, the SBOM configuration, and the evidence and SBOM scripts | No | Yes |
 
-A pull request that selects the chart upgrade or the sandbox qualification publishes images under its commit, as a pull request with the `ci:images` label does.
+A pull request that selects the chart upgrade or the runtime qualification publishes images under its commit, as a pull request with the `ci:images` label does.
 It builds the images that it changed, for `linux/amd64`, and aliases the others from its base.
-Both checks read the images by that commit tag.
+The runtime check uses the build digest when available.
+It resolves an unchanged image by the commit tag.
+The check runs the converter, tests engine authentication and checks that workflow code cannot reach the engine or read bindings.
+
 The release evidence needs each image on both platforms, and only a merge group builds both.
 Thus, the merge group of such a change generates the evidence, and its failure removes the group from the queue.
 
@@ -1361,7 +1354,7 @@ A push to `main` skips this stage when it finds the run of its merge group.
 Without such a run, the push builds each image and must pass the stage.
 
 A draft, a light layer or a fork publishes no images and skips the checks.
-A run that generates release evidence also requires the sandbox qualification, because the release qualifies the images it ships.
+A run that generates release evidence also requires the runtime qualification, because the release qualifies the images it ships.
 `scripts/ci-contract-release-checks.test.ts` checks the filters against the changes that broke each check before.
 
 ### Rename-only heads
@@ -1525,7 +1518,7 @@ It skips the brand-asset check.
 The two Webapp stories jobs do not start.
 
 Without `ci:images` or release evidence, a draft builds no image.
-Thus, it gets no cluster leg, chart upgrade, sandbox qualification or image scan.
+Thus, it gets no cluster leg, chart upgrade, runtime qualification or image scan.
 The [image selection rules](./ci-cd.mdx#the-preview-label) apply to drafts too.
 
 `Changes` reads the draft state from the pull request when it runs, as it reads the labels, and publishes the decision as `draft-tier`.
@@ -1628,16 +1621,16 @@ Any other pull request builds no image. The merge group builds every changed ima
 | Quality → Tooling and docs | `scripts/**`, `figma-plugin/**`, `evals/**`, `docker/agents/**`, `server/application/src/{main,test}/resources/agent/**`, `load-tests/**`, `docs/**`, tsconfigs, oxlint and oxfmt configs, `.changeset/**`, `.migration/**`, `commitlint.config.ts`, each server module's `package-info.java`, instruction files, `.github/renovate.json`. Added or edited pending changesets alone select only the gates, not the tests                                                                                                                                                                                                                               |
 | Quality → Clean install | The workspace's `package.json` files, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`, `.pnpmfile.*`, `patches/**`, `scripts/enable-hooks.ts`, `scripts/check-toolchain.ts`, `vite.config.ts`, their imports and `.oxfmtrc.json` ([Clean install](#clean-install)) |
 | Quality → Evals tests        | `evals/**`                                                                                                                                                                                                                                                                                                      |
-| Feedback eval gate | `server/application/src/main/resources/agent/*.md`, `agent/conversation/**`, `agent/review-composer*.ts`, the `mentor/composer` and `reviews/composer` packages, `practices/**`, the `CompositionEval*` tests, `docs/contributor/practice-feedback-language.mdx`, `docs/contributor/composition-label-rubric.mdx`, `scripts/feedback-eval-gate.ts`, `scripts/feedback-eval/**`, `docker/agents/practice-scripts/**` |
+| Feedback eval gate | `agent/feedback-style.md`, `agent/review-feedback-*.md`, `workflows/feedback.ts` and `practices/**` in the server resources, `docker/agents/practice-scripts/**`, `docs/contributor/practice-feedback-language.mdx`, `docs/contributor/composition-label-rubric.mdx`, `scripts/feedback-eval-gate.ts`, `scripts/run-feedback-eval.ts`, `scripts/feedback-eval/**`, `.github/workflows/feedback-eval-panel.yml` |
 | Quality jobs that use the shared toolchain | `vite.config.ts`, `scripts/lib/push-gates.ts`, `.vite-hooks/**`, `.java-version`, `cicd.yml`, `ci-quality-gates.yml` and the setup actions. This includes Android, which uses the repository JDK. |
 | Build artifact gates       | contracts: the Server paths, `docker/postgres/**`, or a generated client and its generator config (`api-clients`). E2E: webapp source and the server main sources. Extension E2E: `extension/**`, `scripts/promises/**`, `server/openapi.yaml`, the vocabulary registries and the server main sources. Image: `server/application/src/main/**`, the Gradle build scripts, catalog, locks and wrapper, `server/application/project.toml`, `server/generated-clients/**` |
-| Docker images              | `server-image`: the server sources and, because the server packages the web app (ADR 0100), the web app's build inputs and non-test source. `agent-images`: `docker/agents/**` and the agent runtime files that the agent image copies. `postgres-image`: `docker/postgres/**`                                                                                                                                                                                                                                                                                           |
+| Docker images              | `server-image`: the server sources and, because the server packages the web app (ADR 0100), the web app's build inputs and non-test source. `runtime-image`: `runtime/**`, the root package and workspace files, the lockfile and the patches that the build copies. `postgres-image`: `docker/postgres/**`                                                                                                                                                                                                                                                                                           |
 | Workflow lint → Scorecard image | `.github/workflows/scorecard.yml`, `scripts/check-scorecard-image.ts` and the files that this script imports |
 | CI config                  | one filter per leg naming its own workflow files and actions. Any `.github/workflows/**` or `.github/actions/**` change runs Actionlint and Zizmor                                                                                                                                                                                                                                                                                |
 
-`docker/agents/**` is in both the tooling and the agent-image filters: `test:agents` and
-`typecheck:agents` cover the practice workflow tree, and the same tree builds the agent image.
-`test:agents` also covers the agent runtime, so its resources select the tooling filter.
+The `runtime` target builds `runtime/Dockerfile` from the repository root.
+CI publishes the image at `ghcr.io/hephaestus-build/runtime`.
+The upgrade drill reads the inventory of each earlier release to select `runtime`, `agent` or `agent-pi`.
 
 ## Docker layer caching
 
@@ -1673,7 +1666,7 @@ Each platform's build job in `ci-images.yml` pushes its images by digest, withou
 It hands the digests over as a job output. Two groups of jobs then start at the same time:
 
 - `Image publication` scans these digests, and then merges, attests, signs and tags them.
-- The jobs that test an image start the same digests. These are `Kubernetes`, `Chart upgrade`, `Sandbox qualification`, `Server image startup` and the seeded upgrade.
+- The jobs that test an image start the same digests. These are `Kubernetes`, `Chart upgrade`, `Runtime qualification`, `Server image startup` and the seeded upgrade.
 
 A test job reads the digests in `BUILT_IMAGES` (`scripts/lib/built-images.ts`).
 It resolves an image that the run did not build by its commit tag, which exists already.
@@ -1973,34 +1966,26 @@ A commit from before an image was renamed or added published nothing under that 
 - A pull request that matches the `kubernetes` filter runs the latest k3s on amd64. Its server first lints the chart and validates its schemas.
   The merge queue also runs the drill job.
   A change that matches the `cluster-variants` filter also runs the lowest supported minor on amd64 and `kind 1.35 Calico`.
-  This filter names what decides the network policies, the sandbox Pods and the start of the two clusters.
-  It also names what decides the port of the sandbox gateway.
-  The isolation gate opens that port, calls no route of it, and replaces the agent's command.
-  Thus the filter leaves out the agent's programs and the routes outside the gateway packages.
+  This filter includes the network policies, runtime and cluster setup.
   Each of its paths also selects the `kubernetes` filter. If the selection is missing, both clusters run.
   Only the nightly run adds the lowest supported minor on arm64.
   Runners limit the merge queue, so the queue does not wait for an arm64 runner.
-  The kind leg removes kind's bind mounts over `/sys/devices/virtual/dmi/id` on each
-  node, because with them no sandbox Pod with `hostUsers: false` can start. It tests the commit that `main` receives, so a pull request does not repeat
-  them. A dispatch that starts this stage runs the drill job and both clusters.
+  A dispatch that starts this stage runs the drill job and both clusters.
   On the latest minor on amd64, the separate queue/nightly drill job runs `kubernetes-cluster.ts turn-roll turn-removal`.
   Both drills run one after the other on one install, with one fake model provider and one sign-in server.
-  In the first drill, a conversation turn runs `bash` in its conversation sandbox while the servers roll.
-  The sandbox driver keeps the run lease and uses the gateway of the replacement server.
-  The turn must end DONE on its first attempt in the same sandbox.
+  The first drill checks a conversation turn across a server restart.
   The fake model provider of the [capacity benchmark](./capacity-benchmark.mdx) scripts the turn.
   Then the drill proves the Slack path of a turn.
   It uses a Slack Web API fake in the same Pod network (`scripts/slack-fake.ts`).
   The server installs the app through its own OAuth callback against the fake.
-  The drill checks that the server retires the app turn's sandbox and deletes its claim.
-  A signed Events API message from the member's linked Slack identity must start a turn in a new sandbox.
+  A signed Events API message from the member's linked Slack identity must start a turn.
   The turn must end DONE, and the fake must receive the answer as `chat.postMessage` in the member's DM.
   This drill is the CI proof of a conversation answer in the app and in Slack. [End-to-end testing](./e2e-testing.mdx#conversation-turns) lists the stand-ins.
   The second drill deletes a question while its turn runs and checks that the turn stopped and stored nothing more.
   It also checks that no later model request holds the deleted question's text, which an answer had quoted.
   It also checks that a person who chooses "No AI" while they wait for an answer gets none.
   A member who leaves the workspace gets none either, and the turn of another person goes on.
-  After a person deletes their account, no table, sandbox or later model request holds their texts.
+  After a person deletes their account, no table or later model request holds their texts.
   It adds no job. A pull request does not run the drills job. `ci:full` or a dispatch does.
   arm64 runs only the lowest minor, the minor of the arm64 host.
   A push to `main` that a merge group tested runs no leg, because its commit is the group's commit.
@@ -2009,26 +1994,6 @@ A commit from before an image was renamed or added published nothing under that 
   It catches a change that the `kubernetes` filter does not select.
   Such a change reaches staging, and can reach a release, up to a day before the nightly run tests it.
   The [main status](#main-status) issue shows a failed nightly run.
-- The same workflow's `Sandbox footprint` job measures the review sandbox's memory.
-  `ReviewFootprintStagingLiveTest` stages a review of a large repository at a pinned change: SwiftFormat, 37 practices.
-  `scripts/sandbox-footprint.ts` then runs two reviews at once on the agent image that the tested `main` build published.
-  It pulls that image by its digest. Only the model is a stand-in, so the job needs no credential.
-  The sampler container runs privileged in the host's process namespace, because it reads every container's cgroup and processes.
-  The job has no secret that this could expose.
-  A run fails unless each review submitted every practice, finished, uploaded its result and was sampled.
-  Each review runs under the review template's limits from the chart's `values.yaml`.
-  A review that outgrows its memory limit fails the run.
-  The run enforces no memory budget below that limit: the measured memory is informational.
-  The two reviews start together. The concurrent peak sums their samples per tick, so drift between them lowers it.
-  A busy merge queue skips the night with a notice, because a busy queue is not a defect in `main`.
-  The job waits for the queue for up to 45 minutes. Then it works for about 15–20 minutes, inside a 90-minute limit.
-  The [main status](#main-status) issue names a failed run.
-- To read a footprint failure, open the run's `sandbox-footprint` artifact:
-  1. Read `verdict.reasons` in `footprint.json`. Each reason names the review, counted from 0, and the check that failed.
-  2. A runtime exit of 137 means that the kernel killed the container. Usually it reached its memory limit.
-  3. Open the review's container log: `reviews[].log` gives its path in the artifact.
-     A review that has no log did not start. The job's step log then holds the Docker error.
-  4. Compare the review's `runtime` peak and processes with an earlier green run to find what grew.
 - A job's `timeout-minutes` is a hang detector of at least 15 minutes.
   This holds whatever the job's usual duration is.
   GitHub documents only that it cancels a job that runs longer than its limit
@@ -2141,7 +2106,7 @@ A commit from before an image was renamed or added published nothing under that 
 
 ### Integration shards
 
-The `review` shard holds `ReviewEndToEndIntegrationTest`, the contract tests, and the replica lock test.
+The `review` shard holds `ReviewRuntimeIntegrationTest`, the contract tests, and the replica lock test.
 A contract test checks the code against a file that ships beside it, or bounds the statements of one request.
 A test opts in by its name:
 
@@ -2758,17 +2723,17 @@ vp run verification:extension-build  # Production zip, then its manifest check
 vp run format:java:check     # Check formatting
 vp run test:server:unit      # Unit tests
 
-# Agent runtime (Node) — the Pi runner and the practice workflows
-vp run test:agents           # Runner + workflow specs
+# Practice scripts and workflow runtime (Node)
+vp run test:agents           # Practice script and runtime specs
 vp run check:agents           # Format check, oxlint, both typechecks, release-image inventory, scripts/*.test.ts
 vp run fix:agents            # check:agents, applying every safe fix
-vp run typecheck:agents      # Agent + workflow TypeScript
+vp run typecheck:agents      # TypeScript outside the webapp
 ```
 
 | Issue                                                     | Solution                                       |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Formatting errors                                         | Run `vp run format`, or `vp run format:java` for Java outside your change |
-| Lint errors (agent runtime, practice workflows, `scripts/`) | Run `vp run fix:agents`, then fix what remains |
+| Lint errors (runtime, practice scripts, `scripts/`) | Run `vp run fix:agents`, then fix what remains |
 | TypeScript errors                                         | Run `vp run typecheck` to see details          |
 | OpenAPI, configuration reference or ERD out of sync       | See [Generated file drift](#generated-file-drift) |
 | Breaking API change                                       | See [API compatibility](#api-compatibility)    |

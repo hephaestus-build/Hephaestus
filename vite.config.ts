@@ -242,6 +242,7 @@ export default defineConfig({
 				"typecheck:extension",
 				"gate:scripts-typecheck",
 				"gate:agents-typecheck",
+				"gate:runtime-typecheck",
 			]),
 			"lint:java": run(`${gradlew} :application:pmdMain :application:pmdTest --quiet`),
 			"lint:java:report": run(
@@ -390,6 +391,7 @@ export default defineConfig({
 			"gate:config-format": cached(configFormatCommand("--check")),
 			"gate:agents-lint": run(`vp exec oxlint ${oxlintFormat}${oxlintTargets.join(" ")}`),
 			"gate:agents-typecheck": tsc("tsconfig.node.json"),
+			"gate:runtime-typecheck": tsc("runtime/tsconfig.json"),
 			"gate:scripts-typecheck": tsc("scripts/tsconfig.json"),
 			"gate:figma-plugin-typecheck": tsc("figma-plugin/tsconfig.json"),
 			// Figma's own rules for the plugin (`figma-plugin/eslint.config.ts`). ESLint is the plugin's dependency, so it runs there.
@@ -407,7 +409,7 @@ export default defineConfig({
 			]),
 			"gate:agent-tests": group(["test:agents"]),
 			"test:agents": run(
-				`node --test ${nodeTestFiles} server/application/src/test/resources/agent/*.spec.ts docker/agents/practice-scripts/*.test.ts docker/agents/practice-scripts/lib/core/**/*.test.ts docker/agents/practice-scripts/kits/**/*.test.ts`,
+				`node --test ${nodeTestFiles} docker/agents/practice-scripts/*.test.ts docker/agents/practice-scripts/lib/core/**/*.test.ts docker/agents/practice-scripts/kits/**/*.test.ts runtime/test/*.test.ts runtime/test/workerd.ts runtime/src/converter/*.test.ts`,
 			),
 			// The chart suites alone, for a chart change. test:tooling already runs both in the normal
 			// graph; the render suite needs the Helm CLI that .github/actions/setup-helm pins.
@@ -415,7 +417,7 @@ export default defineConfig({
 				"node --test scripts/kubernetes-chart.test.ts scripts/kubernetes-chart-render*.test.ts",
 			),
 			"test:tooling": run(
-				`node --import ./scripts/fixtures/tooling-docker-tripwire.ts --test ${nodeTestFiles} scripts/*.test.ts scripts/lib/*.test.ts scripts/api-generator/*.test.ts docs/src/lib/*.test.ts server/application/src/test/resources/integration/scm/sarif/*.test.ts figma-plugin/src/*.test.ts`,
+				`node --import ./scripts/fixtures/tooling-docker-tripwire.ts --test ${nodeTestFiles} scripts/*.test.ts scripts/lib/*.test.ts scripts/api-generator/*.test.ts docs/src/lib/*.test.ts figma-plugin/src/*.test.ts`,
 			),
 
 			// The Prometheus alert rules that operators load: promtool's checks and unit tests, in Docker.
@@ -637,7 +639,6 @@ export default defineConfig({
 			// The chart on a local k3d cluster with this checkout's images: docs/contributor/local-development.mdx.
 			"dev:kubernetes": run("node scripts/kubernetes-cluster.ts dev"),
 			"dev:kubernetes:down": run("node scripts/kubernetes-cluster.ts down"),
-			"dev:kubernetes:worktree:reset": run("node scripts/dev-kubernetes.ts reset"),
 			"dev:kubernetes:reset": run("node scripts/kubernetes-cluster.ts reset"),
 			"check:ports": run("node scripts/check-ports.ts"),
 			"dev:e2e:setup": run("node scripts/e2e-setup.ts"),

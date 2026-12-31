@@ -8,7 +8,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
  * The browser asks before it sends a request header cross-origin. The SPA's conditional writes need If-Match, and a
- * repeated scan or review batch estimate needs Idempotency-Key.
+ * repeated review batch estimate needs Idempotency-Key.
  */
 class CorsPreflightIntegrationTest extends BaseIntegrationTest {
 
