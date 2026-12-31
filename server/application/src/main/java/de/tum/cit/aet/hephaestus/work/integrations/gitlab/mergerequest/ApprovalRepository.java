@@ -16,6 +16,11 @@ public interface ApprovalRepository extends JpaRepository<Approval, Long> {
     @EntityGraph(attributePaths = {"user", "mergeRequest.author"})
     List<Approval> findByMergeRequest_Id(long mergeRequestId);
 
+    /** The ids alone, for an erasure: a loaded approval would still name the merge request that the erasure deletes. */
+    @WorkspaceAgnostic("A proved sync or event names one merge request")
+    @Query("SELECT a.id FROM Approval a WHERE a.mergeRequest.id = :mergeRequestId")
+    List<Long> findIds(@Param("mergeRequestId") long mergeRequestId);
+
     @Query("""
             SELECT a FROM Approval a JOIN FETCH a.user JOIN FETCH a.mergeRequest m LEFT JOIN FETCH m.author
             WHERE a.id IN :ids
