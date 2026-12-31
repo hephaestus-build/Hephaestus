@@ -14,7 +14,6 @@ import { ItemReference } from "@/integrations/items/ItemReference";
 import { formatDayTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
-import { firstStartedAt, latestAttempt } from "./job-utils";
 import {
 	countOf,
 	feedbackLocation,
@@ -180,10 +179,7 @@ function ReviewFacts({
 	if (review === undefined) {
 		return null;
 	}
-	const jobs = detail?.runtime?.jobs ?? [];
-	// Without the first pickup, Finished counts from the request rather than from a later attempt.
-	const pickedUp = firstStartedAt(detail?.runtime);
-	const latest = latestAttempt(jobs);
+	const pickedUp = detail?.firstStartedAt ?? undefined;
 	return (
 		<DescriptionList variant="compact" size="sm">
 			<DescriptionListRow label="Asked for">
@@ -198,9 +194,6 @@ function ReviewFacts({
 				<DescriptionListRow label="Finished">
 					<DayTime at={review.completedAt} from={pickedUp ?? review.createdAt} />
 				</DescriptionListRow>
-			)}
-			{latest !== undefined && (
-				<DescriptionListRow label="Latest attempt">{latest}</DescriptionListRow>
 			)}
 			{hasText(detail?.model) && (
 				<DescriptionListRow label="Model">{detail.model}</DescriptionListRow>

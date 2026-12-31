@@ -41,7 +41,7 @@ import { WorkspaceActivityPage } from "@/areas/work/overview/WorkspaceActivityPa
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useNow } from "@/hooks/use-now";
-import { itemLevel, listLevel, placeLevel } from "@/integrations/levels/level-kinds";
+import { listLevel } from "@/integrations/levels/level-kinds";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { useArtworks, workType } from "@/integrations/registry";
 import { entryLabel } from "@/lib/navigation-labels";
@@ -59,10 +59,6 @@ const HEADING_ID = "workspace-activity-heading";
 /** What the Overview links to: each opens its level over the page. */
 const OVERVIEW_LINKS = {
 	listLink: (query: string) => <WorkLevelLink level={listLevel(query)} />,
-	placeLink: (key: string) => <WorkLevelLink level={placeLevel(key)} />,
-	itemLink: (id: string, at?: string, type?: string) => (
-		<WorkLevelLink level={itemLevel(id, type)} levelSearch={{ at }} />
-	),
 	chartLink: (chart: OverviewBlock, provider?: string) => (
 		<WorkLevelLink level={listLevel(chartLevelId({ chart, provider, query: {} }))} />
 	),
@@ -99,7 +95,6 @@ export function WorkspaceActivity() {
 	const artwork = useArtworks(selection.choices.map((source) => source.provider));
 	const workOverview = overviewFromReads({
 		period: { label: periodLabel(period), previous: previousPeriodLabel(period) },
-		people: ready,
 		summary: countsOfSources(overviewReads?.summary.data, selection.otherSources),
 		activityLabel: (tool, kind) => {
 			const noun = artwork.get(tool)?.activity?.(kind)?.noun.many;
