@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -311,6 +312,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture(type);
         reconcile(monitor(fixture.workspace(), fixture.repository()), fixture.repository());
         long itemId = repositoryItemId(fixture);
+        choose(fixture.workspace(), itemId);
         var other = connectedWorkspace(
                 type,
                 providers
@@ -333,6 +335,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         }
 
         assertActive(fixture.workspace(), itemId, type == IdentityProviderType.GITLAB);
+        assertThat(isChosen(itemId)).isFalse();
         assertThat(isStored(fixture.repository())).isTrue();
     }
 
@@ -408,6 +411,50 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertActive(other, otherItemId, true);
     }
 
+    /** The two orders are the tool's row before the item, and the item before the tool's row. */
+    @ParameterizedTest
+    @CsvSource({"GITHUB,true", "GITHUB,false", "GITLAB,true", "GITLAB,false"})
+    void shouldForgetTheReviewChoiceInAnyOrderOfTheEndSoTheRepositoryComesBackUnchosen(
+            IdentityProviderType type, boolean rowFirst) {
+        var fixture = fixture(type);
+        long space = fixture.workspace().getId();
+        var repository = fixture.repository();
+        var monitor = monitor(fixture.workspace(), repository);
+        reconcile(monitor, repository);
+        long itemId = repositoryItemId(fixture);
+        var other = sharing(fixture, type);
+        reconcile(monitorOf(other, repository), repository);
+        long otherItemId = items.findOnConnection(
+                        other.getId(),
+                        ScmItemEvents.REPOSITORY.value(),
+                        repository.id(),
+                        WorkspaceTestFixtures.sourceId(other.getId()))
+                .orElseThrow()
+                .getId();
+        choose(fixture.workspace(), itemId);
+        choose(other, otherItemId);
+
+        if (rowFirst) {
+            stop(monitor, repository);
+        } else {
+            transactions.executeWithoutResult(status -> {
+                lifecycle.onWithdrawn(new RepositoryWithdrawnFromWorkspaceEvent(
+                        space, monitor.connectionId(), List.of(repository.id())));
+                jdbc.update("DELETE FROM " + repository.connectedTable() + " WHERE id=?", monitor.id());
+            });
+        }
+
+        assertActive(fixture.workspace(), itemId, false);
+        assertThat(isChosen(itemId)).isFalse();
+        assertThat(isChosen(otherItemId)).isTrue();
+
+        reconcile(monitor(fixture.workspace(), repository), repository);
+        assertActive(fixture.workspace(), itemId, true);
+        assertThat(isChosen(itemId)).isFalse();
+        choose(fixture.workspace(), itemId);
+        assertThat(isChosen(itemId)).isTrue();
+    }
+
     /** One connection stops, and the work stays while the other one reads it. It ends with the last one. */
     @Test
     void shouldKeepTheItemUntilTheLastConnectionStops() {
@@ -421,10 +468,12 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         reconcile(second, repository);
         long holder = repositoryItemId(fixture);
         long issue = memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, holder);
+        choose(fixture.workspace(), holder);
 
         stop(first, repository);
 
         assertActive(fixture.workspace(), holder, true);
+        assertThat(isChosen(holder)).isTrue();
         assertThat(named(issue)).isEqualTo("#1 Mirrored issue");
         assertThat(items.findByIdAndWorkspaceId(issue, space).orElseThrow().getConnectionId())
                 .isEqualTo(second.connectionId());
@@ -445,6 +494,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         stop(second, repository);
 
         assertActive(fixture.workspace(), holder, false);
+        assertThat(isChosen(holder)).isFalse();
         assertThat(named(issue)).isNull();
     }
 
@@ -974,6 +1024,20 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     private @Nullable String named(long itemId) {
         return jdbc.queryForObject("SELECT reference || ' ' || title FROM item WHERE id=?", String.class, itemId);
+    }
+
+    private void choose(Workspace workspace, long repositoryItemId) {
+        jdbc.update(
+                "INSERT INTO review_scope_repository(workspace_id,item_id) VALUES (?,?)",
+                workspace.getId(),
+                repositoryItemId);
+    }
+
+    private boolean isChosen(long repositoryItemId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT FROM review_scope_repository WHERE item_id=?)",
+                Boolean.class,
+                repositoryItemId));
     }
 
     private long people(long itemId) {

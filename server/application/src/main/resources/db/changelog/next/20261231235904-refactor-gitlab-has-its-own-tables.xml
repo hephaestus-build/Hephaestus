@@ -1150,21 +1150,6 @@ ALTER TABLE review_scope_repository DROP COLUMN repository_monitor_id, ALTER COL
     ADD CONSTRAINT review_scope_repository_pkey PRIMARY KEY (item_id, workspace_id),
     ADD CONSTRAINT sfk_review_scope_repository_item FOREIGN KEY (item_id, workspace_id) REFERENCES public.item (id, workspace_id) ON DELETE CASCADE;
 CREATE INDEX idx_review_scope_repository_workspace ON review_scope_repository (workspace_id, item_id);
--- As before: a repository that ends loses its choice, so one that comes back is not reviewed until an admin chooses it again.
--- The end of the item takes the choice with it. So no order of the deletions in a tool's tables can leave a choice behind.
-CREATE OR REPLACE FUNCTION public.item_end(workspace bigint, item bigint, at timestamp with time zone) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
-BEGIN
-    IF coalesce(public.current_owner_workspace(), $1) <> $1 THEN RAISE EXCEPTION 'a transaction of one workspace ends only its own items' USING ERRCODE = '42501'; END IF;
-    IF $3 IS NULL THEN RAISE EXCEPTION 'an item ends at a time' USING ERRCODE = '22004'; END IF;
-    IF NOT EXISTS (SELECT FROM public.item i WHERE i.id = $2 AND i.workspace_id = $1) THEN RETURN false; END IF;
-    PERFORM FROM public.item p WHERE p.id = (SELECT i.parent_id FROM public.item i WHERE i.id = $2) FOR SHARE;
-    PERFORM public.item_unlist(ARRAY[$2]);
-    UPDATE public.item_connection c SET ended_at = $3 WHERE c.item_id = $2 AND c.ended_at IS NULL;
-    UPDATE public.item i SET removed_at = $3 WHERE i.id = $2 AND i.removed_at IS NULL;
-    IF NOT FOUND THEN RETURN false; END IF;
-    DELETE FROM public.review_scope_repository s WHERE s.item_id = $2 AND s.workspace_id = $1;
-    RETURN true;
-END $$;
 
 -- 6 Before anything is deleted: each old row of GitLab has a new one, or it is one of the losses named here.
 DO $$ DECLARE k record; before bigint; after bigint; BEGIN
