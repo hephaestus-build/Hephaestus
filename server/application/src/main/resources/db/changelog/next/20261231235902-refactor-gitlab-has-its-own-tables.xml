@@ -1331,15 +1331,15 @@ CREATE VIEW github.item_people AS
         UNION ALL SELECT r.author_id, 'REVIEWED', r.submitted_at FROM public.pull_request_review r
             WHERE r.pull_request_id = w.id AND r.author_id IS DISTINCT FROM w.author_id AND r.author_id IS NOT NULL
               AND r.state IN ('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED')) who;
--- The connection that an admin chose to act on a repository, for the view item_source. With the rights of the reader, as that view.
+-- The connections that read a repository now, and the one that an admin chose to act on it, for the view item_source. With the rights of the reader, as that view.
 CREATE VIEW gitlab.item_actor WITH (security_invoker = true) AS
-    SELECT m.workspace_id, r.id AS source_id, m.connection_id FROM gitlab.connected_project m
+    SELECT m.workspace_id, r.id AS source_id, m.connection_id, m.chosen_to_act FROM gitlab.connected_project m
         JOIN gitlab.project r ON r.provider_id = m.provider_id AND r.native_id = m.native_id
-    WHERE m.chosen_to_act AND m.workspace_id = coalesce(public.current_owner_workspace(), m.workspace_id);
+    WHERE m.workspace_id = coalesce(public.current_owner_workspace(), m.workspace_id);
 CREATE VIEW github.item_actor WITH (security_invoker = true) AS
-    SELECT m.workspace_id, r.id AS source_id, m.connection_id FROM public.repository_to_monitor m
+    SELECT m.workspace_id, r.id AS source_id, m.connection_id, m.chosen_to_act FROM public.repository_to_monitor m
         JOIN public.repository r ON r.provider_id = m.provider_id AND r.native_id = m.native_id
-    WHERE m.chosen_to_act AND m.workspace_id = coalesce(public.current_owner_workspace(), m.workspace_id);
+    WHERE m.workspace_id = coalesce(public.current_owner_workspace(), m.workspace_id);
 CREATE OR REPLACE VIEW public.item_actor WITH (security_invoker = true) AS SELECT * FROM github.item_actor UNION ALL SELECT * FROM gitlab.item_actor;
 CREATE VIEW public.item_roots AS SELECT * FROM github.item_roots UNION ALL SELECT * FROM gitlab.item_roots;
 CREATE VIEW public.item_facts AS SELECT * FROM github.item_facts UNION ALL SELECT * FROM gitlab.item_facts;
@@ -1388,8 +1388,10 @@ BEGIN
     WHERE s.id = ANY (shown) AND i.id = s.id AND (i.title, i.reference, i.url, i.status, i.checks, i.opened_at, i.ended_at, i.last_event_at)
         IS DISTINCT FROM (f.title, f.reference::varchar, f.url, f.status::varchar, f.checks::varchar, f.opened_at, f.ended_at, f.last_event_at);
 
+    -- OFFSET 0 keeps PostgreSQL from turning this into a join that reads the people of all work at each commit.
     WITH people AS (
-        SELECT i.id AS item_id, i.workspace_id, who.user_id, who.role, who.since FROM public.item i JOIN public.item_people who ON who.source_id = i.source_id
+        SELECT i.id AS item_id, i.workspace_id, who.user_id, who.role, who.since FROM public.item i
+            CROSS JOIN LATERAL (SELECT * FROM public.item_people n WHERE n.source_id = i.source_id OFFSET 0) who
         WHERE i.id = ANY (shown)
     ), gone AS (
         DELETE FROM public.item_person p WHERE p.item_id = ANY (shown) AND NOT EXISTS (SELECT FROM people n
