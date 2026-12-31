@@ -6,7 +6,7 @@ import {
 	getWorkspaceOptions,
 	getWorkspaceSetupOptions,
 	listModelAssignmentsOptions,
-	listOptions,
+	listConnectionsOptions,
 	listPracticesOptions,
 	listReviewsOptions,
 } from "@/api/@tanstack/react-query.gen";
@@ -88,7 +88,7 @@ export function useWorkspaceSetup(
 	const sources = fresh(setupQuery)?.sources;
 	// These pages poll while a first sync is waiting or running, and stop once the facts settle.
 	const connectionsQuery = useQuery({
-		...listOptions({ path }),
+		...listConnectionsOptions({ path }),
 		enabled,
 		refetchInterval: (query) =>
 			query.state.data?.some(

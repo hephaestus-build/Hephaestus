@@ -17,13 +17,13 @@ import type { LearningGoal, MentorProfile } from "@/api/types.gen";
 import {
 	MentorProfileSettings,
 	type MentorProfileState,
-} from "@/areas/mentor/profile/MentorProfileSettings";
+} from "@/areas/mentoring/profile/MentorProfileSettings";
 import {
 	type ProfileText,
 	ProfileTextDialog,
 	type SavedText,
 	wordsOf,
-} from "@/areas/mentor/profile/ProfileTextDialog";
+} from "@/areas/mentoring/profile/ProfileTextDialog";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";

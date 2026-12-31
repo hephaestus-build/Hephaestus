@@ -1135,19 +1135,6 @@ export const CommentPending = meta.story({
 	args: { review: ready({ ...reviewDetailCompleted, feedbackAfterReview: { work: "PENDING" } }) },
 });
 
-export const FeedbackWritingFailed = meta.story({
-	args: {
-		review: ready({
-			...reviewDetailCompleted,
-			live: { ...reviewDetailCompleted.live, feedbackWriting: "FAILED" },
-		}),
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("No feedback was written for this review.")).toBeVisible();
-	},
-});
-
 export const Standalone = meta.story({
 	render: (args) => (
 		<div className="mx-auto max-w-3xl">

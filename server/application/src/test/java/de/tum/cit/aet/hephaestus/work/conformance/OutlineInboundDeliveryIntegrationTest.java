@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -203,6 +204,39 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         assertThat(post(forSecond)).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(storedPayloads(first)).containsExactly(kept(forFirst));
         assertThat(storedPayloads(second)).containsExactly(kept(forSecond));
+    }
+
+    /** One workspace holds both, so only the route can tell for which of them the event came. */
+    @Test
+    void shouldStoreTheEventForTheConnectionOfTheRouteWhenOneWorkspaceHoldsTwo() {
+        String subscription = UUID.randomUUID().toString();
+        var first = connect(
+                ConnectionState.ACTIVE,
+                this::connection,
+                ConnectionWebhookFixtures.subscription(
+                        subscription, routes.issue().route()));
+        var beside = connection(workspace(first), new OutlineConfig(OTHER_ORIGIN, "other-team"));
+        beside.setCredentials(new BearerToken("synthetic-token", null), credentials);
+        var second = connect(
+                ConnectionState.ACTIVE,
+                beside,
+                ConnectionWebhookFixtures.subscription(
+                        subscription, routes.issue().route()));
+
+        // Two servers can also give their deliveries the same number.
+        String id = UUID.randomUUID().toString();
+        assertThat(post(delivery(second, handledEvent(), id))).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(connectionsWithEvents(first)).containsExactly(second.getId());
+
+        assertThat(post(delivery(first, handledEvent(), id))).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(connectionsWithEvents(first)).containsExactlyInAnyOrder(first.getId(), second.getId());
+    }
+
+    private List<@Nullable Long> connectionsWithEvents(Connection connection) {
+        return jdbc.queryForList(
+                "SELECT connection_id FROM provider_event WHERE workspace_id = ?",
+                Long.class,
+                connection.getWorkspaceId());
     }
 
     @Test

@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -33,7 +34,8 @@ class GitHubCaptureAccess {
     record Admission(
             ActiveConnection connection, Repository repository, ItemSnapshot pin, RepositoryReadAccess.Grant grant) {}
 
-    Optional<Admission> admit(ItemRef item, ItemVersion version, long reader, SourceUsePurpose purpose) {
+    /** @param version null for the version of now */
+    Optional<Admission> admit(ItemRef item, @Nullable ItemVersion version, long reader, SourceUsePurpose purpose) {
         Long connection = item.connectionId();
         if (reader <= 0
                 || connection == null

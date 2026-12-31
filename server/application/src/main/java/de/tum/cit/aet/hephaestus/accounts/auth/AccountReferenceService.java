@@ -93,7 +93,7 @@ public class AccountReferenceService {
                     var profile = mirrorProfiles.get(key(identity));
                     var origin = Objects.requireNonNull(visibleProviders.get(key(identity)));
                     return new ProviderIdentityRefDTO(origin.person(
-                            profile == null ? "identity:" + identity.identityId() : Long.toString(profile.actorId()),
+                            GitProviderRegistry.referenceId(identity, profile),
                             profile == null ? null : profile.login(),
                             profile == null ? null : profile.displayName(),
                             profile == null ? null : profile.avatarUrl()));

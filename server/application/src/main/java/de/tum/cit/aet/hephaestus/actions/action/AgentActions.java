@@ -130,6 +130,12 @@ public class AgentActions {
         return uncertainty.deliveryKey(workspaceId, id);
     }
 
+    /** What the action was asked to send, as JSON, so that its owner can look for it at the provider. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<String> payload(long workspaceId, UUID id) {
+        return uncertainty.payload(workspaceId, id);
+    }
+
     /** Records proof or an explicit reconciliation without changing the original outcome. */
     @Transactional
     public boolean resolveUncertainty(long workspaceId, UUID id, UncertaintyResolution resolution) {

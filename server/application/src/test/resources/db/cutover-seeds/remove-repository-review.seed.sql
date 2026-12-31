@@ -1,8 +1,9 @@
 -- A pull request and a review of its parent repository use the same practice.
 INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
 VALUES (974450, 'repository-reviews', 'Repository reviews', 'repository-reviews', 'ORG', 'SUSPENDED');
-INSERT INTO item (id, workspace_id, kind, source_id, parent_id)
-VALUES (974451, 974450, 'scm.repository', 974451, NULL), (974452, 974450, 'scm.pull_request', 974452, 974451);
+-- No connection reads these items, so they are ended, as the change for connections left them.
+INSERT INTO item (id, workspace_id, kind, source_id, parent_id, removed_at)
+VALUES (974451, 974450, 'scm.repository', 974451, NULL, now()), (974452, 974450, 'scm.pull_request', 974452, 974451, now());
 INSERT INTO review_schedule (id, workspace_id, kind, lookback_days, enabled, next_run_at)
 VALUES ('00000000-0000-4000-8000-000000974460', 974450, 'scm.pull_request', 1, false, now());
 INSERT INTO review_batch (id, workspace_id, kind, from_at, to_at, status, pause_reason)
@@ -46,7 +47,7 @@ BEGIN
     VALUES (974455, 974450, 'explain-repository', 'scm.repository', 974456);
     INSERT INTO practice_version (id, workspace_id, practice_id, number, definition)
     VALUES (974456, 974450, 974455, 1, definition);
-    INSERT INTO item (id, workspace_id, kind, parent_id, path) VALUES (974457, 974450, 'scm.file', 974451, 'a.ts');
+    INSERT INTO item (id, workspace_id, kind, parent_id, path, removed_at) VALUES (974457, 974450, 'scm.file', 974451, 'a.ts', now());
     INSERT INTO review_schedule (id, workspace_id, kind, budget_usd, enabled, next_run_at)
     VALUES ('00000000-0000-4000-8000-000000974458', 974450, 'scm.repository', 1, false, now());
     INSERT INTO review_batch (id, workspace_id, kind, budget_usd, status, origin, schedule_id)

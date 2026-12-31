@@ -116,11 +116,6 @@ class StoredCommentPlacements
     }
 
     @Override
-    public int retryNotWritten(long workspaceId, UUID ownerId, UUID[] removed) {
-        return rows.retryNotWritten(workspaceId, ownerId, removed);
-    }
-
-    @Override
     public void askCorrectionAgain(long workspaceId, UUID ownerId, Collection<UUID> copyIds) {
         rows.askCorrectionAgain(workspaceId, ownerId, copyIds);
     }

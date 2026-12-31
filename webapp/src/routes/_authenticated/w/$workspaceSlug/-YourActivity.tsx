@@ -23,6 +23,7 @@ import {
 	overviewFromReads,
 } from "@/areas/work/overview/overview-reads";
 import { WorkCharts } from "@/areas/work/overview/WorkCharts";
+import { narrowsTool } from "@/areas/work/work-pages";
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { buttonVariants } from "@/components/ui/button";
@@ -83,7 +84,6 @@ function OwnWork({ workspaceSlug, frame }: { workspaceSlug: string; frame: WorkF
 	const sources = sourcesOfTools(workspace, search.tool);
 	const details = useQuery(getWorkspaceOptions({ path: { workspaceSlug } }));
 	const hasAccount = details.data && hasCodeAccount(details.data, sources.code);
-	const charts = useOwnCharts(workspaceSlug, sources, details);
 	// From the reader's own membership, so this page makes no admin read: one would ask for a passkey.
 	const { isAdmin } = useWorkspaceAccess();
 
@@ -102,7 +102,10 @@ function OwnWork({ workspaceSlug, frame }: { workspaceSlug: string; frame: WorkF
 		insights: (
 			<>
 				<YourAttention workspaceSlug={workspaceSlug} />
-				<WorkCharts {...charts} listLink={(query) => <WorkLevelLink level={listLevel(query)} />} />
+				{/* The charts count all your work, not that of a chosen repository or project. */}
+				{!narrowsTool(search) && (
+					<OwnCharts workspaceSlug={workspaceSlug} sources={sources} details={details} />
+				)}
 			</>
 		),
 		list: <WorkTablePart workspaceSlug={workspaceSlug} />,
@@ -123,6 +126,21 @@ function hasCodeAccount(workspace: Workspace, code: readonly string[]) {
 	return code.length === 0
 		? workspace.hasScmIdentity
 		: code.some((source) => workspace.ownActivitySources.includes(source));
+}
+
+function OwnCharts({
+	workspaceSlug,
+	sources,
+	details,
+}: {
+	workspaceSlug: string;
+	sources: ReturnType<typeof sourcesOfTools>;
+	details: UseQueryResult<Workspace, ProblemDetail>;
+}) {
+	const charts = useOwnCharts(workspaceSlug, sources, details);
+	return (
+		<WorkCharts {...charts} listLink={(query) => <WorkLevelLink level={listLevel(query)} />} />
+	);
 }
 
 /**

@@ -84,10 +84,15 @@ public class ChangeDiscussion {
         public static final Said NOTHING = new Said(List.of(), List.of(), List.of(), Gaps.NONE, List.of());
     }
 
-    /** A comment on the pull request itself, on no line. */
+    /**
+     * A comment on the pull request itself, on no line.
+     *
+     * @param byAuthor whether the author of the change wrote it, or null if the author is not known
+     */
     public record Comment(
             long nativeId,
             String author,
+            @Nullable Boolean byAuthor,
             Instant createdAt,
             @Nullable Instant updatedAt,
             String body,
@@ -115,10 +120,16 @@ public class ChangeDiscussion {
         PersonIdentity writer();
     }
 
+    /**
+     * @param byAuthor whether the author of the change gave it, or null if the author is not known
+     * @param bot whether the provider says that the account is automated
+     */
     public record Decision(
             long nativeId,
             String author,
             long authorId,
+            @Nullable Boolean byAuthor,
+            boolean bot,
             Instant submittedAt,
             @Nullable String commitId,
             PullRequestReview.State state,
@@ -134,14 +145,20 @@ public class ChangeDiscussion {
             PullRequestReviewComment.@Nullable Side startSide,
             PullRequestReviewComment.@Nullable Side side) {}
 
+    /**
+     * @param byAuthor whether the author of the change wrote it, or null if the author is not known
+     * @param resolvedAt when the thread was resolved, if the provider told it
+     */
     public record Inline(
             long nativeId,
             String author,
+            @Nullable Boolean byAuthor,
             Instant createdAt,
             @Nullable Instant updatedAt,
             String body,
             @Nullable String thread,
             PullRequestReviewThread.@Nullable State resolution,
+            @Nullable Instant resolvedAt,
             @Nullable Boolean outdated,
             @Nullable Position position,
             @Nullable Long replyToFeedback,
@@ -230,11 +247,13 @@ public class ChangeDiscussion {
                 discussion.add(new Inline(
                         comment.getNativeId(),
                         author.getLogin(),
+                        same(author, pull.getAuthor()),
                         at,
                         comment.getUpdatedAt(),
                         body,
                         thread == null ? null : thread.getNodeId(),
                         thread == null ? null : thread.getState(),
+                        thread == null ? null : thread.getResolvedAt(),
                         comment.getOutdated(),
                         position(comment, kind),
                         reply,
@@ -257,7 +276,13 @@ public class ChangeDiscussion {
                     continue;
                 }
                 stored.add(new Comment(
-                        comment.getNativeId(), author.getLogin(), at, comment.getUpdatedAt(), body, writer));
+                        comment.getNativeId(),
+                        author.getLogin(),
+                        same(author, pull.getAuthor()),
+                        at,
+                        comment.getUpdatedAt(),
+                        body,
+                        writer));
             }
             if (leftOut > 0) discussionGaps.add(withheld(leftOut, "comment"));
             general = List.copyOf(stored);
@@ -321,6 +346,7 @@ public class ChangeDiscussion {
         var submitted = review.getSubmittedAt();
         var commit = review.getCommitId();
         var author = review.getAuthor();
+        var pull = review.getPullRequest();
         var writer = admit(author, provider);
         if (submitted == null
                 || (keepsCommit && (commit == null || commit.isBlank()))
@@ -333,6 +359,8 @@ public class ChangeDiscussion {
                 review.getNativeId(),
                 author.getLogin(),
                 author.getNativeId(),
+                same(author, pull == null ? null : pull.getAuthor()),
+                author.getType() == User.Type.BOT,
                 submitted,
                 commit,
                 // An approval that changes in place is withdrawn there.
@@ -342,6 +370,13 @@ public class ChangeDiscussion {
                 review.isDismissed() || review.getState() == PullRequestReview.State.DISMISSED,
                 review.getBody(),
                 writer);
+    }
+
+    /** Null if one of them is not known, which is not the same as two people. */
+    public static @Nullable Boolean same(@Nullable User one, @Nullable User other) {
+        if (one == null || other == null) return null;
+        return one.getNativeId().equals(other.getNativeId())
+                && one.getProviderId().equals(other.getProviderId());
     }
 
     private @Nullable PersonIdentity admit(@Nullable User author, IdentityProviderLookup.Provider provider) {

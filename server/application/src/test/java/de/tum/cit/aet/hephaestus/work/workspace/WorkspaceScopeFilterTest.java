@@ -77,11 +77,11 @@ class WorkspaceScopeFilterTest {
     void shouldKeepAnExcludedRepositoryOutUnlessTheSourceIsAnotherTool() {
         WorkspaceScopeFilter filter = excluding("acme/reports", 5L);
 
-        assertThat(filter.mayMonitor("acme", gitHubToken(1, "https://github.com"), monitor("acme/renamed", 5L)))
+        assertThat(filter.mayMonitor("acme", gitHubToken(1, "https://github.com"), "acme/renamed", 5L))
                 .isFalse();
-        assertThat(filter.mayMonitor("acme", gitLab(2, 42, "https://gitlab.example.test"), monitor("Acme/Reports", 5L)))
+        assertThat(filter.mayMonitor("acme", gitLab(2, 42, "https://gitlab.example.test"), "Acme/Reports", 5L))
                 .isTrue();
-        assertThat(filter.mayMonitor("acme", gitHubToken(1, "https://github.com"), monitor("acme/product", 6L)))
+        assertThat(filter.mayMonitor("acme", gitHubToken(1, "https://github.com"), "acme/product", 6L))
                 .isTrue();
     }
 
@@ -94,10 +94,9 @@ class WorkspaceScopeFilterTest {
                 properties, new ConfiguredOrganizationFilter(properties), List.of(() -> Optional.of(excluded)));
         var one = gitLab(11, 42, "https://ONE.example.test:443/");
         var two = gitLab(12, 42, "https://two.example.test");
-        var monitor = monitor("acme/api", 7L);
 
-        assertThat(filter.mayMonitor("acme", one, monitor)).isFalse();
-        assertThat(filter.mayMonitor("acme", two, monitor)).isTrue();
+        assertThat(filter.mayMonitor("acme", one, "acme/api", 7L)).isFalse();
+        assertThat(filter.mayMonitor("acme", two, "acme/api", 7L)).isTrue();
         assertThat(filter.refusesNew("acme/api", null, one)).isTrue();
         assertThat(filter.refusesNew("acme/api", 7L, two)).isFalse();
         assertThat(filter.refusesNew("acme/api", 7L)).isFalse();
@@ -110,18 +109,13 @@ class WorkspaceScopeFilterTest {
         WorkspaceScopeFilter filter = filter(Set.of("Acme/Platform", "partner"), Set.of());
 
         assertThat(filter.mayMonitor(
-                        "acme/platform",
-                        gitLab(2, 42, "https://gitlab.example.test"),
-                        monitor("Acme/platform/team/api", 6L)))
+                        "acme/platform", gitLab(2, 42, "https://gitlab.example.test"), "Acme/platform/team/api", 6L))
                 .isTrue();
-        assertThat(filter.mayMonitor(
-                        "acme/platform", gitHubToken(1, "https://github.com"), monitor("partner/moved", 6L)))
+        assertThat(filter.mayMonitor("acme/platform", gitHubToken(1, "https://github.com"), "partner/moved", 6L))
                 .isTrue();
-        assertThat(filter.mayMonitor(
-                        "acme/platform", gitHubToken(1, "https://github.com"), monitor("acme/platform-two", 6L)))
+        assertThat(filter.mayMonitor("acme/platform", gitHubToken(1, "https://github.com"), "acme/platform-two", 6L))
                 .isFalse();
-        assertThat(filter.mayMonitor(
-                        "acme", gitLab(2, 42, "https://gitlab.example.test"), monitor("acme/platform/api", 6L)))
+        assertThat(filter.mayMonitor("acme", gitLab(2, 42, "https://gitlab.example.test"), "acme/platform/api", 6L))
                 .isFalse();
     }
 
@@ -143,13 +137,6 @@ class WorkspaceScopeFilterTest {
         WorkspaceScopeFilter repositories = filter(Set.of(), Set.of("Acme/Api"));
         assertThat(repositories.isSynchronized("acme", "acme/api")).isTrue();
         assertThat(repositories.isSynchronized("acme", "acme/web")).isFalse();
-    }
-
-    private static RepositoryToMonitor monitor(String nameWithOwner, long nativeId) {
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setNameWithOwner(nameWithOwner);
-        monitor.setNativeId(nativeId);
-        return monitor;
     }
 
     @Test

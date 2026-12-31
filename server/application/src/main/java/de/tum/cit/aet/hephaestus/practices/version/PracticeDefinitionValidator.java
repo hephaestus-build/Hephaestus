@@ -18,7 +18,7 @@ public class PracticeDefinitionValidator {
             Pattern.compile("\\b(?:MET|NOT_MET|DOES_NOT_APPLY|COULD_NOT_DETERMINE)\\b");
     /** A stored version from before workflows may still hold a script. No new version gets one. */
     static final String SCRIPT_REFUSED =
-            "Practice scripts are now workflows. Save a workflow folder with this practice. The guide \"Practice files\""
+            "Practice scripts are now workflows. Save a workflow.ts with this practice. The guide \"Practice files\""
                     + " has two examples.";
 
     private final ClasspathSourceCatalogRegistry sources;

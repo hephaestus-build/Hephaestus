@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -148,9 +149,8 @@ public class WorkReadAccess implements ReadableWork {
         var seen = new HashSet<Long>();
         var item = first;
         while (item != null && item.kind().isRepositoryWork() && seen.add(item.itemId())) {
-            if (item.workspaceId() != first.workspaceId()
-                    || !Objects.equals(item.connectionId(), first.connectionId())
-                    || !Objects.equals(item.sourceTool(), first.sourceTool())) return null;
+            if (item.workspaceId() != first.workspaceId() || !Objects.equals(item.sourceTool(), first.sourceTool()))
+                return null;
             if (item.kind().isRepository()) return item;
             var parent = item.parentId();
             if (parent == null) return null;
@@ -167,20 +167,24 @@ public class WorkReadAccess implements ReadableWork {
 
     /** A result names the reviewed item but can also quote linked issues, so a reader of it can need the issues too. */
     private Decision decide(ItemRef work, ItemRef owner, Map<Source, Set<Feature>> grants, boolean includesEvidence) {
-        var connection = owner.connectionId();
         var repository = owner.sourceId();
         var descriptor = descriptors.descriptorFor(work.kind()).orElse(null);
-        if (connection == null || !(descriptor instanceof ItemDescriptor.RepositoryWork repositoryWork)) {
+        if (repository == null || !(descriptor instanceof ItemDescriptor.RepositoryWork repositoryWork)) {
             return Decision.REFUSED;
         }
         var required = repositoryWork.repositoryFeatures();
-        var granted = grants.getOrDefault(new Source(connection, repository), Set.of());
-        if (required.isEmpty() || !granted.containsAll(required)) return Decision.REFUSED;
+        if (required.isEmpty() || !RepositoryReadAccess.permits(grants, repository, required)) return Decision.REFUSED;
         return !includesEvidence
-                        || granted.contains(Feature.ISSUES)
                         || descriptor.evidence().linkedIssueSources().isEmpty()
+                        || RepositoryReadAccess.permits(grants, repository, withIssues(required))
                 ? Decision.ALLOWED
                 : Decision.ONLY_WITHOUT_ISSUES;
+    }
+
+    private static Set<Feature> withIssues(Set<Feature> required) {
+        var all = EnumSet.of(Feature.ISSUES);
+        all.addAll(required);
+        return all;
     }
 
     /**

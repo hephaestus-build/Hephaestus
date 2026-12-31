@@ -357,10 +357,10 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         join(workspace, member, Membership.WorkspaceRole.MEMBER);
 
         webTestClient
-                .post()
-                .uri("/workspaces/stale-owner-grant/members/assign")
+                .put()
+                .uri("/workspaces/stale-owner-grant/people/member.{id}/membership", member.getId())
                 .headers(h -> h.setBearerAuth(tokenFor(owner, staleSignIn())))
-                .bodyValue(Map.of("accountId", String.valueOf(member.getId()), "role", "OWNER"))
+                .bodyValue(Map.of("role", "OWNER"))
                 .exchange()
                 .expectStatus()
                 .isForbidden()
@@ -419,17 +419,17 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         join(workspace, other, Membership.WorkspaceRole.OWNER);
 
         webTestClient
-                .post()
-                .uri("/workspaces/stale-owner-demote/members/assign")
+                .put()
+                .uri("/workspaces/stale-owner-demote/people/member.{id}/membership", other.getId())
                 .headers(h -> h.setBearerAuth(tokenFor(owner, staleSignIn())))
-                .bodyValue(Map.of("accountId", String.valueOf(other.getId()), "role", "ADMIN"))
+                .bodyValue(Map.of("role", "ADMIN"))
                 .exchange()
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
         webTestClient
                 .delete()
-                .uri("/workspaces/stale-owner-demote/members/{id}", persistedId(other.getId()))
+                .uri("/workspaces/stale-owner-demote/people/member.{id}/membership", persistedId(other.getId()))
                 .headers(h -> h.setBearerAuth(tokenFor(owner, staleSignIn())))
                 .exchange()
                 .expectStatus()
@@ -455,22 +455,22 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         join(workspace, member, Membership.WorkspaceRole.MEMBER);
 
         webTestClient
-                .post()
-                .uri("/workspaces/stale-owner-ordinary/members/assign")
+                .put()
+                .uri("/workspaces/stale-owner-ordinary/people/member.{id}/membership", member.getId())
                 .headers(h -> h.setBearerAuth(tokenFor(owner, staleSignIn())))
-                .bodyValue(Map.of("accountId", String.valueOf(member.getId()), "role", "ADMIN"))
+                .bodyValue(Map.of("role", "ADMIN"))
                 .exchange()
                 .expectStatus()
-                .isOk()
+                .isNoContent()
                 .expectBody(Void.class);
         webTestClient
-                .post()
-                .uri("/workspaces/stale-owner-ordinary/members/assign")
+                .put()
+                .uri("/workspaces/stale-owner-ordinary/people/member.{id}/membership", owner.getId())
                 .headers(h -> h.setBearerAuth(tokenFor(owner, staleSignIn())))
-                .bodyValue(Map.of("accountId", String.valueOf(owner.getId()), "role", "ADMIN"))
+                .bodyValue(Map.of("role", "ADMIN"))
                 .exchange()
                 .expectStatus()
-                .isOk()
+                .isNoContent()
                 .expectBody(Void.class);
 
         assertThat(role(workspace, member)).isEqualTo(Membership.WorkspaceRole.ADMIN);
@@ -486,10 +486,10 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
 
         for (long account : List.of(persistedId(elsewhere.getId()), Long.MAX_VALUE)) {
             webTestClient
-                    .post()
-                    .uri("/workspaces/stale-owner-no-member/members/assign")
+                    .put()
+                    .uri("/workspaces/stale-owner-no-member/people/member.{id}/membership", account)
                     .headers(h -> h.setBearerAuth(tokenFor(owner, staleSignIn())))
-                    .bodyValue(Map.of("accountId", String.valueOf(account), "role", "OWNER"))
+                    .bodyValue(Map.of("role", "OWNER"))
                     .exchange()
                     .expectStatus()
                     .isNotFound()
@@ -510,13 +510,13 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         join(workspace, member, Membership.WorkspaceRole.MEMBER);
 
         webTestClient
-                .post()
-                .uri("/workspaces/fresh-owner-grant/members/assign")
+                .put()
+                .uri("/workspaces/fresh-owner-grant/people/member.{id}/membership", member.getId())
                 .headers(h -> h.setBearerAuth(tokenFor(owner, Instant.now())))
-                .bodyValue(Map.of("accountId", String.valueOf(member.getId()), "role", "OWNER"))
+                .bodyValue(Map.of("role", "OWNER"))
                 .exchange()
                 .expectStatus()
-                .isOk()
+                .isNoContent()
                 .expectBody(Void.class);
 
         assertThat(role(workspace, member)).isEqualTo(Membership.WorkspaceRole.OWNER);

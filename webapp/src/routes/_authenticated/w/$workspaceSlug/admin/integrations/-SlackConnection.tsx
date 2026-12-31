@@ -1,22 +1,34 @@
+import { PlusIcon } from "lucide-react";
+
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
 import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
+import { ActivateChannelDialog } from "@/areas/connections/admin/integrations/slack-channels/ActivateChannelDialog";
+import { AddChannelsDialog } from "@/areas/connections/admin/integrations/slack-channels/AddChannelsDialog";
+import { channelEntry } from "@/areas/connections/admin/integrations/slack-channels/channel-entry";
+import { ChannelHistorySheet } from "@/areas/connections/admin/integrations/slack-channels/ChannelHistorySheet";
+import { ReadersNoticeAlert } from "@/areas/connections/admin/integrations/slack-channels/ReadersNoticeAlert";
+import {
+	needsReadersNotice,
+	ReadersNoticeDialog,
+} from "@/areas/connections/admin/integrations/slack-channels/ReadersNoticeDialog";
 import { SlackOptOutsCard } from "@/areas/connections/admin/integrations/SlackOptOutsCard";
+import { WorkspaceConnectionEntries } from "@/areas/connections/admin/integrations/WorkspaceConnectionEntries";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
-import { WorkspaceSlackChannelsSettings } from "@/areas/connections/admin/integrations/WorkspaceSlackChannelsSettings";
 import { WorkspaceSlackConnectionSettings } from "@/areas/connections/admin/integrations/WorkspaceSlackConnectionSettings";
-import { WorkspaceSyncResourcesTable } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
 import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { useSlackIntegration } from "@/areas/connections/hooks/use-slack-integration";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { MissingConnection } from "./-MissingConnection";
 import type { ConnectionLevelProps } from "./-RepositoryConnection";
+
+const CHANNEL = { one: "channel", many: "channels" };
 
 export function SlackConnection({
 	workspaceSlug: slug,
@@ -25,6 +37,8 @@ export function SlackConnection({
 	header,
 }: ConnectionLevelProps) {
 	const slack = useSlackIntegration(slug, { connectionId });
+	const { channels } = slack;
+	const unnoticed = channels.channels.filter(needsReadersNotice);
 	const cleanupId = slack.cleanupConnectionId ?? connectionId;
 	const { hasConnection } = slack;
 	const ready = !slack.isLoading && !slack.loadError;
@@ -84,20 +98,73 @@ export function SlackConnection({
 
 				{!appWorks && appCard}
 
-				{hasConnection && (
-					<Card>
-						<CardHeader>
-							<CardTitle render={<h2>Channel sync status</h2>} />
-						</CardHeader>
-						<CardContent>
-							<WorkspaceSyncResourcesTable {...slack.syncResourcesProps} />
-						</CardContent>
-					</Card>
-				)}
-
-				{/* Without Slack on this instance nobody can connect it or manage its channels. */}
-				{manageable && !notEnabled && (
-					<WorkspaceSlackChannelsSettings {...slack.channelsSettingsProps} />
+				{manageable && channels.enabled && (
+					<>
+						{unnoticed.length > 0 && (
+							<ReadersNoticeAlert
+								count={unnoticed.length}
+								onPost={() =>
+									channels.readersNotice.onOpen(unnoticed.map((channel) => channel.nativeId))
+								}
+							/>
+						)}
+						<WorkspaceConnectionEntries
+							noun={CHANNEL}
+							tool={name}
+							state={channels.state}
+							entries={channels.channels.map(channelEntry)}
+							add={
+								<Button size="sm" onClick={() => channels.onAddOpenChange(true)}>
+									<PlusIcon data-icon="inline-start" />
+									Add channels
+								</Button>
+							}
+							pendingId={channels.pendingId}
+							onPause={channels.onPause}
+							onResume={channels.onResume}
+							onActivate={channels.onActivatingChange}
+							onViewHistory={channels.onHistoryChange}
+							ending={
+								channels.endingId === undefined
+									? undefined
+									: { nativeId: channels.endingId, state: channels.ending }
+							}
+							onEndingChange={channels.onEndingChange}
+							onEnd={channels.onEnd}
+						/>
+						<AddChannelsDialog
+							candidates={channels.available}
+							privateIds={channels.privateIds}
+							open={channels.addOpen}
+							onOpenChange={channels.onAddOpenChange}
+							onInclude={channels.onInclude}
+						/>
+						<ReadersNoticeDialog
+							selection={unnoticed.length > 0 ? channels.readersNotice.selection : null}
+							channels={unnoticed}
+							text={channels.readersNotice.text}
+							onOpenChange={channels.readersNotice.onOpenChange}
+							onPost={channels.readersNotice.onPost}
+						/>
+						<ActivateChannelDialog
+							channel={channels.activating ?? null}
+							onOpenChange={(open) => {
+								if (!open) {
+									channels.onActivatingChange(undefined);
+								}
+							}}
+							onConfirm={channels.onActivate}
+						/>
+						<ChannelHistorySheet
+							channel={channels.historyChannel ?? null}
+							history={channels.history}
+							onOpenChange={(open) => {
+								if (!open) {
+									channels.onHistoryChange(undefined);
+								}
+							}}
+						/>
+					</>
 				)}
 
 				{manageable && slack.optOutsProps && <SlackOptOutsCard {...slack.optOutsProps} />}

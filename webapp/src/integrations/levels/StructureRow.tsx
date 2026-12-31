@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { StructurePicture } from "@/integrations/places/Where";
+import { StructurePicture } from "@/integrations/levels/StructurePicture";
 import { RowIdentity, type RowIdentityProps } from "./row-identity";
 
 export interface StructureRowProps extends RowIdentityProps {

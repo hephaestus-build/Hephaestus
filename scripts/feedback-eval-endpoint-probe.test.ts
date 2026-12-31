@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { createServer as createTcpServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
@@ -105,9 +105,10 @@ void test("a retry that answers makes the endpoint reachable", async () => {
 	}
 });
 
-void test("an unreachable endpoint fails the step with a named reason, and no output holds the URL or the key", async () => {
+void test("an unreachable endpoint fails the step with a named reason, and no output holds the URL or the key", async (t) => {
 	const port = await closedPort();
 	const directory = mkdtempSync(path.join(tmpdir(), "endpoint-probe-"));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
 	const output = path.join(directory, "output");
 	const summary = path.join(directory, "summary");
 	const url = `http://127.0.0.1:${String(port)}`;

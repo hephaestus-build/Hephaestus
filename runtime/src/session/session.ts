@@ -8,7 +8,6 @@ import {
 	type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
-import type { Cause } from "#src/contract/review.ts";
 import type {
 	Conversation,
 	Envelope,
@@ -20,15 +19,15 @@ import { Erasable, forget } from "#src/erasable.ts";
 import {
 	append,
 	interrupt,
+	receiptKey,
 	transferPage,
 	type Incoming,
 	type Receipt,
 } from "#src/mentor/absorb.ts";
-import { receiptKey, repeatedQuestion, restore, transfer } from "#src/mentor/import.ts";
 import * as mentor from "#src/mentor/kind.ts";
 import { refused } from "#src/registry.ts";
 import { id } from "#src/schema.ts";
-import { metered, wire } from "#src/session-model.ts";
+import { metered, PausedError, wire } from "#src/session-model.ts";
 import type { Address } from "#src/together/forms.ts";
 import {
 	guide,
@@ -45,15 +44,15 @@ import * as work from "#src/work/kind.ts";
 
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
 import { Java, offers, parts, profile, recorded, refusals } from "./java.ts";
-import { Journal, rejected, self, toolOf, transcriptOf, type Turn } from "./journal.ts";
+import { Journal, rejected, self, toolOf, transcriptOf, undecided, type Turn } from "./journal.ts";
 import { RefusedError } from "./refused.ts";
 import type { Posted } from "./timeline.ts";
-import { character, placed, refusable, repeat, shared, works } from "./tools.ts";
+import { character, final, placed, refusable, repeat, shared, unsaidNow, works } from "./tools.ts";
 import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
 
 // Raised when the stored shape or the texts below change. A session then opens its
 // conversations again from its memory.
-const form = 2;
+const form = 3;
 const refusal = z.object({ refused: z.string() });
 const model = z.strictObject({
 	id,
@@ -180,12 +179,7 @@ function permitted(
 	workspace: string,
 	address: Address,
 	body: z.infer<
-		| typeof envelope
-		| typeof inspect
-		| typeof stream
-		| typeof control
-		| typeof transfer
-		| typeof absorption
+		typeof envelope | typeof inspect | typeof stream | typeof control | typeof absorption
 	>,
 ) {
 	const principal = headers.get("x-runtime-principal");
@@ -214,7 +208,7 @@ function permitted(
 			(input.kind !== "said" || input.message.sender === person)
 		);
 	}
-	if ("op" in body && ["erase", "import", "absorb"].includes(body.op)) {
+	if ("op" in body && ["erase", "absorb"].includes(body.op)) {
 		return principal === "system";
 	}
 	return own || principal === "system";
@@ -231,7 +225,7 @@ export async function receiveSession(
 		event: envelope,
 		inspect,
 		stream,
-		control: z.union([control, transfer, absorption]),
+		control: z.union([control, absorption]),
 	}[op].safeParse(raw);
 	if (!parsed.success) {
 		return Response.json(refused("invalid"));
@@ -266,11 +260,6 @@ export async function receiveSession(
 			}
 			return Response.json(answer);
 		}
-		if (body.op === "import") {
-			return Response.json(
-				person === undefined ? refused("denied") : await session.restore(at, body),
-			);
-		}
 		const answer = await session.control(at, body.op, body.cursor);
 		if (body.op === "erase" && answer.ok) {
 			await forget(() => env.SESSION.getByName(object));
@@ -291,8 +280,10 @@ export class Session extends Erasable<Env> {
 		number,
 		{ turn: Turn; transcript?: Awaited<ReturnType<typeof conversation>> }
 	>();
-	// The cause of the turn behind a model request, found by the message that carries the rows of now.
-	private readonly causes = new WeakMap<object, Cause>();
+	// The turn behind a model request, found by the message that carries the rows of now.
+	private readonly behind = new WeakMap<object, Turn>();
+	// The turns whose model request the server refused, because an admin stopped the instance.
+	private readonly paused = new Set<number>();
 	// The same message, where the request must not go out.
 	private readonly barred = new WeakSet<object>();
 	private closing?: Promise<void>;
@@ -388,16 +379,11 @@ export class Session extends Erasable<Env> {
 			if (this.revoked()) {
 				return refused("gone");
 			}
-			if (this.fenced || kv.get<{ closed: boolean }>("import")?.closed === false) {
+			if (this.fenced) {
 				return refused("conflict");
 			}
 			const previous = kv.get<Receipt>(index);
 			if (previous) {
-				if ("importedTurn" in previous) {
-					return repeatedQuestion(this.journal, previous.importedTurn, entry)
-						? success({ position: previous.position })
-						: refused("conflict");
-				}
 				let expected = digest;
 				if (previous.person !== undefined) {
 					// The input was accepted by the Mentor of an account that this one absorbed.
@@ -558,8 +544,7 @@ export class Session extends Erasable<Env> {
 		if (
 			this.merging ||
 			kv.get("incoming") !== undefined ||
-			(outgoing !== undefined && outgoing !== target) ||
-			kv.get<{ closed: boolean }>("import")?.closed === false
+			(outgoing !== undefined && outgoing !== target)
 		) {
 			throw new Error("Owner busy");
 		}
@@ -599,8 +584,7 @@ export class Session extends Erasable<Env> {
 			target === undefined ||
 			this.merging ||
 			kv.get("outgoing") !== undefined ||
-			(incoming && incoming.source !== source) ||
-			kv.get<{ closed: boolean }>("import")?.closed === false
+			(incoming && incoming.source !== source)
 		) {
 			return refused("conflict");
 		}
@@ -660,22 +644,6 @@ export class Session extends Erasable<Env> {
 			this.merging = false;
 		}
 	}
-	async restore(at: Identity, body: z.infer<typeof transfer>) {
-		this.bind(at);
-		return this.ctx.blockConcurrencyWhile(async () => {
-			const { storage } = this.ctx;
-			if (this.fenced || this.revoked()) {
-				return refused("conflict");
-			}
-			const value = await restore(storage, this.journal, at.workspace, body);
-			if (body.row === null) {
-				// What came in can be past its retention already.
-				storage.kv.delete("expires");
-				await storage.setAlarm(Date.now() + 1);
-			}
-			return success(value);
-		});
-	}
 	private desk(java: Java) {
 		return { storage: this.ctx.storage, journal: this.journal, java };
 	}
@@ -694,7 +662,9 @@ export class Session extends Erasable<Env> {
 				...tool,
 				execute: async (...[args, api, context]: Parameters<ToolRegistration["execute"]>) => {
 					const run = async () =>
-						refusable(desk, api, async () => tool.execute(args, api, context));
+						final(desk, api, [tool.name, args], async () =>
+							refusable(desk, api, async () => tool.execute(args, api, context)),
+						);
 					if (sightless.has(tool.name)) {
 						return run();
 					}
@@ -728,7 +698,7 @@ export class Session extends Erasable<Env> {
 								return;
 							}
 							const now = { role: "user" as const, content: "", timestamp: api.now() };
-							this.causes.set(now, turn.cause);
+							this.behind.set(now, turn);
 							try {
 								await repeat(desk, turn);
 								now.content = await this.now(turn, java);
@@ -754,7 +724,27 @@ export class Session extends Erasable<Env> {
 					if (this.barred.has(last)) {
 						throw new Error("The rows of now are missing, or the turn has ended");
 					}
-					return metered(this.env, storage, java.binding, call, this.causes.get(last))(request);
+					const turn = this.behind.get(last);
+					// A request that sums up a conversation names no turn, so each open one counts it.
+					const allowed =
+						turn !== undefined ||
+						storage.transactionSync(() =>
+							[...this.active.keys()].every((position) => desk.journal.step(position)),
+						);
+					if (!allowed) {
+						throw new Error("The turn has ended");
+					}
+					try {
+						return await metered(this.env, storage, java.binding, call, turn?.cause)(request);
+					} catch (error) {
+						if (error instanceof PausedError) {
+							// A request that sums up a conversation names no turn. All of them are stopped.
+							for (const position of turn ? [turn.position] : this.active.keys()) {
+								this.paused.add(position);
+							}
+						}
+						throw error;
+					}
 				},
 				{ contextWindow: sizes.context, maxTokens: sizes.maxOutput },
 			);
@@ -963,7 +953,14 @@ export class Session extends Erasable<Env> {
 			return;
 		}
 		this.active.set(turn.position, { turn });
-		const again = (reason: string) => storage.transactionSync(() => journal.again(turn, reason));
+		const again = (reason: string) =>
+			storage.transactionSync(() => {
+				if (this.paused.has(turn.position)) {
+					journal.pause(turn);
+				} else {
+					journal.again(turn, reason);
+				}
+			});
 		try {
 			if (this.closing) {
 				return;
@@ -1000,20 +997,28 @@ export class Session extends Erasable<Env> {
 			// A stop can come while the input is on its way.
 			this.halt();
 			const settled = await submission.wait(cx);
-			if (settled.reason === "turn_limit" && journal.current(turn)) {
-				// Another try would do the same again.
-				storage.transactionSync(() =>
-					journal.finish(turn, { state: "failed", reason: "The turn used too many steps." }),
+			if (settled.status === "done" && java.person === undefined && journal.acted(turn) === true) {
+				// The model did its work and forgot to end the turn. Another try would only cost more.
+				const open = await unsaidNow(
+					{ storage, journal, java },
+					`${turn.position}:${turn.epoch}`,
+					false,
 				);
-				return;
+				if (open.length === 0) {
+					storage.transactionSync(() =>
+						journal.finish(turn, { state: "quiet", reason: "The model ended without a reason" }),
+					);
+					return;
+				}
 			}
-			again("The turn ended without a decision.");
+			again(settled.status === "done" ? undecided : "The turn could not finish.");
 		} catch {
 			if (!this.closing) {
 				again("The turn could not finish.");
 			}
 		} finally {
 			this.active.delete(turn.position);
+			this.paused.delete(turn.position);
 		}
 	}
 	// The next question of a conversation does not wait for the model request of a stopped turn.
@@ -1029,7 +1034,7 @@ export class Session extends Erasable<Env> {
 		await run;
 		await this.ctx.storage.setAlarm(Date.now() + 1);
 	}
-	// Erases by age, whether the session is open, closed or a converted history. Nothing else
+	// Erases by age, whether the session is open or closed. Nothing else
 	// does it: PostgreSQL holds no copy of these messages.
 	private async expire(java: Java) {
 		const { storage } = this.ctx;
@@ -1062,9 +1067,9 @@ export class Session extends Erasable<Env> {
 	// of their own.
 	private async decideRequests(java: Java) {
 		const { journal } = this;
-		const { woken } = journal;
+		const { newestWake } = journal;
 		const closed = this.ctx.storage.kv.get<boolean>("closed") === true;
-		if (java.person !== undefined || closed || woken <= journal.decided) {
+		if (java.person !== undefined || closed || newestWake <= journal.decided) {
 			return;
 		}
 		let open = await java.call("asked", {}, refusals);
@@ -1075,14 +1080,14 @@ export class Session extends Erasable<Env> {
 			open = await java.call("asked", {}, refusals);
 		}
 		// A request that arrives after this has a later wake.
-		journal.decided = woken;
+		journal.decided = newestWake;
 		const { read } = open;
 		if (read === undefined || open.requests.length > 0 || !journal.unread) {
 			return;
 		}
 		this.ctx.storage.transactionSync(() => {
 			// A later wake can hold other news. The next alarm asks again.
-			const turn = journal.woken === woken ? journal.wake() : undefined;
+			const turn = journal.newestWake === newestWake ? journal.wake() : undefined;
 			if (turn) {
 				journal.begin(turn, {
 					messages: [],
@@ -1131,6 +1136,9 @@ export class Session extends Erasable<Env> {
 		return true;
 	}
 	async alarm() {
+		if (await this.erased()) {
+			return;
+		}
 		const { storage } = this.ctx;
 		const { kv } = storage;
 		const { identity } = this;
@@ -1185,14 +1193,24 @@ export class Session extends Erasable<Env> {
 			await this.rest();
 		}
 	}
-	// Java is away. The alarm that is already set tries again, and later when only the retention waits
-	// for it. Java can also refuse, such as while practice review is off. That can last, so what only
-	// arrived waits longer too.
 	private async later(error: unknown) {
 		const { journal } = this;
-		const open = journal.pending().length > 0 || journal.owed().length > 0;
-		if (!this.working || (error instanceof RefusedError && !open)) {
-			await this.ctx.storage.setAlarm(Date.now() + 900_000);
+		const { storage } = this.ctx;
+		const answered = error instanceof RefusedError;
+		if (answered) {
+			// The same call has the same answer now, so nobody waits for it.
+			console.error(`The server refused a call that every turn needs: ${error.reason}`);
+			storage.transactionSync(() => {
+				for (const turn of journal.pending()) {
+					journal.finish(turn, { state: "failed", reason: "Hephaestus cannot answer here now." });
+				}
+			});
+			this.halt();
+		}
+		// Java is away. The alarm that is already set tries again, and later when only the
+		// retention waits for it.
+		if (answered || !this.working) {
+			await storage.setAlarm(Date.now() + 900_000);
 		}
 	}
 	// Between turns, reads which model Java binds now.

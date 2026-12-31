@@ -160,6 +160,9 @@ export class Run extends Erasable<Env> {
 	}
 	/** The time limit. The run still answers with its end, and everything else goes, whatever Java said. */
 	override async alarm() {
+		if (await this.erased()) {
+			return;
+		}
 		const { storage } = this.ctx;
 		const instance = this.ctx.id.name;
 		const due = await this.ctx.blockConcurrencyWhile(async () => {

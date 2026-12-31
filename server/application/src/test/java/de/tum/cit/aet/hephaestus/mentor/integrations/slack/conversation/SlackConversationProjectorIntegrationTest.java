@@ -269,6 +269,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         new StaticListableBeanFactory(Map.of("deletion", deletion))
                                 .getBeanProvider(SlackReplyDeletion.class),
                         beans.getBeanProvider(SlackMessageService.class),
+                        beans.getBeanProvider(SlackNoticeActions.class),
                         context.getBean(MessageTeams.class),
                         context.getBean(ErasureReplyRecord.class),
                         new SimpleMeterRegistry()),

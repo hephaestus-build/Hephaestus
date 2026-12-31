@@ -6,18 +6,17 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.MonitoredRepositoryRow;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -56,8 +55,7 @@ public class ScmPlaces implements PlaceReader {
     private final WorkspaceMirror mirror;
     private final ScmReferences references;
     private final RepositoryReadAccess access;
-    private final RepositoryRepository repositories;
-    private final RepositoryToMonitorRepository monitors;
+    private final RepositoryMonitors monitors;
     private final TeamRepository teams;
     private final WorkspaceTeamSettingsService settings;
     private final WorkspaceAccessService authorization;
@@ -218,46 +216,65 @@ public class ScmPlaces implements PlaceReader {
             Map<Long, Map<String, Node>> byPath) {
         var readable = access.features(workspaceId, accountId);
         if (readable.isEmpty()) return;
-        var states = monitors.findByWorkspaceId(workspaceId).stream()
-                .collect(Collectors.toMap(RepositoryToMonitor::getId, Function.identity()));
-        repositories.findMonitoredRepositories(workspaceId).stream()
-                .filter(row ->
-                        readable.containsKey(new RepositoryReadAccess.Source(row.getConnectionId(), row.getId())))
-                .sorted(Comparator.comparing(MonitoredRepositoryRow::getNameWithOwner)
-                        .thenComparingLong(MonitoredRepositoryRow::getMonitorId))
+        var states = monitors.ofWorkspace(workspaceId).stream()
+                .collect(Collectors.toMap(RepositoryMonitor::id, Function.identity()));
+        monitors.repositories(workspaceId).stream()
+                .filter(row -> readable.containsKey(new RepositoryReadAccess.Source(row.connectionId(), row.id())))
+                .sorted(Comparator.comparing(MonitoredRepository::path)
+                        .thenComparingLong(MonitoredRepository::monitorId))
                 .forEach(row -> {
-                    var source =
-                            page.onConnection(row.getConnectionId()).sources().get(row.getProviderId());
+                    var source = page.onConnection(row.connectionId()).sources().get(row.providerId());
                     if (source == null) return;
-                    var full = row.getNameWithOwner();
+                    var full = row.path();
                     var node = nodes.computeIfAbsent(
-                            PlaceReader.key(source.kind(), REPOSITORY, row.getId()),
+                            PlaceReader.key(source.kind(), REPOSITORY, row.id()),
                             key -> new Node(
                                     source,
                                     key,
                                     source.manifest().placeCodes().repository(),
                                     ScmItemEvents.REPOSITORY.value(),
-                                    Long.toString(row.getId()),
+                                    Long.toString(row.id()),
                                     full.substring(full.lastIndexOf('/') + 1),
                                     full,
                                     source.pageUrl(full)));
                     node.connections.add(source.origin());
                     node.shown = true;
-                    node.coverage.add(coverage(states.get(row.getMonitorId())));
-                    var parent = byPath.getOrDefault(row.getProviderId(), Map.of())
+                    node.coverage.add(coverage(states.get(row.monitorId())));
+                    var parent = byPath.getOrDefault(row.providerId(), Map.of())
                             .get(path(full.substring(0, Math.max(0, full.lastIndexOf('/')))));
                     node.parent = parent == null ? null : parent.key;
                 });
     }
 
-    private static Coverage coverage(@Nullable RepositoryToMonitor monitor) {
+    /**
+     * Whether the older work of every repository that the reader may read in this tool is imported. Such a repository
+     * covers every period, also one before its first work.
+     */
+    public boolean imported(IntegrationKind tool, long workspaceId, long accountId) {
+        var readable = access.features(workspaceId, accountId);
+        if (readable.isEmpty()) return true;
+        var page = references.page(workspaceId);
+        var imported = monitors.ofWorkspace(workspaceId).stream()
+                .filter(RepositoryMonitor::historyRead)
+                .map(RepositoryMonitor::id)
+                .collect(Collectors.toSet());
+        return monitors.repositories(workspaceId).stream()
+                .filter(row -> readable.containsKey(new RepositoryReadAccess.Source(row.connectionId(), row.id())))
+                .filter(row -> {
+                    var source = page.onConnection(row.connectionId()).sources().get(row.providerId());
+                    return source != null && source.kind().equals(tool);
+                })
+                .allMatch(row -> imported.contains(row.monitorId()));
+    }
+
+    private static Coverage coverage(@Nullable RepositoryMonitor monitor) {
         if (monitor == null) return new Coverage(null, null, false, null);
-        var issues = monitor.getIssuesSyncedAt();
-        var reviews = monitor.getPullRequestsSyncedAt();
+        var issues = monitor.issuesReadAt();
+        var reviews = monitor.changesReadAt();
         return new Coverage(
                 null,
                 issues == null || reviews == null ? null : issues.isBefore(reviews) ? issues : reviews,
-                monitor.isBackfillComplete() && monitor.getUnavailableSince() == null,
+                monitor.historyRead() && monitor.unavailableSince() == null,
                 null);
     }
 
@@ -394,7 +411,7 @@ public class ScmPlaces implements PlaceReader {
                     .map(RepositoryReadAccess.Source::repositoryId)
                     .toArray(Long[]::new);
             if (issues.length == 0 && changes.length == 0) continue;
-            for (var row : places.actors(workspaceId, entry.getKey(), issues, changes)) {
+            for (var row : places.actors(workspaceId, issues, changes)) {
                 if (!hidden.contains(row.getUserId()) && connection.sources().containsKey(row.getProviderId()))
                     result.computeIfAbsent(row.getUserId(), ignored -> person(row, connection));
             }

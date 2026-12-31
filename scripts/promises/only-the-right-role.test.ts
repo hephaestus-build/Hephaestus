@@ -15,16 +15,22 @@ const MEMBER_MAY = [
 	`DELETE ${HERE}/conversation`,
 	`DELETE ${HERE}/conversation/entries/{entryId}`,
 	`DELETE ${HERE}/conversation/entries/{entryId}/vote`,
+	`DELETE ${HERE}/mentor/notes/{id}`,
 	`DELETE ${HERE}/mentoring-plans/{planId}/contact`,
 	`DELETE ${HERE}/practices/feedback/{feedbackId}/response`,
 	`DELETE ${HERE}/slack/me/personal-context`,
 	`PATCH ${HERE}/conversation/turns/{turnId}/status`,
+	`PATCH ${HERE}/conversations/{id}`,
 	`PATCH ${HERE}/slack/me/preferences`,
 	`POST ${HERE}/conversation/turns`,
+	`POST ${HERE}/conversations`,
+	`POST ${HERE}/my-reviews/{review}/runs/{run}/stop`,
+	`POST ${HERE}/my-reviews/{review}/runs/{run}/targets/{target}/again`,
 	`POST ${HERE}/practices/review-requests`,
 	`POST ${HERE}/product-feedback`,
 	`PUT ${HERE}/conversation/entries/{entryId}/vote`,
 	`PUT ${HERE}/conversation/read`,
+	`PUT ${HERE}/mentor/notes/{id}`,
 	`PUT ${HERE}/mentoring-plans/{planId}/milestones/{milestone}`,
 	`PUT ${HERE}/onboarding/me/ai-choice`,
 	`PUT ${HERE}/onboarding/me/dismissal`,
@@ -96,15 +102,17 @@ void test("only the right role may change things", { concurrency: true }, async 
 				const forTheOwner = changes.filter(({ name }) => ONLY_THE_OWNER.includes(name));
 				assert.equal(forTheOwner.length, ONLY_THE_OWNER.length);
 				assert.deepEqual(await notRefused(admin, slug, forTheOwner), []);
-				const promotion = await admin.request("POST", `/workspaces/${slug}/members/assign`, {
-					accountId: await accountOf(member),
-					role: "OWNER",
-				});
+				const promotion = await admin.request(
+					"PUT",
+					`/workspaces/${slug}/people/member.${await accountOf(member)}/membership`,
+					{ role: "OWNER" },
+				);
 				assert.equal(promotion.status, 403, "an admin made somebody an owner");
-				await owner.json("POST", `/workspaces/${slug}/members/assign`, {
-					accountId: await accountOf(admin),
-					role: "MEMBER",
-				});
+				await owner.json(
+					"PUT",
+					`/workspaces/${slug}/people/member.${await accountOf(admin)}/membership`,
+					{ role: "MEMBER" },
+				);
 				const { status } = await admin.request("GET", `/workspaces/${slug}/connections`);
 				assert.equal(status, 403);
 				assert.deepEqual(await notRefused(admin, slug, inTheWorkspace), MEMBER_MAY);

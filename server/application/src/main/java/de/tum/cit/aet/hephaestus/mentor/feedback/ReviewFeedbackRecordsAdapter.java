@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import java.util.List;
@@ -47,6 +48,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
     private final Removals removals;
     private final ReviewProducerPin producers;
     private final FeedbackOutcomes outcomes;
+    private final ReviewSnapshotQuery snapshots;
     private final FeedbackReviews reviews;
     private final ItemPlans plans;
     private final DeclaredActions actions;
@@ -91,12 +93,14 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
         long workspace = end.workspaceId();
         UUID review = end.reviewId();
         if (end.forBoard()) {
-            // The writer of board feedback ends its own record, also when the review did not complete.
-            if (producers.boardPinned(workspace, review)) {
-                var opened =
-                        write(workspace, review, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.OPEN, null);
-                if (opened != null && opened.getChanged())
-                    events.publishEvent(new BoardFeedbackDue(workspace, review, 1));
+            // The work session of the board ends the record, also when the review did not complete. The results of a
+            // board name no person, so its plan has no entry of them.
+            var board = producers.boardPinned(workspace, review)
+                    ? snapshots.audienceFacts(workspace, review).orElse(null)
+                    : null;
+            if (board != null) {
+                write(workspace, review, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.OPEN, null);
+                plans.reviewCompleted(workspace, board.item().itemId(), "board:" + review, "", List.of());
             } else
                 write(
                         workspace,
@@ -126,20 +130,17 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
                     review,
                     ReviewFeedbackAudience.PERSON,
                     person,
-                    end.notWritten().contains(person)
-                            ? SilenceReason.NOT_WRITTEN
-                            : end.notMet().contains(person) ? unwritten(end) : silence(end),
+                    end.notMet().contains(person) ? unwritten(end) : silence(end),
                     open.contains(People.person(person)));
         }
         // Every review of such work waits for its session, also when every practice was met. So a reader of the work
-        // does
-        // not learn from an open record that one was not.
+        // does not learn from an open record that one was not.
         ended(
                 workspace,
                 review,
                 ReviewFeedbackAudience.WORK,
                 null,
-                end.workNotWritten() ? SilenceReason.NOT_WRITTEN : silence(end).onWork(),
+                silence(end).onWork(),
                 item != null && actions.address(workspace, item).isPresent());
         if (item == null) return;
         plans.reviewEnded(workspace, item, FeedbackDecisions.ended(review));
@@ -161,11 +162,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
 
     /** Why a person with a practice that was not met has no text from a producer that writes while the review runs. */
     private static SilenceReason unwritten(End end) {
-        if (end.feedbackUnavailable() != null)
-            return switch (end.feedbackUnavailable()) {
-                case MODEL_UNAVAILABLE -> SilenceReason.MODEL_UNAVAILABLE;
-                case OBSERVATIONS_ONLY -> SilenceReason.OBSERVATIONS_ONLY;
-            };
+        if (end.resultsOnly()) return SilenceReason.OBSERVATIONS_ONLY;
         if (end.stopReason() == ReviewStopReason.COMPOSITION_UNCONFIRMED) return SilenceReason.NOT_WRITTEN;
         if (end.status() == ReviewStatus.COMPLETE) return SilenceReason.NO_FEEDBACK;
         return silence(end);
@@ -191,8 +188,12 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
             case REPLACED -> SilenceReason.NEWER_REVIEW;
             case SOURCES_MOVED -> SilenceReason.WORK_CHANGED;
             // A cancellation and a refusal also stand for causes that only a person may know.
-            case ENGINE_CHANGED, LINKED_WORK_NOT_ACCESSIBLE, CANCELLED, CANCELLED_BY_ADMIN, READINESS_REFUSED ->
-                SilenceReason.NO_FEEDBACK;
+            case ENGINE_CHANGED,
+                    LINKED_WORK_NOT_ACCESSIBLE,
+                    CANCELLED,
+                    CANCELLED_BY_ADMIN,
+                    EMERGENCY_STOP,
+                    READINESS_REFUSED -> SilenceReason.NO_FEEDBACK;
             // A setting, and the data of a person: neither is a failure, and nobody learns here which it was.
             case BOARD_REVIEWS_OFF, STALE_ROLLOUT_REVISION, PERSON_ATTRIBUTION_UNKNOWN, PERSON_DATA_ERASED ->
                 SilenceReason.NO_FEEDBACK;

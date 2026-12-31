@@ -265,6 +265,9 @@ it("says what stopped a step from its failure, or from its last read", () => {
 	expect(blockedBy(sourceRead("discussion", "partial"), true)).toBe(
 		"The discussion could not be read in full.",
 	);
+	expect(blockedBy(sourceRead("commits", "unavailable"), true)).toBe(
+		"The commits could not be read.",
+	);
 	expect(blockedBy(sourceRead("repository", "unavailable"), true)).toBe(
 		"The repository could not be read in full.",
 	);

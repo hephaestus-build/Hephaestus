@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageFeedbackRouter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
@@ -69,10 +68,6 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
     @Autowired
     SqlStatementCounter statements;
 
-    @Autowired
-    FeedbackSupersession supersession;
-
-    // The mocks of FeedbackPreparationReceiptIntegrationTest, so that both share one reviewed context.
     @MockitoBean
     CurrentDeveloperLookup currentDeveloper;
 
@@ -81,9 +76,6 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
 
     @MockitoBean
     ResultVisibilityPolicy resultVisibility;
-
-    @MockitoBean
-    PracticePageFeedbackRouter pageRouter;
 
     @TestBean(methodName = SpiedClock.SYSTEM_TIME)
     Clock clock;
@@ -834,8 +826,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                         .getCreatedAt()
                         .minusSeconds(60))
                 .build());
-        assertThat(supersession.replaceOpen(workspace.getId(), first, replacement))
-                .isTrue();
+        replaceOpen(first, replacement);
         return replacement;
     }
 
@@ -886,10 +877,25 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         assertThat(card.path("problems").isEmpty()).isTrue();
     }
 
+    /** What an earlier release stored when a newer card took the place of an open one. */
+    private void replaceOpen(UUID first, UUID replacement) {
+        assertThat(jdbc.update(
+                        "UPDATE feedback SET replaces_id = ? WHERE workspace_id = ? AND id = ?",
+                        first,
+                        workspace.getId(),
+                        replacement))
+                .isEqualTo(1);
+        new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
+            var replaced =
+                    feedback.lockByIdAndWorkspaceId(first, workspace.getId()).orElseThrow();
+            context.getBean(FeedbackOutcomes.class)
+                    .update(replaced, FeedbackState.REPLACED, null, replaced.getDeliveredAt());
+        });
+    }
+
     /** Nobody answered the card when the replacement came. */
     private void replaceUnanswered(UUID first, UUID replacement) {
-        assertThat(supersession.replaceOpen(workspace.getId(), first, replacement))
-                .isTrue();
+        replaceOpen(first, replacement);
     }
 
     /** The card rests on the review's result, so the page has evidence to show it with. */
@@ -970,7 +976,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
 
     private long otherItem() {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,?)"
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.pull_request','GITHUB',?,?)"
                         + " RETURNING id",
                 Long.class,
                 workspace.getId(),

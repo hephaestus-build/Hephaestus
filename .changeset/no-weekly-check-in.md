@@ -2,7 +2,7 @@
 "hephaestus": minor
 ---
 
-Our work no longer offers weekly check-ins. You can still get your saved check-ins through a data access request. **Forget goal** deletes the ones linked to that goal. Earlier weekly digests stay in your conversation as messages with their dates. The list of feedback in each digest is gone. A recap that Hephaestus wrote stays in the conversation. Hephaestus does not use the digest date line in later answers.
+Our work no longer offers weekly check-ins. The upgrade deletes the check-ins that you saved. Earlier weekly digests stay in your conversation as messages with their dates. The list of feedback in each digest is gone. A recap that Hephaestus wrote stays in the conversation. Hephaestus does not use the digest date line in later answers.
 
 If you prepared a download that contains a weekly digest, request a new download after the upgrade.
 

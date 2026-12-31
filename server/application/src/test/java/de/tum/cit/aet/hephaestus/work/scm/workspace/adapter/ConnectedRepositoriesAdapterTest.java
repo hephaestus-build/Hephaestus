@@ -12,18 +12,16 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery.MonitoredRepository;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -38,19 +36,13 @@ import org.mockito.Mock;
 /** The instance's filter decides about an event. {@code RepositoryAvailabilityIntegrationTest} reads the stored rows. */
 class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
     @Mock
-    private RepositoryMonitorSources sources;
-
-    @Mock
-    private RepositoryMonitorQuery monitors;
+    private RepositoryMonitors monitors;
 
     @Mock
     private WorkspaceSummaryQuery workspaces;
 
     @Mock
     private WorkspaceSyncStates states;
-
-    @Mock
-    private RepositoryMonitorCommands commands;
 
     @BeforeEach
     void setUp() {
@@ -78,9 +70,9 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheOrderOfTheReachableRepositories() {
-        when(monitors.available(7L, 70L))
-                .thenReturn(List.of(new MonitoredRepository("acme/app", 9L), new MonitoredRepository("acme/docs", 1L)));
+    void shouldNameOnlyTheReachableRepositoriesInTheirOrder() {
+        when(monitors.ofSource(7L, 70L))
+                .thenReturn(List.of(monitor(9L, null), monitor(5L, Instant.EPOCH), monitor(1L, null)));
 
         assertThat(repositories(Set.of(), Set.of()).reachableIds(7L, 70L)).containsExactly(9L, 1L);
     }
@@ -92,9 +84,9 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
         doAnswer(call -> stored.add(List.of(call.getArguments()))).when(states).select(anyLong(), anyLong(), any());
         when(workspaces.findStateForUpdate(anyLong()))
                 .thenAnswer(call -> Optional.of(new WorkspaceState(call.getArgument(0), "team", "ACTIVE", true)));
-        when(commands.add(anyLong(), anyLong(), anyString(), anyLong())).thenAnswer(call -> {
+        when(monitors.add(anyLong(), anyLong(), anyString(), anyLong())).thenAnswer(call -> {
             stored.add(List.of(call.getArguments()));
-            return new RepositoryToMonitor();
+            return monitor(5L, null);
         });
         var repositories = repositories(Set.of(), Set.of());
 
@@ -117,14 +109,17 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
         var filter = new FilterProperties(organizations, names);
         var properties = new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, filter);
         return new ConnectedRepositoriesAdapter(
-                sources,
                 monitors,
                 new WorkspaceScopeFilter(properties, new ConfiguredOrganizationFilter(properties), List.of()),
                 mock(),
                 mock(),
                 workspaces,
-                states,
-                commands);
+                states);
+    }
+
+    private static RepositoryMonitor monitor(long nativeId, @Nullable Instant unavailableSince) {
+        return new RepositoryMonitor(
+                nativeId, 7L, 70L, nativeId, "acme/app", List.of(), null, null, unavailableSince, false, false);
     }
 
     private static Set<String> only(@Nullable String name) {

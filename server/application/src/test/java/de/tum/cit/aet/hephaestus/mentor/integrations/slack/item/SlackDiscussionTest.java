@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackDependenc
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRows;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
@@ -35,6 +36,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.springframework.transaction.support.TransactionOperations;
@@ -48,21 +51,25 @@ class SlackDiscussionTest extends BaseUnitTest {
     private final SlackThreadRepository threads = mock();
     private final SlackThreadRepository.SettledCandidateRow thread = mock();
     private final SlackMessageRepository messages = mock();
+    private final SlackThreadRows rows = mock();
     private final SlackThreadProjector projector = mock();
     private final ThreadItemSource source = mock();
     private final GitProviderRegistry providers = mock();
     private final ObjectMapper json = new ObjectMapper();
+    private final ShownAuthors authors = mock();
     private final SlackDiscussion discussion = new SlackDiscussion(
             live,
             teams,
             threads,
             messages,
+            rows,
             source,
             projector,
             providers,
             json,
             Clock.fixed(Instant.ofEpochSecond(1790000010), ZoneOffset.UTC),
-            TransactionOperations.withoutTransaction());
+            TransactionOperations.withoutTransaction(),
+            authors);
     private final WorkspaceConnectionRef connection = new WorkspaceConnectionRef(IntegrationKind.SLACK, 7, "T1", 21);
     private final ItemRef item = new ItemRef(7, 41, ThreadEvents.THREAD, 19L, null, 21L, "SLACK");
     private final SourceOperations.Access access = new SourceOperations.Access(7, 55, "mentor", "1", 1, "PERSONAL");
@@ -127,25 +134,33 @@ class SlackDiscussionTest extends BaseUnitTest {
     @Test
     void shouldRecheckParticipationAndTheChannelAfterLookingUpMutableDetails() {
         allow(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-        var payload = json.createObjectNode().put("truncated", false);
-        var turns = payload.putArray("messages");
-        for (int i = 1; i <= 51; i++)
-            turns.addObject()
-                    .put("ts", String.format(Locale.ROOT, "1790000000.%06d", i))
-                    .put("author", "U1")
-                    .put("text", "turn");
-        when(projector.threadPayload(7, "T1", "C1", ROOT)).thenReturn(payload);
         var details =
                 new SlackMessageDetails(Map.of("eyes", 3), Map.of("F1", new SlackMessageDetails.File("pdf", 19, null)));
-        var row = mock(SlackMessageRepository.DetailsRow.class);
-        when(row.getStamp()).thenReturn(ROOT);
-        when(row.getDetails()).thenReturn(json.writeValueAsString(details));
-        when(messages.details(7, 21, "T1", "C1", ROOT)).thenReturn(List.of(row));
+        var newest = IntStream.iterate(200, stamp -> stamp > 149, stamp -> stamp - 1)
+                .mapToObj(stamp -> turn(String.format(Locale.ROOT, "1790000000.%06d", stamp), null))
+                .toList();
+        var opening = turn(ROOT, json.writeValueAsString(details));
+        when(rows.messages(
+                        ArgumentMatchers.eq(7L),
+                        ArgumentMatchers.eq(21L),
+                        ArgumentMatchers.eq("T1"),
+                        ArgumentMatchers.eq("C1"),
+                        ArgumentMatchers.eq(ROOT),
+                        ArgumentMatchers.eq(ROOT),
+                        ArgumentMatchers.any(),
+                        ArgumentMatchers.eq(51)))
+                .thenReturn(newest);
+        when(rows.messages(7, 21, "T1", "C1", ROOT, ROOT, REPLY, 1)).thenReturn(List.of(opening));
+        when(messages.fitsEvidenceWindow(7, "T1", "C1", ROOT)).thenReturn(false);
         when(live.confirm(ArgumentMatchers.any(), ArgumentMatchers.eq("C1"), ArgumentMatchers.any()))
                 .thenReturn(Map.of(ROOT, details));
         var page = discussion.current(7, 55, item).orElseThrow();
-        assertThat(page.messages()).hasSize(50);
+        assertThat(page.messages()).hasSize(51);
+        assertThat(page.messages().getLast().ts()).isEqualTo("1790000000.000200");
         assertThat(page.partial()).isTrue();
+        var part = discussion.part(55, item, null).orElseThrow();
+        assertThat(part.earlier()).isEqualTo("1790000000.000151");
+        assertThat(part.discussion().partial()).isFalse();
         var facts = page.messages().getFirst().details();
         assertThat(facts).isNotNull();
         assertThat(facts.reactions()).containsEntry("eyes", 3);
@@ -156,6 +171,15 @@ class SlackDiscussionTest extends BaseUnitTest {
                 .thenReturn(Optional.of((account, team, channel) -> true))
                 .thenReturn(Optional.empty());
         assertThat(discussion.current(7, 55, item)).isEmpty();
+    }
+
+    private static SlackThreadRows.Message turn(String stamp, @Nullable String details) {
+        var message = mock(SlackThreadRows.Message.class);
+        when(message.getStamp()).thenReturn(stamp);
+        when(message.getAuthor()).thenReturn("U1");
+        when(message.getText()).thenReturn("turn");
+        when(message.getDetails()).thenReturn(details);
+        return message;
     }
 
     private void allow() {
@@ -180,9 +204,12 @@ class SlackDiscussionTest extends BaseUnitTest {
 
     @Test
     void shouldRequirePersonalAuthorityBeforeCallingSlack() {
-        assertThat(discussion.authorize(new SourceOperations.Access(7, 55, "review", "1", 1, "OPERATIONAL"), item, "v"))
+        assertThat(discussion.authorize(new SourceOperations.Access(7, 0, "review", "1", 1, "OPERATIONAL"), item, "v"))
                 .isEmpty();
         assertThat(discussion.authorize(new SourceOperations.Access(7, 0, "review", "1", 1, "PERSONAL"), item, "v"))
+                .isEmpty();
+        assertThat(discussion.authorize(
+                        new SourceOperations.Access(7, 55, "calibration", "1", 1, "PERSONAL"), item, "v"))
                 .isEmpty();
         verifyNoInteractions(live, messages, projector);
     }
@@ -203,6 +230,17 @@ class SlackDiscussionTest extends BaseUnitTest {
         var version =
                 ThreadEvents.version(json.writeValueAsBytes(payload), REPLY).value();
         var first = discussion.authorize(access, item, version).orElseThrow();
+        var saved = new SourceOperations.Access(7, 55, "calibration", "1", 1, "OPERATIONAL");
+        assertThat(discussion.authorize(saved, item, version)).isEmpty();
+        when(source.permits(item, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).thenReturn(true);
+        assertThat(discussion.authorize(saved, item, version).orElseThrow().dependencies())
+                .isEqualTo(first.dependencies());
+        // A trial on the live thread reads it as the admin who started it.
+        when(source.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(true);
+        var trial = new SourceOperations.Access(7, 55, "run", "1", 1, "OPERATIONAL");
+        assertThat(discussion.authorize(trial, item, version).orElseThrow().dependencies())
+                .isEqualTo(first.dependencies());
+        var standing = discussion.standing(saved, item).orElseThrow();
         assertThat(first.dependencies())
                 .contains(
                         SlackDependencies.message(7, "T1", "C1", REPLY),
@@ -213,10 +251,14 @@ class SlackDiscussionTest extends BaseUnitTest {
         when(thread.getIngestAfter()).thenReturn(Instant.ofEpochSecond(2));
         assertThat(discussion.authorize(access, item, version).orElseThrow().dependencies())
                 .isNotEqualTo(first.dependencies());
+        var renewed = discussion.standing(saved, item).orElseThrow();
+        assertThat(renewed.key()).isNotEqualTo(standing.key());
         message.put("text", "changed");
         assertThat(discussion.authorize(access, item, version)).isEmpty();
+        assertThat(discussion.standing(saved, item)).contains(renewed);
         when(live.check(7, 55, 19)).thenReturn(Optional.empty());
         assertThat(discussion.authorize(access, item, version)).isEmpty();
+        assertThat(discussion.standing(saved, item)).isEmpty();
     }
 
     @Test

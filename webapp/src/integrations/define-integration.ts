@@ -12,7 +12,7 @@ import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
 import type { WorkListItem, WorkPerson } from "./items/work-list-item";
 import type { NativeProps } from "./native";
-import type { PeopleAdapter } from "./places/people";
+import type { PeopleAdapter } from "./people/structure";
 
 export type Prefix = "GH" | "GL" | "SL" | "FG";
 export type PieceId = `${Prefix}-${number}`;
@@ -111,7 +111,7 @@ export interface NativeDetail {
 /** An item as its tool's own read answers it: the part that all tools share, and the tool's content. */
 export interface OwnItem extends WorkItemPage {
 	history: SourceOccurrence[];
-	omitted?: number;
+	earlier?: boolean;
 	detail: (level: 2 | 3) => NativeDetail;
 	partLabel?: (anchor: string) => string | null;
 }
@@ -128,8 +128,13 @@ export type OwnItemRead = (
 /** What the page of one tool under Work lists. A tool without one has the list that all tools share. */
 export type WorkPage = "documents";
 
+/** A filter of Work by a noun of one tool, as an address names it. */
+export type WorkFilter = "repository" | "project";
+
 export interface LibraryAdapter extends Tool {
 	workPage?: WorkPage;
+	/** The filters that Work offers while this is its one tool, in their order. */
+	workFilters?: readonly WorkFilter[];
 	item?: OwnItemRead;
 	partLabel?: (anchor: string, response: GetWorkItemResponse) => string | null;
 	activityMeasures?: readonly ActivityMeasure[];

@@ -3,28 +3,38 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.mentor.together.OnWork;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Answer;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Look;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -39,13 +49,16 @@ class WorkCallbacksTest {
     private final AnotherLook reviews = mock(AnotherLook.class);
     private final WorkspaceLocks workspaces = mock(WorkspaceLocks.class);
     private final OnWork work = mock(OnWork.class);
+    private final SessionModel models = mock(SessionModel.class);
+    private final BoardFeedbackDesk boards = mock(BoardFeedbackDesk.class);
     private final WorkCallbacks callbacks = new WorkCallbacks(
             members,
             workspaces,
             Clock.systemUTC(),
-            mock(SessionModel.class),
+            models,
             mock(SessionCalls.class),
             reviews,
+            boards,
             work,
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
@@ -76,6 +89,46 @@ class WorkCallbacksTest {
                 .isEqualTo(json.readTree("{\"review\":\"" + review + "\"}"));
         assertThat(review("42", "\"cause\":{\"source\":\"event\",\"id\":\"event-1\"}"))
                 .isEqualTo(json.readTree("{\"refused\":\"Not now.\"}"));
+    }
+
+    /** The words of a board are the words of the person who asked, so that person's choice of a model applies. */
+    @Test
+    void shouldServeTheSessionOfABoardForThePersonWhoAskedForItsReview() {
+        when(boards.requester(11, 42)).thenReturn(Optional.of(new BoardReviewRequesters.Requester(9L, true)));
+
+        callbacks.pay(SESSION, "reserve", _ -> json.createObjectNode());
+
+        verify(members)
+                .mayServeHeld(argThat(work ->
+                        work.audience().equals(new Members.Board(9)) && work.use() == ServingUse.STARTED_REVIEW));
+        verify(models).route(11, RunModelUse.PRACTICE_REVIEW, 9L, EnumSet.allOf(DataHandlingTier.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            value = {"NULL, false", "9, false"},
+            nullValues = "NULL")
+    void shouldServeNoBoardWhosePersonIsGone(@Nullable Long account, boolean current) {
+        when(boards.requester(11, 42)).thenReturn(Optional.of(new BoardReviewRequesters.Requester(account, current)));
+
+        assertThatThrownBy(() -> callbacks.pay(SESSION, "reserve", _ -> json.createObjectNode()))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(models);
+    }
+
+    @Test
+    void shouldAnswerForAPausedWorkspaceAndFailOnlyWhileARightChanges() {
+        Function<ModelRoute, JsonNode> unpaid = route -> {
+            throw new AssertionError("no payment");
+        };
+        for (var paused : List.of(WaitReason.PAUSED, WaitReason.CLOSING)) {
+            when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Wait(paused));
+            assertThatThrownBy(() -> callbacks.pay(SESSION, "reserve", unpaid))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("paused");
+        }
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Wait(WaitReason.BUSY));
+        assertThatThrownBy(() -> callbacks.pay(SESSION, "reserve", unpaid)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

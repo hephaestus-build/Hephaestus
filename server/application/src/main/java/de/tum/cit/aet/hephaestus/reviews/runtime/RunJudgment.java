@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
@@ -42,14 +43,20 @@ record RunJudgment(
         AccountIdentityQuery accounts,
         RunSections sections,
         CapturedTextProbe captured) {
-    boolean covered(ReviewAssignmentSnapshot assignment, JsonNode body) {
+    /**
+     * The sections that the practice needs and that no step read to their end. This holds for each workflow, also one
+     * written for the practice: a practice that does not need a section says so in its own definition.
+     */
+    List<String> unread(ReviewAssignmentSnapshot assignment, JsonNode body) {
         var complete = body.path("coverage")
                 .valueStream()
                 .flatMap(c -> c.path("receipts").valueStream())
                 .filter(r -> r.path("status").asString("").equals("complete") && !r.has("cursor"))
                 .map(r -> r.path("scope").asString(""))
+                .collect(Collectors.toSet());
+        return sections.required(assignment.practice()).stream()
+                .filter(section -> !complete.contains(section))
                 .toList();
-        return complete.containsAll(sections.required(assignment.practice()));
     }
 
     private static String readerText(JsonNode node, String key) {
@@ -79,7 +86,7 @@ record RunJudgment(
                                 : section;
                 var kinds = assignment.practice().reads().stream()
                         .map(PinnedPractice.Read::source)
-                        .filter(kind -> sections.of(kind).equals(section))
+                        .filter(kind -> sections.holds(kind, section))
                         .distinct()
                         .toList();
                 search = new SearchWarrant(kinds, expected, boundary, null);

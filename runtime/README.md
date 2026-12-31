@@ -30,5 +30,3 @@ The engine checks the model digest against the grant before dispatch.
 If the engine reports `UNCERTAIN`, keep the reservation. Check the provider receipt for that attempt before reconciliation.
 A repeated dispatch cannot authorize a second purchase.
 If it reports `MODEL_UNBOUND`, check the workspace prefix, binding ID and upstream model against the Java configuration.
-
-For the offline converter, see [Convert stored workflows](../docs/admin/upgrade.mdx#convert-stored-workflows).

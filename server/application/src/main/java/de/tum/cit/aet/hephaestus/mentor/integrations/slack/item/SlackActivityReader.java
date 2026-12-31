@@ -157,7 +157,7 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
         if (entry == null || !entry.item().equals(item)) return Optional.empty();
         int total = entry.counts().values().stream().mapToInt(Integer::intValue).sum();
         return Optional.of(
-                new Detail(entry.occurrences(), total - entry.occurrences().size(), null, null, null));
+                new Detail(entry.occurrences(), total > entry.occurrences().size(), null, null, null));
     }
 
     private Map<Long, Entry> admitted(

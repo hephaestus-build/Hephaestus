@@ -11,7 +11,7 @@ import { readRetry } from "@/lib/panel-state";
 import type { Route as RootRoute } from "@/routes/__root";
 
 import { adminGetSilentModeOptions } from "@/api/@tanstack/react-query.gen";
-import { SilentModeBanner } from "@/areas/delivery/admin/instance/SilentModeBanner";
+import { SilentModeBanner } from "@/areas/actions/admin/instance/SilentModeBanner";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useAuth } from "@/runtime/auth/AuthContext";

@@ -64,6 +64,7 @@ class SessionCallsTest {
                     workspaces,
                     new SessionTurns(meters)),
             looks,
+            mock(BoardFeedbackDesk.class),
             mock(OnWork.class),
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
@@ -114,6 +115,17 @@ class SessionCallsTest {
                         .mapToDouble(counter -> counter.count())
                         .sum())
                 .isEqualTo(1);
+    }
+
+    @Test
+    void shouldTellThePlanWhyNothingWasDecidedOnlyWhenTheSessionDoesNotTryAgain() {
+        work.invoke(WORK, "ended", json.readTree("{\"end\":\"failed\"}"));
+        verify(together, never()).unfinished(anyLong(), any(), any(), any());
+
+        work.invoke(WORK, "ended", json.readTree("""
+                {"end":"limited","unfinished":{"reason":"The turn took too long.","items":["5"]}}
+                """));
+        verify(together).unfinished(11, "work:5", "The turn took too long.", List.of("5"));
     }
 
     @Test

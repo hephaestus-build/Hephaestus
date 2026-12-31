@@ -176,14 +176,6 @@ UPDATE comment_placement SET state='WITHHELD',stop_reason=NULL,last_error=NULL
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-UPDATE comment_placement SET state='PLANNED',last_error=NULL WHERE workspace_id=:workspaceId AND owner_id=:ownerId
-          AND state='FAILED' AND external_ref IS NULL AND posted_at IS NULL AND NOT (copy_id=ANY(CAST(:removed AS uuid[])))
-          AND write_started_at IS NULL
-""", nativeQuery = true)
-    int retryNotWritten(long workspaceId, UUID ownerId, UUID[] removed);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
 UPDATE comment_placement SET last_error=NULL,
           stop_reason=CASE WHEN state IN ('POSTED','RETRACTED') THEN NULL ELSE stop_reason END
         WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND copy_id IN (:copyIds)

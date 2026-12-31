@@ -78,14 +78,17 @@ public class SlackChannelMessageHandler extends MentorEventHandling<JsonNode> {
                     attempt);
             return;
         }
-        if (event.has("bot_id")) {
+        // A pure upload with no comment carries no analyzable text.
+        if (event.has("bot_id")
+                || (!subtype.isEmpty() && !CONTENT_BEARING_SUBTYPES.contains(subtype))
+                || ("file_share".equals(subtype)
+                        && event.path("text").asString("").isBlank())) {
+            ingestService.refuseReply(
+                    teamId,
+                    channelId,
+                    event.path("ts").asString(""),
+                    event.path("thread_ts").asString(null));
             return;
-        }
-        if (!subtype.isEmpty() && !CONTENT_BEARING_SUBTYPES.contains(subtype)) {
-            return;
-        }
-        if ("file_share".equals(subtype) && event.path("text").asString("").isBlank()) {
-            return; // a pure upload with no comment carries no analyzable text
         }
         ingestService.ingestChannelMessage(
                 teamId,

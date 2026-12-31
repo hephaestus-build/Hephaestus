@@ -16,7 +16,8 @@ export interface CopiedList {
 	cut: boolean;
 }
 
-export const WORK_COPY_SIZE = 50;
+/** The most items that one copy lists. */
+export const WORK_COPY_LIMIT = 1000;
 
 /** "12 items", as the copy, its button and its confirmation count the pieces of work. */
 export function copyCount({ count, cut }: Pick<CopiedList, "count" | "cut">) {
@@ -46,7 +47,7 @@ const escapeHtml = (text: string): string =>
 	text.replaceAll(/[&<>"']/gu, (char) => HTML_ENTITIES[char] ?? char);
 
 /**
- * The work of a page of the list, one line for each item in the order of the server: its name with
+ * The work of a list, one line for each item in the order of the server: its name with
  * a link, its author where the work is of several people, and the day of its last activity.
  */
 export function workCopy(

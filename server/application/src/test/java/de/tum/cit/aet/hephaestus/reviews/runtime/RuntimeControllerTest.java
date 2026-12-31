@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.TextCallbacks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.spi.BoardTextRun;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -31,11 +30,10 @@ class RuntimeControllerTest {
     private final ReviewOperations operations = mock(ReviewOperations.class);
     private final SessionCallbacks mentor = mock(SessionCallbacks.class);
     private final TextCallbacks texts = mock(TextCallbacks.class);
-    private final TextCallbacks board = mock(TextCallbacks.class);
     private final RuntimeController controller = new RuntimeController(
             operations,
             new SessionOperations(List.of(mentor), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class)),
-            new TextOperations(texts, workspace -> ownTexts(workspace)));
+            new TextOperations(texts));
     private final UUID run = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     private MockHttpServletRequest request(String workspace, String owner, String generation) {
@@ -151,10 +149,8 @@ class RuntimeControllerTest {
         return request;
     }
 
-    private static final String ASKED = "a".repeat(64);
-
     private static final String END = """
-            {"run":"draft:1","position":1,"kind":"text","asked":"%s","state":"finished","text":"An answer"}""".formatted(ASKED);
+            {"run":"draft:1","position":1,"kind":"text","state":"finished","text":"An answer"}""";
 
     @Test
     void shouldTakeTheScopeOfTheInstanceOnlyFromATextRunOfTheSystem() throws IOException {
@@ -178,7 +174,7 @@ class RuntimeControllerTest {
         var accepted =
                 controller.invoke("record", instance("run:draft:1", "system", "OPERATIONAL", "1", "record", END));
         assertThat(accepted.at("/value/position").intValue()).isEqualTo(1);
-        verify(texts).ended("draft:1", ASKED, "An answer", null);
+        verify(texts).ended("draft:1", "An answer", null);
     }
 
     @Test
@@ -187,58 +183,10 @@ class RuntimeControllerTest {
             controller.invoke(
                     "record",
                     instance("run:draft:1", "system", "OPERATIONAL", "1", "record", END.replace("An answer", text)));
-        verify(texts, times(2)).ended("draft:1", ASKED, null, "INVALID_ANSWER");
-        controller.invoke(
-                "record", instance("run:draft:1", "system", "OPERATIONAL", "1", "record", """
-                {"run":"draft:1","position":1,"kind":"text","asked":"%s","state":"failed","reason":"TIME_LIMIT"}""".formatted(ASKED)));
-        verify(texts).ended("draft:1", ASKED, null, "TIME_LIMIT");
-    }
-
-    /** The workspace of the headers, never a value of the body, chooses the owner of the run. */
-    @Test
-    void shouldGiveABoardTextOnlyToItsOwnWorkspace() throws IOException {
-        var text = new BoardTextRun(run, 1).id();
-        for (var refused : List.of(
-                board("8", text, "system", "OPERATIONAL", "7"),
-                board("7", text, "account:4", "OPERATIONAL", "7"),
-                board("7", text, "system", "BOARD", "7"),
-                board("7", new BoardTextRun(run, 2).id(), "system", "OPERATIONAL", "7", text)))
-            assertThat(controller.invoke("record", refused).path("reason").asString(""))
-                    .isEqualTo("denied");
-        verifyNoInteractions(texts, board, operations);
-
-        assertThat(controller
-                        .invoke("record", board("7", text, "system", "OPERATIONAL", "7"))
-                        .at("/value/position")
-                        .intValue())
-                .isEqualTo(1);
-        verify(board).ended(text, ASKED, "An answer", null);
-        verifyNoInteractions(texts, operations);
-    }
-
-    private TextCallbacks ownTexts(long workspace) {
-        assertThat(workspace).isEqualTo(7);
-        return board;
-    }
-
-    private MockHttpServletRequest board(
-            String header, String run, String principal, String audience, String workspace) {
-        return board(header, run, principal, audience, workspace, run);
-    }
-
-    private MockHttpServletRequest board(
-            String header, String run, String principal, String audience, String workspace, String recorded) {
-        var request = new MockHttpServletRequest();
-        request.addHeader("X-Runtime-Workspace", header);
-        request.addHeader("X-Runtime-Owner", "run:" + run);
-        request.addHeader("X-Runtime-Principal", principal);
-        request.addHeader("X-Runtime-Audience", audience);
-        request.addHeader("X-Runtime-Generation", "1");
-        request.setContent(
-                """
-                {"op":"record","key":"1","workspace":"%s","body":%s}
-                """.formatted(workspace, END.replace("draft:1", recorded)).getBytes(StandardCharsets.UTF_8));
-        return request;
+        verify(texts, times(2)).ended("draft:1", null, "INVALID_ANSWER");
+        controller.invoke("record", instance("run:draft:1", "system", "OPERATIONAL", "1", "record", """
+                {"run":"draft:1","position":1,"kind":"text","state":"failed","reason":"TIME_LIMIT"}"""));
+        verify(texts).ended("draft:1", null, "TIME_LIMIT");
     }
 
     @Test

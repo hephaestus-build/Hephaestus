@@ -48,15 +48,6 @@ async function insert(text: string, values: readonly unknown[]): Promise<string>
 	return String(row?.id);
 }
 
-/** A check-in saved before the weekly schedule was retired. It still goes with the account. */
-export async function savedCheckIn(person: Person): Promise<void> {
-	await query(
-		`INSERT INTO mentor_check_in (id, account_id, goal_id, request_id, weekday, local_time, time_zone, state, revision, created_at, updated_at)
-        VALUES (gen_random_uuid(), $1, (SELECT goal_id FROM personal_goal WHERE account_id = $1), gen_random_uuid(), 'MONDAY', '09:00', 'Europe/Berlin', 'ACTIVE', 1, now(), now())`,
-		[await accountOf(person)],
-	);
-}
-
 /** The person now works in the workspace. */
 export async function join(
 	workspace: Pick<TeamWorkspace, "id">,
@@ -138,6 +129,8 @@ export interface TeamWorkspace {
 	slug: string;
 	connectionId: string;
 	repositoryId: string;
+	/** The id of the project in the lists of its tool. */
+	projectRow: string;
 	/** The path of the project at the provider, and its id there. */
 	project: string;
 	projectId: string;
@@ -204,9 +197,10 @@ export async function teamWorkspace(
 		[project, id, connectionId, providerId, native],
 	);
 	const repositoryId = await insert(
-		"INSERT INTO item (workspace_id, kind, source_id, connection_id, source_tool) VALUES ($1, 'scm.repository', $2, $3, 'GITLAB')",
-		[id, mirrored, connectionId],
+		"INSERT INTO item (workspace_id, kind, source_id, source_tool) VALUES ($1, 'scm.repository', $2, 'GITLAB')",
+		[id, mirrored],
 	);
+	await query("SELECT item_connect($1, $2, $3)", [id, repositoryId, connectionId]);
 	const people: TeamWorkspace["people"] = [];
 	for (const { person, role } of members) {
 		const account = await accountOf(person);
@@ -225,7 +219,17 @@ export async function teamWorkspace(
 		people.push({ id: nativeUser, username: person.name });
 	}
 	await listedReaders({ id, people });
-	return { id, slug, connectionId, repositoryId, project, projectId: native, providerId, people };
+	return {
+		id,
+		slug,
+		connectionId,
+		repositoryId,
+		projectRow: mirrored,
+		project,
+		projectId: native,
+		providerId,
+		people,
+	};
 }
 
 /**
@@ -266,8 +270,12 @@ export async function stoppedProject(workspace: TeamWorkspace): Promise<void> {
 			FROM item i JOIN repository r ON r.id = i.source_id WHERE i.workspace_id = $2 AND i.id = $3
 			RETURNING id, native_id, provider_id
 		), kept AS (
-			INSERT INTO item (workspace_id, kind, source_id, connection_id, source_tool)
-			SELECT $2, 'scm.repository', id, $4, 'GITLAB' FROM project
+			INSERT INTO item (workspace_id, kind, source_id, source_tool)
+			SELECT $2, 'scm.repository', id, 'GITLAB' FROM project
+			RETURNING id, workspace_id, source_tool
+		), connected AS (
+			INSERT INTO item_connection (item_id, workspace_id, connection_id, source_tool)
+			SELECT id, workspace_id, $4, source_tool FROM kept
 		)
 		INSERT INTO stopped_repository (workspace_id, connection_id, provider_id, native_id, receipt)
 		SELECT $2, $4, provider_id, native_id, gen_random_uuid() FROM project`,
@@ -449,8 +457,8 @@ export async function openMergeRequest(
 		[number, base, head, author?.id, native, workspace.repositoryId],
 	);
 	const itemId = await insert(
-		"INSERT INTO item (workspace_id, kind, parent_id, source_id, connection_id, source_tool) VALUES ($1, 'scm.pull_request', $2, $3, $4, 'GITLAB')",
-		[workspace.id, workspace.repositoryId, work?.id, workspace.connectionId],
+		"INSERT INTO item (workspace_id, kind, parent_id, source_id, source_tool) VALUES ($1, 'scm.pull_request', $2, $3, 'GITLAB')",
+		[workspace.id, workspace.repositoryId, work?.id],
 	);
 	return {
 		itemId,

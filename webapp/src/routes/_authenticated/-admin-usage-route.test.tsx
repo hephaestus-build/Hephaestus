@@ -3,8 +3,8 @@ import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { AdminWorkspaceLlmUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
-import { adminUsageReport } from "@/areas/ai-models/admin/usage/fixtures";
-import { currentMonthUtc, formatMonthLabel } from "@/areas/ai-models/admin/usage/usage-utils";
+import { adminUsageReport } from "@/areas/ai/admin/usage/fixtures";
+import { currentMonthUtc, formatMonthLabel } from "@/areas/ai/admin/usage/usage-utils";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import {

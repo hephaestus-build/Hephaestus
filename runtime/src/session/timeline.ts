@@ -5,6 +5,11 @@ import type { Inspection } from "./wire.ts";
 const self = "hephaestus";
 // How often one turn runs. A release can stop the process during one try, and a model can
 // fail in another.
+// The words for the person when an admin, and not the person, stopped the turn.
+export const paused = "paused";
+const stops = new Map<string | undefined, string>([
+	[paused, "Hephaestus is paused on this instance. An instance admin stopped it. Ask again later."],
+]);
 export const tries = 3;
 export type Posted = Said & {
 	id: string;
@@ -13,8 +18,6 @@ export type Posted = Said & {
 	deleted?: boolean;
 	turnId?: string;
 	edited?: string;
-	request?: string;
-	imported?: boolean;
 	change?: number;
 	copied?: Copied;
 	links?: Link[];
@@ -76,10 +79,11 @@ export class Timeline {
 	get epoch() {
 		return this.kv.get<number>("epoch") ?? 0;
 	}
-	// A conversation has a public id. A converted one keeps the id that it had.
-	open(room: string, original: string = crypto.randomUUID()) {
+	// A conversation has a public id.
+	open(room: string) {
 		const key = `conversation:${room}`;
 		if (this.kv.get(key) === undefined) {
+			const original = crypto.randomUUID();
 			this.kv.put(key, original);
 			this.kv.put(`original:${original}`, room);
 		}
@@ -169,7 +173,7 @@ export class Timeline {
 			finishedAt: new Date().toISOString(),
 			partialText: undefined,
 			delivery: deliveryState(status),
-			error: failed ? reason : undefined,
+			error: failed ? reason : stops.get(reason),
 		});
 	}
 	settle(id: string, change: number, status: string) {
@@ -334,7 +338,7 @@ export class Timeline {
 				surface: surface(m.surface),
 				text: m.text,
 				about: m.about,
-				requestId: m.request ?? (user ? t?.requestId : undefined),
+				requestId: user ? t?.requestId : undefined,
 				turnId: m.turnId,
 				turnStatus: user ? t?.status : undefined,
 				turnError: user ? t?.error : undefined,
@@ -346,7 +350,6 @@ export class Timeline {
 				links: m.links ?? [],
 				thread: summaries.get(m.id),
 				used: Timeline.usage(m, t),
-				imported: m.imported,
 				room: m.conversation,
 				nativeId: m.nativeId,
 				scopeEpoch: this.epoch,

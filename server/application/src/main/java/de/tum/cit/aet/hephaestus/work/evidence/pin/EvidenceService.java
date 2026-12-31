@@ -15,10 +15,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -81,7 +83,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
                 .add(key)
                 .hex();
         var result = JSON.createObjectNode();
-        var pin = capture(access, request, work, authority, revision);
+        var pin = capture(access, request, work, authority, revision, false);
         result.put("state", "available").set("value", pin);
         return result;
     }
@@ -135,7 +137,17 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
                 EvidenceKeys.request(id, itemId),
                 Long.toString(itemId),
                 EvidenceKeys.authority(access, id),
-                revision);
+                revision,
+                true);
+    }
+
+    @Override
+    public void removeCase(long workspaceId, UUID id, long itemId) {
+        String key = EvidenceKeys.request(id, itemId);
+        var requests = new ArrayList<>(List.of(key));
+        for (int part = 2; index.find(workspaceId, partKey(key, part)).isPresent(); part++)
+            requests.add(partKey(key, part));
+        index.retireRequests(workspaceId, requests);
     }
 
     @Override
@@ -151,11 +163,17 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
                 EvidenceKeys.request(reviewId, itemId),
                 Long.toString(itemId),
                 EvidenceKeys.authority(access, reviewId),
-                revision);
+                revision,
+                false);
     }
 
     private JsonNode capture(
-            PinnedSources.Access access, String key, String work, String authority, @Nullable String revision) {
+            PinnedSources.Access access,
+            String key,
+            String work,
+            String authority,
+            @Nullable String revision,
+            boolean saved) {
         long workspace = access.workspaceId();
         String input = new CanonicalDigest()
                 .add(key)
@@ -172,11 +190,16 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
                 open(access, authority, key, metadata.pin());
                 return metadata.pin();
             }
-            var snapshot =
-                    operations().capture(access.authority(), work, revision).orElseThrow(SecurityException::new);
-            validate(snapshot, access);
-            if ((revision != null && !revision.equals(snapshot.revision()))
-                    || !clock.instant().isBefore(snapshot.expiresAt())) throw new SecurityException();
+            var taken = (saved
+                            ? operations().captureCase(access.authority(), work, Objects.requireNonNull(revision))
+                            : operations().capture(access.authority(), work, revision))
+                    .orElseThrow(SecurityException::new);
+            validate(taken, access);
+            if ((revision != null && !revision.equals(taken.revision()))
+                    || !clock.instant().isBefore(taken.expiresAt())) throw new SecurityException();
+            // A proof of access can end within a minute, but a person saves a case to use it later. Each use of the
+            // copy asks for the access again, so the end of the first proof does not end the copy.
+            var snapshot = saved ? taken.until(taken.asOf().plus(LONGEST)) : taken;
             UUID id = UUID.randomUUID();
             String body = JSON.writeValueAsString(new Manifest(UUID.randomUUID(), snapshot));
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -451,12 +474,14 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
     }
 
     void check(PinnedSources.Access access, ArtifactIndex.Metadata metadata) {
-        if (!operations()
-                .permits(
-                        access.authority(),
-                        EvidenceQuery.text(metadata.pin(), "work"),
-                        EvidenceQuery.text(metadata.pin(), "revision"),
-                        metadata.dependencies())) throw new SecurityException();
+        var authority = access.authority();
+        var work = EvidenceQuery.text(metadata.pin(), "work");
+        var dependencies = metadata.dependencies();
+        if (operations().permits(authority, work, EvidenceQuery.text(metadata.pin(), "revision"), dependencies)) return;
+        // The work of a saved case goes on. The case keeps the version that it was saved with.
+        if (!authority.ownerKind().equals("calibration")
+                || !operations().permitsCase(authority, work, metadata.accounts(), dependencies))
+            throw new SecurityException();
     }
 
     private SourceOperations operations() {

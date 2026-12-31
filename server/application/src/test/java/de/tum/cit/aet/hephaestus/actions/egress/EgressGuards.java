@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.actions.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import java.util.function.BooleanSupplier;
 
 /** The real guard over answers that a test controls. */
@@ -13,7 +14,12 @@ public final class EgressGuards {
     private EgressGuards() {}
 
     public static OutboundEgressGuard behind(RestoreBarrier barrier) {
-        return new InstanceEgressGuard(() -> false, barrier);
+        return new InstanceEgressGuard(EmergencyStops.off(), () -> false, barrier);
+    }
+
+    /** An instance whose emergency stop is on, and nothing else. */
+    public static OutboundEgressGuard stopped() {
+        return new InstanceEgressGuard(EmergencyStops.on(), () -> false, mock(RestoreBarrier.class));
     }
 
     public static OutboundEgressGuard open() {
@@ -28,6 +34,6 @@ public final class EgressGuards {
                 call -> call.getMethod().getName().equals("isUp")
                         ? restoreBarrierUp.getAsBoolean()
                         : RETURNS_DEFAULTS.answer(call));
-        return new InstanceEgressGuard(silentMode, barrier);
+        return new InstanceEgressGuard(EmergencyStops.off(), silentMode, barrier);
     }
 }

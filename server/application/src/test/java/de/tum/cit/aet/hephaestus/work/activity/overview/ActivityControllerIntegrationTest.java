@@ -28,8 +28,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
-import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -46,6 +44,7 @@ import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityTargetType;
 import de.tum.cit.aet.hephaestus.work.activity.EveryActivityEvent;
+import de.tum.cit.aet.hephaestus.work.activity.PersonSettings;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionSeriesDTO.ActivityActionBucketDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
@@ -55,13 +54,12 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityLastWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OpenWorkDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OwnActivitySourceDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO.ReviewerState;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.SourceActivityDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemListDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -69,6 +67,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -94,7 +93,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -108,8 +106,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -120,7 +116,6 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -129,7 +124,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.ParameterizedTypeReference;
@@ -148,9 +142,6 @@ import org.springframework.web.util.UriComponentsBuilder;
  */
 @WithMentorUser
 class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
-
-    private static final ParameterizedTypeReference<CursorPageDTO<ActivityWorkDTO>> WORK_PAGE =
-            new ParameterizedTypeReference<>() {};
 
     private static final String FROM = "2026-01-01T00:00:00Z";
     private static final String TO = "2026-02-01T00:00:00Z";
@@ -285,22 +276,16 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ActivityBySourceService grouped;
 
     @Autowired
-    private ActivityService timeline;
-
-    @Autowired
-    private ActivityTeamAccess activityTeams;
-
-    @Autowired
     private SqlReadMeasurement reads;
+
+    @Autowired
+    private PersonSettings personSettings;
 
     @Autowired
     private OpenWorkService openWorkService;
 
     @Autowired
-    private ActivityAutomationService automationService;
-
-    @Autowired
-    private HiddenContributorService hiddenContributors;
+    private ScmReferences references;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -317,7 +302,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             userRepository.saveAndFlush(outside);
             record(outside, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
             assertThat(members(uri -> uri)).extracting(row -> row.person().id()).contains(outside.getId());
-            hiddenContributors.hide(workspace.getId(), outside.getId(), true);
+            personSettings.hide(workspace.getId(), outside.getId(), true);
             ensureAdminMembership(workspace);
             webTestClient
                     .get()
@@ -338,69 +323,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .jsonPath("$.content[0].newValue")
                     .isEqualTo("{\"contributorHidden\":true}");
             assertThat(members(uri -> uri)).extracting(row -> row.person().id()).doesNotContain(outside.getId());
-            assertThat(hiddenContributors.hiddenContributors(workspace.getId()))
-                    .extracting(person -> person.login())
-                    .containsExactly(outside.getLogin());
-            var other = createWorkspace(
-                    "hidden-other", "Other", "other-hidden-org", AccountType.ORG, persistUser("hidden-owner"));
-            assertThatThrownBy(() -> hiddenContributors.hide(other.getId(), outside.getId(), true))
-                    .isInstanceOf(EntityNotFoundException.class);
-            assertThat(hiddenContributors.hiddenContributors(other.getId())).isEmpty();
-            hiddenContributors.hide(workspace.getId(), outside.getId(), false);
-            assertThat(hiddenContributors.hiddenContributors(workspace.getId())).isEmpty();
+            personSettings.hide(workspace.getId(), outside.getId(), false);
             assertThat(members(uri -> uri)).extracting(row -> row.person().id()).contains(outside.getId());
-            webTestClient
-                    .patch()
-                    .uri(
-                            "/workspaces/{slug}/activity/people/{id}/public-visibility?hidden=true",
-                            workspace.getWorkspaceSlug(),
-                            outside.getId())
-                    .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-admin-user"))
-                    .exchange()
-                    .expectStatus()
-                    .isNoContent()
-                    .expectBody(Void.class);
-            webTestClient
-                    .get()
-                    .uri("/workspaces/{slug}/activity/hidden-contributors", workspace.getWorkspaceSlug())
-                    .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-admin-user"))
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.length()")
-                    .isEqualTo(1)
-                    .jsonPath("$[0].id")
-                    .isEqualTo(outside.getId().intValue())
-                    .jsonPath("$[0].login")
-                    .isEqualTo(outside.getLogin())
-                    .jsonPath("$[0].reference.title")
-                    .isEqualTo(outside.getName())
-                    .jsonPath("$[0].reference.avatarUrl")
-                    .isEqualTo(outside.getAvatarUrl())
-                    .jsonPath("$[0].reference.url")
-                    .isEqualTo(outside.getHtmlUrl())
-                    .jsonPath("$[0].email")
-                    .doesNotHaveJsonPath();
-            webTestClient
-                    .get()
-                    .uri("/workspaces/{slug}/activity/hidden-contributors", workspace.getWorkspaceSlug())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isForbidden()
-                    .expectBody(Void.class);
-            webTestClient
-                    .patch()
-                    .uri(
-                            "/workspaces/{slug}/activity/people/{id}/public-visibility?hidden=true",
-                            workspace.getWorkspaceSlug(),
-                            outside.getId())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isForbidden()
-                    .expectBody(Void.class);
         }
     }
 
@@ -478,7 +402,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     new ItemRegistration(id, ScmItemEvents.REPOSITORY, monitored.getId(), null), github);
             var pullItem =
                     items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId()));
-            var issueItem = items.upsert(new ItemRegistration(id, ScmItemEvents.ISSUE, issue.getId(), root.itemId()));
+            items.upsert(new ItemRegistration(id, ScmItemEvents.ISSUE, issue.getId(), root.itemId()));
             jdbc.update(
                     "INSERT INTO pull_request_closing_issue (pull_request_id, issue_id) VALUES (?,?)",
                     pull.getId(),
@@ -562,139 +486,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
             var projectItem =
                     items.importRoot(new ItemRegistration(id, ScmItemEvents.REPOSITORY, project.getId(), null), gitlab);
-            var mergeItem = items.upsert(
-                    new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, merge.getId(), projectItem.itemId()));
+            items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, merge.getId(), projectItem.itemId()));
             Function<UriBuilder, UriBuilder> allSources =
                     uri -> uri.queryParam("range", "30d").queryParam("repo", "source:*");
-            var both = new ArrayList<>(expected);
-            both.add(merge.getId());
-            for (String endpoint : List.of("/me/work", "/work")) {
-                var complete = recent(endpoint + "/list", allSources, ActivityWorkListDTO.class);
-                assertThat(complete.content())
-                        .extracting(ActivityWorkDTO::id)
-                        .containsExactlyInAnyOrderElementsOf(
-                                both.stream().map(value -> "work:" + value).toList());
-                assertThat(complete.content())
-                        .extracting(ActivityWorkDTO::itemId)
-                        .doesNotContainNull()
-                        .doesNotHaveDuplicates()
-                        .contains(
-                                Long.toString(pullItem.itemId()),
-                                Long.toString(issueItem.itemId()),
-                                Long.toString(mergeItem.itemId()));
-                var reviewed = complete.content().stream()
-                        .filter(row -> Long.toString(pullItem.itemId()).equals(row.itemId()))
-                        .findFirst()
-                        .orElseThrow();
-                assertThat(reviewed.outcome())
-                        .as("author review on %s", endpoint)
-                        .isNotNull();
-                assertThat(Objects.requireNonNull(reviewed.outcome()).resultIds())
-                        .containsExactly(result.getId());
-                assertThat(complete.content())
-                        .filteredOn(row -> !row.equals(reviewed))
-                        .allSatisfy(row -> assertThat(row.outcome()).isNull());
-                var page = status(endpoint, allSources)
-                        .isOk()
-                        .expectBody(WORK_PAGE)
-                        .returnResult()
-                        .getResponseBody();
-                assertThat(Objects.requireNonNull(page).content()).isEqualTo(complete.content());
-                var occurrences = complete.content().stream()
-                        .flatMap(row -> row.occurrences().stream())
-                        .map(event -> event.actorId())
-                        .toList();
-                if (endpoint.equals("/me/work")) {
-                    assertThat(occurrences)
-                            .containsOnly(caller.getId(), author.getId())
-                            .hasSize(10);
-                } else {
-                    assertThat(occurrences).contains(caller.getId(), author.getId(), ada.getId(), reviewer.getId());
-                }
-                status(endpoint, uri -> allSources.apply(uri).queryParam("team", "team"))
-                        .isNotFound();
-                status(endpoint, uri -> allSources.apply(uri).queryParam("repo", monitored.getNameWithOwner()))
-                        .isNotFound();
-            }
-            status("/work", uri -> allSources.apply(uri).queryParam("login", caller.getLogin()))
-                    .isNotFound();
-            for (String endpoint : List.of("/me", "/people", "/people/" + caller.getId() + "/work")) {
+            for (String endpoint : List.of("/me", "/people")) {
                 status(endpoint, allSources).isNotFound();
             }
-
-            var combined = new ArrayList<SourceActivityDTO>();
-            String next = null;
-            do {
-                String cursor = next;
-                var page = Objects.requireNonNull(webTestClient
-                        .get()
-                        .uri(uri -> {
-                            var path = uri.path("/workspaces/{slug}/work/activity")
-                                    .queryParam("range", "30d")
-                                    .queryParam("own", true)
-                                    .queryParam("size", 3);
-                            if (cursor != null) path.queryParam("cursor", "{cursor}");
-                            return cursor == null
-                                    ? path.build(workspace.getWorkspaceSlug())
-                                    : path.build(workspace.getWorkspaceSlug(), cursor);
-                        })
-                        .headers(TestAuthUtils.withCurrentUser())
-                        .exchange()
-                        .expectStatus()
-                        .isOk()
-                        .expectBody(new ParameterizedTypeReference<CursorPageDTO<SourceActivityDTO>>() {})
-                        .returnResult()
-                        .getResponseBody());
-                combined.addAll(page.content());
-                assertThat(combined).hasSizeLessThanOrEqualTo(both.size());
-                next = page.nextCursor();
-            } while (next != null);
-            assertThat(combined)
-                    .extracting(row -> Objects.requireNonNull(row.scm()).id())
-                    .containsExactlyInAnyOrderElementsOf(
-                            both.stream().map(value -> "work:" + value).toList());
-            assertThat(combined).allSatisfy(row -> {
-                var scm = Objects.requireNonNull(row.scm());
-                assertThat(row.itemId()).isEqualTo(scm.itemId());
-                assertThat(row.outcome()).isEqualTo(scm.outcome());
-                assertThat(row.hasLinkedWork()).isEqualTo(scm.hasLinkedWork());
-                if (row.itemId().equals(Long.toString(pullItem.itemId()))
-                        || row.itemId().equals(Long.toString(mergeItem.itemId()))) {
-                    boolean fromProject = row.itemId().equals(Long.toString(mergeItem.itemId()));
-                    var mergedBy = fromProject ? operator : admin;
-                    var credited = fromProject ? author : caller;
-                    assertThat(scm.occurrences())
-                            .filteredOn(event -> event.kind() == ActivityKind.PULL_REQUEST_MERGED)
-                            .singleElement()
-                            .satisfies(event -> {
-                                assertThat(event.actorId()).isEqualTo(credited.getId());
-                                assertThat(Objects.requireNonNull(event.actedBy())
-                                                .id())
-                                        .isEqualTo(mergedBy.getId());
-                            });
-                    assertThat(row.occurrences())
-                            .filteredOn(event -> event.kind().equals("PULL_REQUEST_MERGED"))
-                            .singleElement()
-                            .satisfies(event -> assertThat(Objects.requireNonNull(event.actor())
-                                            .id())
-                                    .isEqualTo(mergedBy.getId().toString()));
-                }
-            });
-            webTestClient
-                    .get()
-                    .uri(
-                            "/workspaces/{slug}/work/activity?range=30d&source={source}&own=false",
-                            workspace.getWorkspaceSlug(),
-                            gitlab)
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.content.length()")
-                    .isEqualTo(1)
-                    .jsonPath("$.content[0].itemId")
-                    .isEqualTo(Long.toString(mergeItem.itemId()));
 
             String itemPath = "/workspaces/{slug}/work/items/{id}";
             webTestClient
@@ -748,36 +545,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             .jsonPath("$.id")
                             .isEqualTo(result.getReviewId().toString());
                 } else detail.jsonPath("$.outcome").doesNotExist();
-                var response = webTestClient
-                        .get()
-                        .uri(uri -> allSources
-                                .apply(uri.path("/workspaces/{slug}/activity/work/list"))
-                                .build(workspace.getWorkspaceSlug()))
-                        .headers(asMember(reader))
-                        .exchange()
-                        .expectStatus()
-                        .isOk()
-                        .expectBody(ActivityWorkListDTO.class)
-                        .returnResult();
-                var rows = Objects.requireNonNull(response.getResponseBody()).content();
-                assertThat(rows).extracting(ActivityWorkDTO::itemId).contains(Long.toString(pullItem.itemId()));
-                assertThat(rows).allSatisfy(row -> {
-                    if (staff && Long.toString(pullItem.itemId()).equals(row.itemId())) {
-                        var shown = Objects.requireNonNull(row.outcome());
-                        assertThat(shown.reviewId()).isEqualTo(result.getReviewId());
-                        assertThat(Objects.requireNonNull(shown.reviewedPerson())
-                                        .displayName())
-                                .isEqualTo("Sam Rivera");
-                        assertThat(shown.resultIds()).isEmpty();
-                    } else assertThat(row.outcome()).isNull();
-                });
             }
             var facets = recent("/facets", uri -> uri, ActivityFacetsDTO.class);
             assertThat(facets.repositories())
                     .extracting(repo -> repo.id())
                     .containsExactlyInAnyOrder(monitored.getId(), project.getId());
-            assertSelected(github, caller, ada, pull, expected, 8, 4);
-            assertSelected(gitlab, author, reviewer, merge, List.of(merge.getId()), 2, 0);
+            assertSelected(github, caller, ada, expected, 8, 4);
+            assertSelected(gitlab, author, reviewer, List.of(merge.getId()), 2, 0);
             if (operational) {
                 var otherAdmin = persistUser("activity-other-admin");
                 ensureMembership(workspace, otherAdmin, WorkspaceRole.ADMIN);
@@ -786,7 +560,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         accountRepository.findById(accountId(otherAdmin)).orElseThrow(),
                         practice,
                         scenario.item());
-                var own = reviews.resultWithCustody(
+                reviews.resultWithCustody(
                         ownScenario,
                         ResultOutcome.MET,
                         now.minusSeconds(400),
@@ -809,24 +583,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .isEmpty()
                         .jsonPath("$.results")
                         .doesNotExist();
-                var shared = webTestClient
-                        .get()
-                        .uri(uri -> allSources
-                                .apply(uri.path("/workspaces/{slug}/activity/work/list"))
-                                .build(workspace.getWorkspaceSlug()))
-                        .headers(asMember(otherAdmin))
-                        .exchange()
-                        .expectStatus()
-                        .isOk()
-                        .expectBody(ActivityWorkListDTO.class)
-                        .returnResult();
-                assertThat(Objects.requireNonNull(shared.getResponseBody()).content())
-                        .filteredOn(row -> Long.toString(pullItem.itemId()).equals(row.itemId()))
-                        .singleElement()
-                        .satisfies(row -> assertThat(
-                                        Objects.requireNonNull(row.outcome()).reviewId())
-                                .isEqualTo(result.getReviewId())
-                                .isNotEqualTo(own.getReviewId()));
                 var membership = ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
                 membership.setRole(WorkspaceRole.MEMBER);
                 workspaceMembershipRepository.saveAndFlush(membership);
@@ -922,13 +678,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         private void assertSelected(
-                long source,
-                User author,
-                User reviewer,
-                PullRequest change,
-                List<Long> expected,
-                int actions,
-                int open) {
+                long source, User author, User reviewer, List<Long> expected, int actions, int open) {
             Function<UriBuilder, UriBuilder> scope =
                     uri -> uri.queryParam("range", "30d").queryParam("repo", "source:" + source);
             var me = recent("/me", scope, ActivityPersonDetailDTO.class);
@@ -944,40 +694,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             .mapToInt(ActivityActionDTO::count)
                             .sum())
                     .isEqualTo(actions + 1);
-            var mine = recent("/me/work/list", scope, ActivityWorkListDTO.class);
-            var byLogin = status("/work", uri -> scope.apply(uri).queryParam("login", author.getLogin()))
-                    .isOk()
-                    .expectBody(WORK_PAGE)
-                    .returnResult()
-                    .getResponseBody();
-            assertThat(Objects.requireNonNull(byLogin).content())
-                    .extracting(ActivityWorkDTO::id)
-                    .containsExactlyElementsOf(
-                            mine.content().stream().map(ActivityWorkDTO::id).toList());
-            var all = recent("/work/list", scope, ActivityWorkListDTO.class);
-            for (var page : List.of(mine, all)) {
-                assertThat(page.content())
-                        .extracting(ActivityWorkDTO::id)
-                        .containsExactlyInAnyOrderElementsOf(
-                                expected.stream().map(id -> "work:" + id).toList());
-                assertThat(page.content())
-                        .filteredOn(row -> row.hasLinkedWork())
-                        .hasSize(open == 0 ? 0 : 2);
-            }
-            assertThat(mine.content())
-                    .flatExtracting(ActivityWorkDTO::occurrences)
-                    .extracting(event -> event.actorId())
-                    .hasSize(actions)
-                    .containsOnly(author.getId());
-            assertThat(all.content())
-                    .filteredOn(row -> row.id().equals("work:" + change.getId()))
-                    .flatExtracting(ActivityWorkDTO::occurrences)
-                    .extracting(event -> event.kind(), event -> event.actorId())
-                    .containsExactly(
-                            tuple(ActivityKind.PULL_REQUEST_MERGED, author.getId()),
-                            tuple(ActivityKind.REVIEW_APPROVED, reviewer.getId()),
-                            tuple(ActivityKind.PULL_REQUEST_OPENED, author.getId()));
-            var current = recent("/me/open-work", uri -> uri.queryParam("source", source), OpenWorkDTO.class);
+            var current = openWork(TestAuthUtils.withCurrentUser(), source);
             assertThat(current.viewerId()).isEqualTo(author.getId());
             assertThat(current.pullRequests().content()).hasSize(open);
         }
@@ -1007,14 +724,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 work.setHtmlUrl(project.getHtmlUrl() + "/-/merge_requests/" + work.getNumber());
                 return work;
             });
-            var imported = new HashMap<Long, String>();
             for (var connection : List.of(first, second)) {
                 var root = items.importRoot(
                         new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, project.getId(), null),
                         connection);
-                var item = items.upsert(new ItemRegistration(
+                items.upsert(new ItemRegistration(
                         workspace.getId(), ScmItemEvents.PULL_REQUEST, shared.getId(), root.itemId()));
-                imported.put(connection, Long.toString(item.itemId()));
             }
             var hidden = pullRequest(other, project, work -> work);
             var visible = pullRequest(reader, sibling, work -> work);
@@ -1027,7 +742,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var path = project.getNameWithOwner();
             var firstKey = "source:" + first;
             var secondKey = "source:" + second;
-            Function<UriBuilder, UriBuilder> all = uri -> uri.queryParam("repo", "source:*");
             Function<UriBuilder, UriBuilder> selected = uri -> uri.queryParam("repo", secondKey, path);
             assertThat(repositoryKeys()).filteredOn(path::equals).hasSize(2);
             get("/people", uri -> uri.queryParam("repo", path)).isNotFound().expectBody(Void.class);
@@ -1042,21 +756,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(detail.counts().contributions()).isEqualTo(1);
             assertSource(detail.person().reference(), second);
             assertSource(detail.repositories().getFirst().repository().reference(), second);
-            assertThat(workList("/me/work/list", selected).content())
-                    .extracting(ActivityWorkDTO::itemId)
-                    .containsExactly(imported.get(second));
             assertThat(members(selected))
                     .extracting(row -> row.person().id())
                     .containsExactlyInAnyOrder(reader.getId(), other.getId());
-            assertThat(work(all).content())
-                    .extracting(ActivityWorkDTO::id)
-                    .containsExactly("work:" + visible.getId(), "work:" + shared.getId(), "work:" + hidden.getId());
-            var both = workList("/me/work/list", all);
-            assertThat(both.content())
-                    .flatExtracting(ActivityWorkDTO::occurrences)
-                    .hasSize(2);
-            assertThat(both.coverage()).isEqualTo(new ActivityCoverageDTO(null, 0, 2));
-
             // The second connection can still read its sibling project. The first still reads the shared one.
             WorkspaceTestFixtures.inWorkspace(
                     jdbc,
@@ -1075,13 +777,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             .isOne());
             assertThat(repositoryKeys()).filteredOn(path::equals).hasSize(1);
             get("/people", uri -> uri.queryParam("repo", path)).isNotFound().expectBody(Void.class);
-            for (var endpoint : List.of("/me", "/people", "/work", "/me/work/list")) {
+            for (var endpoint : List.of("/me", "/people")) {
                 get(endpoint, selected).isNotFound().expectBody(Void.class);
-            }
-            for (var suffix : List.of("", "/work", "/work/list")) {
-                get("/people/" + other.getId() + suffix, uri -> uri.queryParam("repo", secondKey))
-                        .isNotFound()
-                        .expectBody(Void.class);
             }
             for (var key : List.of(firstKey, secondKey)) {
                 long expected = key.equals(firstKey) ? first : second;
@@ -1105,34 +802,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 assertThat(people.actionSeries().days())
                         .flatExtracting(ActivityActionBucketDTO::actions)
                         .containsExactly(new ActivityActionDTO(ActivityKind.PULL_REQUEST_OPENED, 1));
-                var byLogin = work(uri -> only.apply(uri).queryParam("login", reader.getLogin()));
-                assertThat(byLogin.content()).singleElement().satisfies(row -> {
-                    assertThat(row.id()).isEqualTo("work:" + item.getId());
-                    assertSource(Objects.requireNonNull(row.work()).reference(), expected);
-                    assertSource(row.people().getFirst().reference(), expected);
-                    assertThat(row.occurrences()).hasSize(1);
-                });
-                var open = recent("/me/open-work", uri -> uri.queryParam("source", expected), OpenWorkDTO.class);
+                var open = openWork(TestAuthUtils.withCurrentUser(), expected);
                 assertThat(open.pullRequests().content()).singleElement().satisfies(row -> {
                     assertThat(row.id()).isEqualTo(item.getId());
                     assertSource(row.reference(), expected);
                 });
             }
-            var page = work(uri -> all.apply(uri).queryParam("size", 1));
-            assertSource(
-                    Objects.requireNonNull(page.content().getFirst().work()).reference(), second);
-            var last = work(uri -> all.apply(uri).queryParam("cursor", Objects.requireNonNull(page.nextCursor())));
-            assertThat(last.content()).singleElement().satisfies(row -> {
-                assertThat(row.id()).isEqualTo("work:" + shared.getId());
-                assertThat(row.itemId()).isEqualTo(imported.get(first));
-                assertSource(Objects.requireNonNull(row.work()).reference(), first);
-                assertThat(row.occurrences()).hasSize(1);
-            });
-            var remaining = workList("/work/list", all);
-            assertThat(remaining.content())
-                    .flatExtracting(ActivityWorkDTO::occurrences)
-                    .hasSize(2);
-            assertThat(remaining.coverage()).isEqualTo(new ActivityCoverageDTO(DAY, 1, 2));
             listed(project, REPORTER, List.of(reader));
             assertThat(members(selected))
                     .extracting(row -> row.person().id())
@@ -1181,20 +856,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(comments.actionSeries().days())
                     .flatExtracting(ActivityActionBucketDTO::actions)
                     .containsExactly(new ActivityActionDTO(ActivityKind.COMMENTED, 2));
-            assertThat(peopleService
-                            .person(workspace.getId(), author.getId(), range, null, Set.of(gitlab))
-                            .actionSeries())
-                    .isEqualTo(comments.actionSeries());
+            assertThat(detail(author, null, Set.of(gitlab)).actionSeries()).isEqualTo(comments.actionSeries());
 
             listed(project, GUEST, List.of(reader));
             assertThat(grouped.people(workspace.getId(), range, null))
                     .extracting(row -> row.people().actionSeries())
                     .containsExactly(issues.actionSeries());
-            for (var endpoint : List.of("/people", "/people/" + author.getId())) {
-                get(endpoint, uri -> uri.queryParam("repo", gitlab))
-                        .isNotFound()
-                        .expectBody(Void.class);
-            }
+            get("/people", uri -> uri.queryParam("repo", gitlab)).isNotFound().expectBody(Void.class);
         }
 
         @Test
@@ -1294,8 +962,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         /**
-         * A person whose only work is in a repository that a member may not read looks the same as a person who does
-         * not exist, on every person read. Once every member may read the repository, the person shows.
+         * The people leave out a person whose only work is in a repository that the member may not read. Once the
+         * member may read the repository, the person shows.
          */
         @Test
         void shouldNotRevealAPersonWhoActedOnlyInARepositoryThatAMemberMayNotRead() {
@@ -1311,17 +979,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     issue.getId(),
                     DAY,
                     restrictedRepository);
-            long unknown = Long.MAX_VALUE;
 
-            for (long person : List.of(outsider.getId(), unknown)) {
-                get("/people/" + person, uri -> uri).isNotFound().expectBody(Void.class);
-                get("/people/" + person + "/work", uri -> uri).isNotFound().expectBody(Void.class);
-            }
+            assertThat(members(uri -> uri)).extracting(row -> row.person().id()).doesNotContain(outsider.getId());
 
             listed(restrictedRepository, "READ", List.of(caller));
 
-            get("/people/" + outsider.getId(), uri -> uri).isOk().expectBody(Void.class);
-            get("/people/" + outsider.getId() + "/work", uri -> uri).isOk().expectBody(Void.class);
+            assertThat(members(uri -> uri)).extracting(row -> row.person().id()).contains(outsider.getId());
         }
 
         /**
@@ -1349,16 +1012,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             pullRequest(owner, privateRepository, requesting(ada));
             Long adasPublished = pullRequest(owner, monitored, requesting(ada)).getId();
 
-            assertSoftly(softly -> {
-                softly.assertThat(repositoryKeys())
-                        .as("the repositories that every member may read")
-                        .doesNotContain(privateRepository.getNameWithOwner());
-                softly.assertThat(reviewRequests(caller)).containsExactlyInAnyOrder(shown, published);
-                softly.assertThat(reviewRequests(ada)).containsExactly(adasPublished);
-            });
-            openWorkStatus(headers -> headers.setBearerAuth("mock-jwt-member-" + withoutLink))
-                    .isNotFound()
-                    .expectBody(Void.class);
+            assertThat(reviewRequests(caller)).containsExactlyInAnyOrder(shown, published);
+            assertThat(reviewRequests(ada)).containsExactly(adasPublished);
+            assertThat(ownSources(headers -> headers.setBearerAuth("mock-jwt-member-" + withoutLink)))
+                    .isEmpty();
         }
 
         @Test
@@ -1416,26 +1073,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     hidden.getId(),
                     DAY,
                     restrictedRepository);
-            String shownEntry = "work:" + shown.getId();
-            String hiddenEntry = "work:" + hidden.getId();
 
             assertSoftly(softly -> {
-                softly.assertThat(entries(work(uri -> uri)))
-                        .as("everyone's work")
-                        .contains(shownEntry)
-                        .doesNotContain(hiddenEntry);
-                softly.assertThat(entries(work(uri -> uri.queryParam("login", author.getLogin()))))
-                        .as("one member's work")
-                        .contains(shownEntry)
-                        .doesNotContain(hiddenEntry);
-                softly.assertThat(entries(Objects.requireNonNull(get("/people/" + author.getId() + "/work", uri -> uri)
-                                .isOk()
-                                .expectBody(WORK_PAGE)
-                                .returnResult()
-                                .getResponseBody())))
-                        .as("a person's work")
-                        .contains(shownEntry)
-                        .doesNotContain(hiddenEntry);
                 softly.assertThat(members(uri -> uri))
                         .as("the author's contributions")
                         .filteredOn(row -> row.person().id().equals(author.getId()))
@@ -1461,19 +1100,18 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
             listed(restrictedRepository, role, List.of(notReader));
 
-            assertThat(entries(work(uri -> uri))).contains(shownEntry, hiddenEntry);
+            assertThat(members(uri -> uri))
+                    .filteredOn(row -> row.person().id().equals(author.getId()))
+                    .singleElement()
+                    .satisfies(row -> assertThat(row.counts().contributions()).isEqualTo(2));
             assertThat(repositoryKeys()).contains(readable.getNameWithOwner(), restrictedRepository.getNameWithOwner());
             assertThat(filterStatus(restrictedRepository)).isEqualTo(200);
-        }
-
-        private List<String> entries(CursorPageDTO<ActivityWorkDTO> page) {
-            return page.content().stream().map(ActivityWorkDTO::id).toList();
         }
 
         private int filterStatus(Repository repository) {
             return webTestClient
                     .get()
-                    .uri(uri -> uri.path("/workspaces/{slug}/activity/work")
+                    .uri(uri -> uri.path("/workspaces/{slug}/activity/people")
                             .queryParam("repo", repository.getNameWithOwner())
                             .queryParam("from", FROM)
                             .queryParam("to", TO)
@@ -1679,7 +1317,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             User machine = persistUser("machine-contributor");
             record(machine, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1L, DAY, monitored);
             var range = new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO));
-            automationService.classify(workspace.getId(), machine.getId(), true);
+            personSettings.markAutomated(workspace.getId(), machine.getId(), true);
             everyMemberReads();
             var classified = peopleService.people(workspace.getId(), range, null, Set.of());
             assertThat(classified.people()).extracting(p -> p.person().id()).doesNotContain(machine.getId());
@@ -1688,17 +1326,14 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .singleElement()
                     .extracting(ActivityPersonDTO::kind)
                     .isEqualTo(ActivityContributorKind.AUTOMATION);
-            assertThat(peopleService
-                            .person(workspace.getId(), machine.getId(), range, null, Set.of())
-                            .kind())
-                    .isEqualTo(ActivityContributorKind.AUTOMATION);
+            assertThat(detail(machine, null, Set.of()).kind()).isEqualTo(ActivityContributorKind.AUTOMATION);
             assertThat(jdbc.queryForList(
                             "SELECT entity_type FROM config_audit_event WHERE workspace_id=? AND entity_id=?",
                             String.class,
                             workspace.getId(),
                             machine.getId().toString()))
                     .contains("ACTIVITY_AUTOMATION");
-            automationService.classify(workspace.getId(), machine.getId(), false);
+            personSettings.markAutomated(workspace.getId(), machine.getId(), false);
             assertThat(peopleService
                             .people(workspace.getId(), range, null, Set.of())
                             .people())
@@ -1726,7 +1361,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             personData.requestErasure(requestId, administrator, true, false);
             jdbc.update("UPDATE person_data_request SET state=? WHERE id=?", state.name(), requestId);
 
-            assertThatThrownBy(() -> automationService.classify(workspace.getId(), machine.getId(), true))
+            assertThatThrownBy(() -> personSettings.markAutomated(workspace.getId(), machine.getId(), true))
                     .isInstanceOf(EntityNotFoundException.class);
             var classification = new ActivityAutomation.Id(workspace.getId(), machine.getId());
             assertThat(automationRepository.existsById(classification)).isFalse();
@@ -1736,21 +1371,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             personData.run(requestId);
             assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
             assertThat(automationRepository.existsById(classification)).isFalse();
-        }
-
-        @Test
-        void shouldRejectAutomationChangesWhenCallerIsOnlyAMember() {
-            webTestClient
-                    .patch()
-                    .uri(
-                            "/workspaces/{slug}/activity/people/{userId}/automation?treatAsAutomation=true",
-                            workspace.getWorkspaceSlug(),
-                            ada.getId())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isForbidden()
-                    .expectBody(Void.class);
         }
 
         @Test
@@ -1799,10 +1419,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -3L, monday.plusSeconds(1));
             everyMemberReads();
 
-            var range = new ActivityPeopleRangeParams("custom", DAY, monday.plusSeconds(1));
-            var series = peopleService
-                    .person(workspace.getId(), ada.getId(), range, null, Set.of())
-                    .actionSeries();
+            var series = detail(ada, null, Set.of()).actionSeries();
             var issued = new ActivityActionDTO(ActivityKind.REVIEW_COMMENTED, 1);
             var discussion = new ActivityActionDTO(ActivityKind.COMMENTED, 1);
             var inline = new ActivityActionBucketDTO(
@@ -1884,7 +1501,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .singleElement()
                     .extracting(ActivityPersonDTO::kind)
                     .isEqualTo(ActivityContributorKind.BOT);
-            automationService.classify(workspace.getId(), botId, true);
+            personSettings.markAutomated(workspace.getId(), botId, true);
             assertThat(peopleService
                             .people(workspace.getId(), range, null, Set.of())
                             .automation())
@@ -1927,7 +1544,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldCountReviewsWithoutAnAuthorInBothPeopleAndWork() {
+    void shouldCountAReviewOfAPullRequestWithoutAnAuthor() {
         var pull = pullRequest(zoe, monitored, work -> work);
         var review = review(pull, ada, PullRequestReview.State.APPROVED);
         jdbc.update("UPDATE issue SET author_id = NULL WHERE id = ?", pull.getId());
@@ -1939,10 +1556,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(person.counts().pullRequestsReviewed()).isEqualTo(1);
         assertThat(person.counts().peopleHelped()).isZero();
         assertThat(person.firstContributionAt()).isEqualTo(DAY);
-        assertThat(work(uri -> uri).content())
-                .singleElement()
-                .satisfies(row ->
-                        assertThat(row.actions()).contains(new ActivityActionDTO(ActivityKind.REVIEW_APPROVED, 1)));
     }
 
     @Test
@@ -1950,14 +1563,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         record(caller, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1L, DAY);
         var source = WorkspaceTestFixtures.sourceId(workspace.getId());
         var selector = "source:" + source;
-        status("/me/open-work", uri -> uri.queryParam("source", source))
-                .isOk()
-                .expectBody()
-                .returnResult();
-        status("/me/open-work", uri -> uri.queryParam("source", "0"))
-                .isNotFound()
-                .expectBody(Void.class);
-        for (String endpoint : List.of("/me", "/me/work", "/me/work/list", "/people", "/work", "/work/list")) {
+        for (String endpoint : List.of("/me", "/people")) {
             get(endpoint, uri -> uri.queryParam("repo", selector, monitored.getNameWithOwner()))
                     .isOk()
                     .expectBody()
@@ -1992,27 +1598,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .getResponseBody());
         assertThat(detail.person().id()).isEqualTo(caller.getId());
         assertThat(detail.counts().contributions()).isEqualTo(1);
-        get("/me/work", uri -> uri)
-                .isOk()
-                .expectBody(WORK_PAGE)
-                .value(page -> assertThat(page.content()).hasSize(1));
     }
 
     @Test
-    void shouldHideAnotherMembersWorkOnEveryPersonReadPath() {
-        var issue = issue(monitored, Issue.State.OPEN, ada);
-        record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, issue.getId(), DAY);
-        workspaceMembershipService.updateMemberVisibility(
-                workspace.getId(), workspaceMembershipService.accountIdForUser(ada.getId()), true);
-        get("/people/" + ada.getId(), uri -> uri).isNotFound().expectBody(Void.class);
-        get("/people/" + ada.getId() + "/work", uri -> uri).isNotFound().expectBody(Void.class);
-        get("/work", uri -> uri.queryParam("login", ada.getLogin()))
-                .isNotFound()
-                .expectBody(Void.class);
-    }
-
-    @Test
-    void shouldLeaveAHiddenMemberOutOfThePeopleAndTheTimelineUntilShownAgain() {
+    void shouldLeaveAHiddenMemberOutOfThePeopleUntilShownAgain() {
         var hiddenIssue = issue(monitored, Issue.State.OPEN, ada);
         var shownIssue = issue(monitored, Issue.State.OPEN, zoe);
         record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, hiddenIssue.getId(), DAY);
@@ -2024,21 +1613,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .extracting(row -> row.person().id())
                 .contains(zoe.getId())
                 .doesNotContain(ada.getId());
-        assertThat(work(uri -> uri).content())
-                .extracting(ActivityWorkDTO::id)
-                .contains("work:" + shownIssue.getId())
-                .doesNotContain("work:" + hiddenIssue.getId());
-        assertThat(workList("/work/list", uri -> uri).content())
-                .extracting(ActivityWorkDTO::id)
-                .contains("work:" + shownIssue.getId())
-                .doesNotContain("work:" + hiddenIssue.getId());
-        get("/people/" + ada.getId() + "/work/list", uri -> uri).isNotFound();
 
         workspaceMembershipService.updateMemberVisibility(workspace.getId(), account, false);
         assertThat(members(uri -> uri)).extracting(row -> row.person().id()).contains(ada.getId(), zoe.getId());
-        assertThat(work(uri -> uri).content())
-                .extracting(ActivityWorkDTO::id)
-                .contains("work:" + hiddenIssue.getId(), "work:" + shownIssue.getId());
     }
 
     @Test
@@ -2057,13 +1634,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldDenyEveryAnonymousActivityRead() {
-        for (String path : List.of(
-                "/facets",
-                "/people",
-                "/people/" + ada.getId(),
-                "/people/" + ada.getId() + "/work",
-                "/work",
-                "/me/open-work")) {
+        for (String path : List.of("/facets", "/people", "/me", "/by-source", "/me/by-source")) {
             webTestClient
                     .get()
                     .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/activity" + path)
@@ -2156,13 +1727,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     assertThat(row.counts().contributions()).isEqualTo(1);
                     assertThat(row.firstContributionAt()).isEqualTo(before);
                 });
-        everyMemberReads();
-        var detail = peopleService.person(
-                workspace.getId(),
-                ada.getId(),
-                new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO)),
-                null,
-                Set.of(monitored.getNameWithOwner()));
+        var detail = detail(ada, null, Set.of(monitored.getNameWithOwner()));
         assertThat(detail.counts().contributions()).isEqualTo(1);
     }
 
@@ -2191,11 +1756,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                                 DAY.plusSeconds(90))));
             });
 
-            assertThat(work(uri -> uri).content())
-                    .singleElement()
-                    .satisfies(entry -> assertThat(entry.actions())
-                            .extracting(ActivityActionDTO::kind, ActivityActionDTO::count)
-                            .containsExactly(tuple(ActivityKind.PULL_REQUEST_MERGED, 1)));
             assertThat(summary(uri -> uri).pullRequestsMerged()).isEqualTo(1);
         }
 
@@ -2277,24 +1837,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Nested
     class KindsNotShown {
         @Test
-        void shouldNotOpenAPageThatWouldBeEmpty() {
-            User outsider = persistUser("hidden-kinds-only");
-            // Keep the repository in the filter even when the outsider has no shown act.
-            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -187L, DAY);
-            recordEachKindNotShown(outsider, DAY, monitored);
-            for (String suffix : List.of("", "/work")) {
-                get("/people/" + outsider.getId() + suffix, uri -> uri)
-                        .isNotFound()
-                        .expectBody(Void.class);
-            }
-
-            record(outsider, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -181L, DAY);
-            for (String suffix : List.of("", "/work")) {
-                get("/people/" + outsider.getId() + suffix, uri -> uri).isOk().expectBody(Void.class);
-            }
-        }
-
-        @Test
         void shouldDateTheStartOfActivityByTheFirstEventThatItShows() {
             jdbc.update(
                     "UPDATE repository_to_monitor SET issue_backfill_high_water_mark=0,"
@@ -2327,18 +1869,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -183L, DAY);
             assertThat(repositoryKeys()).containsExactly(monitored.getNameWithOwner());
-        }
-
-        /** The work list reads these people, and drops one without a shown act itself, so no response tells them apart. */
-        @Test
-        void shouldReadTheWorkOfOnlyThePeopleWithAnEventThatItShows() {
-            recordEachKindNotShown(zoe, DAY, monitored);
-            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -186L, DAY);
-
-            var scope = monitoredScope();
-            var day = new TimeRange(DAY.minus(Duration.ofDays(1)), DAY.plus(Duration.ofDays(1)));
-
-            assertThat(peopleQueries.findActorIds(scope, day)).containsExactly(ada.getId());
         }
 
         private ActivityPeopleDTO allTime() {
@@ -2468,143 +1998,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
     }
 
-    /** Whom an admin may mark as automation, and whose objection to public activity they may record. */
-    @Nested
-    class Classification {
-        @ParameterizedTest
-        @ValueSource(
-                strings = {
-                    "git_commit.author_id",
-                    "git_commit.committer_id",
-                    "commit_contributor.user_id",
-                    "issue.author_id",
-                    "issue_comment.author_id",
-                    "pull_request_review.author_id",
-                    "pull_request_review_comment.author_id",
-                    "pull_request_review_thread.resolved_by_id"
-                })
-        void shouldAcceptAPersonOfWhomOnlyThisWorkIsStored(String column) {
-            User person = persistUser("stored-work-only");
-            User elsewhere = persistUser("stored-elsewhere-only");
-            storeWork(monitored, column, person);
-            storeWork(unmonitored, column, elsewhere);
-            var other = createWorkspace(
-                    "classify-other", "Other", "classify-other-org", AccountType.ORG, persistUser("classify-owner"));
-
-            assertRefused(other.getId(), person);
-            assertRefused(workspace.getId(), elsewhere);
-            assertAccepted(person);
-        }
-
-        @Test
-        void shouldAcceptAPersonWithAnEventThatActivityShows() {
-            User person = persistUser("shown-act-only");
-            record(person, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -184L, DAY);
-
-            assertAccepted(person);
-        }
-
-        @Test
-        void shouldRefuseAPersonWithNoWorkOrOnlyEventsThatActivityDoesNotShow() {
-            User person = persistUser("nothing-stored");
-            assertRefused(workspace.getId(), person);
-
-            recordEachKindNotShown(person, DAY, monitored);
-            assertRefused(workspace.getId(), person);
-        }
-
-        @Test
-        void shouldLetAnAdminUndoAMarkOfAPersonOfWhomNothingElseIsStored() {
-            User person = persistUser("marked-earlier");
-            jdbc.update(
-                    "INSERT INTO activity_automation(workspace_id,user_id) VALUES (?,?)",
-                    workspace.getId(),
-                    person.getId());
-
-            automationService.classify(workspace.getId(), person.getId(), false);
-
-            assertThat(automationRepository.existsById(new ActivityAutomation.Id(workspace.getId(), person.getId())))
-                    .isFalse();
-        }
-
-        @Test
-        void shouldAcceptAMemberWithoutStoredWork() {
-            User person = member("member-only", "Member");
-            automationService.classify(workspace.getId(), person.getId(), true);
-
-            assertThat(automationRepository.existsById(new ActivityAutomation.Id(workspace.getId(), person.getId())))
-                    .isTrue();
-        }
-
-        private void assertAccepted(User person) {
-            var mark = new ActivityAutomation.Id(workspace.getId(), person.getId());
-            automationService.classify(workspace.getId(), person.getId(), true);
-            assertThat(automationRepository.existsById(mark)).isTrue();
-            automationService.classify(workspace.getId(), person.getId(), false);
-            assertThat(automationRepository.existsById(mark)).isFalse();
-
-            hiddenContributors.hide(workspace.getId(), person.getId(), true);
-            assertThat(hiddenContributors.hiddenContributors(workspace.getId()))
-                    .extracting(hidden -> hidden.login())
-                    .containsExactly(person.getLogin());
-        }
-
-        private void assertRefused(long workspaceId, User person) {
-            assertThatThrownBy(() -> automationService.classify(workspaceId, person.getId(), true))
-                    .isInstanceOf(EntityNotFoundException.class);
-            assertThatThrownBy(() -> hiddenContributors.hide(workspaceId, person.getId(), true))
-                    .isInstanceOf(EntityNotFoundException.class);
-        }
-
-        /** Stores work of Ada in {@code repository}, one row for each table, then gives {@code column} to the person. */
-        private void storeWork(Repository repository, String column, User person) {
-            PullRequest pull = pullRequest(ada, repository, work -> work);
-            long review = review(pull, ada, PullRequestReview.State.COMMENTED).getId();
-            long thread = Objects.requireNonNull(jdbc.queryForObject(
-                    """
-                    INSERT INTO pull_request_review_thread(native_id,provider_id,pull_request_id,state,resolved_by_id)
-                    VALUES (?,?,?,'RESOLVED',?) RETURNING id
-                    """, Long.class, nativeIds.incrementAndGet(), pull.getProviderId(), pull.getId(), ada.getId()));
-            long reviewComment = Objects.requireNonNull(jdbc.queryForObject(
-                    """
-                    INSERT INTO pull_request_review_comment(native_id,provider_id,pull_request_id,review_id,thread_id,
-                        author_id,created_at,line,original_line,path,body,html_url)
-                    VALUES (?,?,?,?,?,?,now(),1,1,'file.java','Comment','https://example.com/comment') RETURNING id
-                    """,
-                    Long.class,
-                    nativeIds.incrementAndGet(),
-                    pull.getProviderId(),
-                    pull.getId(),
-                    review,
-                    thread,
-                    ada.getId()));
-            long commit = Objects.requireNonNull(
-                    jdbc.queryForObject("""
-                    INSERT INTO git_commit(sha,message,authored_at,committed_at,additions,deletions,changed_files,
-                        repository_id,author_id,committer_id)
-                    VALUES (repeat('c',40),'Work',now(),now(),0,0,0,?,?,?) RETURNING id
-                    """, Long.class, repository.getId(), ada.getId(), ada.getId()));
-            long contributor = Objects.requireNonNull(jdbc.queryForObject("""
-                    INSERT INTO commit_contributor(commit_id,user_id,role,email,ordinal)
-                    VALUES (?,?,'CO_AUTHOR','',1) RETURNING id
-                    """, Long.class, commit, ada.getId()));
-            var rows = Map.of(
-                    "git_commit", commit,
-                    "commit_contributor", contributor,
-                    "issue", pull.getId(),
-                    "issue_comment", comment(pull, ada).getId(),
-                    "pull_request_review", review,
-                    "pull_request_review_comment", reviewComment,
-                    "pull_request_review_thread", thread);
-            String table = column.substring(0, column.indexOf('.'));
-            assertThat(jdbc.update(
-                            "UPDATE " + table + " SET " + column.substring(table.length() + 1) + "=? WHERE id=?",
-                            person.getId(),
-                            rows.get(table)))
-                    .isEqualTo(1);
-        }
-    }
-
     @Nested
     class PersonDetail {
         @Test
@@ -2622,11 +2015,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     monitored);
             Repository other = repository("activity-org/gadgets", true);
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -902L, DAY, other);
-            var detail = Objects.requireNonNull(get("/people/" + ada.getId(), uri -> uri)
-                    .isOk()
-                    .expectBody(ActivityPersonDetailDTO.class)
-                    .returnResult()
-                    .getResponseBody());
+            var detail = detail(ada, null, Set.of());
             assertThat(detail.person().id()).isEqualTo(ada.getId());
             assertThat(detail.counts().contributions()).isEqualTo(2);
             assertThat(detail.counts().pullRequestsReviewed()).isEqualTo(1);
@@ -2637,12 +2026,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(detail.repositories())
                     .extracting(row -> row.repository().id())
                     .containsExactlyInAnyOrder(monitored.getId(), other.getId());
-            var filtered = Objects.requireNonNull(
-                    get("/people/" + ada.getId(), uri -> uri.queryParam("repo", other.getNameWithOwner()))
-                            .isOk()
-                            .expectBody(ActivityPersonDetailDTO.class)
-                            .returnResult()
-                            .getResponseBody());
+            var filtered = detail(ada, null, Set.of(other.getNameWithOwner()));
             assertThat(filtered.counts().contributions()).isEqualTo(1);
             assertThat(filtered.repositories())
                     .singleElement()
@@ -2658,536 +2042,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     -903L,
                     Instant.parse(FROM).minusSeconds(1),
                     monitored);
-            var detail = Objects.requireNonNull(get("/people/" + ada.getId(), uri -> uri)
-                    .isOk()
-                    .expectBody(ActivityPersonDetailDTO.class)
-                    .returnResult()
-                    .getResponseBody());
+            var detail = detail(ada, null, Set.of());
             assertThat(detail.counts().contributions()).isZero();
             assertThat(detail.weeks()).isEmpty();
             assertThat(detail.repositories()).isEmpty();
-        }
-
-        @Test
-        void shouldReadDetailsAndWorkForOutsideContributorsAndProviderBots() {
-            User outside = persistUser("detail-contributor");
-            User bot = persistUser("detail-provider-bot");
-            bot.setType(User.Type.BOT);
-            bot = userRepository.save(bot);
-            for (User contributor : List.of(outside, bot)) {
-                PullRequest pull = pullRequest(contributor, monitored, work -> work);
-                record(
-                        contributor,
-                        ActivityEventType.PULL_REQUEST_OPENED,
-                        ActivityTargetType.PULL_REQUEST,
-                        pull.getId(),
-                        DAY,
-                        monitored);
-                PullRequest disconnected = pullRequest(contributor, unmonitored, work -> work);
-                record(
-                        contributor,
-                        ActivityEventType.PULL_REQUEST_OPENED,
-                        ActivityTargetType.PULL_REQUEST,
-                        disconnected.getId(),
-                        DAY.plusSeconds(60),
-                        unmonitored);
-                String path = "/people/" + contributor.getId();
-                var detail = Objects.requireNonNull(get(path, uri -> uri)
-                        .isOk()
-                        .expectBody(ActivityPersonDetailDTO.class)
-                        .returnResult()
-                        .getResponseBody());
-                assertThat(detail.person().id()).isEqualTo(contributor.getId());
-                assertThat(detail.counts().contributions()).isEqualTo(1);
-                assertThat(detail.kind())
-                        .isEqualTo(
-                                contributor.getType() == User.Type.BOT
-                                        ? ActivityContributorKind.BOT
-                                        : ActivityContributorKind.PERSON);
-                var page = Objects.requireNonNull(get(path + "/work", uri -> uri)
-                        .isOk()
-                        .expectBody(WORK_PAGE)
-                        .returnResult()
-                        .getResponseBody());
-                assertThat(page.content()).singleElement().satisfies(work -> {
-                    assertThat(work.id()).isEqualTo("work:" + pull.getId());
-                    assertThat(work.actions())
-                            .containsExactly(new ActivityActionDTO(ActivityKind.PULL_REQUEST_OPENED, 1));
-                });
-                assertThat(page.nextCursor()).isNull();
-                assertThat(publicIdentities.findActiveByProviderSubject(
-                                contributor.getProviderId(),
-                                contributor.getNativeId().toString(),
-                                null))
-                        .isEmpty();
-            }
-        }
-
-        @Test
-        void shouldRejectHiddenAndUnrelatedPeopleWhenDetailsOrWorkAreRead() {
-            User outsider = persistUser("detail-outsider");
-            for (String suffix : List.of("", "/work")) {
-                get("/people/" + outsider.getId() + suffix, uri -> uri)
-                        .isNotFound()
-                        .expectBody(Void.class);
-            }
-            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -904L, DAY, monitored);
-            var membership = workspaceMembershipRepository
-                    .findByWorkspace_IdAndId_AccountId(
-                            workspace.getId(), workspaceMembershipService.accountIdForUser(ada.getId()))
-                    .orElseThrow();
-            membership.setHidden(true);
-            workspaceMembershipRepository.save(membership);
-            for (String suffix : List.of("", "/work")) {
-                get("/people/" + ada.getId() + suffix, uri -> uri).isNotFound().expectBody(Void.class);
-            }
-        }
-
-        @Test
-        void shouldWalkWorkOnceWithAllActionsAndKeepRepositoryScopeWhenPagesChange() {
-            PullRequest pull = pullRequest(zoe, monitored, work -> work);
-            PullRequestReview first = review(pull, ada, PullRequestReview.State.APPROVED);
-            PullRequestReview second = review(pull, ada, PullRequestReview.State.CHANGES_REQUESTED);
-            record(ada, ActivityEventType.REVIEW_APPROVED, ActivityTargetType.REVIEW, first.getId(), DAY, monitored);
-            record(
-                    ada,
-                    ActivityEventType.REVIEW_CHANGES_REQUESTED,
-                    ActivityTargetType.REVIEW,
-                    second.getId(),
-                    DAY.plusSeconds(120),
-                    monitored);
-            record(
-                    ada,
-                    ActivityEventType.ISSUE_CREATED,
-                    ActivityTargetType.ISSUE,
-                    -905L,
-                    DAY.plusSeconds(60),
-                    monitored);
-            Repository other = repository("activity-org/other", true);
-            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -906L, DAY.plusSeconds(180), other);
-            String path = "/people/" + ada.getId() + "/work";
-            var page = Objects.requireNonNull(get(
-                            path,
-                            uri -> uri.queryParam("repo", monitored.getNameWithOwner())
-                                    .queryParam("size", 1))
-                    .isOk()
-                    .expectBody(WORK_PAGE)
-                    .returnResult()
-                    .getResponseBody());
-            assertThat(page.content()).singleElement().satisfies(work -> {
-                assertThat(work.id()).isEqualTo("work:" + pull.getId());
-                assertThat(work.actions())
-                        .containsExactlyInAnyOrder(
-                                new ActivityActionDTO(ActivityKind.REVIEW_APPROVED, 1),
-                                new ActivityActionDTO(ActivityKind.REVIEW_CHANGES_REQUESTED, 1));
-            });
-            assertThat(page.nextCursor()).isNotNull();
-            var next = Objects.requireNonNull(get(
-                            path,
-                            uri -> uri.queryParam("repo", monitored.getNameWithOwner())
-                                    .queryParam("size", 1)
-                                    .queryParam("cursor", Objects.requireNonNull(page.nextCursor())))
-                    .isOk()
-                    .expectBody(WORK_PAGE)
-                    .returnResult()
-                    .getResponseBody());
-            assertThat(next.content())
-                    .singleElement()
-                    .satisfies(work -> assertThat(work.id()).isEqualTo("work:-905"));
-            assertThat(next.nextCursor()).isNull();
-            get(path, uri -> uri.queryParam("cursor", "invalid")).isBadRequest().expectBody(Void.class);
-        }
-    }
-
-    @Nested
-    class Work {
-
-        @Test
-        void shouldExcludeAnEventThatHasLostItsConnectionEvenWhenTheRepositoryIsReadable() {
-            UUID hidden = record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
-            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY.plusSeconds(5));
-            assertThat(jdbc.update(
-                            "UPDATE activity_event SET connection_id=NULL WHERE workspace_id=? AND id=?",
-                            workspace.getId(),
-                            hidden))
-                    .isOne();
-
-            everyMemberReads();
-            var range = new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO));
-            var summary = peopleService.people(workspace.getId(), range, null, Set.of());
-            assertThat(summary.actionSeries().days())
-                    .flatExtracting(ActivityActionBucketDTO::actions)
-                    .containsExactly(new ActivityActionDTO(ActivityKind.ISSUE_OPENED, 1));
-            assertThat(work(uri -> uri).content())
-                    .extracting(ActivityWorkDTO::lastOccurredAt)
-                    .containsExactly(DAY.plusSeconds(5));
-        }
-
-        @Test
-        void shouldListTheWholeRangeAtOnceForEveryoneAPersonAndTheReader() {
-            int moreThanOnePage = 31;
-            for (int i = 1; i <= moreThanOnePage; i++) {
-                record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -i, DAY.plusSeconds(i));
-            }
-            record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -900L, DAY);
-            record(caller, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -901L, DAY);
-            record(
-                    caller,
-                    ActivityEventType.COMMENT_CREATED,
-                    ActivityTargetType.ISSUE_COMMENT,
-                    -902L,
-                    DAY.plusSeconds(1));
-
-            var everyone = workList("/work/list", uri -> uri);
-            assertThat(everyone.tooLong()).isFalse();
-            assertThat(everyone.content()).hasSize(moreThanOnePage + 3);
-            assertThat(everyone.content())
-                    .extracting(ActivityWorkDTO::lastOccurredAt)
-                    .isSortedAccordingTo(Comparator.reverseOrder());
-            assertThat(everyone.coverage().totalRepositories()).isEqualTo(1);
-            assertThat(everyone.coverage().completeRepositories()).isZero();
-            assertThat(workList("/people/" + ada.getId() + "/work/list", uri -> uri)
-                            .content())
-                    .hasSize(moreThanOnePage)
-                    .allSatisfy(work -> assertThat(work.people())
-                            .extracting(person -> person.id())
-                            .containsExactly(ada.getId()));
-            assertThat(workList("/me/work/list", uri -> uri).content()).hasSize(2);
-            assertThat(workList("/me/work/list", uri -> uri.queryParam("kinds", ActivityKind.COMMENTED))
-                            .content())
-                    .singleElement()
-                    .satisfies(work -> assertThat(work.actions())
-                            .containsExactly(new ActivityActionDTO(ActivityKind.COMMENTED, 1)));
-        }
-
-        @Test
-        void shouldListNothingWhenTheRangeHoldsMoreThanTheLimit() {
-            webTestClient = webTestClient
-                    .mutate()
-                    .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(2 * 1024 * 1024))
-                    .build();
-            for (int i = 1; i <= ActivityWorkListDTO.LIMIT; i++) {
-                record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -i, DAY.plusSeconds(i));
-            }
-            var atTheLimit = workList("/work/list", uri -> uri);
-            assertThat(atTheLimit.tooLong()).isFalse();
-            assertThat(atTheLimit.content()).hasSize(ActivityWorkListDTO.LIMIT);
-
-            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -5000L, DAY);
-            var above = workList("/work/list", uri -> uri);
-            assertThat(above.tooLong()).isTrue();
-            assertThat(above.content()).isEmpty();
-        }
-
-        @Test
-        void shouldListCommentsAndAnApprovalOnOnePullRequestAsOneEntry() {
-            String address = "zoe@example.test";
-            zoe.setEmail(address);
-            userRepository.saveAndFlush(zoe);
-            PullRequest zoesWork = pullRequest(zoe, monitored, work -> work);
-            PullRequestReview approval = review(zoesWork, ada, PullRequestReview.State.APPROVED);
-            record(zoe, ActivityEventType.PULL_REQUEST_OPENED, ActivityTargetType.PULL_REQUEST, zoesWork.getId(), DAY);
-            for (int i = 1; i <= 3; i++) {
-                record(
-                        ada,
-                        ActivityEventType.COMMENT_CREATED,
-                        ActivityTargetType.ISSUE_COMMENT,
-                        comment(zoesWork, ada).getId(),
-                        DAY.plusSeconds(60L * i));
-            }
-            record(
-                    ada,
-                    ActivityEventType.REVIEW_APPROVED,
-                    ActivityTargetType.REVIEW,
-                    approval.getId(),
-                    DAY.plusSeconds(600));
-
-            ActivityWorkDTO adas = entry(work(uri -> uri.queryParam("login", ada.getLogin())), zoesWork);
-            ActivityWorkDTO everyones = entry(work(uri -> uri), zoesWork);
-
-            assertThat(adas.actions())
-                    .as("in the order of kinds")
-                    .containsExactly(
-                            new ActivityActionDTO(ActivityKind.REVIEW_APPROVED, 1),
-                            new ActivityActionDTO(ActivityKind.COMMENTED, 3));
-            assertThat(adas.lastOccurredAt()).isEqualTo(DAY.plusSeconds(600));
-            assertThat(adas.occurrences())
-                    .hasSize(4)
-                    .allMatch(event -> event.actorId().equals(ada.getId()));
-            assertThat(adas.occurrences().getFirst())
-                    .isEqualTo(new ActivityWorkDTO.ActivityOccurrenceDTO(
-                            ActivityKind.REVIEW_APPROVED, DAY.plusSeconds(600), ada.getId()));
-            assertThat(everyones.occurrences())
-                    .hasSize(5)
-                    .anyMatch(event ->
-                            event.actorId().equals(zoe.getId()) && event.kind() == ActivityKind.PULL_REQUEST_OPENED);
-            assertThat(adas.people()).extracting(person -> person.id()).containsExactly(ada.getId());
-            assertThat(Objects.requireNonNull(adas.work()).type()).isEqualTo(WorkItemDTO.WorkItemType.PULL_REQUEST);
-            assertThat(everyones.actions())
-                    .containsExactly(
-                            new ActivityActionDTO(ActivityKind.PULL_REQUEST_OPENED, 1),
-                            new ActivityActionDTO(ActivityKind.REVIEW_APPROVED, 1),
-                            new ActivityActionDTO(ActivityKind.COMMENTED, 3));
-            assertThat(everyones.people())
-                    .as("by name: Ada before Zoe, though a-zoe logs in before z-ada")
-                    .extracting(person -> person.id())
-                    .containsExactly(ada.getId(), zoe.getId());
-            assertPeopleResponse(
-                    get("/work", uri -> uri)
-                            .isOk()
-                            .expectBody()
-                            .jsonPath("$.content[0].work.author.login")
-                            .isEqualTo(zoe.getLogin()),
-                    address);
-        }
-
-        @Test
-        void shouldBoundEachItemsHistoryWithoutTruncatingItsActionCounts() {
-            PullRequest busy = pullRequest(zoe, monitored, work -> work);
-            PullRequest quiet = pullRequest(zoe, monitored, work -> work);
-            for (int i = 1; i <= 21; i++) {
-                record(
-                        ada,
-                        ActivityEventType.COMMENT_CREATED,
-                        ActivityTargetType.ISSUE_COMMENT,
-                        comment(busy, ada).getId(),
-                        DAY.plusSeconds(i));
-            }
-            record(zoe, ActivityEventType.PULL_REQUEST_OPENED, ActivityTargetType.PULL_REQUEST, quiet.getId(), DAY);
-
-            var page = work(uri -> uri);
-            var active = entry(page, busy);
-            assertThat(active.actions()).containsExactly(new ActivityActionDTO(ActivityKind.COMMENTED, 21));
-            assertThat(active.occurrences())
-                    .extracting(ActivityWorkDTO.ActivityOccurrenceDTO::occurredAt)
-                    .containsExactlyElementsOf(IntStream.range(0, 20)
-                            .mapToObj(index -> DAY.plusSeconds(21L - index))
-                            .toList());
-            assertThat(entry(page, quiet).occurrences())
-                    .containsExactly(new ActivityWorkDTO.ActivityOccurrenceDTO(
-                            ActivityKind.PULL_REQUEST_OPENED, DAY, zoe.getId()));
-        }
-
-        @Test
-        void shouldNotMoveWorkUpWhenOnlyAnAutomationActsOnIt() {
-            User machine = persistUser("machine-contributor");
-            PullRequest older = pullRequest(zoe, monitored, work -> work);
-            PullRequest newer = pullRequest(ada, monitored, work -> work);
-            record(zoe, ActivityEventType.PULL_REQUEST_OPENED, ActivityTargetType.PULL_REQUEST, older.getId(), DAY);
-            record(
-                    ada,
-                    ActivityEventType.PULL_REQUEST_OPENED,
-                    ActivityTargetType.PULL_REQUEST,
-                    newer.getId(),
-                    DAY.plusSeconds(60));
-            record(
-                    machine,
-                    ActivityEventType.COMMENT_CREATED,
-                    ActivityTargetType.ISSUE_COMMENT,
-                    comment(older, machine).getId(),
-                    DAY.plusSeconds(120));
-            automationService.classify(workspace.getId(), machine.getId(), true);
-
-            assertThat(work(uri -> uri).content())
-                    .extracting(ActivityWorkDTO::id)
-                    .containsExactly("work:" + newer.getId(), "work:" + older.getId());
-            assertThat(entry(work(uri -> uri), older).lastOccurredAt()).isEqualTo(DAY);
-        }
-
-        @Test
-        void shouldListActivityAsItsOwnEntryWhenItsWorkIsNotKnown() {
-            PullRequest tombstoned = pullRequest(zoe, monitored, work -> {
-                work.setDeletedAt(DAY);
-                return work;
-            });
-            PullRequestReview onTombstoned = review(tombstoned, ada, PullRequestReview.State.APPROVED);
-            UUID unknownReview = record(ada, ActivityEventType.REVIEW_APPROVED, ActivityTargetType.REVIEW, -120L, DAY);
-            UUID unknownComment = record(
-                    ada,
-                    ActivityEventType.COMMENT_CREATED,
-                    ActivityTargetType.ISSUE_COMMENT,
-                    -120L,
-                    DAY.plusSeconds(60));
-            record(
-                    ada,
-                    ActivityEventType.REVIEW_APPROVED,
-                    ActivityTargetType.REVIEW,
-                    onTombstoned.getId(),
-                    DAY.plusSeconds(120));
-            record(
-                    ada,
-                    ActivityEventType.ISSUE_CREATED,
-                    ActivityTargetType.ISSUE,
-                    Long.MAX_VALUE,
-                    DAY.plusSeconds(180));
-
-            List<ActivityWorkDTO> entries =
-                    work(uri -> uri.queryParam("login", ada.getLogin())).content();
-
-            assertThat(entries)
-                    .extracting(ActivityWorkDTO::id)
-                    .containsExactly(
-                            "work:" + Long.MAX_VALUE,
-                            "work:" + tombstoned.getId(),
-                            "event:" + unknownComment,
-                            "event:" + unknownReview);
-            assertThat(entries).allSatisfy(entry -> assertThat(entry.work()).isNull());
-        }
-
-        @Test
-        void shouldWalkEveryEntryOnceNewestFirstWhenNewerActivityArrivesBetweenPages() {
-            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -130L, DAY);
-            // Two entries at one instant, split across a page boundary, so the id decides their order.
-            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -131L, DAY.plusSeconds(60));
-            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -132L, DAY.plusSeconds(60));
-            UUID newer = record(
-                    ada,
-                    ActivityEventType.COMMENT_CREATED,
-                    ActivityTargetType.ISSUE_COMMENT,
-                    -133L,
-                    DAY.plusSeconds(120));
-            record(ada, ActivityEventType.ISSUE_CLOSED, ActivityTargetType.ISSUE, -136L, DAY.plusSeconds(150));
-            record(ada, ActivityEventType.ISSUE_CLOSED, ActivityTargetType.ISSUE, -134L, DAY.plusSeconds(180));
-
-            CursorPageDTO<ActivityWorkDTO> first =
-                    work(uri -> uri.queryParam("login", ada.getLogin()).queryParam("size", 2));
-            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -135L, DAY.plusSeconds(240));
-            CursorPageDTO<ActivityWorkDTO> second = work(uri -> uri.queryParam("login", ada.getLogin())
-                    .queryParam("size", 2)
-                    .queryParam("cursor", Objects.requireNonNull(first.nextCursor())));
-            CursorPageDTO<ActivityWorkDTO> third = work(uri -> uri.queryParam("login", ada.getLogin())
-                    .queryParam("size", 2)
-                    .queryParam("cursor", Objects.requireNonNull(second.nextCursor())));
-
-            List<ActivityWorkDTO> walked = new ArrayList<>(first.content());
-            walked.addAll(second.content());
-            walked.addAll(third.content());
-            assertThat(third.nextCursor()).as("the third page is the last").isNull();
-            assertThat(walked)
-                    .extracting(ActivityWorkDTO::id)
-                    .doesNotHaveDuplicates()
-                    .containsExactlyInAnyOrder(
-                            "work:-134", "work:-136", "event:" + newer, "work:-131", "work:-132", "work:-130")
-                    .startsWith("work:-134", "work:-136", "event:" + newer)
-                    .endsWith("work:-130")
-                    .doesNotContain("work:-135");
-            assertThat(walked)
-                    .extracting(ActivityWorkDTO::lastOccurredAt)
-                    .isSortedAccordingTo(Comparator.reverseOrder());
-        }
-
-        /** No end is given, so each page would otherwise read up to its own now. */
-        @Test
-        void shouldListEveryEntryOnceWhenOlderWorkGetsActivityBetweenPagesOfAnOpenEndedRange() {
-            Instant now = Instant.now();
-            record(
-                    ada,
-                    ActivityEventType.ISSUE_CREATED,
-                    ActivityTargetType.ISSUE,
-                    -170L,
-                    now.minus(Duration.ofHours(3)));
-            record(
-                    ada,
-                    ActivityEventType.ISSUE_CREATED,
-                    ActivityTargetType.ISSUE,
-                    -171L,
-                    now.minus(Duration.ofHours(2)));
-            record(
-                    ada,
-                    ActivityEventType.ISSUE_CREATED,
-                    ActivityTargetType.ISSUE,
-                    -172L,
-                    now.minus(Duration.ofHours(1)));
-
-            List<String> walked = new ArrayList<>();
-            @Nullable String cursor = null;
-            do {
-                @Nullable String after = cursor;
-                CursorPageDTO<ActivityWorkDTO> page = Objects.requireNonNull(status("/work", uri -> {
-                            UriBuilder query =
-                                    uri.queryParam("login", ada.getLogin()).queryParam("size", 1);
-                            return after == null ? query : query.queryParam("cursor", after);
-                        })
-                        .isOk()
-                        .expectBody(WORK_PAGE)
-                        .returnResult()
-                        .getResponseBody());
-                page.content().forEach(entry -> walked.add(entry.id()));
-                if (after == null) {
-                    record(ada, ActivityEventType.ISSUE_CLOSED, ActivityTargetType.ISSUE, -170L, Instant.now());
-                }
-                cursor = page.nextCursor();
-            } while (cursor != null);
-
-            assertThat(walked).containsExactly("work:-172", "work:-171", "work:-170");
-        }
-
-        @Test
-        void shouldAddUpToTheSummaryWhenEveryPageOfOneMembersWorkIsWalked() {
-            seedMixedActivity(monitored);
-
-            assertWorkAddsUpToTheSummary(uri -> uri.queryParam("login", ada.getLogin()));
-        }
-
-        @Test
-        void shouldAddUpToTheSummaryWhenEveryPageOfWorkspaceWorkIsWalked() {
-            seedMixedActivity(monitored);
-
-            assertThat(assertWorkAddsUpToTheSummary(uri -> uri))
-                    .as("every kind is listed, each from its own count")
-                    .containsExactlyInAnyOrder(ActivityKind.values());
-        }
-
-        @Test
-        void shouldListOnlyTheAskedKindsWhenAKindFilterIsGiven() {
-            PullRequest zoesWork = pullRequest(zoe, monitored, work -> work);
-            PullRequestReview approval = review(zoesWork, ada, PullRequestReview.State.APPROVED);
-            record(ada, ActivityEventType.REVIEW_APPROVED, ActivityTargetType.REVIEW, approval.getId(), DAY);
-            record(
-                    ada,
-                    ActivityEventType.COMMENT_CREATED,
-                    ActivityTargetType.ISSUE_COMMENT,
-                    comment(zoesWork, ada).getId(),
-                    DAY.plusSeconds(30));
-            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -140L, DAY.plusSeconds(60));
-
-            CursorPageDTO<ActivityWorkDTO> reviews = work(uri ->
-                    uri.queryParam("login", ada.getLogin()).queryParam("kinds", ActivityKind.REVIEW_APPROVED.name()));
-
-            assertThat(reviews.content()).singleElement().satisfies(entry -> {
-                assertThat(entry.actions()).containsExactly(new ActivityActionDTO(ActivityKind.REVIEW_APPROVED, 1));
-                assertThat(entry.occurrences())
-                        .containsExactly(new ActivityWorkDTO.ActivityOccurrenceDTO(
-                                ActivityKind.REVIEW_APPROVED, DAY, ada.getId()));
-                assertThat(entry.lastOccurredAt()).isEqualTo(DAY);
-                assertThat(Objects.requireNonNull(entry.work()).id()).isEqualTo(zoesWork.getId());
-            });
-        }
-
-        @Test
-        void shouldRejectTheKindWhenItIsUnknown() {
-            get("/work", uri -> uri.queryParam("kinds", "NOT_A_KIND"))
-                    .isBadRequest()
-                    .expectBody(Void.class);
-        }
-
-        @Test
-        void shouldRejectThePageSizeWhenItExceedsAHundred() {
-            get("/work", uri -> uri.queryParam("size", 101)).isBadRequest().expectBody(Void.class);
-        }
-
-        @Test
-        void shouldRejectTheCursorWhenItCannotBeRead() {
-            get("/work", uri -> uri.queryParam("cursor", "not-a-cursor"))
-                    .isBadRequest()
-                    .expectBody(Void.class);
-        }
-
-        private static ActivityWorkDTO entry(CursorPageDTO<ActivityWorkDTO> page, Issue work) {
-            return page.content().stream()
-                    .filter(entry -> entry.id().equals("work:" + work.getId()))
-                    .findFirst()
-                    .orElseThrow();
         }
     }
 
@@ -3274,11 +2132,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(members(uri -> uri.queryParam("team", platform.getSlug())))
                     .extracting(member -> member.person().id())
                     .containsExactly(zoe.getId());
-            assertThat(work(uri -> uri.queryParam("team", platform.getSlug())).content())
-                    .as("the team's activity is in repositories the team can access")
-                    .singleElement()
-                    .satisfies(entry -> assertThat(entry.actions())
-                            .containsExactly(new ActivityActionDTO(ActivityKind.PULL_REQUEST_OPENED, 1)));
             TypeCounts summary = summary(uri -> uri.queryParam("team", platform.getSlug()));
             assertThat(summary.pullRequestsOpened()).isEqualTo(1);
             assertThat(summary.issuesOpened()).isZero();
@@ -3309,37 +2162,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(summary.issuesOpened())
                     .as("the team cannot access the repository the issue is in")
                     .isZero();
-        }
-
-        @Test
-        void shouldListCombinedWorkInTheTeamsRepositories() {
-            long id = workspace.getId();
-            var pull = pullRequest(zoe, monitored, work -> work);
-            var root = items.importRoot(
-                    new ItemRegistration(id, ScmItemEvents.REPOSITORY, monitored.getId(), null),
-                    WorkspaceTestFixtures.sourceId(id));
-            var item = items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId()));
-            record(
-                    zoe,
-                    ActivityEventType.PULL_REQUEST_OPENED,
-                    ActivityTargetType.PULL_REQUEST,
-                    pull.getId(),
-                    DAY,
-                    monitored);
-            everyMemberReads();
-            var query = new SourceActivityReader.Query(
-                    id,
-                    workspaceMembershipService.accountIdForUser(zoe.getId()),
-                    new TimeRange(DAY.minusSeconds(1), DAY.plusSeconds(1)),
-                    false,
-                    null,
-                    null,
-                    10,
-                    false,
-                    Objects.requireNonNull(activityTeams.resolve(id, platform.getSlug())));
-            assertThat(timeline.sourceWork(query))
-                    .extracting(ActivityWorkDTO::itemId)
-                    .containsExactly(Long.toString(item.itemId()));
         }
 
         @Test
@@ -3390,19 +2212,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(members(uri -> uri.queryParam("team", empty.getSlug()))).isEmpty();
             assertThat(summary(uri -> uri.queryParam("team", empty.getSlug())))
                     .isEqualTo(new TypeCounts(0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
-            CursorPageDTO<ActivityWorkDTO> work = work(uri -> uri.queryParam("team", empty.getSlug()));
-            assertThat(work.content()).isEmpty();
-            assertThat(work.nextCursor()).isNull();
-        }
-
-        @Test
-        void shouldAddUpToTheSummaryWhenEveryPageOfATeamsWorkIsWalked() {
-            seedMixedActivity(monitored);
-            record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -150L, DAY, unmonitored);
-
-            assertWorkAddsUpToTheSummary(uri -> uri.queryParam("team", platform.getSlug()));
-            assertWorkAddsUpToTheSummary(
-                    uri -> uri.queryParam("team", platform.getSlug()).queryParam("login", zoe.getLogin()));
         }
 
         @Test
@@ -3702,11 +2511,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     class OpenWork {
         @Test
         void shouldKeepTheQueryCountWhenReviewRequestsSpanSeveralRepositories() {
-            long reader = accountId(ada);
             var first = pullRequest(ada, monitored, requesting(zoe));
             review(first, zoe, PullRequestReview.State.APPROVED);
             everyMemberReads();
-            var before = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getId(), reader, null));
+            var before = reads.measure(this::adasOpenWork);
             assertThat(before.value().pullRequests().content())
                     .extracting(WorkItemDTO::id)
                     .containsExactly(first.getId());
@@ -3716,7 +2524,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             review(second, zoe, PullRequestReview.State.APPROVED);
             review(third, zoe, PullRequestReview.State.APPROVED);
             everyMemberReads();
-            var after = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getId(), reader, null));
+            var after = reads.measure(this::adasOpenWork);
             assertThat(after.value().pullRequests().content())
                     .extracting(WorkItemDTO::id)
                     .containsExactlyInAnyOrder(first.getId(), second.getId(), third.getId());
@@ -3724,6 +2532,18 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .extracting(ReviewerDTO::state)
                     .containsExactly(ReviewerState.REQUESTED);
             assertThat(after.cost().statements()).isEqualTo(before.cost().statements());
+        }
+
+        private OpenWorkDTO adasOpenWork() {
+            long source = WorkspaceTestFixtures.sourceId(workspace.getId());
+            var repositories = monitoredScope().repositoryIds();
+            return Objects.requireNonNull(transactions.execute(ignored -> openWorkService.read(
+                    workspace.getId(),
+                    source,
+                    repositories,
+                    repositories,
+                    ada.getId(),
+                    references.page(workspace.getId()).onConnection(source))));
         }
 
         @Test
@@ -3836,10 +2656,15 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             tuple(cleo.getId(), ReviewerState.COMMENTED),
                             tuple(dan.getId(), ReviewerState.REQUESTED));
             assertPeopleResponse(
-                    openWorkStatus(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId(ada)))
+                    webTestClient
+                            .get()
+                            .uri("/workspaces/{slug}/activity/me/by-source", workspace.getWorkspaceSlug())
+                            .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId(ada)))
+                            .exchange()
+                            .expectStatus()
                             .isOk()
                             .expectBody()
-                            .jsonPath("$.pullRequests.content[0].reviewers[0].user.login")
+                            .jsonPath("$[0].openWork.pullRequests.content[0].reviewers[0].user.login")
                             .isEqualTo(zoe.getLogin()),
                     address);
             assertThat(reviewersOf(openWork(dan).reviewRequests().content(), open))
@@ -3931,11 +2756,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(openWork(ada).pullRequests().content())
                     .extracting(WorkItemDTO::id)
                     .containsExactly(open.getId());
-            openWorkStatus(headers -> headers.setBearerAuth("mock-jwt-token-for-admin-user"))
-                    .isOk()
-                    .expectBody(OpenWorkDTO.class)
-                    .value(response ->
-                            assertThat(response.pullRequests().content()).isEmpty());
+            assertThat(openWork(headers -> headers.setBearerAuth("mock-jwt-token-for-admin-user"), null)
+                            .pullRequests()
+                            .content())
+                    .isEmpty();
 
             for (String token : List.of("mock-jwt-member-" + accountId(zoe), "mock-jwt-token-for-admin-user")) {
                 webTestClient
@@ -3996,21 +2820,66 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private OpenWorkDTO openWork(User member) {
-        return Objects.requireNonNull(
-                openWorkStatus(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId(member)))
-                        .isOk()
-                        .expectBody(OpenWorkDTO.class)
-                        .returnResult()
-                        .getResponseBody());
+        return openWork(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId(member)), null);
     }
 
-    private StatusAssertions openWorkStatus(Consumer<HttpHeaders> reader) {
-        return webTestClient
+    /** The open work of the one source that the reader has, or of {@code connection}. */
+    private OpenWorkDTO openWork(Consumer<HttpHeaders> reader, @Nullable Long connection) {
+        var sources = ownSources(reader).stream()
+                .filter(row -> connection == null
+                        || ((ProviderReference.Visible) row.source())
+                                .origin()
+                                .sourceKey()
+                                .equals(connection.toString()))
+                .toList();
+        assertThat(sources).hasSizeLessThanOrEqualTo(1);
+        var none = new WorkItemListDTO(List.of(), false);
+        return sources.isEmpty()
+                ? new OpenWorkDTO(-1L, none, none, none, none)
+                : sources.getFirst().openWork();
+    }
+
+    private List<OwnActivitySourceDTO> ownSources(Consumer<HttpHeaders> reader) {
+        offerEachRepository();
+        return Objects.requireNonNull(webTestClient
                 .get()
-                .uri("/workspaces/{slug}/activity/me/open-work", workspace.getWorkspaceSlug())
+                .uri("/workspaces/{slug}/activity/me/by-source", workspace.getWorkspaceSlug())
                 .headers(reader)
                 .exchange()
-                .expectStatus();
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<List<OwnActivitySourceDTO>>() {})
+                .returnResult()
+                .getResponseBody());
+    }
+
+    /** Without an organization, only a repository with an event is offered. This one is older than each range. */
+    private void offerEachRepository() {
+        for (var row : repositoryRepository.findMonitoredRepositories(workspace.getId())) {
+            record(
+                    owner,
+                    ActivityEventType.ISSUE_CREATED,
+                    ActivityTargetType.ISSUE,
+                    -9_000_000L - row.getId(),
+                    Instant.parse("2020-01-01T00:00:00Z"),
+                    repositoryRepository.findById(row.getId()).orElseThrow());
+        }
+    }
+
+    private ActivityPersonDetailDTO detail(User person, @Nullable String team, Set<String> repositories) {
+        return detail(person.getId(), team, repositories);
+    }
+
+    /** What the page of a person counts in the pinned range, as the caller reads it. */
+    private ActivityPersonDetailDTO detail(long person, @Nullable String team, Set<String> repositories) {
+        everyMemberReads();
+        var range = new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO));
+        return Objects.requireNonNull(transactions.execute(ignored -> {
+            var page = references.page(workspace.getId());
+            var filters = peopleService.memberFilters(workspace.getId(), page);
+            return peopleService.person(
+                    page, filters, peopleService.selected(filters, team, repositories), range, person);
+        }));
     }
 
     private static void assertPeopleResponse(WebTestClient.BodyContentSpec response, String address) {
@@ -4056,12 +2925,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         return sum(members(people).stream()
                 .filter(p -> login == null || p.person().login().equals(login))
                 .map(person -> {
-                    var detail = Objects.requireNonNull(
-                            get("/people/" + person.person().id(), people)
-                                    .isOk()
-                                    .expectBody(ActivityPersonDetailDTO.class)
-                                    .returnResult()
-                                    .getResponseBody());
+                    var detail = detail(
+                            Objects.requireNonNull(person.person().id()),
+                            parameters.getFirst("team"),
+                            Set.copyOf(parameters.getOrDefault("repo", List.of())));
                     var counts = detail.counts();
                     var types = detail.breakdown();
                     return new TypeCounts(
@@ -4092,172 +2959,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .people();
     }
 
-    private CursorPageDTO<ActivityWorkDTO> work(Function<UriBuilder, UriBuilder> query) {
-        return Objects.requireNonNull(
-                get("/work", query).isOk().expectBody(WORK_PAGE).returnResult().getResponseBody());
-    }
-
-    private ActivityWorkListDTO workList(String path, Function<UriBuilder, UriBuilder> query) {
-        return Objects.requireNonNull(get(path, query)
-                .isOk()
-                .expectBody(ActivityWorkListDTO.class)
-                .returnResult()
-                .getResponseBody());
-    }
-
-    /**
-     * Walks every page of work two entries at a time, for all kinds and for a few, and checks that the actions
-     * add up to the summary of the same scope.
-     */
-    private Set<ActivityKind> assertWorkAddsUpToTheSummary(Function<UriBuilder, UriBuilder> scope) {
-        TypeCounts summary = summary(scope);
-        Map<ActivityKind, Integer> listed = listedActions(scope, List.of());
-        Map<ActivityKind, Integer> reviewsAndComments =
-                listedActions(scope, List.of(ActivityKind.REVIEW_APPROVED, ActivityKind.COMMENTED));
-
-        assertThat(summary).as("the scope has activity to add up").isNotEqualTo(sum(List.of()));
-        assertThat(summaryOf(listed)).isEqualTo(summary);
-        assertThat(summaryOf(reviewsAndComments))
-                .isEqualTo(new TypeCounts(0, 0, 0, summary.approvals(), 0, 0, summary.comments(), 0, 0, 0));
-        return listed.keySet();
-    }
-
-    private Map<ActivityKind, Integer> listedActions(Function<UriBuilder, UriBuilder> scope, List<ActivityKind> kinds) {
-        Map<ActivityKind, Integer> listed = new EnumMap<>(ActivityKind.class);
-        List<String> ids = new ArrayList<>();
-        @Nullable String cursor = null;
-        do {
-            @Nullable String after = cursor;
-            CursorPageDTO<ActivityWorkDTO> page = work(uri -> {
-                UriBuilder query = scope.apply(uri).queryParam("size", 2);
-                kinds.forEach(kind -> query.queryParam("kinds", kind.name()));
-                return after == null ? query : query.queryParam("cursor", after);
-            });
-            page.content().forEach(entry -> {
-                ids.add(entry.id());
-                entry.actions().forEach(action -> listed.merge(action.kind(), action.count(), Integer::sum));
-            });
-            cursor = page.nextCursor();
-        } while (cursor != null);
-        assertThat(ids).doesNotHaveDuplicates();
-        return listed;
-    }
-
-    /**
-     * Activity of every kind, some of it counted and some not, spread over the range and over pull requests,
-     * issues and activity whose work is unknown. Recorded in {@code repository} when one is given.
-     */
-    private void seedMixedActivity(@Nullable Repository repository) {
-        PullRequest zoesWork = pullRequest(zoe, monitored, work -> work);
-        PullRequest adasWork = pullRequest(ada, monitored, work -> work);
-        PullRequestReview approval = review(zoesWork, ada, PullRequestReview.State.APPROVED);
-        PullRequestReview changes = review(adasWork, zoe, PullRequestReview.State.CHANGES_REQUESTED);
-        PullRequestReview ownReview = review(adasWork, ada, PullRequestReview.State.COMMENTED);
-        PullRequestReview zoesComments = review(adasWork, zoe, PullRequestReview.State.COMMENTED);
-        PullRequest abandoned = pullRequest(zoe, monitored, work -> work);
-        record(
-                zoe,
-                ActivityEventType.PULL_REQUEST_CLOSED,
-                ActivityTargetType.PULL_REQUEST,
-                abandoned.getId(),
-                DAY.plus(Duration.ofDays(2)),
-                repository);
-        record(
-                zoe,
-                ActivityEventType.REVIEW_COMMENTED,
-                ActivityTargetType.REVIEW,
-                zoesComments.getId(),
-                DAY.plusSeconds(240),
-                repository);
-        record(
-                zoe,
-                ActivityEventType.PULL_REQUEST_OPENED,
-                ActivityTargetType.PULL_REQUEST,
-                zoesWork.getId(),
-                DAY,
-                repository);
-        record(
-                ada,
-                ActivityEventType.PULL_REQUEST_OPENED,
-                ActivityTargetType.PULL_REQUEST,
-                adasWork.getId(),
-                DAY,
-                repository);
-        record(
-                ada,
-                ActivityEventType.PULL_REQUEST_MERGED,
-                ActivityTargetType.PULL_REQUEST,
-                adasWork.getId(),
-                DAY.plus(Duration.ofDays(3)),
-                repository);
-        record(
-                ada,
-                ActivityEventType.REVIEW_APPROVED,
-                ActivityTargetType.REVIEW,
-                approval.getId(),
-                DAY.plusSeconds(60),
-                repository);
-        record(
-                zoe,
-                ActivityEventType.REVIEW_CHANGES_REQUESTED,
-                ActivityTargetType.REVIEW,
-                changes.getId(),
-                DAY.plusSeconds(120),
-                repository);
-        record(
-                ada,
-                ActivityEventType.REVIEW_COMMENTED,
-                ActivityTargetType.REVIEW,
-                ownReview.getId(),
-                DAY.plusSeconds(180),
-                repository);
-        for (int i = 0; i < 3; i++) {
-            record(
-                    ada,
-                    ActivityEventType.COMMENT_CREATED,
-                    ActivityTargetType.ISSUE_COMMENT,
-                    comment(zoesWork, ada).getId(),
-                    DAY.plus(Duration.ofHours(i)),
-                    repository);
-            record(
-                    zoe,
-                    ActivityEventType.COMMENT_CREATED,
-                    ActivityTargetType.ISSUE_COMMENT,
-                    comment(adasWork, zoe).getId(),
-                    DAY.plus(Duration.ofDays(i)),
-                    repository);
-        }
-        record(
-                ada,
-                ActivityEventType.COMMENT_CREATED,
-                ActivityTargetType.ISSUE_COMMENT,
-                -160L,
-                DAY.plus(Duration.ofDays(5)),
-                repository);
-        record(
-                zoe,
-                ActivityEventType.REVIEW_COMMENT_CREATED,
-                ActivityTargetType.REVIEW_COMMENT,
-                inlineComment(adasWork, zoesComments, zoe),
-                DAY.plus(Duration.ofDays(6)),
-                repository);
-        record(
-                zoe,
-                ActivityEventType.ISSUE_CREATED,
-                ActivityTargetType.ISSUE,
-                -162L,
-                DAY.plus(Duration.ofDays(7)),
-                repository);
-        record(
-                zoe,
-                ActivityEventType.ISSUE_CLOSED,
-                ActivityTargetType.ISSUE,
-                -162L,
-                DAY.plus(Duration.ofDays(8)),
-                repository);
-        record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -163L, Instant.parse(TO), repository);
-    }
-
     private record TypeCounts(
             int pullRequestsOpened,
             int pullRequestsMerged,
@@ -4269,20 +2970,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             int codeComments,
             int issuesOpened,
             int issuesClosed) {}
-
-    private static TypeCounts summaryOf(Map<ActivityKind, Integer> counts) {
-        return new TypeCounts(
-                counts.getOrDefault(ActivityKind.PULL_REQUEST_OPENED, 0),
-                counts.getOrDefault(ActivityKind.PULL_REQUEST_MERGED, 0),
-                counts.getOrDefault(ActivityKind.PULL_REQUEST_CLOSED, 0),
-                counts.getOrDefault(ActivityKind.REVIEW_APPROVED, 0),
-                counts.getOrDefault(ActivityKind.REVIEW_CHANGES_REQUESTED, 0),
-                counts.getOrDefault(ActivityKind.REVIEW_COMMENTED, 0),
-                counts.getOrDefault(ActivityKind.COMMENTED, 0),
-                counts.getOrDefault(ActivityKind.CODE_COMMENTED, 0),
-                counts.getOrDefault(ActivityKind.ISSUE_OPENED, 0),
-                counts.getOrDefault(ActivityKind.ISSUE_CLOSED, 0));
-    }
 
     private static TypeCounts sum(List<TypeCounts> summaries) {
         return summaries.stream()
@@ -4522,9 +3209,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** The kinds that an earlier release stored and Activity never shows. */
     static List<ActivityEventType> kindsNotShown() {
-        var shown = ActivityKind.eventTypes(Set.of());
+        var shown = ActivityKind.storedEventTypes();
         return Arrays.stream(ActivityEventType.values())
-                .filter(type -> !shown.contains(type))
+                .filter(type -> !shown.contains(type.name()))
                 .toList();
     }
 

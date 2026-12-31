@@ -303,11 +303,11 @@ public class ConversationSlackReplies {
      * Takes a Mentor's answer out of Slack after the person deleted the question. No conversation entry holds this
      * answer, so the id of its action names it, as in the locator that a person's erasure uses.
      *
-     * @param removal names the answer by its Slack timestamp
+     * @param removal names the answer by its Slack timestamp, or has none when Slack did not confirm the answer
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void removeMentorAnswer(long workspaceId, long accountId, UUID answer, Removal removal) {
-        if (removal.ts() == null || !removal.reaches(removal.ts())) return;
+        if (removal.ts() != null && !removal.reaches(removal.ts())) return;
         String key = replyKey(answer);
         // A removal is asked for once.
         if (actions.byKeys(workspaceId, List.of(key)).containsKey(key)) return;

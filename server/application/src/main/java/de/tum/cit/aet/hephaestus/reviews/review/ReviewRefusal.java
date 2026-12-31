@@ -34,11 +34,11 @@ public enum ReviewRefusal {
     /** For a board review: the person who asks allows AI, and every ready review model is outside their choice. */
     NO_ALLOWED_AI,
     OUT_OF_REVIEW_SCOPE,
-    /** Another connection of the workspace reviews and writes in this repository. */
-    OTHER_CONNECTION,
     BOT_WORK,
     CASE_REPOSITORY_UNCONFIRMED,
-    CASE_SOURCE_MISSING;
+    CASE_SOURCE_MISSING,
+    /** The tool of the work did not confirm that the person can read it now, so no copy was kept. */
+    CASE_WORK_UNREADABLE;
 
     public LabelDTO label() {
         return MentoringCopy.label(MentoringCopy.code("review.refused.", this));

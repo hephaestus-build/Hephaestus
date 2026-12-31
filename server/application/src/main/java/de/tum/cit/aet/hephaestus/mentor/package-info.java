@@ -72,6 +72,7 @@
             "work::evidence",
             "work::evidence-capture",
             "work::items",
+            "work::people",
             "work::registry",
             "work::spi",
             "work::sync",

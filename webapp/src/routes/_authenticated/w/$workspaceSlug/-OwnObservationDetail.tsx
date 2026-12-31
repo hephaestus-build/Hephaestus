@@ -5,11 +5,10 @@ import { detailSearch } from "@/components/patterns/details/drawer/detail-stack"
 
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { ResultList } from "@/api/types.gen";
-import { ObservationFeedback } from "@/areas/mentor/feedback/ObservationFeedback";
-import type { PracticeGroupDetail } from "@/areas/mentor/hooks/use-practice-group-detail";
-import { prefillConversationDraft } from "@/areas/mentor/lib/composer-drafts";
-import { chooseSubject, subjectAt } from "@/areas/mentor/lib/question-subject";
-import { observationLinkFilter } from "@/areas/reviews/practice-profile/observation-filter";
+import { ObservationFeedback } from "@/areas/mentoring/feedback/ObservationFeedback";
+import type { PracticeGroupDetail } from "@/areas/mentoring/hooks/use-practice-group-detail";
+import { prefillConversationDraft } from "@/areas/mentoring/lib/composer-drafts";
+import { chooseSubject, subjectAt } from "@/areas/mentoring/lib/question-subject";
 import {
 	ProblemFollowUp,
 	type ProblemFollowUpProps,
@@ -18,6 +17,7 @@ import {
 	ObservationDetailSkeleton,
 	ReviewResultDetails,
 } from "@/areas/reviews/profile/ReviewResultRow";
+import { observationLinkFilter } from "@/areas/reviews/standing/observation-filter";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { PracticeLead } from "@/components/practice-vocabulary/PracticeLead";

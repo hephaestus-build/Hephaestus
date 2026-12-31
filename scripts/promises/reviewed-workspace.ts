@@ -135,11 +135,7 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 		feedbackMode: "AUTOMATIC",
 	});
 	await developer.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
-	await developer.json("PUT", "/user/personal-goal", {
-		words: secrets.goal,
-		revision: 0,
-		workspaceSlug: workspace.slug,
-	});
+	await developer.json("POST", "/user/mentor-profile/goals", { words: secrets.goal });
 	const asked = asRecord(
 		await developer.json("POST", `${place}/conversation/turns`, {
 			requestId: randomUUID(),

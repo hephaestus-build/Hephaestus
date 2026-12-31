@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
@@ -13,8 +14,10 @@ import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
@@ -38,11 +41,12 @@ class DerivedResultEraser {
     private final Optional<CalibrationCleanup> calibration;
     private final PrivateFeedbackCalls privateCalls;
     private final ReviewTermination termination;
-    private final ReviewCopies copies;
+    private final ReviewCopyCleanup copies;
     private final FeedbackErasure erasure;
     private final ResultRepository results;
     private final ConversationContextLocks context;
     private final ItemIndexService items;
+    private final ApplicationEventPublisher events;
 
     /**
      * Erases everything that Hephaestus derived from {@code work}, in the caller's transaction, and returns the rows
@@ -152,6 +156,11 @@ class DerivedResultEraser {
         var selected = ids.toArray(UUID[]::new);
         results.lockInIdOrder(ws, selected);
         privateCalls.clearEarlierResults(ws, ids);
+        // A session can still repeat what it read. Words of a result that reached its retention end at their own age.
+        if (cause != ResultErasureCause.RETENTION)
+            for (var item : rows.itemsOf(ws, selected))
+                events.publishEvent(new ResultsErased(
+                        UUID.randomUUID(), ws, item.getItemId(), Set.of(item.getPeople()), item.getSince()));
         int erased = erasure.eraseBasedOn(ws, ids, cause);
         var problems = rows.sightedProblems(ws, selected).toArray(UUID[]::new);
         // Before the results, which tell what the review judged.

@@ -21,7 +21,7 @@ reads:
     - source: scm.pull-request.comments
       need: COMPLETE
     - source: scm.pull-request.core
-      need: COMPLETE
+      need: REQUIRED
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.review-threads

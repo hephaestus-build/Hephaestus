@@ -182,7 +182,7 @@ void test("the integration declaration identifies the tool even in a route or sh
 		"routes/_authenticated/w/$workspaceSlug/activity.tsx",
 		"areas/work/activity/Row.tsx",
 		"areas/workspaces/admin/onboarding/Start.tsx",
-		"areas/mentor/conversation/Message.tsx",
+		"areas/mentoring/conversation/Message.tsx",
 		"integrations/citations/Excerpt.tsx",
 		profile,
 		guide,
