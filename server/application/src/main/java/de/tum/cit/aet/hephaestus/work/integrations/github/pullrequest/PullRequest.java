@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthrea
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import jakarta.persistence.AssociationOverride;
 import jakarta.persistence.CascadeType;
