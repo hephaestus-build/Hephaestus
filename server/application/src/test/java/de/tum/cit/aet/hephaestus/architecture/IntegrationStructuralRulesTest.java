@@ -85,7 +85,6 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                         "work.scm.sync.backfill.HistoricalBackfillScheduler -> github",
                         "work.scm.sync.backfill.HistoricalBackfillScheduler -> gitlab",
                         "work.scm.workspace.ManualRepositoryMonitorService -> gitlab",
-                        "work.scm.workspace.ScmWorkspaceController -> gitlab",
                         "work.scm.workspace.WorkspaceRepositoryMonitorService -> github",
                         "work.scm.workspace.WorkspaceRepositoryMonitorService -> gitlab",
                         "work.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter -> gitlab",

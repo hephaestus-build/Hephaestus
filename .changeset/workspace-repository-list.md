@@ -1,6 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-Workspace members can see monitored repositories when Hephaestus confirms that every current member can read the repository.
-Workspace admins can see all monitored repositories.
+This entry described a list of repositories that the final API does not have. `repositories-only-by-connection` describes where the lists are now.

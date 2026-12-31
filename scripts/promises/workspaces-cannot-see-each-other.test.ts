@@ -19,11 +19,6 @@ const HERE = "/workspaces/{workspaceSlug}";
 /** Refusals that look like one of the form, and still say that the workspace does not have the thing. */
 const REFUSED_BY_THE_THING = [
 	'POST /workspaces/{workspaceSlug}/connections body connectionId: 400 {"detail":"Choose a disconnected connection in this workspace."',
-	'DELETE /workspaces/{workspaceSlug}/repositories query connectionId: 409 {"detail":"This repository connection is unavailable',
-	'POST /workspaces/{workspaceSlug}/repositories query connectionId: 409 {"detail":"This repository connection is unavailable',
-	'DELETE /workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId} query connectionId: 409 {"detail":"This GitLab connection is unavailable',
-	'GET /workspaces/{workspaceSlug}/repositories/selection query connectionId: 409 {"detail":"This GitLab connection is unavailable',
-	'PATCH /workspaces/{workspaceSlug}/repositories/selection query connectionId: 409 {"detail":"This GitLab connection is unavailable',
 	"PATCH /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/state body expectedVersionId",
 	"PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug} body expectedVersionId",
 	"PATCH /workspaces/{workspaceSlug}/admin/review-settings body generatedPaths",

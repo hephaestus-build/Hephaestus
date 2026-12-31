@@ -300,7 +300,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 	"A workspace that has an owner takes no other one from an instance admin.": [
 		"POST /members/owner accountId",
 	],
-	"It needs a provider that refused to give something back.": ["cleanupId", "stopReceipt"],
+	"It needs a provider that refused to give something back.": ["cleanupId"],
 	"Only a result about no person and no team takes one, and no review here ends in such a result.":
 		["markId"],
 };
