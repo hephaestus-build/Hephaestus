@@ -1,11 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections.Source;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -20,10 +24,15 @@ public record ConnectionChannelDTO(
         @NonNull @Schema(description = "Name of the channel, or its ID if Slack did not give the name")
         String name,
 
+        @NonNull ProviderReference reference,
+
         @NonNull SlackChannelReading state,
 
         @NonNull @Schema(description = "How far the consent for the channel is")
         SlackChannelConsent consent,
+
+        @Nullable @Schema(description = "When the channel was told that Hephaestus reads it; absent before that")
+        Instant consentAnnouncedAt,
 
         @Nullable @Schema(description = "One sentence about the state; absent if the state says enough")
         String reason,
@@ -57,8 +66,9 @@ public record ConnectionChannelDTO(
         @Schema(description = "Send it back to end the channel. It changes when the consent is asked for again")
         String version) {
 
-    /** @param active whether the connection still reads; nothing can be done with a channel of an ended one */
-    static ConnectionChannelDTO from(SlackMonitoredChannel channel, boolean active) {
+    /** @param source the connection of the channel; nothing can be done with a channel of an ended one */
+    static ConnectionChannelDTO from(SlackMonitoredChannel channel, Source source) {
+        boolean active = source.state() == ConnectionState.ACTIVE;
         var name = channel.getChannelName();
         var state = SlackChannelReading.of(channel);
         var notice = SlackReadersNoticeState.of(channel);
@@ -66,8 +76,10 @@ public record ConnectionChannelDTO(
                 channel.getSlackChannelId(),
                 Long.toString(channel.getId()),
                 name == null || name.isBlank() ? channel.getSlackChannelId() : name,
+                active ? reference(channel, source) : ProviderReference.UNAVAILABLE,
                 state,
                 SlackChannelConsent.valueOf(channel.getConsentState().name()),
+                channel.getConsentAnnouncedAt(),
                 // The stored error can repeat an answer of Slack, so it stays in the log of the sync.
                 state != SlackChannelReading.FAILED
                         ? null
@@ -81,6 +93,15 @@ public record ConnectionChannelDTO(
                 channel.getHistorySyncedAt(),
                 active ? SlackChannelAction.of(channel.getConsentState(), notice) : List.of(),
                 version(channel));
+    }
+
+    /** An old import can name no connection, and then nothing proves that a link leads to this channel. */
+    private static ProviderReference reference(SlackMonitoredChannel channel, Source source) {
+        return Objects.equals(channel.getConnectionId(), source.connectionId())
+                        && channel.getSlackTeamId().equals(source.providerAccountId())
+                ? ProviderReference.Origin.connection(source.connectionId(), source.kind(), null)
+                        .channel(channel.getSlackChannelId(), channel.getChannelName())
+                : ProviderReference.UNAVAILABLE;
     }
 
     /** The announcement belongs to one activation, so a channel that was activated again has another version. */
