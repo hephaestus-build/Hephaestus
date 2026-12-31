@@ -30,7 +30,7 @@ import { LevelBlock } from "@/integrations/levels/LevelBody";
 import { byProvider } from "@/integrations/registry";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
-import { capitalise } from "@/lib/text";
+import { capitalise, lowerFirst } from "@/lib/text";
 
 import { cn } from "cn";
 import {
@@ -197,7 +197,6 @@ function Chart({ chart, period, markLink }: ChartProps): ReactNode {
 
 const WEEK_MS = 7 * 24 * 3_600_000;
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-const lowerFirst = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 
 interface SeriesProps {
 	period: ChartDetailData["period"];
