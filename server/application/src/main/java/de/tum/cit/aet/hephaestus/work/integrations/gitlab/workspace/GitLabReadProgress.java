@@ -41,9 +41,10 @@ public class GitLabReadProgress {
     public List<Integer> retryPage(ProjectRead read, SyncCursorKind kind, int pageSize) {
         long workspaceId = read.connection().workspaceId();
         owners.ofWorkspaceJob(workspaceId);
-        var numbers = retries.oldest(workspaceId, read.monitorId(), kind, pageSize);
+        var numbers = retries.oldest(workspaceId, read.monitorId(), GitLabItemRetry.Kind.of(kind), pageSize);
         if (numbers.isEmpty() || !admission.hold(read)) return List.of();
-        retries.attempted(workspaceId, read.monitorId(), kind.name(), numbers);
+        retries.attempted(
+                workspaceId, read.monitorId(), GitLabItemRetry.Kind.of(kind).name(), numbers);
         return numbers;
     }
 
@@ -53,14 +54,18 @@ public class GitLabReadProgress {
         if (!admission.hold(read))
             throw new ConnectionEndedException(read.connection().workspaceId());
         owners.ofWorkspaceJob(read.connection().workspaceId());
-        retries.failed(read.connection().workspaceId(), read.monitorId(), kind.name(), iid);
+        retries.failed(
+                read.connection().workspaceId(),
+                read.monitorId(),
+                GitLabItemRetry.Kind.of(kind).name(),
+                iid);
     }
 
     @Transactional
     public void resolved(ProjectRead read, SyncCursorKind kind, Collection<Integer> numbers) {
         if (!numbers.isEmpty() && admission.hold(read)) {
             owners.ofWorkspaceJob(read.connection().workspaceId());
-            retries.resolved(read.connection().workspaceId(), read.monitorId(), kind, numbers);
+            retries.resolved(read.connection().workspaceId(), read.monitorId(), GitLabItemRetry.Kind.of(kind), numbers);
         }
     }
 
