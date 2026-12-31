@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.identity.SlackRosterI
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.LocalSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMembershipUnavailableException;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
@@ -90,6 +92,9 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private SlackThreadRepository threads;
+
+    @Autowired
+    private SlackThreadRemoval threadRemoval;
 
     @Autowired
     private SlackMonitoredChannelRepository channels;
@@ -188,10 +193,12 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                         new SlackChannelLocks(workspaceLocks, channels),
                         providerEvents,
                         threads,
+                        threadRemoval,
                         channels,
                         mock(SlackChannelConsentEventRepository.class),
                         modules,
                         messages,
+                        mock(SlackChannelMembers.class),
                         mock(ConversationEntryService.class),
                         contextFence,
                         mock(ToolDisconnects.class),

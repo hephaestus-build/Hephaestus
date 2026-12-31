@@ -117,7 +117,7 @@ export const NotComplete = meta.story({
 			status: "ready",
 			groups: typeGroups,
 			cut: true,
-			incomplete: ["connection:880000013"],
+			incomplete: [{ tool: "GITLAB" }],
 			refreshFailure: { error: new Error("Unavailable"), onRetry, pending: false },
 		},
 	},
@@ -134,7 +134,7 @@ export const NotComplete = meta.story({
 /** The page shows one tool, so the sentence names it. */
 export const OneToolNotComplete = meta.story({
 	args: {
-		state: { status: "ready", groups: typeGroups, incomplete: ["connection:880000013"] },
+		state: { status: "ready", groups: typeGroups, incomplete: [{ tool: "GITLAB" }] },
 		toolName: "GitLab",
 	},
 	play: async ({ canvas }) => {

@@ -145,8 +145,17 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     /** The workspace prefix of a route, as the mappings spell it below the API prefix. */
     private static final String W = "/workspaces/{workspaceSlug}";
 
-    private static final Set<String> WORK_ROUTES =
-            Set.of(W + "/work/activity", W + "/work/items", W + "/work/items/{itemId}", W + "/work/counts");
+    private static final String BOARD_PAGE = W + "/work/figma/boards/{itemId}";
+    /** The routes that show the sender what the board itself holds. */
+    private static final Set<String> CONTENT_ROUTES = Set.of(W + "/work/items/{itemId}", BOARD_PAGE);
+
+    private static final Set<String> WORK_ROUTES = Set.of(
+            W + "/work/activity",
+            W + "/work/items",
+            W + "/work/items/{itemId}",
+            W + "/work/counts",
+            W + "/work/figma/boards",
+            BOARD_PAGE);
     /** These reads refuse a request without a question. Lists and counts ask for boards; a duration has no board type. */
     private static final Map<String, String> QUESTIONS = Map.of(
             W + "/work/items",
@@ -231,6 +240,18 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/slack/channels/{slackChannelId}/consent-events",
                     "A Slack channel's consent events; no review content."),
+            Map.entry(W + "/connections/{connectionId}/channels", "Channel names and states; no review content."),
+            Map.entry(W + "/connections/{connectionId}/channels/available", "Channel names; no review content."),
+            Map.entry(
+                    W + "/connections/{connectionId}/channels/readers-notice",
+                    "The fixed words of a notice; no review content."),
+            Map.entry(
+                    W + "/connections/{connectionId}/channels/{nativeId}",
+                    "The name and state of a channel; no review content."),
+            Map.entry(
+                    W + "/connections/{connectionId}/channels/{nativeId}/consent-events",
+                    "A Slack channel's consent events; no review content."),
+            Map.entry(W + "/connections/{connectionId}/opt-outs", "Senders who opted out; no review content."),
             Map.entry(
                     W + "/connections/{connectionId}/repositories", "Repository names and states; no review content."),
             Map.entry(
@@ -301,6 +322,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/workspaces/providers", "WorkspaceProvidersDTO: provider URLs and the creation policy."),
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
             Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
+            Map.entry(
+                    W + "/work/figma/insights",
+                    "FigJamInsightsDTO: how many boards the member submitted on which days."),
             Map.entry(W + "/work/outline/documents", "Outline documents that the member may list; no board is one."),
             Map.entry(W + "/work/outline/collections", "Names of Outline collections that the member may read."),
             Map.entry(W + "/work/outline/insights", "Counts of Outline documents."),
@@ -310,6 +334,14 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/work/outline/documents/{itemId}/comparison",
                     "Two Outline revisions require an admitted document."),
+            Map.entry(W + "/work/slack/channels", "SlackChannelDTO: names and sync state of Slack channels."),
+            Map.entry(
+                    W + "/work/slack/channels/{channelId}/members", "SlackChannelMembersDTO: people of the workspace."),
+            Map.entry(W + "/work/slack/threads", "Slack threads that the member may list; no board is one."),
+            Map.entry(
+                    W + "/work/slack/threads/{itemId}",
+                    "Refuses the items of every other tool; the shared item route is probed."),
+            Map.entry(W + "/work/slack/threads/{itemId}/messages", "Refuses the items of every other tool."),
             Map.entry(W + "/work/sources", "Tool names for the current member."),
             Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
             Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),
@@ -368,7 +400,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/scoped-test/echo", "A test controller (testconfig) that echoes the workspace scope."),
             Map.entry(W + "/support-resources", "SupportResourcesDTO: operator or workspace help text."),
             Map.entry(W + "/sync/progress", "WorkspaceSyncProgressDTO: one flag."),
-            Map.entry(W + "/users", "UserTeamsDTO: provider users and their teams."),
             Map.entry(
                     W + "/practices/reviewed",
                     "ReviewedPracticeDTO: the practice definition's name, group and authored text."),
@@ -680,7 +711,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     assertThat(content).contains(SELECTION);
                 }
                 if (content.contains(SELECTION)) {
-                    if (probe.reader() == Reader.MEMBER && route.path().equals(W + "/work/items/{itemId}")) {
+                    if (probe.reader() == Reader.MEMBER && CONTENT_ROUTES.contains(route.path())) {
                         selectionSeen.add(route.path());
                     } else if (probe.reader() != Reader.MEMBER || !(ownCopy || BOARD_ROUTES.contains(route.path()))) {
                         leaks.add(probe.label() + " " + route.path() + " (selection contents)");
@@ -776,7 +807,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     .as("only the former member's own export holds the version they sent")
                     .contains(OWN_EXPORT)
                     .isSubsetOf(OWN_COPIES);
-            softly.assertThat(selectionSeen).containsExactly(W + "/work/items/{itemId}");
+            softly.assertThat(selectionSeen).containsExactlyInAnyOrderElementsOf(CONTENT_ROUTES);
             softly.assertThat(submissionSeen).containsExactlyInAnyOrderElementsOf(WORK_ROUTES);
             softly.assertThat(boardSeen)
                     .as("routes that serve the board's content to a key holder%n%s", answers(answers, BOARD_ROUTES))

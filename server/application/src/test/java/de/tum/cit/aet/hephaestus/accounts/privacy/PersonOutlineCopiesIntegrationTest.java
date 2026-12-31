@@ -324,7 +324,11 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         documents.saveAndFlush(document);
         long itemId = Objects.requireNonNull(
                 jdbc.queryForObject("""
-                INSERT INTO item (workspace_id,kind,source_id,connection_id,source_tool) VALUES (?,'docs.document',?,?,'OUTLINE') RETURNING id
+                WITH added AS (
+                    INSERT INTO item (workspace_id,kind,source_id,source_tool) VALUES (?,'docs.document',?,'OUTLINE')
+                    RETURNING id,workspace_id,source_tool)
+                INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
+                SELECT id,workspace_id,?,source_tool FROM added RETURNING item_id
                 """, Long.class, workspaceId, document.getId(), connection.getId()));
         return new OwnedAnswer(
                 member,
@@ -850,7 +854,11 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         documents.saveAndFlush(document);
         long itemId = Objects.requireNonNull(
                 jdbc.queryForObject("""
-                INSERT INTO item (workspace_id,kind,source_id,connection_id,source_tool) VALUES (?,'docs.document',?,?,'OUTLINE') RETURNING id
+                WITH added AS (
+                    INSERT INTO item (workspace_id,kind,source_id,source_tool) VALUES (?,'docs.document',?,'OUTLINE')
+                    RETURNING id,workspace_id,source_tool)
+                INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
+                SELECT id,workspace_id,?,source_tool FROM added RETURNING item_id
                 """, Long.class, workspace.getId(), document.getId(), connection.getId()));
         return copyInConversation(document, connection, accountId, itemId, copies);
     }

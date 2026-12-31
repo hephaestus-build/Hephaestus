@@ -662,15 +662,18 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         var source = new WorkspaceConnectionRef(QuillroomConnection.KIND, ws, null, id);
         long item = Objects.requireNonNull(schemaOwner.queryForObject(
                 """
-                INSERT INTO item (workspace_id, kind, source_id, connection_id, source_tool)
-                VALUES (?, ?, ?, ?, ?) RETURNING id
+                WITH added AS (
+                    INSERT INTO item (workspace_id, kind, source_id, source_tool)
+                    VALUES (?, ?, ?, ?) RETURNING id, workspace_id, source_tool)
+                INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
+                SELECT id, workspace_id, ?, source_tool FROM added RETURNING item_id
                 """,
                 Long.class,
                 ws,
                 DocumentEvents.DOCUMENT.value(),
                 wiki.getId(),
-                id,
-                source.kind().name()));
+                source.kind().name(),
+                id));
         assertThat(schemaOwner.update("""
                 INSERT INTO text_source (workspace_id, basis_id, turn_id, source_kind, read_id, via, file)
                 SELECT workspace_id, basis_id, turn_id, 'DOCUMENT_ITEM', ?, via, file

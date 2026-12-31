@@ -257,6 +257,8 @@ final class PersonDataRunner {
                     }
                     PersonDataRequest r = lockAdmittedErasure(id);
                     if (r == null) return false;
+                    // The step erases at every address of the person, which the request itself does not name.
+                    scopes.bind(admitted.scope());
                     var completed = PersonDataStoreReceipt.read(mapper, r.getCompletedJson());
                     if (!inventory.containsAll(completed.keySet()))
                         throw new IllegalStateException("Erasure contributor inventory changed");

@@ -286,9 +286,11 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         long own = Objects.requireNonNull(course.item().getId());
         long foreign = Objects.requireNonNull(other.item().getId());
         data.onOtherWork(course);
-        jdbc.sql("UPDATE item SET removed_at = now() WHERE workspace_id = ? AND id = ?")
-                .params(workspace, own)
-                .update();
+        assertThat(jdbc.sql("SELECT item_end(?, ?, now())")
+                        .params(workspace, own)
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
 
         assertThat(workItems.kinds(workspace, Set.of(own, foreign, -1L)))
                 .containsOnlyKeys(own)

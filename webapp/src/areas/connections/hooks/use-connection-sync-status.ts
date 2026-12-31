@@ -15,7 +15,7 @@ import {
 	listFailedEventsQueryKey,
 	listConnectionCollectionsQueryKey,
 	listConnectionRepositoriesQueryKey,
-	listQueryKey,
+	listConnectionsQueryKey,
 	listSlackChannelCandidatesQueryKey,
 	listSlackOptOutsQueryKey,
 	listSlackChannelsQueryKey,
@@ -32,7 +32,7 @@ function readsOfSyncResult(workspaceSlug: string): ReadonlySet<string> {
 		[
 			getIntegrationCatalogQueryKey({ path }),
 			getWorkspaceQueryKey({ path }),
-			listQueryKey({ path }),
+			listConnectionsQueryKey({ path }),
 			listFailedEventsQueryKey({ path }),
 			listConnectionCollectionsQueryKey({ path: connectionPath }),
 			listConnectionRepositoriesQueryKey({ path: connectionPath }),

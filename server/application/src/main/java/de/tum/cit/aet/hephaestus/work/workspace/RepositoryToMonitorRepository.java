@@ -94,8 +94,13 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     boolean existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
             Long workspaceId, Long connectionId, String nameWithOwner);
 
+    boolean existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCaseAndIdNot(
+            Long workspaceId, Long connectionId, String nameWithOwner, Long id);
+
     Optional<RepositoryToMonitor> findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
             Long workspaceId, Long connectionId, String nameWithOwner);
+
+    Optional<RepositoryToMonitor> findByIdAndWorkspaceId(Long id, Long workspaceId);
 
     List<RepositoryToMonitor> findByWorkspaceId(Long workspaceId);
 
@@ -194,14 +199,14 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             """, nativeQuery = true)
     List<Long> findWorkspaceIdsWithPublicProof(@Param("providerId") Long providerId, @Param("nativeId") Long nativeId);
 
-    /** Exact mirrored repository ids covered by one workspace, before its monitors are removed. */
-    @Query(
-            value = "SELECT DISTINCT r.id FROM repository_to_monitor rtm JOIN repository r ON"
-                    + " r.name_with_owner = rtm.name_with_owner WHERE rtm.workspace_id ="
-                    + " :workspaceId AND "
-                    + MonitoredRepositoryScope.NATIVE_RTM_R,
-            nativeQuery = true)
-    List<Long> findSourceRepositoryIds(@Param("workspaceId") Long workspaceId);
+    /** A null connection selects the whole workspace. A move can reach the monitor or the mirror first. */
+    @Query(value = """
+            SELECT DISTINCT r.id FROM repository_to_monitor m JOIN repository r
+              ON r.provider_id = m.provider_id AND r.native_id = m.native_id
+            WHERE m.workspace_id = :workspaceId
+              AND (CAST(:connectionId AS bigint) IS NULL OR m.connection_id = :connectionId)
+            """, nativeQuery = true)
+    List<Long> findSourceRepositoryIdsForRemoval(long workspaceId, @Nullable Long connectionId);
 
     /** This workspace's monitors of the exact source repository. */
     @Query(
@@ -258,9 +263,6 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     /** One connection can follow the repository only once. */
     Optional<RepositoryToMonitor> findOneByWorkspaceIdAndConnectionIdAndNativeId(
             Long workspaceId, Long connectionId, Long nativeId);
-
-    boolean existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCaseAndIdNot(
-            Long workspaceId, Long connectionId, String nameWithOwner, Long id);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """

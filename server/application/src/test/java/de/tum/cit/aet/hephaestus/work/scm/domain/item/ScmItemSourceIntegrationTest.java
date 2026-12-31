@@ -120,6 +120,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewStateValue;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople.Part;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
@@ -266,6 +268,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmContributorQueryRepository contributorQueries;
+
+    @Autowired
+    private WorkPeople workPeople;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -2678,8 +2683,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo("ITEM_NOT_VISIBLE");
 
             long unavailableId = Objects.requireNonNull(jdbc.queryForObject(
-                    "INSERT INTO item(workspace_id,kind,source_id,parent_id,created_at,connection_id,source_tool)"
-                            + " SELECT workspace_id,'scm.pull_request',?,id,?,connection_id,source_tool FROM item"
+                    "INSERT INTO item(workspace_id,kind,source_id,parent_id,created_at,source_tool)"
+                            + " SELECT workspace_id,'scm.pull_request',?,id,?,source_tool FROM item"
                             + " WHERE workspace_id=? AND id=? RETURNING id",
                     Long.class,
                     Long.MAX_VALUE,
@@ -3210,9 +3215,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             jdbc.update(
                     "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", commit.getId(), pull);
 
-        assertThat(contributorQueries.diffContributors(pull))
+        assertThat(workPeople.usersOf(pull, Part.COMMIT_AUTHOR, Part.COMMITTER))
                 .containsExactlyInAnyOrder(author.getId(), committer.getId(), coAuthor.getId(), both.getId());
-        assertThat(contributorQueries.diffAuthors(pull))
+        assertThat(workPeople.usersOf(pull, Part.COMMIT_AUTHOR))
                 .containsExactlyInAnyOrder(author.getId(), coAuthor.getId(), both.getId());
     }
 

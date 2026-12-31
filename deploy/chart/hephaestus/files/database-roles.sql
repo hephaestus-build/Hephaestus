@@ -101,6 +101,7 @@ GRANT USAGE ON SCHEMA public TO hephaestus_backup_reporter;
 -- stay with the role that created it. A sequence that a column owns moves with its table.
 -- The default privileges at the end of this file do not reach a moved object, so the application role gets its rows
 -- here. A table or sequence on which it already holds a right keeps exactly the rights that the migration gave.
+-- A table whose rights name nobody but its owner was closed by the migration, so it stays closed.
 -- An object that hephaestus_owner owns already keeps its rights: only a migration changes them.
 DO $$
 DECLARE
@@ -134,6 +135,7 @@ DECLARE
         WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
           AND c.relowner <> 'hephaestus_owner'::regrole
           AND NOT EXISTS (SELECT FROM aclexplode(c.relacl) a WHERE a.grantee = 'hephaestus_app'::regrole)
+          AND (c.relacl IS NULL OR EXISTS (SELECT FROM aclexplode(c.relacl) a WHERE a.grantee <> c.relowner))
           AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid
                           AND d.deptype = 'e')
     );
