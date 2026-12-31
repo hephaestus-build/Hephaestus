@@ -207,8 +207,9 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @WithMentorUser
         void shouldNotKnowTheReviewOrTheStepOfTheOtherWorkspace() {
             // The steps of a personal review show to nobody, so these reviews are for staff.
-            var workA = modelFixtures.work(workspaceA, "steps-a", "scm.pull_request", 2L, ReviewAudience.OPERATIONAL);
-            var workB = modelFixtures.work(workspaceB, "steps-b", "scm.pull_request", 2L, ReviewAudience.OPERATIONAL);
+            // A thread has no repository that could refuse the reader first.
+            var workA = modelFixtures.work(workspaceA, "steps-a", "chat.thread", 2L, ReviewAudience.OPERATIONAL);
+            var workB = modelFixtures.work(workspaceB, "steps-b", "chat.thread", 2L, ReviewAudience.OPERATIONAL);
             UUID reviewA = workA.review().getId();
             UUID reviewB = workB.review().getId();
             UUID callA = call(workA);
