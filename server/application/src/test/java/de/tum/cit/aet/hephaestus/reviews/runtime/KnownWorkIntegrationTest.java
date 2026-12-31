@@ -89,10 +89,14 @@ class KnownWorkIntegrationTest extends AbstractResultAdmissionIntegrationTest {
     void shouldEndARunThatGotTheWordsOfAnErasedPersonFromAnEarlierReview() {
         var writer = new PersonIdentity(4, "42", null);
         var first = data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minusSeconds(60));
-        jdbc.update(
-                "UPDATE evidence SET quote='Words of the writer',writer_keys=ARRAY[?] WHERE result_id=?",
-                SourceDependencies.writer(writer),
-                first.getId());
+        // A stored quote never changes, so only the setup writes past the trigger that refuses it.
+        tx.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role=replica");
+            jdbc.update(
+                    "UPDATE evidence SET quote='Words of the writer',writer_keys=ARRAY[?] WHERE result_id=?",
+                    SourceDependencies.writer(writer),
+                    first.getId());
+        });
         var told = running(scenario);
         var other = running(data.onOtherWork(scenario));
 
