@@ -60,7 +60,7 @@ public class OpenWorkService {
             .thenComparing(StandingReview::getSubmittedAt, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(StandingReview::getId);
 
-    private static final Comparator<ReviewerDTO> LISTED = Comparator.comparing(ReviewerDTO::state)
+    static final Comparator<ReviewerDTO> LISTED = Comparator.comparing(ReviewerDTO::state)
             .thenComparing(reviewer -> reviewer.user().displayName(), ActivityScopeResolver.NAMES)
             .thenComparing(reviewer -> reviewer.user().login(), ActivityScopeResolver.NAMES);
 

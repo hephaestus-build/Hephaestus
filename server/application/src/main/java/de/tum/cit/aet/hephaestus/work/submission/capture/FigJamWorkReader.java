@@ -194,7 +194,7 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
                     var events = history.stream()
                             .map(row -> submitted(row.capturedAt(), actor.get()))
                             .toList();
-                    return new Detail(events, 0, null, null, detail);
+                    return new Detail(events, false, null, null, detail);
                 });
     }
 
