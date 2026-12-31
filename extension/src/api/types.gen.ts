@@ -13584,6 +13584,8 @@ export type WorkOverviewBucket = {
 	start: string;
 };
 
+export type WorkOverviewBucketSize = "DAY" | "WEEK";
+
 /**
  * The items of one type on which one activity happened in the period. An item counts once, also if it happened twice
  */
@@ -13599,7 +13601,7 @@ export type WorkOverviewCount = {
 	/**
 	 * A day for a period of at most 92 days, otherwise a week from Monday
 	 */
-	bucket: WorkOverviewBucket;
+	bucket: WorkOverviewBucketSize;
 	/**
 	 * Every bucket of the period, the first one first, also one without work. An item counts in each bucket in which the activity happened. Absent where `total` is absent
 	 */
