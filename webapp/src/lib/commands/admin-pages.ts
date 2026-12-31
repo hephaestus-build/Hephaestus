@@ -14,6 +14,8 @@ export function workspaceAdminEntries({
 }): NavigationEntry[] {
 	const params = { workspaceSlug };
 	// The entry opens on what the reviews need from the admin; the lists and settings are tabs.
+	const runs = linkOptions({ to: "/w/$workspaceSlug/admin/runs", params });
+	const workflows = linkOptions({ to: "/w/$workspaceSlug/admin/workflows", params });
 	const reviews = linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params });
 	const feedback = linkOptions({
 		to: "/w/$workspaceSlug/admin/practices/reviews/feedback",
@@ -63,6 +65,8 @@ export function workspaceAdminEntries({
 				},
 			],
 		},
+		{ id: "runs", link: runs, pages: [{ id: "runs", link: runs }] },
+		{ id: "workflows", link: workflows, pages: [{ id: "workflows", link: workflows }] },
 		{
 			id: "sent-feedback",
 			link: feedback,

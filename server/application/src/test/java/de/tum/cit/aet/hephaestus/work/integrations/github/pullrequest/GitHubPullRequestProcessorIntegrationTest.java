@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryR
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;

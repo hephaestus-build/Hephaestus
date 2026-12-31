@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.StoredItem;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -108,6 +109,16 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
         """)
     Optional<PullRequest> findByRepositoryIdAndNumber(
             @Param("repositoryId") long repositoryId, @Param("number") int number);
+
+    /** The pull requests with these numbers that GitHub still has. */
+    @WorkspaceAgnostic("The reader holds the change of its workspace that names these numbers, and checks each answer")
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues$NamedChange(p.id, p.number)
+        FROM PullRequest p
+        WHERE p.repository.id = :repositoryId AND p.number IN :numbers AND p.deletedAt IS NULL
+        """)
+    List<LinkedIssues.NamedChange> findNamedChanges(
+            @Param("repositoryId") long repositoryId, @Param("numbers") Collection<Integer> numbers);
 
     /**
      * The pull request, with its row locked until the transaction ends. A webhook or a sync compares what it read

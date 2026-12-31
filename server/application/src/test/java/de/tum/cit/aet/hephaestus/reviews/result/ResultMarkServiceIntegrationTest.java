@@ -11,10 +11,9 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -86,32 +85,39 @@ class ResultMarkServiceIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private ResultStore store;
-
-    @Autowired
     private MeetingTransactions meetings;
 
     @Autowired
     private TransactionTemplate transactions;
 
     @Test
-    void incorrectMarkAndRemovalDoNotChangeCurrentOccupancy() {
+    void anIncorrectResultSaysNothingUntilItsMarkIsRemoved() {
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        assertThat(holding(result)).containsExactly(result.getId());
         var mark = service.create(
                 result.getWorkspaceId(),
                 result.getId(),
                 ResultMarkKind.INCORRECT,
                 scenarioAccountId,
                 "Incorrect location");
-        assertThat(results.findCurrentClaim(
-                        result.getWorkspaceId(), result.getPracticeId(), result.getItemId(), result.getDeveloperId()))
-                .get()
-                .extracting(Result::getId)
-                .isEqualTo(result.getId());
+        assertThat(holding(result)).isEmpty();
         var removed = service.remove(
                 result.getWorkspaceId(), result.getId(), mark.getId(), scenarioAccountId, "The location is verified");
         assertThat(removed.getRemovedAt()).isNotNull();
-        assertThat(results.findById(result.getId()).orElseThrow().getEndedAt()).isNull();
+        assertThat(holding(result)).containsExactly(result.getId());
+    }
+
+    private List<UUID> holding(Result result) {
+        return results
+                .findHolding(
+                        result.getWorkspaceId(),
+                        result.getItemId(),
+                        result.getPracticeId(),
+                        result.getAboutAccountId(),
+                        result.getAboutRole())
+                .stream()
+                .map(Result::getId)
+                .toList();
     }
 
     @Test
@@ -197,8 +203,8 @@ class ResultMarkServiceIntegrationTest extends BaseIntegrationTest {
         service.remove(ws, result.getId(), mark.getId(), scenarioAccountId, "The location is verified");
         assertThat(hold(result)).isEqualTo(new Results.Held.Stands());
 
-        store.endCurrent(ws, result.getItemId(), ResultEndReason.WORK_CHANGED, Instant.now());
-        assertThat(hold(result)).isEqualTo(new Results.Held.Ended(ResultEndReason.WORK_CHANGED));
+        data.result(scenario, ResultOutcome.MET, Instant.now());
+        assertThat(hold(result)).isEqualTo(new Results.Held.Lapsed(NoLongerHolds.NEWER_RESULT));
 
         var unknown = UUID.randomUUID();
         assertThat(transactions.<Map<UUID, Results.Held>>execute(
@@ -242,7 +248,7 @@ class ResultMarkServiceIntegrationTest extends BaseIntegrationTest {
 
         var mark = markIncorrect(result);
         clearText(result);
-        store.endCurrent(result.getWorkspaceId(), result.getItemId(), ResultEndReason.WORK_CHANGED, Instant.now());
+        data.result(scenario, ResultOutcome.MET, Instant.now());
 
         assertThat(hold(result)).isEqualTo(new Results.Held.MarkedIncorrect());
         removeMark(result, mark);
@@ -253,7 +259,7 @@ class ResultMarkServiceIntegrationTest extends BaseIntegrationTest {
     void shouldOrderAHoldWithTheClearingOfTheText() {
         var clearedFirst = migrated(true);
         var after = meetings.meet(
-                Tx.stopping(() -> clearText(clearedFirst), "explanation=NULL,example=NULL"),
+                Tx.stopping(() -> clearText(clearedFirst), "explanation=NULL,example_note=NULL"),
                 Tx.running(() -> hold(clearedFirst)));
         assertThat(after.secondWaited()).isTrue();
         assertThat(after.second()).isEqualTo(new Results.Held.Emptied());

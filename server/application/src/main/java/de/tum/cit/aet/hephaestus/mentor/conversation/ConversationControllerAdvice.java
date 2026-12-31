@@ -1,12 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentProblems;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.route.SandboxRoute;
-import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurns;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.exception.ConversationRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationRoute;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import java.util.Locale;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -14,8 +10,8 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** The conflicts of a conversation, on the developer's routes and on the routes a sandbox calls. */
-@RestControllerAdvice(annotations = {ConversationRoute.class, SandboxRoute.class})
+/** The conflicts of a conversation, on the developer's routes. */
+@RestControllerAdvice(annotations = ConversationRoute.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ConversationControllerAdvice {
 
@@ -33,20 +29,5 @@ public class ConversationControllerAdvice {
     ProblemDetail handleConversationRejected(ConversationRejectedException exception) {
         return ProblemType.CONVERSATION_REJECTED.labelledProblem(
                 HttpStatus.CONFLICT, "Conversation conflict", exception.reason().label());
-    }
-
-    /** A Hephaestus host wrote for a turn attempt that lost its lease. */
-    @ExceptionHandler(ConversationLeaseLostException.class)
-    ProblemDetail handleConversationLeaseLost(ConversationLeaseLostException exception) {
-        return AgentProblems.conflict(ProblemType.CONVERSATION_LEASE_LOST, "Turn lease lost", exception.getMessage());
-    }
-
-    /** A turn attempt that must stop and end: the developer stopped it, or its deadline passed. */
-    @ExceptionHandler(ConversationTurns.StopException.class)
-    ProblemDetail handleTurnStop(ConversationTurns.StopException exception) {
-        ProblemDetail problem =
-                AgentProblems.conflict(ProblemType.CONVERSATION_TURN_STOPPED, "Turn stopped", exception.getMessage());
-        problem.setProperty("stop", exception.reason().name().toLowerCase(Locale.ROOT));
-        return problem;
     }
 }

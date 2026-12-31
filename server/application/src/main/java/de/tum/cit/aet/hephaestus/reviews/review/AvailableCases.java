@@ -58,6 +58,12 @@ class AvailableCases {
         return visible;
     }
 
+    CaseAccess.Capture forTrial(long ws, long owner, UUID ref) {
+        return cases.findForTrial(ws, owner, ref)
+                .filter(c -> access.check(c, false) == CaseAccess.Access.AVAILABLE)
+                .orElseThrow(AvailableCases::unknown);
+    }
+
     CaseAccess.Capture require(long ws, long owner, UUID ref) {
         return cases.find(ws, owner, ref)
                 .filter(c -> access.check(c, false) == CaseAccess.Access.AVAILABLE)

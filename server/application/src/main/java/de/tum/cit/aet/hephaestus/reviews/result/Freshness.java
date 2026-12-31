@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
 import java.time.Instant;
@@ -33,7 +33,7 @@ public record Freshness(ResultValidity validity, @Nullable Instant capturedAt) {
     static Freshness compared(Currentness work, @Nullable Instant capturedAt) {
         return switch (work) {
             case CURRENT -> current(capturedAt);
-            case STALE -> ended(ResultEndReason.WORK_CHANGED, capturedAt);
+            case STALE -> lapsed(NoLongerHolds.WORK_CHANGED, capturedAt);
             case UNVERIFIABLE ->
                 new Freshness(new ResultValidity.Unverifiable(UnverifiableReason.WORK_UNREADABLE), capturedAt);
         };
@@ -43,13 +43,12 @@ public record Freshness(ResultValidity validity, @Nullable Instant capturedAt) {
         return new Freshness(new ResultValidity.Current(), capturedAt);
     }
 
-    static Freshness ended(ResultEndReason reason, @Nullable Instant capturedAt) {
+    static Freshness lapsed(NoLongerHolds reason, @Nullable Instant capturedAt) {
         return new Freshness(new ResultValidity.Old(reason, false), capturedAt);
     }
 
-    Freshness checked(@Nullable ResultEndReason ended, long pinnedMeaning, long currentMeaning) {
-        var work = ended == null ? validity : new ResultValidity.Old(ended, false);
-        return new Freshness(ResultValidity.decide(work, pinnedMeaning, currentMeaning), capturedAt);
+    Freshness checked(long pinnedMeaning, long currentMeaning) {
+        return new Freshness(ResultValidity.decide(validity, pinnedMeaning, currentMeaning), capturedAt);
     }
 
     public static Freshness recordMissing() {

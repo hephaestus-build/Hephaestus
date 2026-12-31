@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
@@ -20,7 +19,8 @@ class PracticePageFeedbackRouterTest {
                 .outcome(ResultOutcome.NOT_MET)
                 .workspaceId(1)
                 .practiceId(2)
-                .developerId(developer)
+                .aboutAccountId(developer)
+                .aboutRole("AUTHOR")
                 .itemId(item)
                 .build();
     }
@@ -39,14 +39,6 @@ class PracticePageFeedbackRouterTest {
         var a = result(1, 3);
         var clean = resultBuilder(result(2, 3)).outcome(ResultOutcome.MET).build();
         assertThat(new PracticePageFeedbackRouter().supportsPattern(a, List.of(a, clean)))
-                .isFalse();
-    }
-
-    @Test
-    void shouldExcludeEndedSupport() {
-        var a = result(1, 3);
-        var ended = resultBuilder(result(2, 3)).endedAt(Instant.EPOCH).build();
-        assertThat(new PracticePageFeedbackRouter().supportsPattern(a, List.of(a, ended)))
                 .isFalse();
     }
 }

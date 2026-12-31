@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
 import java.util.List;

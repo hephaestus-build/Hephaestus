@@ -60,6 +60,17 @@ public class AgentActions {
         store.forgetEnded(workspaceId, keys);
     }
 
+    @Transactional(readOnly = true)
+    public Optional<Long> subjectAccount(long workspaceId, UUID id) {
+        return store.subjectAccount(workspaceId, id);
+    }
+
+    /** The account of the newest action in this lane that names one. */
+    @Transactional(readOnly = true)
+    public Optional<Long> newestSubjectInLane(long workspaceId, String laneKey) {
+        return store.newestSubjectInLane(workspaceId, laneKey);
+    }
+
     /** The lease epoch of one action, which each claim raises: a domain proof names the claim that it serves. */
     @Transactional(readOnly = true)
     public Optional<Long> leaseEpoch(long workspaceId, UUID actionId) {
@@ -186,17 +197,5 @@ public class AgentActions {
     @Transactional(propagation = Propagation.MANDATORY)
     public Withdrawal withdrawWithKeyPrefix(long workspaceId, String prefix) {
         return store.withdrawWithKeyPrefix(workspaceId, prefix);
-    }
-
-    /** The most attempts of a live action of these kinds; 0 when none is live. */
-    @Transactional(readOnly = true)
-    public int maxLiveAttempts(Collection<ActionKind> kinds) {
-        return store.maxLiveAttempts(kinds);
-    }
-
-    /** The newest attempt of a kind on this instance; empty while no attempt is on record. */
-    @Transactional(readOnly = true)
-    public Optional<LastAttempt> lastAttempt(ActionKind kind) {
-        return store.lastAttempt(kind);
     }
 }

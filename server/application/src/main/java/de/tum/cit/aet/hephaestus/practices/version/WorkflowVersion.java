@@ -18,6 +18,7 @@ import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 
 /** One version of a workflow package: the files that check one or more practices. A row never changes. */
 @Entity
@@ -28,6 +29,9 @@ import org.jspecify.annotations.Nullable;
             @UniqueConstraint(
                     name = "uk_workflow_version_workspace_id",
                     columnNames = {"id", "workspace_id"}),
+            @UniqueConstraint(
+                    name = "uk_workflow_version_head",
+                    columnNames = {"workspace_id", "workflow_key", "id"}),
             @UniqueConstraint(
                     name = "uk_workflow_version_number",
                     columnNames = {"workspace_id", "workflow_key", "version"}),
@@ -65,6 +69,10 @@ class WorkflowVersion {
     @Column(name = "source_commit", length = 64, updatable = false)
     private @Nullable String sourceCommit;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "runtime_package", columnDefinition = "jsonb", updatable = false)
+    private @Nullable JsonNode runtimePackage;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private @Nullable Instant createdAt;
@@ -81,6 +89,15 @@ class WorkflowVersion {
         this.digest = checked.digest();
         this.files = checked.files();
         this.sourceCommit = sourceCommit;
+    }
+
+    WorkflowVersion(long ws, String key, int number, Map<String, String> authored, String hash, JsonNode compiled) {
+        workspaceId = ws;
+        workflowKey = key;
+        version = number;
+        files = Map.copyOf(authored);
+        digest = hash;
+        runtimePackage = compiled;
     }
 
     long getId() {

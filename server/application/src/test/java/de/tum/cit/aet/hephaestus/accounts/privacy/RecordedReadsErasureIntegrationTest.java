@@ -502,7 +502,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                         workspaceId,
                         "practice_version_id",
                         1L,
-                        "item_version",
+                        "revision",
                         "1",
                         "outcome",
                         "NOT_MET",

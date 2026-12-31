@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { Note } from "#src/contract/session.ts";
+import { Journal, type Turn } from "#src/session/journal.ts";
+import { Memory } from "#src/session/memory.ts";
+import { opens } from "#src/session/readers.ts";
+import type { Readers } from "#src/together/forms.ts";
+
+// The store of a session, in memory. It keeps copies and lists in the order of the keys.
+function store() {
+	const rows = new Map<string, unknown>();
+	const kv = {
+		get: (key: string) => structuredClone(rows.get(key)),
+		put: (key: string, value: unknown) => {
+			rows.set(key, structuredClone(value));
+		},
+		delete: (key: string) => rows.delete(key),
+		list: ({ prefix = "" }: { prefix?: string } = {}) =>
+			[...rows]
+				.filter(([key]) => key.startsWith(prefix))
+				.toSorted(([a], [b]) => (a < b ? -1 : 1))
+				.map(([key, value]) => [key, structuredClone(value)]),
+	};
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the journal uses only these four calls
+	return kv as unknown as SyncKvStorage;
+}
+const item: Readers = { item: "pr1" };
+const maya: Readers = { people: ["7"] };
+const both: Readers = { people: ["7", "8"] };
+
+await test("a circle opens only what all its readers may open", () => {
+	assert.equal(opens(maya, both), "yes");
+	assert.equal(opens(both, maya), "no");
+	assert.equal(opens(item, item), "yes");
+	assert.equal(opens(item, maya), "no");
+	assert.equal(opens(maya, item), "ask");
+});
+await test("a note without a clear answer about its readers is left out", async () => {
+	const memory = new Memory(store());
+	const write = (id: string, readers: Readers) =>
+		memory.write({ id, text: id, sources: [], about: [], readers, by: "session" }, null);
+	write("private", maya);
+	write("shared", both);
+	write("work", item);
+	const ids = async (circle: Readers, answer: boolean[]) => {
+		const notes: readonly Note[] = await memory.select(circle, async () => answer);
+		return notes.map((note) => note.id);
+	};
+	assert.deepEqual(await ids(both, [false]), ["shared"]);
+	assert.deepEqual(await ids(both, []), ["shared"]);
+	assert.deepEqual(await ids(maya, [true]), ["private", "shared", "work"]);
+});
+
+const standing = { id: "main", readers: maya, members: ["7"], state: "open" } as const;
+const wake = (journal: Journal) => {
+	journal.apply(
+		{
+			at: new Date().toISOString(),
+			cause: { source: "event", id: "n", at: "2026-12-30T00:00:00Z" },
+			body: { kind: "wake" },
+		},
+		"n",
+	);
+};
+const fail = (journal: Journal, turn: Turn) => {
+	const now = journal.turn(turn.position);
+	assert.ok(now);
+	journal.again(now, "No decision");
+};
+await test("a claimed account is the person, and an erasure that arrived first wins", () => {
+	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
+	const note = (id: string, about: string[], by = "session", readers: Readers = item) =>
+		journal.memory.write({ id, text: id, sources: [], about, readers, by }, null);
+	note("both", ["tool:80", "8"]);
+	note("own", ["9"], "tool:80", { people: ["tool:80", "9"] });
+	const claim = (subject: string, now: string) =>
+		journal.apply(
+			{
+				at: "2026-12-30T00:00:00Z",
+				cause: { source: "event", id: subject, at: "2026-12-30T00:00:00Z" },
+				body: { kind: "rename", subject, now },
+			},
+			subject,
+		);
+	claim("tool:80", "8");
+	assert.deepEqual(
+		journal.memory.current().map(({ about, by, readers }) => [about, by, readers]),
+		[
+			[["8"], "session", item],
+			[["9"], "8", { people: ["8", "9"] }],
+		],
+	);
+	assert.equal(journal.forget("8").notes, 2);
+	note("late", ["tool:81"]);
+	claim("tool:81", "8");
+	assert.deepEqual(journal.memory.current(), []);
+});
+await test("a turn that never decides ends after three tries and gives back what it holds", () => {
+	const journal = new Journal(store(), "mentor:17/7", standing);
+	wake(journal);
+	const turn = journal.wake();
+	assert.ok(turn);
+	journal.begin(turn, { messages: ["m1"], items: [] });
+	const held = journal.turn(turn.position);
+	assert.ok(held);
+	journal.call(held, "take", "token", { entries: ["e"] }, "pr1");
+	fail(journal, turn);
+	fail(journal, turn);
+	assert.equal(journal.turn(turn.position)?.try, 3);
+	assert.equal(journal.unread, false, "the open turn holds the wake");
+	// The caller's copy is from before the call. The plan entry is given back anyway.
+	journal.again({ ...turn, epoch: 2 }, "No decision");
+	assert.equal(journal.pending().length, 0);
+	assert.deepEqual(
+		journal.owed().map((debt) => [debt.op, debt.key]),
+		[["spoken", "token/free"]],
+		"what it read is not marked as read",
+	);
+	assert.equal(journal.unread, true, "the wake is not lost");
+	assert.equal(journal.wake(), undefined, "the next turn waits");
+	assert.ok(journal.wake(journal.retryAt), "and starts when its time comes");
+});
+await test("each failure in a row doubles the wait, and a decision ends it", () => {
+	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
+	wake(journal);
+	const waits = Array.from({ length: 9 }, () => {
+		const turn = journal.wake(journal.retryAt + 1);
+		assert.ok(turn);
+		journal.begin(turn, { messages: [], items: [] });
+		journal.finish(turn, { state: "failed", reason: "No model" });
+		return Math.round((journal.retryAt - Date.now()) / 1000);
+	});
+	assert.deepEqual(waits, [30, 60, 120, 240, 480, 960, 1920, 3600, 3600]);
+	const turn = journal.wake(journal.retryAt + 1);
+	assert.ok(turn);
+	journal.begin(turn, { messages: [], items: [] });
+	journal.finish(turn, { state: "quiet", reason: "Nothing to say" });
+	assert.equal(journal.retryAt, 0);
+	assert.equal(journal.unread, false);
+});

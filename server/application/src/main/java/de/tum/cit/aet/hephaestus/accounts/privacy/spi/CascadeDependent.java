@@ -24,13 +24,13 @@ public enum CascadeDependent {
     DERIVED_ANSWER(Home.STORE),
 
     /** A Slack reply or digest of an entry that Hephaestus has not posted yet. */
-    SLACK_POST(Home.STORE),
+    WAITING_SLACK_MESSAGE(Home.STORE),
 
     /** A Slack reply or digest that Hephaestus has posted: a copy outside Hephaestus. */
     POSTED_SLACK_MESSAGE(Home.OUTSIDE),
 
-    /** A conversation sandbox of the workspace: a physical copy of conversations outside PostgreSQL. */
-    SANDBOX(Home.OUTSIDE),
+    /** A message, an answer or a note in the store that the runtime keeps for a durable session. */
+    SESSION_STORE(Home.OUTSIDE),
 
     /** The prompts and responses that the configured model provider received for a turn. */
     MODEL_PROVIDER_COPY(Home.OUTSIDE),
@@ -42,7 +42,7 @@ public enum CascadeDependent {
     EXPORT(Home.STORE),
 
     /**
-     * A practice result about a source's work, with the feedback based on it and the scan-report members that name it.
+     * A practice result about a source's work, with the feedback based on it.
      */
     PRACTICE_RESULT(Home.STORE);
 
@@ -52,7 +52,7 @@ public enum CascadeDependent {
         STORE,
         /** The memory of each server. */
         MEMORY,
-        /** Outside PostgreSQL: a provider or a sandbox. */
+        /** Outside PostgreSQL: a provider, a sandbox or the runtime. */
         OUTSIDE
     }
 

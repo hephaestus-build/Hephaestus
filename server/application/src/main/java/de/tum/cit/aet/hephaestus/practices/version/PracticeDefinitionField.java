@@ -9,7 +9,6 @@ public enum PracticeDefinitionField {
     REVIEWED_BY("reviewedBy"),
     CRITERIA("criteria"),
     SCRIPT("script"),
-    SCAN("scan"),
     LINE_NOTES("lineNotes"),
     GUIDANCE("guidance");
 

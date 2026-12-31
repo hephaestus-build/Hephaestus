@@ -23,7 +23,7 @@ Omit instructions that repeat the label.
 Feedback, its evidence, and the next step get the space and the attention.
 Chrome, brand, and decoration step back. § Practice surfaces palette owns the accent.
 
-- Do: offer Ask about this page in Search on workspace pages where the person can share the page.
+- Do: offer Ask from this page in Search on workspace pages where the person can ask Hephaestus.
 - Do not: animate the Hephaestus mark beside a settings row.
 - Rests on: [Design principles](https://developer.apple.com/design/human-interface-guidelines/design-principles), [Branding](https://developer.apple.com/design/human-interface-guidelines/branding).
 

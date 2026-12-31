@@ -45,14 +45,16 @@ interface Props {
 	calls?: PanelState<{ journal: CallJournal }>;
 	callDetail?: ReviewCallsProps["detail"];
 	profile?: ReactNode;
+	runs?: ReactNode;
 }
 
 function progress({
 	detail,
 	calls,
 	callDetail,
+	runs,
 	profile,
-}: Pick<Props, "detail" | "calls" | "callDetail" | "profile">) {
+}: Pick<Props, "detail" | "calls" | "callDetail" | "profile" | "runs">) {
 	if (detail.status === "loading") {
 		return <p role="status">Loading review…</p>;
 	}
@@ -138,6 +140,7 @@ function progress({
 				</Section>
 			)}
 			{results.length > 0 && profile}
+			{runs !== undefined && <div className="flex flex-wrap gap-3">{runs}</div>}
 			{calls !== undefined && (
 				<ReviewCalls
 					state={calls}
@@ -160,6 +163,7 @@ export function MyReviewsPage({
 	detail,
 	calls,
 	callDetail,
+	runs,
 	profile,
 	earlierPage = false,
 	stale = false,
@@ -185,7 +189,7 @@ export function MyReviewsPage({
 						)
 					}
 				>
-					{progress({ detail, calls, callDetail, profile })}
+					{progress({ detail, calls, callDetail, profile, runs })}
 					<Button variant="outline" onClick={() => onSelect(undefined)}>
 						Close review
 					</Button>
@@ -232,7 +236,7 @@ export function MyReviewsPage({
 											</span>
 										</AccordionTrigger>
 										<AccordionContent>
-											{open && progress({ detail, calls, callDetail, profile })}
+											{open && progress({ detail, calls, callDetail, profile, runs })}
 										</AccordionContent>
 									</AccordionItem>
 								);

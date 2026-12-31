@@ -1,6 +1,5 @@
 import { type ReactNode, useState } from "react";
 
-import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import {
 	ActivityCalendar,
 	type ActivityCalendarProps,
@@ -13,25 +12,15 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { byProvider, useWorkGlyph } from "@/integrations/registry";
-import { formatDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 
-import {
-	chartTitle,
-	FIRST_ROW,
-	OVERVIEW_ORDER,
-	type OverviewBlock,
-	overviewRows,
-} from "./overview-order";
+import { chartTitle, FIRST_ROW, OVERVIEW_ORDER, type OverviewBlock } from "./overview-order";
 import { OverviewFlows } from "./OverviewFlows";
 import { OverviewMeasures } from "./OverviewMeasures";
-import { OverviewNewcomers } from "./OverviewNewcomers";
-import { OverviewPlaces } from "./OverviewPlaceTables";
 import { OverviewReviewing } from "./OverviewReviewing";
 import { OverviewToolCards } from "./OverviewToolCards";
 import type {
-	OverviewCoverage,
 	OverviewLane,
 	OverviewLinks,
 	OverviewOpenWork,
@@ -41,8 +30,6 @@ import type {
 
 export interface WorkOverviewProps extends OverviewLinks {
 	state: PanelState<{ overview: WorkOverviewData }>;
-	/** The trends of the page, among the charts behind "Show all charts". They bring their own headings. */
-	trends?: ReactNode;
 	/** Who owns whether all charts are open, where the page keeps it in the address. Left out, the overview keeps it. */
 	charts?: { open: boolean; onOpenChange: (open: boolean) => void };
 }
@@ -56,12 +43,12 @@ const TWO_IN_A_ROW = "grid grid-cols-1 gap-x-10 gap-y-8 @5xl:grid-cols-2 @5xl:it
  * The Overview of the Work page, over its table. First one card per connected tool with that
  * tool's own counts of the period, then every chart behind "Show all charts", in the fixed order
  * of `overview-order.ts`, each under the name of its tool. A chart needs what a connected tool
- * supplies (activity, states, places, steps), so the data decides which there are, and a card or
+ * supplies (activity, states, steps), so the data decides which there are, and a card or
  * chart with no data takes no room. Every number and mark opens the work behind it through the
  * links that the page passes in; a link that the page does not pass is plain text. The period and
  * the filters belong to the page.
  */
-export function WorkOverview({ state, trends, charts, ...links }: WorkOverviewProps) {
+export function WorkOverview({ state, charts, ...links }: WorkOverviewProps) {
 	const [ownOpen, setOpen] = useState(false);
 	const open = charts?.open ?? ownOpen;
 	if (state.status === "error") {
@@ -78,21 +65,20 @@ export function WorkOverview({ state, trends, charts, ...links }: WorkOverviewPr
 		return <WorkOverviewSkeleton />;
 	}
 	const { overview } = state;
-	const blocks = OVERVIEW_ORDER.filter((block) => has(block, overview, trends));
+	const blocks = OVERVIEW_ORDER.filter((block) => has(block, overview));
 	if (blocks.length === 0) {
 		return null;
 	}
 	const block = (key: OverviewBlock) => (
-		<Block key={key} block={key} overview={overview} trends={trends} links={links} />
+		<Block key={key} block={key} overview={overview} links={links} />
 	);
 	const tools = (overview.measures ?? []).some(({ total }) => total > 0);
 	// Without a card of a tool, the first two charts stand where the cards would.
 	const first = tools ? [] : blocks.slice(0, FIRST_ROW);
-	const folded = overviewRows(blocks.slice(first.length));
+	const folded = blocks.slice(first.length);
 	return (
 		<Section size="lg" title="Overview" className="@container">
 			<div className="space-y-8">
-				<Coverage coverage={overview.coverage} listLink={links.listLink} />
 				{tools && (
 					<OverviewToolCards
 						measures={overview.measures ?? []}
@@ -116,17 +102,7 @@ export function WorkOverview({ state, trends, charts, ...links }: WorkOverviewPr
 							{open ? "Show fewer charts" : "Show all charts"}
 						</CollapsibleSummary>
 						<CollapsibleContent>
-							<div className="space-y-8 pt-6">
-								{folded.map((row) =>
-									row.length === 1 ? (
-										row.map((key) => block(key))
-									) : (
-										<div key={row[0]} className={TWO_IN_A_ROW}>
-											{row.map((key) => block(key))}
-										</div>
-									),
-								)}
-							</div>
+							<div className="space-y-8 pt-6">{folded.map((key) => block(key))}</div>
 						</CollapsibleContent>
 					</Collapsible>
 				)}
@@ -135,8 +111,8 @@ export function WorkOverview({ state, trends, charts, ...links }: WorkOverviewPr
 	);
 }
 
-/** Whether a block has anything to show: its data, or the slot that the page filled. */
-function has(block: OverviewBlock, overview: WorkOverviewData, trends: ReactNode): boolean {
+/** Whether a block has data to show. */
+function has(block: OverviewBlock, overview: WorkOverviewData): boolean {
 	switch (block) {
 		case "openRequests": {
 			return (overview.openWork ?? []).length > 0;
@@ -150,17 +126,8 @@ function has(block: OverviewBlock, overview: WorkOverviewData, trends: ReactNode
 		case "reviewing": {
 			return (overview.reviewing ?? []).length > 0;
 		}
-		case "newcomers": {
-			return (overview.newcomers?.rows ?? []).length > 0;
-		}
-		case "places": {
-			return (overview.places ?? []).length > 0;
-		}
 		case "years": {
 			return (overview.years ?? []).length > 0;
-		}
-		case "trends": {
-			return trends !== undefined;
 		}
 	}
 }
@@ -168,12 +135,11 @@ function has(block: OverviewBlock, overview: WorkOverviewData, trends: ReactNode
 interface BlockProps {
 	block: OverviewBlock;
 	overview: WorkOverviewData;
-	trends: ReactNode;
 	links: OverviewLinks;
 }
 
-/** One block under its heading, one level below "Overview". It knows its data and its links, and nothing of its place. */
-function Block({ block, overview, trends, links }: BlockProps): ReactNode {
+/** One block under its heading, one level below "Overview". It knows its data and its links, and nothing of its position. */
+function Block({ block, overview, links }: BlockProps): ReactNode {
 	const { listLink } = links;
 	switch (block) {
 		case "openRequests": {
@@ -213,26 +179,8 @@ function Block({ block, overview, trends, links }: BlockProps): ReactNode {
 				</Section>
 			);
 		}
-		case "newcomers": {
-			const { rows = [], total } = overview.newcomers ?? {};
-			return (
-				<Section
-					size="md"
-					level={3}
-					title={<Counted title={<Title block="newcomers" links={links} />} count={rows.length} />}
-				>
-					<OverviewNewcomers rows={rows} total={total} {...links} />
-				</Section>
-			);
-		}
-		case "places": {
-			return <OverviewPlaces tables={overview.places ?? []} {...links} />;
-		}
 		case "years": {
 			return <Years years={overview.years ?? []} links={links} />;
-		}
-		case "trends": {
-			return trends;
 		}
 	}
 }
@@ -305,37 +253,6 @@ export function YearOfType({
 				weekLink={weekLink}
 			/>
 		</>
-	);
-}
-
-/** What the numbers rest on, in one line, when that is not the complete history. */
-function Coverage({
-	coverage,
-	listLink,
-}: { coverage: OverviewCoverage | undefined } & Pick<OverviewLinks, "listLink">) {
-	const { since, staleSince, incomplete } = coverage ?? {};
-	const missing = incomplete !== undefined && incomplete.count > 0 ? incomplete : undefined;
-	if (since === undefined && missing === undefined && staleSince === undefined) {
-		return null;
-	}
-	return (
-		<p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-muted-foreground">
-			{since !== undefined && <span>Data since {formatDate(since)}</span>}
-			{missing !== undefined && (
-				<InlineLink
-					tone="muted"
-					render={missing.query === undefined ? undefined : listLink?.(missing.query)}
-				>
-					{formatNumber(missing.count)} of {formatNumber(missing.of)}{" "}
-					{missing.of === 1 ? missing.noun.one : missing.noun.many} not fully synced
-				</InlineLink>
-			)}
-			{staleSince !== undefined && (
-				<span>
-					Last synced <RelativeTime value={staleSince} />
-				</span>
-			)}
-		</p>
 	);
 }
 

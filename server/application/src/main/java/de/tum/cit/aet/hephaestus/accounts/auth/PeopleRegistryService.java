@@ -180,13 +180,16 @@ public class PeopleRegistryService implements PeopleRegistry {
                         .findFirst()
                         .orElseThrow(() -> conflict("This identity has no account to claim."));
         var account = lockedOwner(row);
-        if (account.getStatus() == Account.Status.UNCLAIMED) account.claim();
+        boolean first = account.getStatus() == Account.Status.UNCLAIMED;
+        if (first) account.claim();
         if (account.getStatus() != Account.Status.ACTIVE) throw conflict("This account cannot sign in.");
         row.setDisabledAt(null);
         row.setLinkedVia(Identity.LinkedVia.SIGN_IN);
         identities.saveAndFlush(row);
-        accounts.save(account);
-        return Objects.requireNonNull(account.getId());
+        accounts.saveAndFlush(account);
+        long accountId = Objects.requireNonNull(account.getId());
+        if (first) for (var contributor : contributors) contributor.claimedInPlace(accountId);
+        return accountId;
     }
 
     @Transactional

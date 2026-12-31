@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.time.Instant;
-import java.time.ZoneId;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -58,16 +56,5 @@ class ConversationPiEntriesTest extends BaseUnitTest {
                 .isEqualTo("Plain");
         assertThat(ConversationPiEntries.text(ConversationLedgerFixtures.compaction("c", "Summary", "a")))
                 .isEqualTo("Summary");
-    }
-
-    @Test
-    void shouldRenderTheLocalTimeZoneAndSurfaceWhenAQuestionIsPrefixed() {
-        Instant createdAt = Instant.parse("2026-10-08T07:12:00Z");
-
-        assertThat(ConversationContextPathBuilder.prefix(
-                        createdAt, ConversationEntry.Surface.SLACK, ZoneId.of("Europe/Berlin")))
-                .isEqualTo("[Thu 2026-10-08 09:12 Europe/Berlin · Slack]");
-        assertThat(ConversationContextPathBuilder.prefix(createdAt, ConversationEntry.Surface.APP, ZoneId.of("UTC")))
-                .isEqualTo("[Thu 2026-10-08 07:12 UTC · app]");
     }
 }

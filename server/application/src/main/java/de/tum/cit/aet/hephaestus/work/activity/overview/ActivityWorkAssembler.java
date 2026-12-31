@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
-import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -32,7 +31,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Turns a page of work groups into work list entries, loading the page's pull requests, issues and people once
- * each. A group whose source work is gone remains without source details.
+ * each. A group whose source work is gone remains without source details. An entry has no review yet:
+ * {@link ActivityService} adds it after this read.
  */
 @Component
 @ConditionalOnServerRole
@@ -45,14 +45,9 @@ class ActivityWorkAssembler {
     private final ActivityScmFacts scm;
     private final ScmReferences references;
     private final ScmLinkedWork linkedWork;
-    private final ActivityOutcomes outcomes;
     private final ScmLinks links;
 
-    List<ActivityWorkDTO> assemble(
-            ActivityScope scope,
-            List<WorkGroup> groups,
-            Map<String, List<Occurrence>> recent,
-            boolean includeOwnOutcomes) {
+    List<ActivityWorkDTO> assemble(ActivityScope scope, List<WorkGroup> groups, Map<String, List<Occurrence>> recent) {
         var page = references.page(scope.workspaceId());
         Set<Long> workIds = groups.stream()
                 .map(WorkGroup::getId)
@@ -82,17 +77,9 @@ class ActivityWorkAssembler {
                 origins.put(id, item.reference());
             }
         }
-        var reader = SecurityUtils.getCurrentAccountId();
-        var resolved = reader.filter(ignored -> !origins.isEmpty())
+        var resolved = SecurityUtils.getCurrentAccountId()
+                .filter(ignored -> !origins.isEmpty())
                 .map(id -> linkedWork.resolve(scope.workspaceId(), id, origins))
-                .orElseGet(Map::of);
-        var reviews = reader.filter(ignored -> includeOwnOutcomes && !resolved.isEmpty())
-                .map(id -> outcomes.forReader(
-                        scope.workspaceId(),
-                        id,
-                        resolved.values().stream()
-                                .map(ScmLinkedWork.Resolved::itemId)
-                                .toList()))
                 .orElseGet(Map::of);
         return groups.stream()
                 .map(group -> {
@@ -132,7 +119,7 @@ class ActivityWorkAssembler {
                                     .toList(),
                             link == null ? null : Long.toString(link.itemId()),
                             link != null && link.hasLinkedWork(),
-                            link == null ? null : reviews.get(link.itemId()));
+                            null);
                 })
                 .toList();
     }

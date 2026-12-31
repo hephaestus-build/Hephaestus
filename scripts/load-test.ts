@@ -55,13 +55,8 @@ const inputs = [
 	"QUESTION",
 ];
 const secrets = new Set(["GITHUB_WEBHOOK_SECRET", "AUTH_TOKEN", "AUTH_TOKENS"]);
-const limits = ["SANDBOX_API_MAX_REQUEST_BYTES", "SANDBOX_API_REQUESTS_PER_MINUTE"];
 
-// Only the detection+conversation workload reaches the sandbox gateway, so only its result depends on the
-// gateway's deployed limits.
-const gatewayLimits = (scenario: string) => (scenario === "detection-conversation" ? limits : []);
-
-/** What a scenario cannot run without, beyond the base URL and the gateway limits it records. */
+/** What a scenario cannot run without, beyond the base URL. */
 function workloadInputs(
 	scenario: (typeof loadScenarios)[number],
 	env: NodeJS.ProcessEnv,
@@ -83,8 +78,7 @@ export function configuration(scenario: string, env: NodeJS.ProcessEnv) {
 	if (!isLoadScenario(scenario)) {
 		throw new Error("Unknown load scenario");
 	}
-	const recorded = gatewayLimits(scenario);
-	const required = ["BASE_URL", ...recorded, ...workloadInputs(scenario, env)];
+	const required = ["BASE_URL", ...workloadInputs(scenario, env)];
 	for (const name of required) {
 		const value = env[name]?.trim();
 		if (!isSet(value)) {
@@ -101,16 +95,11 @@ export function configuration(scenario: string, env: NodeJS.ProcessEnv) {
 	) {
 		throw new Error("BASE_URL must be an HTTP(S) URL without credentials, query or fragment");
 	}
-	for (const name of recorded) {
-		if (!/^[1-9]\d*$/u.test(env[name] ?? "") || !Number.isSafeInteger(Number(env[name]))) {
-			throw new Error(`${name} must be a positive safe integer`);
-		}
-	}
 	return {
 		scenario,
 		image: k6Image,
 		inputs: Object.fromEntries(
-			[...inputs, ...recorded]
+			inputs
 				.filter((key) => !secrets.has(key) && env[key] !== undefined)
 				.map((key) => [key, env[key]]),
 		),
@@ -256,19 +245,10 @@ function assertThresholdEvidence(
 	}
 }
 
-function assertRecordedInputs(config: Record<string, unknown>, recorded: readonly string[]): void {
+function assertRecordedInputs(config: Record<string, unknown>): void {
 	for (const [key, value] of Object.entries(config)) {
-		if (![...inputs, ...recorded].includes(key) || secrets.has(key) || typeof value !== "string") {
+		if (!inputs.includes(key) || secrets.has(key) || typeof value !== "string") {
 			throw new Error(`Invalid recorded input ${key}`);
-		}
-	}
-	for (const key of recorded) {
-		if (
-			typeof config[key] !== "string" ||
-			!/^[1-9]\d*$/u.test(config[key]) ||
-			!Number.isSafeInteger(Number(config[key]))
-		) {
-			throw new Error(`Missing gateway limit ${key}`);
 		}
 	}
 }
@@ -339,7 +319,7 @@ export function renderBaseline(summary: unknown, metadata: unknown, template: st
 		throw new Error("Missing effective k6 options");
 	}
 	assertThresholdEvidence(expected, metrics);
-	assertRecordedInputs(config, gatewayLimits(run.scenario));
+	assertRecordedInputs(config);
 	const { rows, failed: thresholdFailed } = thresholdRows(metrics, expected);
 	const failed = run.exitCode !== 0 || thresholdFailed;
 	const values = metricRows(metrics);

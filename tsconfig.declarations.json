@@ -20,8 +20,6 @@
 		"extension/**/*.d.ts",
 		"extension/.storybook/**/*.d.ts",
 		"docs/**/*.d.ts",
-		"docker/agents/**/*.d.ts",
-		"server/application/src/*/resources/agent/**/*.d.ts",
-		"server/application/src/test/resources/integration/scm/sarif/**/*.d.ts"
+		"docker/agents/**/*.d.ts"
 	]
 }

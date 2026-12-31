@@ -72,8 +72,8 @@ describe("practice review search", () => {
 	});
 
 	it("sends the queue state a figure of the queue set, and drops one the queue does not count", () => {
-		expect(reviewsQuery(reviewsSearchSchema.parse({ queueState: "HELD" }), 25).queueState).toBe(
-			"HELD",
+		expect(reviewsQuery(reviewsSearchSchema.parse({ queueState: "WAITING" }), 25).queueState).toBe(
+			"WAITING",
 		);
 		expect(reviewsSearchSchema.parse({ queueState: "QUEUED" }).queueState).toBeUndefined();
 		expect(reviewsQuery(reviewsSearchSchema.parse({}), 25).queueState).toBeUndefined();

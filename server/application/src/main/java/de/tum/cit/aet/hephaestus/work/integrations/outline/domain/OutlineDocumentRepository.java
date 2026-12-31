@@ -123,6 +123,19 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                   AND c.reader_subject IN (:#{#reader.subjects()}))
             """;
 
+    /** Whether the published document is in a collection that the workspace selected. It asks for no reader. */
+    @NativeQuery("""
+            SELECT EXISTS (SELECT 1 FROM outline_document d
+                JOIN outline_collection c ON c.workspace_id = d.workspace_id AND c.connection_id = d.connection_id
+                 AND c.collection_id = d.collection_id
+                WHERE d.workspace_id = :workspaceId AND d.connection_id = :connectionId AND d.document_id = :documentId
+                  AND d.deleted_at IS NULL AND d.published_at IS NOT NULL AND c.state = 'ENABLED')
+            """)
+    boolean isFollowed(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("documentId") String documentId);
+
     @NativeQuery("SELECT d.id FROM outline_document d WHERE d.workspace_id=:workspaceId AND d.id IN (:ids) " + SELECTED)
     List<Long> readableIds(
             @Param("workspaceId") long workspaceId,

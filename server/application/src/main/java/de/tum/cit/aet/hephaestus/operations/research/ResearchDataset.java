@@ -107,7 +107,7 @@ record ResearchDataset(
     /**
      * {@code reviewDefinition} is {@code MATCHES_EXPORTING_BUNDLE} when this version's review digest
      * equals the digest of the definition the exporting bundle ships under the practice's slug. Only
-     * the review-relevant fields are digested: criteria, script, reads, reviewer, scope and scan. A
+     * the review-relevant fields are digested: criteria, script, reads, reviewer and scope. A
      * match therefore says nothing about name, description or guidance, which may have been changed.
      * Every other version is {@code NOT_MATCHED}. That covers custom versions and older shipped ones.
      * Their publicness is not inferred, and no digest or content is given.

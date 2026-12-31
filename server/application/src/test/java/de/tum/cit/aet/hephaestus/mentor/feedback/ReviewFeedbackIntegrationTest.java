@@ -19,15 +19,12 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
-import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
@@ -39,7 +36,6 @@ import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -77,61 +73,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Autowired
     private JsonMapper json;
-
-    @Test
-    void shouldGiveTheSameAnswerWithNoRecordAsWithTheNeutralReason() {
-        var before = SecurityContextHolder.getContext();
-        try {
-            SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
-                    Long.toString(developerId), new String[0], "review-reader"));
-            long ws = workspace.getId();
-            var ids = List.of(reviewId);
-            var missing = Objects.requireNonNull(
-                    feedbackOfResults.afterReviews(ws, ids, true).get(reviewId));
-            assertThat(missing).isEqualTo(new FeedbackAfterReviewDTO(Outcome.NO_FEEDBACK, Outcome.NO_FEEDBACK));
-            record(reviewId, developerId, "SILENT", "NO_FEEDBACK");
-            inTransaction(() -> silences.onWork(ws, reviewId, SilenceReason.NO_FEEDBACK));
-            assertThat(json.writeValueAsString(Objects.requireNonNull(
-                            feedbackOfResults.afterReviews(ws, ids, true).get(reviewId))))
-                    .isEqualTo(json.writeValueAsString(missing));
-        } finally {
-            SecurityContextHolder.setContext(before);
-        }
-    }
-
-    @Test
-    void shouldShowOnlyTheReadersOwnDecisionOnThePracticePage() {
-        var before = SecurityContextHolder.getContext();
-        try {
-            long ws = workspace.getId();
-            var ids = List.of(reviewId);
-            inTransaction(() -> silences.onWork(ws, reviewId, SilenceReason.NEWER_REVIEW));
-            var staff = feedbackOfResults.afterReviews(ws, ids, false);
-            record(reviewId, developerId, "SILENT", "NOT_WRITTEN");
-            SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
-                    Long.toString(developerId), new String[0], "review-reader"));
-            assertThat(Objects.requireNonNull(
-                            feedbackOfResults.afterReviews(ws, ids, true).get(reviewId)))
-                    .isEqualTo(new FeedbackAfterReviewDTO(Outcome.NEWER_REVIEW, Outcome.NOT_WRITTEN));
-            assertThat(feedbackOfResults.afterReviews(ws, ids, false)).isEqualTo(staff);
-            assertThat(json.writeValueAsString(staff.get(reviewId))).doesNotContain("personal");
-            assertThat(Objects.requireNonNull(staff.get(reviewId)).work()).isEqualTo(Outcome.NEWER_REVIEW);
-            SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
-                    Long.toString(developerId + 1), new String[0], "another-reader"));
-            assertThat(Objects.requireNonNull(feedbackOfResults
-                                    .afterReviews(ws, ids, true)
-                                    .get(reviewId))
-                            .personal())
-                    .isEqualTo(Outcome.NO_FEEDBACK);
-            assertThat(Objects.requireNonNull(feedbackOfResults
-                                    .afterReviews(ws + 1, ids, false)
-                                    .get(reviewId))
-                            .work())
-                    .isEqualTo(Outcome.NO_FEEDBACK);
-        } finally {
-            SecurityContextHolder.setContext(before);
-        }
-    }
 
     @Test
     void shouldDistinguishACommentThatMayHaveArrivedFromOneThatWaitsToBeSent() {
@@ -223,13 +164,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     private ReviewEnded ended;
 
     @Autowired
-    private ReviewSilences silences;
-
-    @Autowired
     private ReviewTermination reviews;
-
-    @Autowired
-    private FeedbackLineages lineages;
 
     @Autowired
     private PracticesPersonDataCatalog personData;
@@ -303,32 +238,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(ofWork()).containsExactly("FEEDBACK");
     }
 
-    /** Whatever recorded the reason first knew more than the end of the review does. */
-    @Test
-    void shouldKeepAReasonThatCameBeforeTheEnd() {
-        inTransaction(() -> {
-            silences.toPerson(workspace.getId(), reviewId, developerId, SilenceReason.PERSON_NOT_ELIGIBLE);
-            silences.onWork(workspace.getId(), reviewId, SilenceReason.NEWER_REVIEW);
-        });
-
-        tell(end("LEGACY", ReviewStatus.COMPLETE, null, Set.of(), developerId));
-        inTransaction(() -> silences.onWork(workspace.getId(), reviewId, SilenceReason.NOT_WRITTEN));
-
-        assertThat(ofPerson(developerId)).containsExactly("SILENT:PERSON_NOT_ELIGIBLE");
-        assertThat(ofWork()).containsExactly("SILENT:NEWER_REVIEW");
-    }
-
-    /** Each of the two ends for itself. */
-    @Test
-    void shouldEndTheRecordOfTheWorkAndOfThePersonApart() {
-        record(reviewId, developerId, "OPEN", null);
-
-        inTransaction(() -> silences.onWork(workspace.getId(), reviewId, SilenceReason.NOT_WRITTEN));
-
-        assertThat(ofWork()).containsExactly("SILENT:NOT_WRITTEN");
-        assertThat(ofPerson(developerId)).containsExactly("OPEN");
-    }
-
     /** Nothing is written on an issue, so whoever reads it never learns that a private text failed. */
     @Test
     void shouldEndTheRecordOfAnIssueAtOnce() {
@@ -399,25 +308,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
-    /** Whoever reads the work cannot tell a setting or a private cause from a review that had nothing to say. */
-    @ParameterizedTest
-    @EnumSource(
-            value = SilenceReason.class,
-            names = {"NOTHING_TO_SAY", "NOT_ENABLED", "NO_LINKED_AUTHOR", "PERSON_NOT_ELIGIBLE", "NO_FEEDBACK"})
-    void shouldRecordOneReasonOnTheWorkForASettingAndAPrivateCause(SilenceReason reason) {
-        double before = settled("on_work", "not_written");
-        record(reviewId, developerId, "OPEN", null);
-
-        inTransaction(() -> {
-            silences.toPerson(workspace.getId(), reviewId, developerId, reason);
-            silences.onWork(workspace.getId(), reviewId, reason);
-        });
-
-        assertThat(ofPerson(developerId)).containsExactly("SILENT:" + reason);
-        assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
-        assertThat(settled("on_work", "not_written")).as("nothing failed").isEqualTo(before);
-    }
-
     /** Feedback on the work that nobody gets would tell every reader of the work that a practice was not met. */
     @ParameterizedTest
     @ValueSource(strings = {"by the writer", "by a setting of the person"})
@@ -463,23 +353,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 null)));
 
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK").isEqualTo(ofWork(everythingMet));
-    }
-
-    @Test
-    void shouldCountOnceFeedbackThatCouldNotBeWritten() {
-        double work = settled("on_work", "not_written");
-        double page = settled("practice_page", "not_written");
-        record(reviewId, developerId, "OPEN", null);
-
-        for (int time = 0; time < 2; time++) {
-            inTransaction(() -> {
-                silences.toPerson(workspace.getId(), reviewId, developerId, SilenceReason.NOT_WRITTEN);
-                silences.onWork(workspace.getId(), reviewId, SilenceReason.NOT_WRITTEN);
-            });
-        }
-
-        assertThat(settled("on_work", "not_written")).isEqualTo(work + 1);
-        assertThat(settled("practice_page", "not_written")).isEqualTo(page + 1);
     }
 
     /**
@@ -746,65 +619,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM review_feedback WHERE account_id = ?", Long.class, unclaimed))
                 .isZero();
-    }
-
-    /** A person's record lives as long as feedback does, and never shorter than the feedback that it tells of. */
-    @Test
-    void shouldDeleteThePersonsExpiredRecordOnlyOnceItsFeedbackIsGone() {
-        historicalPrivate(supportingResult, FeedbackState.READY, null);
-        UUID silent = anotherReview();
-        record(silent, developerId, "SILENT", "NOTHING_TO_SAY");
-        inTransaction(() -> silences.onWork(workspace.getId(), silent, SilenceReason.NOTHING_TO_SAY));
-        owner.update(
-                "UPDATE review_feedback SET changed_at = now() - interval '400 days' WHERE workspace_id = ?",
-                workspace.getId());
-        var cutoff = Instant.now().minusSeconds(365L * 86_400);
-
-        assertThat(lineages.workspacesWithExpired(cutoff)).contains(workspace.getId());
-        lineages.deleteExpired(workspace.getId(), cutoff);
-
-        assertThat(ofPerson(silent, developerId)).isEmpty();
-        assertThat(ofPerson(developerId)).as("its feedback is newer").containsExactly("FEEDBACK");
-        assertThat(owner.queryForList("SELECT audience FROM review_feedback WHERE review_id = ?", String.class, silent))
-                .containsExactly("WORK");
-    }
-
-    @Test
-    void shouldRefuseARecordOfAnotherWorkspacesReview() {
-        long elsewhere = Objects.requireNonNull(createWorkspace(
-                        "feedback-elsewhere",
-                        "Elsewhere",
-                        "elsewhere-org",
-                        AccountType.ORG,
-                        persistUser("elsewhere-owner"))
-                .getId());
-
-        assertThatThrownBy(
-                        () -> inTransaction(() -> silences.onWork(elsewhere, reviewId, SilenceReason.NOTHING_TO_SAY)))
-                .isInstanceOf(DataIntegrityViolationException.class);
-
-        assertThat(ofWork()).isEmpty();
-    }
-
-    /** A person's request writes that person's record and the record of the work, and no other. */
-    @Test
-    void shouldRefuseTheRecordOfAnotherPersonWhileAnAccountIsBound() {
-        long other = anotherMember("Another author");
-
-        assertThatThrownBy(() -> inTransaction(() -> {
-                    owners.ofJob(developerId);
-                    silences.toPerson(workspace.getId(), reviewId, other, SilenceReason.NOTHING_TO_SAY);
-                }))
-                .hasStackTraceContaining("record_review_feedback: another account is bound");
-        assertThat(ofPerson(other)).isEmpty();
-
-        inTransaction(() -> {
-            owners.ofJob(developerId);
-            silences.toPerson(workspace.getId(), reviewId, developerId, SilenceReason.NOTHING_TO_SAY);
-            silences.onWork(workspace.getId(), reviewId, SilenceReason.NOTHING_TO_SAY);
-        });
-        assertThat(ofPerson(developerId)).containsExactly("SILENT:NOTHING_TO_SAY");
-        assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
     private void aboutTheDeveloper(String producer) {

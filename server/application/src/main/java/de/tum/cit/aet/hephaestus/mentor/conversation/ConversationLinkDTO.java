@@ -37,19 +37,24 @@ public record ConversationLinkDTO(
 
         @Schema(
                 description = "The item (pull request, issue, conversation or document) it is about: a problem's"
-                        + " through its result; only when available")
+                        + " through its result; only when available and while the developer can open it")
         @Nullable
-        Long itemId) {
+        Long itemId,
+
+        @Schema(
+                description = "Whether it is about an item that the developer cannot open now, so itemId is absent",
+                requiredMode = RequiredMode.REQUIRED)
+        boolean itemUnavailable) {
 
     /** A link whose row the developer can read: Hephaestus's words, and the practice and item when it names them. */
     static ConversationLinkDTO available(
             Kind kind, UUID id, String text, @Nullable String practiceSlug, @Nullable Long itemId) {
-        return new ConversationLinkDTO(kind, id, true, text, practiceSlug, itemId);
+        return new ConversationLinkDTO(kind, id, true, text, practiceSlug, itemId, false);
     }
 
     /** A link whose row is gone or that the developer can no longer read: its kind and id only. */
     static ConversationLinkDTO unavailable(Kind kind, UUID id) {
-        return new ConversationLinkDTO(kind, id, false, null, null, null);
+        return new ConversationLinkDTO(kind, id, false, null, null, null, false);
     }
 
     /** Which link tool showed it: {@code link_result}, {@code link_problem} or {@code show_feedback}. */

@@ -24,7 +24,7 @@ const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 export function WorkListBody({
 	workspaceSlug,
 	id,
-	read: { level, days, list, sites },
+	read: { level, days, list, workspace },
 }: {
 	workspaceSlug: string;
 	/** The text of the level, as the address writes it. */
@@ -33,7 +33,7 @@ export function WorkListBody({
 }) {
 	const search = Route.useSearch();
 	const setSearch = useSearchState();
-	const chart = useChartDetail({ workspaceSlug, search, level, period: days.period, ...sites });
+	const chart = useChartDetail({ workspaceSlug, search, level, period: days.period, workspace });
 	// Links and the period write the level as its id names it, without what the level under it adds.
 	const named = chartLevelOf(id);
 	// The period belongs to this level. It changes the level's own id, in the same history entry.

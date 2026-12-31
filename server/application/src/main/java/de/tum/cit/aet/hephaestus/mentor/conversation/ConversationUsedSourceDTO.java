@@ -40,8 +40,7 @@ public record ConversationUsedSourceDTO(
     }
 
     /**
-     * The documents that Hephaestus prepares for a turn, by file name. {@code ContextDocumentCoverageTest} fails when the
-     * context folder writes a document that has no constant here.
+     * The documents that Hephaestus prepares for a turn, by file name.
      */
     @Schema(name = "ConversationContextDocument")
     public enum ContextDocument {

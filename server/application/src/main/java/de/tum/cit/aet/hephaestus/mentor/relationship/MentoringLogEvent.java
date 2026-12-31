@@ -5,7 +5,6 @@ package de.tum.cit.aet.hephaestus.mentor.relationship;
  * text of a person can become either. A producer adds its events to this enum, where review sees the list as a whole.
  */
 public enum MentoringLogEvent {
-    REVIEW_EVENT_TAKEN("mentoring.review.event.taken", "Mentor review event taken"),
     OPERATION_FAILED("mentoring.operation.failed", "A mentoring operation failed");
 
     private final String eventName;

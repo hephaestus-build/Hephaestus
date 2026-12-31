@@ -47,6 +47,14 @@ query GetThreadComments($threadId: ID!, $first: Int!, $after: String) {
                         fullDatabaseId
                     }
 
+                    # The commits that place the comment
+                    commit {
+                        oid
+                    }
+                    originalCommit {
+                        oid
+                    }
+
                     # Associated review
                     pullRequestReview {
                         id

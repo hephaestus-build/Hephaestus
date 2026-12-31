@@ -38,8 +38,9 @@ public class ReviewModelBindingsAdapter implements ReviewModelBindings {
 
     @Override
     @Transactional(readOnly = true)
-    public List<BoundModelSlot> modelsForRequester(long workspaceId, long requesterId) {
-        return slots(ReviewModelScope.ofRequester(requesterId).route(routing, workspaceId));
+    public List<BoundModelSlot> modelsForRequester(
+            long workspaceId, long requesterId, List<@Nullable Long> developerIds) {
+        return slots(ReviewModelScope.of(requesterId, developerIds).route(routing, workspaceId));
     }
 
     @Override

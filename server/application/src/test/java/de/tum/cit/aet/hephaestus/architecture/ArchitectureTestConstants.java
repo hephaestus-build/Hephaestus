@@ -95,7 +95,6 @@ public final class ArchitectureTestConstants {
         BASE_PACKAGE + ".mentor.adapter..",
         BASE_PACKAGE + ".mentor.context..",
         BASE_PACKAGE + ".mentor.conversation..",
-        BASE_PACKAGE + ".mentor.gateway..",
         BASE_PACKAGE + ".mentor.handler..",
         BASE_PACKAGE + ".mentor.usage..",
         BASE_PACKAGE + ".work.context.."

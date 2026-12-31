@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackCopyRefDTO;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -52,6 +53,7 @@ public class FeedbackCardService {
     private final ProductReferenceQuery items;
     private final PracticePageWords pageWords;
     private final CurrentDeveloperLookup currentDeveloper;
+    private final FeedbackQuotes quotes;
 
     /** The states of a practice-page feedback that has a card: current, and replaced. */
     private static final Set<FeedbackState> CARDED =
@@ -71,9 +73,11 @@ public class FeedbackCardService {
     /**
      * The card of a practice-page feedback that the page shows its person. Anything else, including an item that takes
      * no copy on the work, reads as the same unknown feedback.
+     *
+     * @param access which quoted work the person may open now
      */
     @Transactional(readOnly = true)
-    public FeedbackCardDTO card(long workspaceId, UUID feedbackId) {
+    public FeedbackCardDTO card(long workspaceId, UUID feedbackId, QuoteAccess access) {
         long developerId = currentDeveloper.currentDeveloperId().orElseThrow(() -> unknown(feedbackId));
         var carded = carded(workspaceId, developerId, List.of(feedbackId), false)
                 .cards()
@@ -86,7 +90,10 @@ public class FeedbackCardService {
         // A card whose words the page does not show shows only its copy: none of the copy's words or problems either.
         boolean copyOnly = (carded.replaced() && !carded.kept())
                 || !pageWords.withWords(workspaceId, List.of(carded.page())).contains(feedbackId);
-        if (row != null) return card(row, carded.item(), status, facts, copyOnly);
+        if (row != null)
+            return card(row, carded.item(), status, facts, copyOnly)
+                    .withWords(Objects.requireNonNull(
+                            quotes.of(workspaceId, List.of(row.getId()), access).get(row.getId()))::shown);
         return carded.updatedLater()
                 ? new FeedbackCardDTO.UpdatedLater(carded.item())
                 : new FeedbackCardDTO.NoCopy(carded.item());

@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckouts;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -50,7 +49,6 @@ class DomainNeutralityArchTest extends HephaestusArchitectureTest {
                         .getDetails())
                 .anySatisfy(detail -> assertThat(detail).contains("UsesAReviewCommand", "BotCommandReceivedEvent"))
                 .anySatisfy(detail -> assertThat(detail).contains("UsesANewContract", "NewSourceControlContract"))
-                .anySatisfy(detail -> assertThat(detail).contains("UsesACheckout", "RepositoryCheckouts"))
                 .anySatisfy(detail -> assertThat(detail).contains("UsesAnAdapter", "ScmPullRequestItems"))
                 .anySatisfy(detail -> assertThat(detail).contains("UsesAFamily", "ThreadEvents"))
                 .noneSatisfy(detail -> assertThat(detail).contains("NeutralClass"))
@@ -83,13 +81,6 @@ class DomainNeutralityArchTest extends HephaestusArchitectureTest {
     private static final class UsesANewContract {
         long id(NewSourceControlContract contract) {
             return contract.mergeRequestId();
-        }
-    }
-
-    @SuppressWarnings("unused") // Read by ArchUnit only.
-    private static final class UsesACheckout {
-        Object checkouts(RepositoryCheckouts checkouts) {
-            return checkouts;
         }
     }
 

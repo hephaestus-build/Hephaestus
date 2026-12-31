@@ -194,7 +194,7 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
         var first = revision.formatted(from, "start");
         var second = revision.formatted(to, "finish");
         var client = answering(200, auth, first, second);
-        var pair = client.compare(access, KEY, "reader", "doc", from, to);
+        var pair = OutlineActivity.compare(client, access, KEY, "reader", "doc", from, to);
         if (List.of("member", "admin", "viewer").contains(role)) {
             assertThat(pair.orElseThrow().before()).isEqualTo("start");
             assertThat(pair.orElseThrow().after()).isEqualTo("finish");
@@ -223,7 +223,8 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
                 revision.formatted(from, "doc"),
                 revision.formatted(
                         issue.equals("wrongRevision") ? from : to, issue.equals("wrongDocument") ? "other" : "doc"));
-        assertThat(client.compare(access, KEY, "reader", "doc", from, to)).isEmpty();
+        assertThat(OutlineActivity.compare(client, access, KEY, "reader", "doc", from, to))
+                .isEmpty();
     }
 
     /** Answers each call with the next body, and every later call with the last one. */

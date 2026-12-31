@@ -333,8 +333,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         work.setBaseRefOid("a".repeat(40));
         work.setHtmlUrl("https://scm.example/owner/repo/pull/42");
         var mapper = new ObjectMapper();
-        var holder = new ItemRef(99, 123, ScmItemEvents.REPOSITORY, 123L, null, null, 1L, kind.name());
-        var item = new ItemRef(99, 456, ScmItemEvents.PULL_REQUEST, 456L, holder.itemId(), null, 1L, kind.name());
+        var holder = new ItemRef(99, 123, ScmItemEvents.REPOSITORY, 123L, null, 1L, kind.name());
+        var item = new ItemRef(99, 456, ScmItemEvents.PULL_REQUEST, 456L, holder.itemId(), 1L, kind.name());
         var items = ScmLabelFixtures.items(holder, item);
         var access = mock(ScmRepositoryAccess.class);
         when(access.authorize(99, 1L, repository))
@@ -376,15 +376,13 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 List.of(),
                 Clock.systemUTC());
         var service = new ScmItemService(
-                mock(PersonDataCopyRecorder.class),
                 items,
                 access,
                 lookup,
                 mock(IssueEvidenceVersion.class),
-                mock(ScmGitTree.class),
-                mock(ScmFileVersions.class),
                 mapper,
                 capture,
+                mock(ScmGitTree.class),
                 mock(ScmRetainedOccasionEvidence.class),
                 new ScmItemTransactions(),
                 Clock.systemUTC());
@@ -392,7 +390,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         var core = PullRequestContentSource.CORE;
         var diff = PullRequestContentSource.DIFF;
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(core), "3.4.0", 3, null, Set.of(core, diff));
+                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(core), "3.4.0", 3, Set.of(core, diff), null);
         var captured = service.capture(pinned, request);
         assertThat(captured.files())
                 .containsKey("context/metadata.json")

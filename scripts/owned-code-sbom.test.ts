@@ -251,11 +251,11 @@ Changes: Keep one unmodified mark.
 Files: ["mark.svg"]
 `,
 		);
-		const patch = "docker/agents/pi/patches/@earendil-works__pi-ai@1.0.0.patch";
-		await mkdir(path.join(directory, "docker/agents/pi/patches"), { recursive: true });
+		const patch = "patches/@earendil-works__pi-ai@1.0.0.patch";
+		await mkdir(path.join(directory, "patches"), { recursive: true });
 		await writeFile(path.join(directory, patch), "diff --git a/api.js b/api.js\n+diagnostics();\n");
 		await writeFile(
-			path.join(directory, "docker/agents/pi/patches/NOTICE.md"),
+			path.join(directory, "patches/NOTICE.md"),
 			`Owned from: https://github.com/earendil-works/pi/tree/a13d35a742c6ef8462812a28fbe1d8c8b7431c32/packages/ai
 Package: pkg:npm/%40earendil-works/pi-ai@1.0.0
 License: MIT

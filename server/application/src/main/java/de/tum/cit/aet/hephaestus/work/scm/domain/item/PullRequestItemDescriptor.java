@@ -79,11 +79,6 @@ public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor
     }
 
     @Override
-    public Set<ItemKind> memberKinds() {
-        return Set.of(ScmItemEvents.PULL_REQUEST_REVIEW);
-    }
-
-    @Override
     public Set<Feature> repositoryFeatures() {
         return Set.of(Feature.CHANGES, Feature.FILES);
     }
@@ -128,7 +123,6 @@ public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor
                         "scm.review-threads",
                         "scm.review-decision-bodies",
                         "scm.inline-review-comments",
-                        "scm.general-review-comments"),
-                Set.of(ScmItemEvents.FILE));
+                        "scm.general-review-comments"));
     }
 }

@@ -38,7 +38,7 @@ public record HeadCheckRuns(
     /** A suite waits for approval to run its workflows, as for a pull request from a fork. */
     public static final String AWAITING_APPROVAL = "AWAITING_APPROVAL";
 
-    static final int MAX_RUNS = 200;
+    public static final int MAX_RUNS = 5000;
     static final int MAX_TEXT = 200;
 
     public HeadCheckRuns {
@@ -157,7 +157,7 @@ public record HeadCheckRuns(
     }
 
     /** Whether {@code other} shows the same runs of the same commit, whenever it was read. */
-    boolean sameRunsAs(@Nullable HeadCheckRuns other) {
+    public boolean sameRunsAs(@Nullable HeadCheckRuns other) {
         return other != null
                 && sha.equals(other.sha)
                 && complete == other.complete

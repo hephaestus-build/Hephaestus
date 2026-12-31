@@ -344,8 +344,4 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                     .isGreaterThan(authentication);
         }
     }
-
-    // The proxy beans are gated on the job-execution capability (worker role + hephaestus.agent.enabled),
-    // which this context leaves off, so the LLM proxy chain's filter order is asserted in
-    // LlmProxyIntegrationTest.CrossChainSecurity#llmProxyChainHasJobTokenFilterBeforeUpaf instead.
 }

@@ -106,7 +106,7 @@ Each budget also says whom it counts, and what happens to a request while the da
 Refuse the request if the work costs money or reads personal data. Let it pass if a refusal keeps people from signing in or from deleting their account.
 Some budgets of a sign-in refuse it anyway, such as `PASSKEY` and `HOST_SESSION`.
 
-Endpoints under `/internal/` are not in this rule, because the gateway of the sandboxes limits each run.
+Endpoints under `/internal/` are not in this rule, because only the workflow runtime can call them.
 
 ### Safe workflows
 

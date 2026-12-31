@@ -88,11 +88,7 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
                 new ReaderListing.Listed(Set.of(reader.getNativeId())));
         long root = index.importRoot(
                         new ItemRegistration(
-                                space,
-                                ScmItemEvents.REPOSITORY,
-                                Objects.requireNonNull(repository.getId()),
-                                null,
-                                null),
+                                space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.getId()), null),
                         source)
                 .itemId();
         return new Work(
@@ -125,7 +121,7 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
         work.setCreatedAt(opened);
         work.setUpdatedAt(opened.plus(1, ChronoUnit.DAYS));
         var stored = issues.saveAndFlush(work);
-        return Long.toString(index.upsert(new ItemRegistration(workspace, kind, stored.getId(), root, null))
+        return Long.toString(index.upsert(new ItemRegistration(workspace, kind, stored.getId(), root))
                 .itemId());
     }
 }

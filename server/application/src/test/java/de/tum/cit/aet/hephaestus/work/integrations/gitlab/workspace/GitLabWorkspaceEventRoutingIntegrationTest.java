@@ -1317,11 +1317,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 target, connection, project.getNameWithOwner(), project.getNativeId()));
         long root = itemWriter
                 .importRoot(
-                        new ItemRegistration(target.getId(), ScmItemEvents.REPOSITORY, project.getId(), null, null),
+                        new ItemRegistration(target.getId(), ScmItemEvents.REPOSITORY, project.getId(), null),
                         connection)
                 .itemId();
         long item = itemWriter
-                .upsert(new ItemRegistration(target.getId(), ScmItemEvents.ISSUE, issue, root, null))
+                .upsert(new ItemRegistration(target.getId(), ScmItemEvents.ISSUE, issue, root))
                 .itemId();
         addWords(target, item);
         return item;
@@ -2019,7 +2019,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace reviewed = workspaceRepository.findById(workspaceId).orElseThrow();
         long repositoryItemId = itemWriter
                 .importRoot(
-                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null, null),
+                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null),
                         WorkspaceTestFixtures.sourceId(workspaceId))
                 .itemId();
         assertThat(practiceReviewCoverageService

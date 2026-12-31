@@ -20,7 +20,7 @@ const POINTS = [
 	{
 		Icon: Signpost,
 		title: "Choose your goal.",
-		body: "Tell Hephaestus what you want to get better at. You choose one workspace where it can use your goal in private answers in the app.",
+		body: "Tell Hephaestus what you want to get better at and how you want feedback. It keeps this in mind when you talk with it in the app.",
 	},
 	{
 		Icon: MessagesSquare,

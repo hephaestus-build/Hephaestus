@@ -30,6 +30,7 @@ public class ReviewTraceController {
     private final ReviewTraceService traces;
     private final ReviewStepsService steps;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{reviewId}/trace")
     @Operation(
             operationId = "getReviewTrace",

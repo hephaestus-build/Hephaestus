@@ -306,6 +306,11 @@ export const WEBAPP_IMAGE_BUNDLE: NpmBundle = {
 	known: [],
 };
 
+export const RUNTIME_BUNDLE: NpmBundle = {
+	packages: "/app/dist/packages/",
+	known: ["zod", "pg", "pg-types", "@typescript/typescript6"],
+};
+
 /** The web app taken from the server image's own jar (`lib/web-app-scan.ts`). */
 export const SERVER_WEB_APP_BUNDLE: NpmBundle = {
 	packages: WEB_APP_PACKAGES,
@@ -345,7 +350,7 @@ export function assertBundledNpmInventory(syftInput: unknown, bundle: NpmBundle)
 	);
 	for (const name of bundle.known) {
 		if (!names.has(name)) {
-			throw new Error(`the web app's inventory has no bundled ${name}`);
+			throw new Error(`the inventory has no bundled ${name}`);
 		}
 	}
 	const covered = new Set<string>();

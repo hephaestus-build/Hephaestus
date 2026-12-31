@@ -1,0 +1,86 @@
+package de.tum.cit.aet.hephaestus.work.evidence.pin;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.List;
+import java.util.TreeSet;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.jspecify.annotations.Nullable;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+@Component
+@ConditionalOnServerRole
+@WorkspaceAgnostic("Delete expired or revoked evidence objects across workspaces by their exact addresses")
+class ArtifactExpiry {
+    private static final int BATCH = 20;
+    /** Ends well before the lock does, also when the last batch waits for the bucket. */
+    private static final Duration LIMIT = Duration.ofMinutes(4);
+
+    private final ArtifactRecords records;
+    private final Workspaces spaces;
+    private final @Nullable EvidenceObjects objects;
+    private final CleanupRuns.Cleanup cleanup;
+    private final PersonDataCopyFence fence;
+
+    ArtifactExpiry(
+            ArtifactRecords records,
+            @Nullable EvidenceObjects objects,
+            CleanupRuns runs,
+            PersonDataCopyFence fence,
+            Workspaces spaces) {
+        this.records = records;
+        this.objects = objects;
+        cleanup = runs.cleanup("artifact_expiry");
+        this.fence = fence;
+        this.spaces = spaces;
+    }
+
+    /** The workspaces take turns, so a large purge in one of them does not hold up an erasure in another. */
+    @Scheduled(fixedDelay = 60000)
+    @SchedulerLock(name = "artifact-expiry", lockAtMostFor = "PT8M", lockAtLeastFor = "PT1S")
+    public void sweep() {
+        long start = System.nanoTime();
+        int deleted = 0;
+        RuntimeException failure = null;
+        try {
+            // A capture holds admission through its PUT. Wait for it before listing even an erased address.
+            var workspaces = new TreeSet<>(spaces.allIds());
+            if (objects != null) workspaces.addAll(objects.captureWorkspaces());
+            var waiting = new ArrayDeque<>(workspaces);
+            while (!waiting.isEmpty() && System.nanoTime() - start < LIMIT.toNanos()) {
+                long workspace = waiting.remove();
+                List<ArtifactRecords.Address> batch;
+                try (var _ = fence.erase()) {
+                    batch = records.due(workspace, BATCH);
+                }
+                try {
+                    for (var address : batch) {
+                        if (objects == null) throw new IllegalStateException("Evidence bucket unavailable");
+                        objects.erase(address.workspaceId(), address.id());
+                        records.removed(address);
+                        deleted++;
+                    }
+                } catch (RuntimeException unavailable) {
+                    // One object that cannot be deleted must not keep the objects of the other workspaces.
+                    if (failure == null) failure = unavailable;
+                    continue;
+                }
+                if (batch.size() == BATCH) waiting.add(workspace);
+            }
+            if (failure == null) {
+                cleanup.ended(deleted, waiting.isEmpty());
+                return;
+            }
+        } catch (RuntimeException stopped) {
+            failure = stopped;
+        }
+        cleanup.failed(deleted);
+        throw failure;
+    }
+}

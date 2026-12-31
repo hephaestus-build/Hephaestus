@@ -18,7 +18,7 @@ class ReviewItemActionsTest extends BaseUnitTest {
 
     @Test
     void shouldOfferNoReviewRequestForABoard() {
-        when(items.require(1, 3)).thenReturn(new ItemRef(1, 3, new ItemKind(ItemKind.CAPTURED_BOARD), 3L, null, null));
+        when(items.require(1, 3)).thenReturn(new ItemRef(1, 3, new ItemKind(ItemKind.CAPTURED_BOARD), 3L, null));
 
         assertThat(new ReviewItemActions(items, requests).forReader(1, 7, 3)).isEmpty();
         verifyNoInteractions(requests);

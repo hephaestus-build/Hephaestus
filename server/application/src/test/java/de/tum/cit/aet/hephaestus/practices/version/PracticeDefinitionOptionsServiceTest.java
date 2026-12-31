@@ -51,7 +51,7 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
         when(descriptor.events()).thenReturn(List.of(event));
         when(descriptor.reviewCapabilities())
-                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of()));
+                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of()));
         when(event.name()).thenReturn(name);
         when(event.displayName()).thenReturn("Opened");
         when(event.bindableForAuthoring()).thenReturn(true);
@@ -67,15 +67,15 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepScanOnlySourcesOutOfTheParentItemReadOptions() {
+    void shouldOmitSourcesForOtherItemKinds() {
         var registry = new ClasspathSourceCatalogRegistry(JsonMapper.builder().build());
         var tree = registry.requireSource(new SourceKind("scm.repository.tree"));
-        var fileOnly = new SourceContract(
-                new SourceKind("custom.file.content"),
+        var issueOnly = new SourceContract(
+                new SourceKind("custom.issue.content"),
                 tree.displayName(),
                 tree.description(),
                 tree.selectionScope(),
-                Set.of("scm.file"),
+                Set.of("scm.issue"),
                 tree.defaultRequirement(),
                 tree.authority(),
                 tree.identityPolicy(),
@@ -88,12 +88,11 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
                 tree.permittedUses(),
                 tree.citation());
         var sources = mock(ClasspathSourceCatalogRegistry.class);
-        when(sources.current()).thenReturn(new SourceCatalog(registry.current().version(), List.of(fileOnly)));
+        when(sources.current()).thenReturn(new SourceCatalog(registry.current().version(), List.of(issueOnly)));
         var items = mock(ItemDescriptorRegistry.class);
         when(items.all()).thenReturn(List.of(new PullRequestItemDescriptor()));
         var result = new PracticeDefinitionOptionsService(items, sources, mock(ItemEventCoverage.class)).options(null);
         assertThat(result.itemTypes()).singleElement().satisfies(type -> {
-            assertThat(type.scanItemKinds()).contains("scm.file");
             assertThat(type.readSources()).isEmpty();
         });
     }

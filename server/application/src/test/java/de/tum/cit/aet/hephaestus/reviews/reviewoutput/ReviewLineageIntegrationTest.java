@@ -11,9 +11,8 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageEdgeDTO;
@@ -25,6 +24,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -32,7 +32,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class ReviewLineageIntegrationTest extends BaseIntegrationTest {
@@ -70,7 +70,10 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
     ReviewLineageService lineage;
 
     @Autowired
-    ProblemRepository problems;
+    JdbcTemplate jdbc;
+
+    @Autowired
+    SightingRepository sightings;
 
     @Autowired
     FeedbackRepository feedback;
@@ -98,37 +101,27 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRetainExactProblemBasisWithoutAttributingFeedbackToItsSibling() {
         var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
-        var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(result.getWorkspaceId(), result.getId())
+        var problem = sightings
+                .findSeen(result.getWorkspaceId(), List.of(result.getId()))
                 .getFirst();
-        var sibling = problems.saveAndFlush(Problem.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(result.getWorkspaceId())
-                .resultId(result.getId())
-                .position(1)
-                .key("problem-2")
-                .severity(problem.getSeverity())
-                .summary("A different problem")
-                .explanation(problem.getExplanation())
-                .citations(problem.getCitations())
-                .basis(problem.getBasis())
-                .build());
-        var specific = feedbackFrom(result, problem.getId());
+        var sibling = ReviewIntegrationData.seeAnotherProblem(jdbc, result.getId(), problem.getProblemId());
+        var specific = feedbackFrom(result, problem.getProblemId());
         var wholeResult = feedbackFrom(result, null);
 
         var graph = lineage.graph(
                 result.getWorkspaceId(),
-                new ReviewLineageFilterParams(LineageKind.PROBLEM, null, null, null, problem.getId(), null),
+                new ReviewLineageFilterParams(LineageKind.PROBLEM, null, null, null, problem.getProblemId(), null),
                 reader());
 
         assertThat(graph.edges())
                 .contains(
-                        new ReviewLineageEdgeDTO("problem:" + problem.getId(), "feedback:" + specific, "BASIS"),
+                        new ReviewLineageEdgeDTO("problem:" + problem.getProblemId(), "feedback:" + specific, "BASIS"),
                         new ReviewLineageEdgeDTO("result:" + result.getId(), "feedback:" + specific, "BASIS"),
                         new ReviewLineageEdgeDTO("result:" + result.getId(), "feedback:" + wholeResult, "BASIS"));
         assertThat(graph.edges())
                 .noneMatch(edge -> edge.relation().equals("BASIS")
-                        && (edge.from().equals("problem:" + sibling.getId())
-                                || (edge.from().equals("problem:" + problem.getId())
+                        && (edge.from().equals("problem:" + sibling)
+                                || (edge.from().equals("problem:" + problem.getProblemId())
                                         && edge.to().equals("feedback:" + wholeResult))));
     }
 
@@ -177,12 +170,11 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListAnItemsReviewsOrderedAtTheSameMomentInTheSameOrderEachTime(@Autowired JdbcClient jdbc) {
+    void shouldListAnItemsReviewsOrderedAtTheSameMomentInTheSameOrderEachTime() {
         var orderedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         // A personal review interleaved with three operational reviews must not affect their order.
-        ended(jdbc, data.result(scenario, ResultOutcome.NOT_MET, orderedAt));
-        var reviewIds = Stream.generate(
-                        () -> ended(jdbc, data.operationalResult(scenario, ResultOutcome.NOT_MET, orderedAt)))
+        data.result(scenario, ResultOutcome.NOT_MET, orderedAt);
+        var reviewIds = Stream.generate(() -> data.operationalResult(scenario, ResultOutcome.NOT_MET, orderedAt))
                 .limit(3)
                 .map(Result::getReviewId)
                 .toList();
@@ -200,14 +192,6 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
                     .filteredOn(node -> node.kind() == LineageKind.REVIEW)
                     .extracting(node -> node.id())
                     .containsExactlyElementsOf(newestIdFirst);
-    }
-
-    /** One practice has one current result for a person on an item, so the next review replaces it. */
-    private static Result ended(JdbcClient jdbc, Result result) {
-        jdbc.sql("UPDATE result SET ended_at = now(), end_reason = 'REPLACED' WHERE id = :id")
-                .param("id", result.getId())
-                .update();
-        return result;
     }
 
     private UUID feedbackFrom(Result result, @Nullable UUID problemId) {

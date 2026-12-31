@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.HashSet;
@@ -82,6 +82,7 @@ public class ReviewServiceImpl implements ReviewService {
                 requireNoHold(request, pinned);
                 yield new RetryTemplate(ERASURE_WAIT)
                         .invoke(() -> transactions.writeOfWorkspace(request.workspaceId(), () -> {
+                            if (!transactions.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
                             var workspace = lockWorkspace(request.workspaceId()).orElseThrow();
                             shareContext(request.workspaceId());
                             if (request.eventId() != null)
@@ -92,8 +93,9 @@ public class ReviewServiceImpl implements ReviewService {
                                     yield replay.reviewId();
                                 }
                                 case ReviewRequestAdmission.Admission.Admitted locked -> {
+                                    requireClaim(request);
                                     requirePinnedVersion(request, pinned);
-                                    requireSource(request, locked.item(), pinned);
+                                    requireSource(request, locked.item());
                                     var reviewId = recorder.record(
                                             request,
                                             workspace,
@@ -144,6 +146,7 @@ public class ReviewServiceImpl implements ReviewService {
      * and this update requires the newest one still open, so whichever of the two commits first wins.
      */
     private void settleRecorded(ReviewRequest request) {
+        requireClaim(request);
         var eventId = request.eventId();
         if (eventId == null) return;
         var window = new HashSet<>(request.coalesced());
@@ -181,6 +184,7 @@ public class ReviewServiceImpl implements ReviewService {
      * release did not commit. An older occasion stays eligible.
      */
     private void settleReplayed(ReviewRequest request) {
+        requireClaim(request);
         var eventId = request.eventId();
         if (eventId == null) return;
         for (var waiting : events.open(request.workspaceId(), request.itemId()))
@@ -207,10 +211,37 @@ public class ReviewServiceImpl implements ReviewService {
      * occasion's version, which {@link ReviewPlanner#plan} checks against the occasion.
      */
     private void requirePinnedVersion(ReviewRequest request, ItemSnapshot pinned) {
-        if (!request.kind().checksOneItem() || occasion(request) != null) return;
+        var event = occasion(request);
+        if (event != null) {
+            if (!events.undated(request.workspaceId(), event)) return;
+            var version = pinned.version().value();
+            if (!(items.currentWorkVersion(request.workspaceId(), request.itemId())
+                            instanceof ProductItemQuery.CurrentWorkVersion.Known current)
+                    || !current.value().equals(version))
+                throw new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The observed revision is no longer current.");
+            if (events.reviewed(request.workspaceId(), request.itemId(), version))
+                throw new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                        "This revision already has a review.",
+                        ReviewRequestReason.CONCURRENT_DUPLICATE);
+            return;
+        }
         if (items.currentWorkVersion(request.workspaceId(), request.itemId())
                         instanceof ProductItemQuery.CurrentWorkVersion.Known current
                 && !current.value().equals(pinned.version().value())) throw versionChanged(null);
+    }
+
+    private void requireClaim(ReviewRequest request) {
+        if (occasion(request) == null) return;
+        var claim = request.claim();
+        if (claim == null)
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The review occasion has no claim.");
+        if ((!claim.id().equals(request.eventId()) && !request.coalesced().contains(claim.id()))
+                || !events.owns(request.workspaceId(), request.itemId(), claim))
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.PRACTICES_CHANGED, "The review occasion claim expired.");
     }
 
     private static ReviewRequestRejected versionChanged(@Nullable Throwable cause) {
@@ -223,18 +254,14 @@ public class ReviewServiceImpl implements ReviewService {
 
     /**
      * The first pin ran without the fence, so an erasure may have removed the source since. The item of a thread or a
-     * document stays then, so the pin reads the source again. It reads only what is stored: a trial of a repository asks for the
-     * commit that the first pin fetched. A scan does not ask this: its plan, also under the lock, asks for the active
-     * connection of the repository instead ({@link PracticeReviewCoverageService#admitsRepositoryItem}).
+     * document stays then, so the pin reads the source again. It reads only stored data.
      *
      * <p>A delivery stores a newer version without the workspace lock, so it can still arrive after
      * {@link #requirePinnedVersion}. The listener settles that for an event review.
      */
-    private void requireSource(ReviewRequest request, ItemRef item, ItemSnapshot pinned) {
-        if (!request.kind().checksOneItem()) return;
+    private void requireSource(ReviewRequest request, ItemRef item) {
         try {
-            if (items.isScanScope(item.kind())) items.pin(item, pinned.version());
-            else pin(request, item);
+            pin(request, item);
         } catch (ItemCaptureException unavailable) {
             if (occasion(request) == null && unavailable.code() == ItemCaptureCode.VERSION_UNAVAILABLE)
                 throw versionChanged(unavailable);
@@ -269,7 +296,6 @@ public class ReviewServiceImpl implements ReviewService {
 
     /** After the plan, so that a refusal of the request itself comes before a wait that can pass. */
     private void requireNoHold(ReviewRequest request, ItemSnapshot pinned) {
-        if (!request.kind().checksOneItem()) return;
         items.hold(pinned, occasion(request)).ifPresent(reason -> {
             throw ReviewRequestRejected.held(reason);
         });
@@ -277,18 +303,12 @@ public class ReviewServiceImpl implements ReviewService {
 
     private ReviewSourceReads.UnlockedRead unlockedRead(
             ReviewRequest request, ReviewRequestAdmission.Admission.Admitted admitted, ItemSnapshot pinned) {
-        if (!request.kind().checksOneItem()) return ReviewSourceReads.UnlockedRead.NONE;
         var currentness = readinessEdge.currentness(request, pinned);
         var kinds = transactions.read(() -> sourceReads.readKinds(
                 pinned,
                 admitted.checkBudget(planner.plan(request, workspace(request), admitted.item(), pinned, currentness))
                         .gatedDefinitions()));
-        var submittedVersion = pinned.item().kind().isCapturedWork() ? pinned.version() : null;
-        return new ReviewSourceReads.UnlockedRead(
-                currentness,
-                kinds,
-                items.read(pinned.item(), kinds, occasion(request), submittedVersion)
-                        .fingerprints());
+        return sourceReads.read(pinned, kinds, occasion(request), currentness);
     }
 
     static @Nullable UUID occasion(ReviewRequest request) {
@@ -326,12 +346,6 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public Optional<BigDecimal> budgetUsd(long workspaceId, UUID reviewId) {
-        return snapshots.budgetUsd(workspaceId, reviewId);
-    }
-
-    @Override
     @Transactional
     public boolean start(long workspaceId, UUID reviewId) {
         return starts.start(workspaceId, reviewId);
@@ -357,7 +371,7 @@ public class ReviewServiceImpl implements ReviewService {
             throw new InvalidInputException("Use positive item ids and distinct practices.");
         if ((r.origin() == ReviewOrigin.EVENT && r.eventId() == null)
                 || ((r.origin() == ReviewOrigin.REQUEST || r.origin() == ReviewOrigin.TRIAL)
-                        && r.requestedById() == null)
+                        && (r.requestedById() == null) != r.bySession())
                 || (r.kind() == ReviewKind.TRIAL) != (r.origin() == ReviewOrigin.TRIAL)
                 || (r.kind() == ReviewKind.TRIAL
                         && (r.practiceIds().size() != 1
@@ -365,12 +379,13 @@ public class ReviewServiceImpl implements ReviewService {
                                 || r.requestDigest() == null
                                 || r.commentAnswer() != null))
                 || (r.origin() != ReviewOrigin.TRIAL && r.practiceVersionId() != null)
-                || ((r.origin() == ReviewOrigin.SCHEDULE || r.origin() == ReviewOrigin.BACKFILL)
-                        && r.batchId() == null))
+                || ((r.origin() == ReviewOrigin.SCHEDULE || r.origin() == ReviewOrigin.BACKFILL) && r.batchId() == null)
+                || (r.bySession()
+                        ? r.origin() != ReviewOrigin.REQUEST
+                                || r.version() == null
+                                || r.question() == null
+                                || r.requestDigest() == null
+                        : (r.cause() != null || r.question() != null) && r.requestedById() == null))
             throw new IllegalArgumentException("The review origin requires its recorded link.");
-        if (r.kind() == ReviewKind.SCAN
-                && r.origin() == ReviewOrigin.REQUEST
-                && (r.requestKey() == null || r.requestDigest() == null))
-            throw new IllegalArgumentException("A scan requires its request key and digest.");
     }
 }

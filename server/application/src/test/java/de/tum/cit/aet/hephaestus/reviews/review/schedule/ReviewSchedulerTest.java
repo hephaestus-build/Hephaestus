@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,6 +17,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 @DisplayName("Review sweep scheduler")
 class ReviewSchedulerTest extends BaseUnitTest {
@@ -30,6 +33,19 @@ class ReviewSchedulerTest extends BaseUnitTest {
 
     private ReviewScheduler scheduler() {
         return new ReviewScheduler(scheduleRepository, opener);
+    }
+
+    /** Without a runtime no review could run, so no schedule opens one. */
+    @Test
+    void shouldRunWithTheRuntimeAndWithoutTheOldAgentSetting() {
+        var server = new ApplicationContextRunner()
+                .withBean(ReviewScheduleRepository.class, () -> mock(ReviewScheduleRepository.class))
+                .withBean(ReviewScheduleBatchOpener.class, () -> mock(ReviewScheduleBatchOpener.class))
+                .withUserConfiguration(ReviewScheduler.class);
+
+        server.withPropertyValues("hephaestus.runtime.url=http://runtime.test")
+                .run(context -> assertThat(context).hasSingleBean(ReviewScheduler.class));
+        server.run(context -> assertThat(context).doesNotHaveBean(ReviewScheduler.class));
     }
 
     @Test

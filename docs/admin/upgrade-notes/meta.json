@@ -8,6 +8,8 @@
 		"slack-delivery-keys",
 		"copy-deadline",
 		"work-copy-delivery-keys",
-		"operator-statement"
+		"operator-statement",
+		"refactor-remove-repository-review",
+		"feedback-thread-replies"
 	]
 }

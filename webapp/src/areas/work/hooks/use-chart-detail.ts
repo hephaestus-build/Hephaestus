@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { getSourceActivitySummaryOptions } from "@/api/@tanstack/react-query.gen";
-import type { ProviderReference, WorkspaceListItem } from "@/api/types.gen";
+import type { WorkspaceListItem } from "@/api/types.gen";
 import {
 	type ActivityPeriod,
 	periodLabel,
@@ -10,9 +10,8 @@ import {
 	previousPeriodLabel,
 } from "@/areas/work/activity/activity-period";
 import type { WorkSearch } from "@/areas/work/activity/activity-search";
-import { pageActivitySelection } from "@/areas/work/activity/activity-source";
+import { sourcesOfTools } from "@/areas/work/activity/activity-source";
 import type { ChartLevel } from "@/areas/work/chart-level";
-import { useActivityPeople } from "@/areas/work/hooks/use-activity";
 import {
 	countedTypes,
 	requestTypesOf,
@@ -35,10 +34,8 @@ import { useWorkspaceTools } from "@/lib/workspace-tools";
 
 export interface ChartDetailRequest {
 	workspaceSlug: string;
-	/** What the reader may read: the connections of the workspace, and those of work they submitted. */
-	workspace: Pick<WorkspaceListItem, "activitySources" | "workSources">;
-	grants: readonly ProviderReference[];
-	/** The address of the page. Its view, its tool and its team scope the reads as they scope the page's. */
+	workspace: WorkspaceListItem | undefined;
+	/** The address of the page. Its view and its tool scope the reads as they scope the page's. */
 	search: WorkSearch;
 	level: ChartLevel;
 	/** The days of the level: `chartDays`. */
@@ -58,34 +55,21 @@ export function useChartDetail({
 	level: { chart, provider, query },
 	period,
 	workspace,
-	grants,
 }: ChartDetailRequest): PanelState<{ detail: ChartDetailData }> | undefined {
 	const own = (search.view ?? "yours") === "yours";
-	const selection = pageActivitySelection(workspace.activitySources, search, [
-		...workspace.workSources,
-		...grants,
-	]);
+	const sources = sourcesOfTools(workspace, search.tool);
 	const path = { workspaceSlug };
-	const scope = { team: own ? undefined : search.team, own, source: selection.sourceKey };
-	const readsSummary = chart === "measures" && selection.readOther;
+	const readsSummary = chart === "measures" && sources.other.length > 0;
 	const summary = useQuery({
-		...getSourceActivitySummaryOptions({ path, query: { ...periodQuery(period), ...scope } }),
+		...getSourceActivitySummaryOptions({ path, query: { ...periodQuery(period), own } }),
 		enabled: readsSummary,
 		gcTime: 0,
-	});
-	const readsPeople = chart === "newcomers" && !own && !selection.hideCodeFilters;
-	const people = useActivityPeople({
-		workspaceSlug,
-		period,
-		team: search.team,
-		repo: selection.repo,
-		enabled: readsPeople,
 	});
 	// The open work and the time to merge are the workspace's: the reader's own page has neither.
 	const readsOpenWork = chart === "openRequests" && !own;
 	const readsFlows = chart === "flows" && !own;
 	const { tools } = useWorkspaceTools();
-	const types = countedTypes({ tools, selection, search: own ? { repo: search.repo } : search });
+	const types = countedTypes(tools, search.tool);
 	const requestTypes = requestTypesOf(types);
 	const today = new Date(useNow());
 	const openWork = useOpenWorkCounts(workspaceSlug, readsOpenWork ? requestTypes : []);
@@ -100,13 +84,13 @@ export function useChartDetail({
 		periodUtcDays(period, today),
 	);
 	const years = useYears(workspaceSlug, chart === "years" ? types : [], { own, today });
-	const artwork = useArtworks(selection.choices.map((source) => source.provider));
+	const artwork = useArtworks(sources.providers);
 
 	if (chart === undefined) {
 		return undefined;
 	}
 	const detailOf = (
-		reads: Pick<OverviewReads, "people" | "summary" | "openWork" | "flows" | "reviewing" | "years">,
+		reads: Pick<OverviewReads, "summary" | "openWork" | "flows" | "reviewing" | "years">,
 	) => {
 		const overview = overviewFromReads({
 			period: {
@@ -128,11 +112,8 @@ export function useChartDetail({
 	};
 	if (readsSummary) {
 		return panelState(summary, (data) =>
-			detailOf({ summary: countsOfSources(data, selection.otherSources) }),
+			detailOf({ summary: countsOfSources(data, sources.other) }),
 		);
-	}
-	if (readsPeople) {
-		return people.status === "ready" ? detailOf({ people: people.people }) : people;
 	}
 	// At most one of them has reads: the one that fills the chart.
 	const reads = [...openWork.reads, ...mergeTimes.reads, ...reviews.reads, ...years.reads];

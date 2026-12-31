@@ -5,9 +5,12 @@ import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** Who asked for a board review, with the version that they sent. Its results name no person, so nothing else says it. */
+/**
+ * Who asked for a review that reads their own words: a board, with the version that they sent, or a question. Its
+ * results do not name that person, so nothing else says it.
+ */
 public interface BoardReviewRequesters {
-    /** Empty for every review that is of no board, and for one that the workspace does not hold. */
+    /** Empty for a review of no board and with no question, and for one that the workspace does not hold. */
     Optional<Requester> requesterOf(long workspaceId, UUID reviewId);
 
     /** The board reviews that the account asked for, in every workspace, also one that it left. */

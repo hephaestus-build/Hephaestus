@@ -197,31 +197,31 @@ async function sqlSample(cluster: Cluster): Promise<Record<string, unknown>> {
 	const [runs, actions, permits, database] = await Promise.all([
 		sqlRows(
 			cluster,
-			`SELECT kind, band, state, count(*)::int AS n,
-			        max(extract(epoch FROM now() - available_at)) FILTER (WHERE state = 'QUEUED' AND available_at <= now()) AS oldest_queued_s
-			   FROM agent_run WHERE state <> 'ENDED' GROUP BY kind, band, state`,
+			`SELECT CASE WHEN start_ack_at IS NULL THEN 'QUEUED' ELSE 'RUNNING' END AS state,
+ count(*)::int AS n,max(extract(epoch FROM now()-queued_at)) FILTER(WHERE start_ack_at IS NULL) AS oldest_queued_s
+ FROM review_assignment WHERE ended_at IS NULL AND job_id IS NULL GROUP BY 1`,
 			errors,
-			"agent_run",
-			{ kind: "string", band: "string", state: "string", n: "number", oldest_queued_s: "number?" },
+			"review_assignment",
+			{ state: "string", n: "number", oldest_queued_s: "number?" },
 		),
 		sqlRows(
 			cluster,
-			"SELECT kind, state, count(*)::int AS n FROM agent_action WHERE ended_at IS NULL GROUP BY kind, state",
+			"SELECT kind, state, count(*)::int AS n FROM delivery_action WHERE ended_at IS NULL GROUP BY kind, state",
 			errors,
-			"agent_action",
+			"delivery_action",
 			{ kind: "string", state: "string", n: "number" },
 		),
 		sqlRows(
 			cluster,
-			"SELECT band, state, count(*)::int AS n FROM llm_call_permit WHERE closed_at IS NULL GROUP BY band, state",
+			"SELECT call_state AS state, count(*)::int AS n FROM llm_usage_event WHERE runtime_call IS NOT NULL AND call_state='OPEN' GROUP BY call_state",
 			errors,
-			"llm_call_permit",
-			{ band: "string", state: "string", n: "number" },
+			"llm_usage_event",
+			{ state: "string", n: "number" },
 		),
 		sqlRows(
 			cluster,
 			`SELECT (SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
-			          WHERE NOT l.granted AND c.relname IN ('llm_call_permit', 'agent_run', 'review_job'))::int AS lock_waits,
+			          WHERE NOT l.granted AND c.relname IN ('llm_usage_event', 'review_assignment', 'review_job'))::int AS lock_waits,
 			        (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid())::int AS connections,
 			        current_setting('max_connections')::int AS max_connections,
 			        pg_current_wal_lsn()::text AS wal_lsn`,
@@ -235,7 +235,6 @@ async function sqlSample(cluster: Cluster): Promise<Record<string, unknown>> {
 
 export interface PodSeen {
 	component: string;
-	sandboxKind: string;
 	uid: string;
 	node: string;
 	phase: string;
@@ -270,7 +269,6 @@ async function pods(cluster: Cluster, namespaces: string[]): Promise<Record<stri
 			const statuses = arr(path2(pod, ["status", "containerStatuses"]));
 			seen[`${namespace}/${str(path2(pod, ["metadata", "name"]))}`] = {
 				component: str(path2(pod, ["metadata", "labels", "app.kubernetes.io/component"])),
-				sandboxKind: str(path2(pod, ["metadata", "labels", "hephaestus.build/sandbox-kind"])),
 				uid: str(path2(pod, ["metadata", "uid"])),
 				node: str(path2(pod, ["spec", "nodeName"])),
 				phase: str(path2(pod, ["status", "phase"])),

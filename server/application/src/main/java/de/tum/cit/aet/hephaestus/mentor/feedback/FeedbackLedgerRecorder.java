@@ -32,7 +32,7 @@ public class FeedbackLedgerRecorder {
     private final ProvenanceSigner provenance;
     private final FeedbackOutcomes outcomes;
     private final FeedbackCopiedIdentities copiedIdentities;
-    private final ReviewFeedbackRecords records;
+    private final ReviewFeedbackRecordsAdapter records;
     private final ItemOrigins origins;
 
     /** Read once before the store locks the results. A practice page has no item. */

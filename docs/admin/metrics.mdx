@@ -1,10 +1,10 @@
 ---
 title: Metrics
-description: The Prometheus metrics that each runtime role exports, by area, with their labels and meaning.
+description: The Prometheus metrics that the server exports, by area, with their labels and meaning.
 page_type: reference
 ---
 
-This page lists the metrics that the runtime roles export on their management port, by area.
+This page lists the metrics that the server exports on its management port, by area.
 [Set up monitoring](./monitoring) scrapes them, and [Alert rules](./alert-rules) reads them.
 
 ## Daily reads
@@ -68,45 +68,6 @@ GROUP BY c.workspace_id, p.slug, c.kind, c.change
 ORDER BY c.workspace_id, p.slug, c.kind, c.change;
 ```
 
-## Agent-job metrics
-
-| Prometheus name               | Type      | Labels    | Meaning                                                         |
-| ----------------------------- | --------- | --------- | --------------------------------------------------------------- |
-| `agent_job_total`             | Counter   | `outcome` | Committed terminal transitions                                  |
-| `agent_job_duration_seconds`  | Histogram | `phase`   | Queue, execution-attempt, and total durations                   |
-| `agent_job_stage_duration_seconds` | Histogram | `stage`, `outcome` | Duration of one stage of a review attempt |
-| `practice_review_feedback_failed_total` | Counter | `reason` | Reviews with at least one failure to write feedback. The reasons are `LIMIT`, `TIME` and `WORKFLOW_FAILED`. |
-
-The `execution` phase measures from the recorded execution start until the sandbox ends the review or hands it on.
-Attempts that lose their holder before they return a result have their own `agent_run_reaped_total` signal.
-
-`outcome` is one of `completed`, `failed`, `timed_out`, or `cancelled`. `phase` is one of `queue`,
-`execution`, or `total`. Identifiers, model and provider names, server IDs, and exception text are not
-labels. See [Practice Review Operations](./practice-review-operations.mdx) for queue health and the
-existing execution metric.
-
-The feedback counter advances after the first commit that records a writing failure.
-It also counts a review with saved results whose final attempt ended before it could store feedback.
-
-`agent_job_stage_duration_seconds` measures each stage of one attempt:
-
-| `stage` | From | To |
-| --- | --- | --- |
-| `capture` | The start of the evidence capture | The inputs of every practice are ready |
-
-Its `outcome` is `ok`, `failed` or `authority_changed`.
-`authority_changed` means that access to the workspace narrowed while the stage ran, and a recheck stopped it.
-
-The capture metric measures preparation before the sandbox starts.
-The `capture` stage is also a span, `practice_review.capture`, under the attempt's `practice_review.execute` span.
-
-The host checks evidence at `/review/evidence`, saves each practice at `/review/results/{practice}` and ends the review at `/review/end`.
-Use this query to see the duration of these requests.
-
-```promql
-histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{uri=~"/internal/agent/runs/[^/]+/review/(evidence|results/[^/]+|end)"}[1h])))
-```
-
 ## Discussion reads before capture
 
 | Prometheus name | Type | Labels | Meaning |
@@ -132,13 +93,23 @@ A server that stops between the commit and the count loses that count.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `practice_review_ended_total` | Counter | `kind`, `status`, `reason` | Reviews that ended |
-| `practice_review_items_ended_total` | Counter | `kind`, `state`, `reason` | The items of the reviews that ended, by their last state |
-| `practice_review_steps_ended_total` | Counter | `kind`, `status`, `reason` | Workflow and agent calls that ended or began again |
+| `practice_review_run_age_seconds` | Gauge | None | Maximum age of an active run since its last progress or scheduled wake, whichever is later. Zero if no run is overdue. |
+| `practice_review_feedback_failed_total` | Counter | `reason` | Reviews with at least one failure to write feedback. The reasons are `LIMIT`, `TIME` and `WORKFLOW_FAILED`. |
+| `practice_review_ended_total` | Counter | `status`, `reason` | Reviews that ended |
+| `practice_review_items_ended_total` | Counter | `state`, `reason` | The items of the reviews that ended, by their last state |
 | `practice_review_occasion_failures_total` | Counter | None | Pending events that the server could not check |
 | `practice_review_wake_age_seconds` | Gauge | None | The time that the oldest due check of an event or its source has waited. `0` when none is due or the agent is off |
 
-`kind` is `item` or `scan`.
+Each server reads the run age across workspaces every 30 seconds.
+Use the maximum across replicas.
+A failed read keeps the last value.
+Check `integration_gauge_read_timestamp_seconds{gauge="practice_review_run_age_seconds"}` if the value does not change.
+
+The feedback counter advances after the first commit that records a failure to write feedback.
+It also counts a review with saved results whose final attempt ended before it could store feedback.
+
+A review can end with `status="partial"` and `reason="execution_incomplete"` when a target has no result or an item was withheld.
+This pair does not identify the cause.
 `status` is `complete`, `partial`, `failed` or `cancelled`.
 The `reason` of a review is its stop reason in lowercase, or `none` for a complete review.
 
@@ -156,20 +127,6 @@ The `review.stop_reason` and `review_item.reason` columns keep the same reasons 
 The server registers each status and stop reason of `practice_review_ended_total` at zero when it starts.
 Thus, `increase()` also counts the first end after a start.
 An item series starts with its first count, so `increase()` does not count the first items of a new state and reason after a start.
-
-### Calls of a review [#steps-of-a-review]
-
-`practice_review_steps_ended_total` counts a [review call](../contributor/practice-review-glossary.mdx#runtime-terms) when its end commits or a later attempt opens it again.
-The `kind` is `workflow` or `agent`.
-
-| Status | When the counter increases | Reason |
-| --- | --- | --- |
-| `succeeded` | A call saves its answer. | `none` |
-| `failed` | A call saves a failure. | `not_captured`, `not_read`, `no_access`, `model_failed`, `time`, `budget`, `limit`, or `workflow_failed` |
-| `interrupted` | A later attempt opens a call that the previous attempt left open. | `none` |
-| `stopped` | An ended job closes a call that an attempt left open. Each closed row counts once. | `provider_away`, `time`, or `interrupted` |
-
-A running call starts no counter. A read of a saved answer also leaves the counter unchanged.
 
 ## Feedback readback metric
 
@@ -246,10 +203,10 @@ These gauges read all workspaces without a workspace label. Take the maximum ove
 
 ## Release metric
 
-Each runtime role exports `application_build_info` with the value `1`.
+Each server exports `application_build_info` with the value `1`.
 Its labels are `version` and `channel`, the same values as `release` in `/actuator/info`.
 `channel` is `release`, `commit` or `development`.
-This query gives the releases that run in each role:
+This query gives the releases that the servers run:
 
 ```promql
 count by (runtime_role, version) (application_build_info{job="hephaestus"})
@@ -262,41 +219,11 @@ A turn has a second attempt only after a lease expiry ([Server runtime](./runtim
 
 | Prometheus name                            | Type      | Labels    | Meaning                                                                 |
 | ------------------------------------------ | --------- | --------- | ----------------------------------------------------------------------- |
-| `conversation_turn_started_total`          | Counter   | none      | Attempts that a server handed to the sandbox driver                  |
-| `conversation_turn_completed_total`        | Counter   | `outcome`, `detail` | Attempts that ended. `detail` is the kind of failure that the sandbox reported for a failed attempt, such as `output_limit`. It is `none` for all other attempts |
+| `conversation_turn_completed_total`        | Counter   | `outcome`, `detail` | Attempts that ended. `detail` is the kind of failure that the driver reported for a failed attempt, such as `output_limit`. It is `none` for all other attempts |
 | `conversation_turn_retried_total`          | Counter   | none      | Turns that went back to the queue after a lease expiry                  |
-| `conversation_turn_queued`                 | Gauge     | none      | Turns that wait for a server, sampled by the server every 30 seconds    |
-| `conversation_turn_queue_wait_seconds`     | Histogram | none      | From a question to the start of its first attempt, also while an earlier question of its conversation runs |
 | `conversation_context_fence_hold_seconds`  | Histogram | none      | How long an erasure held a workspace's context fence, from its first lock to its commit or rollback. Meanwhile, the workspace's answers wait to write and to call their model. They retry for about two minutes, so a hold over 30 seconds is logged. `_bucket` series at 1, 10, 30 and 60 seconds. `HephaestusConversationContextHeldLong` fires above 60 |
-| `llm_proxy_upstream_stalled_total`         | Counter   | `apiProtocol` | conversation model calls and streamed review model calls that the server's LLM proxy cut after the first-byte or the idle bound |
-| `resilience4j_circuitbreaker_state`        | Gauge     | `name`, `state` | The provider breaker of each connection, named `llm-connection-<scope>-<connection id>`. `state="open"` is 1 while it refuses calls |
-| `resilience4j_circuitbreaker_not_permitted_calls_total` | Counter | `name`, `kind` | Model calls that a provider breaker refused |
-| `agent_run_reaped_total`                   | Counter   | `kind`, `outcome` | Expired run leases taken back, by kind, and whether the run was `requeued`, `continued` on a successor, or ended (`attempts_exhausted`, `deadline`, `not_started`) |
-| `authority_refused_total`                  | Counter   | `boundary`, `reason` | Work that a boundary refused because it may no longer go on (ADR 0134). `boundary` is `context_read`, `model_dispatch` or `send`. `reason` is `account_authority_narrowed` for the person's account, or else `workspace_authority_narrowed`. An AI choice counts as `workspace_authority_narrowed`. The run ends `AUTHORITY_CHANGED` |
-| `agent_run_reaper_failure_total` | Counter | none | Failed attempts to take back a run or to run a reaper pass |
-| `agent_run_reaper_first_failure_timestamp_seconds` | Gauge | none | Unix time in seconds of the oldest first failure among open runs that wait for another try. Zero when none wait. A failed sample keeps the previous value |
-| `agent_run_runs`                           | Gauge     | `kind`, `band`, `state`, `hold_reason` | Runs that have not ended. `state` is `queued` or `leased`. `hold_reason` is `none`, `budget`, `sandbox_room`, `model_pool`, `source` or `source_paused`, and `none` for a leased run. `source`: the tool refuses access to the reviewed work for now, for example Slack refuses the token. The hold lasts one hour. After it, such a run counts as `none` once a claim can take it, until the server asks the tool again. `source_paused`: access to a tool, Slack channel or saved case is paused. When a channel resumes or a code provider restores access, the server checks the sources again. It also checks each hour, or every 30 seconds for a saved case. `model_pool`: the pool refused the claim. It can be keeping a slot for an earlier first measurement. Sampled by each server every 30 seconds |
-| `agent_run_due`                            | Gauge     | `kind`, `band` | Queued runs whose `available_at` has passed and that have no hold in force. A run with a `model_pool` hold counts once its deferral ends, and a run with a `source` or `source_paused` hold counts when the hold ends. A deferral without a hold counts while it waits |
-| `agent_run_oldest_due_age_seconds`         | Gauge     | `kind`, `band` | Seconds since the oldest due run became due. 0 when none is due. It also shows work that no claim takes, which `agent_run_claim_wait_seconds` cannot count. A run that waits behind an earlier run of its own subject is not due. Once it is first, its wait counts from its own `available_at` |
-| `agent_run_sampler_failure_total`          | Counter   | none      | Samples of these gauges that failed. The gauges keep their last values |
-| `agent_run_claim_wait_seconds`             | Histogram | `kind`, `band` | From a run's `available_at` to its claim, recorded after the claim committed. A requeued run waits from its new `available_at`. A deferred run keeps its own |
-| `agent_run_deferred_total`                 | Counter   | `kind`, `reason` | Claims that could not start their run and deferred it. `locked`: the run cannot start for now, because a write holds its review, its workspace is paused, or a check changed during the claim. `model_pool`: the pool refused a product feedback draft or a measuring review. A refused review waits five seconds with a `model_pool` hold. Once it is due again, its wait counts from its original `available_at` in `agent_run_oldest_due_age_seconds` |
-| `agent_review_settlement_failures_total`   | Counter   | none      | Failed attempts to settle review jobs. Each attempt counts, including retries and settlement before job removal |
-| `agent_review_permission_seconds`          | Timer     | `form`, `answer` | How long a server took to decide whether a review may start or go on. `form` is `plain` for a question without a lock, and `held` for the last question before a start or a model call. `answer` is `go`, `busy`, `wait`, `end` or `failed`. `busy`: another transaction holds a row that decides, so the review asks again. `wait`: the workspace is paused or closing. `failed`: the rule could not be read |
-| `agent_review_pool_held`                   | Gauge     | `pool`, `reason` | Due measuring reviews that the last dispatch pass held because their model pool cannot serve another one yet. A held review has no sandbox and keeps its place. `reason` tells why. `starting`: a started sandbox of the pool has not claimed its run. `admitted`: the pass admitted one review to the pool. `full`: the pool has no free session. `congested`: its calls are congested. `spacing`: its newest start is within the admission spacing. `pool` is the slug, as in [Call pool metrics](#call-pool-metrics). Each server counts the runs that its last pass with a free review sandbox read before that room was used. Take the maximum over the servers |
-| `agent_review_pool_starting_age_seconds`   | Gauge     | `pool`           | Seconds since the oldest starting sandbox of the pool began to keep the pool's place. It counts from when its sandbox existed and its run was due, whichever came later. 0 when none does. A sandbox that starts claims its run within seconds. Take the maximum over the servers |
-| `agent_review_pool_admission_wait_seconds` | Timer     | `pool`           | From a measuring review's submission to its first admission by its model pool. `pool` is the slug, as in [Call pool metrics](#call-pool-metrics) |
-| `agent_sandbox_reaped_total`             | Counter   | `reason`  | Sandboxes that the reaper took back, by reason: `expired`, `start_limit`, `held`, `idle`, `lost`, `finished` or `orphan`. `held` is a review sandbox whose runs all wait on a hold, such as a spent budget. `lost` is a ready sandbox whose claim is gone. `finished` is a live sandbox whose claim reports that its Pod exited, as at a server rollout. `orphan` is a claim that no sandbox row names |
-| `agent_sandbox_sandboxes`                | Gauge     | `kind`, `state`, `claim` | Sandbox rows at the start of the last reaper pass, by kind, state (`requested`, `ready` or `deleting`) and claim. `claim` is `running` while the claim is listed and its Pod has not ended. It is `finished` when the claim reports that its Pod exited. It is `missing` when the claim is not listed: not created yet, being deleted, or gone. Each server with the sandbox client samples it. Take the maximum over the servers |
-| `agent_sandbox_dispatch_failure_total`   | Counter   | none      | Dispatch passes that failed to request the sandbox of a due run, and failed requests of the new sandbox after a `carries_source` take-back. It tries again at the next pass |
-| `agent_sandbox_reaper_failure_total`       | Counter   | none      | Sandbox reaper passes or claim deletes that failed. It tries each again next pass |
-| `agent_sandbox_revoked_total`            | Counter   | `reason`  | Sandboxes that the server took back early. `unisolated` means the network policy did not hold. `draft_requeued` means a report draft returned its lease. `foreign_address` means a sandbox token arrived from a different address than its first call. `unbound` means a call to an upgraded server found a sandbox that a server of the previous release had made ready without its address. `run_held` means its claim put the run on a hold, such as a full model pool, so the slot goes back at once. `carries_source` means a turn received its context or repository content, so the next attempt gets a new sandbox |
-| `agent_sandbox_ended_total`              | Counter   | `kind`, `reason` | Sandboxes whose claim the server deleted, by how the sandbox ended. `reason` is `completed`, `error`, `oom_killed`, `evicted`, `running`, `deleted`, `unread` or `other`. [Log records § Sandbox ends](./log-records#sandbox-ends) defines each reason |
 | `conversation_turn_duration_seconds`       | Histogram | none      | An attempt, from its claim to its end                                   |
-| `agent_run_first_token_seconds`          | Histogram | `kind`, `start` | From the run start to the first part of the answer. `kind="turn"`, `start="cold"` or `"warm"`         |
 | `conversation_turn_cost_usd`               | Summary   | none      | The cost of the calls of one attempt that ended by its end, in US dollars                            |
-| `conversation_turn_claim_failure_total`    | Counter   | none      | Claims and starts of a turn that failed with an error                   |
-| `conversation_live_streams`                | Gauge     | none      | Live Hephaestus streams that the app holds open on this server                |
 
 `outcome` is one of `success`, `stopped`, `failed`, or `lease_expired`.
 Slack delivery uses the [outbox metrics](#outbox-metrics). The kinds are `SLACK_POST` for answers and their removal, `SLACK_NOTICE` for direct-message notices, `SLACK_JOIN` for channel joins, and `SLACK_CONSENT` for consent announcements.
@@ -311,23 +238,8 @@ Slack limits each method of a Slack workspace separately.
 The counter `slack_calls_limited_total` counts each call that Slack refused with status 429. Its `method` is the Slack method, for example `conversations.history`.
 Hephaestus then sends no call to that method for that Slack workspace until the time that Slack gives. The counter does not include the calls that wait.
 
-Web and Slack turns both count.
-An attempt that ends before any part of an answer records no first-token time.
-Hephaestus sends the entire reply after the final access check, so these turns contribute no sample to `agent_run_first_token_seconds`.
-
-A turn that receives context now almost always starts in a new sandbox, even if the sandbox started before the question.
-Expect few samples of `agent_run_first_token_seconds{kind="turn",start="warm"}`.
-Compare `conversation_turn_queue_wait_seconds` with `agent_run_first_token_seconds`.
-The queue time includes any wait for a new sandbox before the first attempt starts.
-The [first-token objective](./observability#service-level-objectives) is 10 seconds from the run start for 95 % of turns.
-Watch the `HephaestusConversationFirstTokenBudgetBurnFast` and `HephaestusConversationFirstTokenBudgetBurnSlow` alerts.
-
 `conversation_turn_cost_usd` has `_count`, `_sum` and `_max` series.
 An attempt records a cost only when it made a model call and each of its ended calls has a price.
-
-Servers record most of these series.
-The server role records `lease_expired` outcomes, the run reaper's counters, the cost of an attempt that lost its lease, the Slack replies and the live streams.
-Thus, sum each series across all roles.
 
 The share of attempts that did not succeed shows problems that developers see.
 This query gives that share for the last hour:
@@ -337,7 +249,6 @@ sum(increase(conversation_turn_completed_total{outcome=~"failed|lease_expired"}[
   / sum(increase(conversation_turn_completed_total[1h]))
 ```
 
-A high `lease_expired` share shows sandbox drivers that stop during turns, or turns whose calls reach no server.
 A high `failed` share with no lease expiries shows one of these causes:
 
 - Admission declines turns.
@@ -347,7 +258,7 @@ A high `failed` share with no lease expiries shows one of these causes:
 
 The server logs each failed attempt at `WARN` as `conversation turn <id> attempt <n> failed: <reason>; last failed model call: <kind> <status>`, or `none`.
 The reason tells which of these happened, for example `its conversation loop reported ERROR: model_error`.
-The sandbox driver reports a kind of failure from a closed set, for example `model_error`, `context_overflow` or `upstream_stalled`.
+The conversation driver reports a kind of failure from a closed set, for example `model_error`, `context_overflow` or `upstream_stalled`.
 It does not report the error text of the model provider, a tool or the server, or the messages of the conversation.
 A server that ends an attempt itself names the class of the failure, for example `starting it failed: IllegalStateException`.
 A lease call that ends an attempt after its deadline names `its conversation loop did not end it within PT30S after its deadline`.
@@ -370,98 +281,6 @@ The model calls of an attempt are rows of `llm_usage_event`: `source_type` is `C
 Each row keeps its first failure kind and optional HTTP status in `call_failure`, and its database recording time in `failed_at`.
 These fields survive a server restart and do not contain a provider response body.
 Late usage reports and repricing do not change them.
-The existing model-call warning and `llm.proxy.usage.accumulate.failure` meter remain the signals for a failed call and a failed ledger write.
-
-The sandbox driver's end, the server's own end and a lease that expires write the first three columns.
-A lease that expires writes no `failed_call`, because the run reaper ends the turn.
-The columns are empty for a turn that did not fail, and for a turn that admission declines.
-
-A turn that admission declines, for example because the budget is spent, is logged at `INFO` as `was declined at its start`.
-A turn whose second attempt loses its lease fails on the server role, which logs it at `INFO` as `Conversation turn lost its holder`.
-Its `failure_cause` is `its lease expired on its last attempt`.
-
-An increase in `conversation_turn_claim_failure_total` shows a server that claims turns but cannot start them.
-The server fails each turn that it cannot start, and claims the next one.
-A claim that fails answers the loop's pull with `503`. The loop then pulls again, maybe from another server.
-[Conversation runtime § Leases and retries](/contributor/unified-pi-runtime#leases-and-retries) tells what happens to the turns of a sandbox that stops.
-
-## Call pool metrics
-
-Each server reports the [call pools](./runtime-roles#call-pools) whose models it calls.
-A server registers every series of a shared pool at start, so a rate starts from zero. It registers a model's own pool at that pool's first call.
-
-The labels are `pool`, `band`, `reason`, `status` and `cause`.
-`pool` is the pool's slug. An instance model's own pool has the slug `own-model-<id>`.
-All pools of workspaces' own models report under the one label `workspace-models`.
-
-`status` is `429`, `503`, or `529`. `cause` is `refusal` or `delay`.
-
-`band` is `interactive`, `batch`, or `background`: the [band](./runtime-roles#call-pools) of the call.
-A conversation call is `interactive`. Feedback calls and the other calls of a requested or event review are `batch`.
-The calls of a scheduled or backfill review and product feedback are `background`.
-No series names a workspace, a workspace's model, a job or a turn.
-
-| Prometheus name                            | Type      | Labels                     | Meaning |
-| ------------------------------------------ | --------- | -------------------------- | ------- |
-| `llm_pool_permits_active`                  | Gauge     | `pool`, `band`             | Permits that this server holds. Sum over the servers for the pool's calls in flight |
-| `llm_pool_permit_wait_seconds`             | Histogram | `pool`, `band`, `reason`   | How long a queued call waited for its permit. `reason=capacity` includes concurrency, rate, and cooldown admission. `reason=instance_call_in_flight` is the wait of a draft or probe that stopped because another one of its pool got its grant |
-| `llm_pool_permit_abandoned_total`          | Counter   | `pool`, `band`, `reason`   | Calls that got no permit. With `reason=capacity` or `cooldown`, the attempt ended or its work deadline passed while it waited. With `reason=instance_call_in_flight`, a draft or an instance model probe found another one of its pool in flight. It did not wait. A draft tries again 30 seconds later |
-| `llm_pool_permits_granted_total`           | Counter   | `pool`, `band`             | Grants that this server's calls received |
-| `llm_pool_limit`                           | Gauge     | `pool`                     | The calls in flight that the pool allows now: the learned limit under its ceiling. All servers read it from the database. Take the maximum over the servers. `workspace-models` is the sum of its pools |
-| `llm_pool_waiters`                         | Gauge     | `pool`, `band`             | Live calls that wait for the pool, by the band that each call asked for. All servers read it from the database. Take the maximum over the servers |
-| `llm_pool_limit_decreases_total`           | Counter   | `pool`, `cause`            | How often a provider's refusal (`refusal`), queue (`delay`) or stream without an answer (`unanswered`) lowered the limit |
-| `gen_ai_client_operation_time_to_first_chunk_seconds` | Histogram | `pool`, `band` | How long a served stream waited for its provider's first content event, from the request after the grant. A role, an error event or a comment is not content. The limit learns from the same samples. Buckets follow the GenAI semantic conventions, up to 327.68 seconds |
-| `gen_ai_client_operation_duration_seconds` | Histogram | `pool`, `band` | How long a call took from its pool's grant to its end, with the GenAI buckets. The wait for the grant is `llm_pool_permit_wait_seconds` |
-| `gen_ai_client_calls_total` | Counter | `pool`, `band`, `outcome` | Calls that reached their provider, by how they ended |
-| `gen_ai_client_tokens_total` | Counter | `pool`, `band`, `type` | Tokens that the provider reported. `type` is `input`, `output`, `cache_read`, or `cache_write`. `input` excludes the cached tokens |
-| `llm_pool_first_token_baseline`            | Gauge     | `pool`                     | The fastest first token that the pool knows, in milliseconds. All servers read it from the database. `workspace-models` is the largest of its pools |
-| `llm_pool_first_token_baseline_resets_total` | Counter | `pool`                     | How often a pool at its floor took a new baseline. A repeating rise means that the provider stays slow with no load from this instance |
-| `llm_pool_upstream_bucket_reached_total`   | Counter   | `pool`, `bucket`           | Served answers whose rate limit headers showed an empty bucket, which also pauses the pool. `bucket` is `requests`, `tokens`, `input_tokens`, or `output_tokens` |
-| `llm_pool_upstream_throttled_total`        | Counter   | `pool`, `status`           | Answers of the pool's provider that it serves too many calls |
-| `llm_pool_upstream_absorbed_total`         | Counter   | `pool`                     | Those answers that the caller never saw, because its call waited and asked again |
-| `llm_pool_cooldown_active`                 | Gauge     | `pool`                     | 1 while this server knows the pool to be paused after a refusal. Take the maximum over the servers |
-| `llm_pool_self_fence_cancelled_total`      | Counter   | `pool`, `reason`           | Calls that a server cancelled because it no longer held their permit. `reason` is `no_renewal`, `lease_lost`, `attempt_ended`, or `past_deadline` |
-| `llm_pool_permits_expired_total`           | Counter   | `pool`                     | Permits whose server stopped renewing them while their call was in flight. The pool keeps their debit |
-| `llm_pool_lease_renewal_failures_total`    | Counter   | none                       | Failed renewals of a server's permits |
-
-Claim reservations do not add a second wait observation when the model call uses them.
-
-`outcome` tells how a call that reached its provider ended:
-
-| `outcome` | The call |
-| --- | --- |
-| `completed` | The model finished its answer |
-| `length` | The answer stopped at its token or context limit |
-| `refused` | The model declined to answer: Anthropic's `refusal`, or OpenAI's `content_filter` or a refusal part |
-| `unanswered` | A served stream sent no content and no usage, and the provider stated no refusal, length or error. A stated one wins |
-| `error` | The provider answered with an error status, failed the stream, or could not be reached |
-| `stalled` | The provider sent nothing for the proxy's silence bound |
-| `cancelled` | The caller or the attempt ended the call first |
-
-`refused` is the model's own decision.
-A call that the proxy refuses never reaches a provider, so it has no outcome.
-`llm_proxy_refused_total` counts those, by `refusal`: `capacity`, `calls_in_flight`, `budget`, `budget_held`, `draft_quota`, `work_time`, `attempt_ended`, `context_busy`, `authority_changed`, `board_reviews_off`, `inputs_outdated`, `inputs_gone`, `ai_choice`, `not_streamed`, or `personal_not_granted`.
-
-`personal_not_granted` counts a personal AI call that the server did not grant. `llm_personal_grants_total` names the reason.
-A personal AI call whose conversation lost its lease counts as `attempt_ended`, and one that the pool could not take before its deadline counts as `capacity`.
-
-`draft_quota` counts a draft call refused at the instance or per-account daily limit.
-`authority_changed` counts a call whose workspace access narrowed after the work was requested. Its run has ended, and `authority_refused_total` counts it with `boundary="model_dispatch"`.
-
-`board_reviews_off` counts a call of a board review in a workspace where board reviews are off.
-The proxy does not send it, and the run stops.
-The server log line `Refused a model call of a board review because board reviews are off` names the attempt.
-
-`inputs_outdated` counts a call of a running review that must capture its inputs again.
-The proxy does not send it, and the review goes back to the queue and spends a retry.
-An example is a person whose words the review read and who then chose No AI.
-
-`inputs_gone` counts a call for feedback whose captured inputs can no longer be used.
-The proxy does not send it, and the review keeps its observations.
-
-A refusal at a budget cap, or for a budget that nobody chose, also counts in `llm_budget_blocked_total`, with `surface="model_call"` and its `cap`.
-The cap is `instance` for shared models in a workspace and `byo` for its own provider.
-Instance model tests and report drafts use `installation`.
 
 ## Review model tool choice metric
 
@@ -811,8 +630,6 @@ histogram_quantile(0.95, sum by (uri, le) (rate(http_server_requests_seconds_buc
 ```
 
 `hikaricp_connections_acquire_seconds` has buckets at 1, 5, 10, 50, 100 and 500 milliseconds, and at 1, 5, 10 and 30 seconds.
-`agent_job_duration_seconds` has buckets from 1 second to 4 hours, so a review of many minutes has a percentile.
-`agent_run_first_token_seconds` has buckets from 0.5 to 60 seconds, with one at the conversation objective's 10 seconds.
 `conversation_turn_duration_seconds` has buckets from 1 second to 10 minutes.
 The roles register both turn timers at zero when they start.
 
@@ -959,25 +776,23 @@ A check that finds the row held by a write reads it again after a short pause, u
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `mentor_authority_busy_total` | Counter | `guard`, `outcome` | Checks that found a row held by a write. `guard` is `account` or `workspace`. `recovered`: a later read found the row free, and the check went on. `busy`: the row stayed held through every read, and the work runs again later. `retried`: the row stayed held through every read, and the caller tried again within its own short limit. An example is a live conversation frame that waits out a short write. A busy check refuses nothing. `HephaestusMentorAuthorityBusy` reads `busy` |
-| `mentor_review_pass_failures_total` | Counter | `step` | Steps of the mentor's board review pass that failed. `intake` opens a request for each sealed board review. `board` ends the reviews that ran out of time or tries. `run` is the attempt: the model call and its commit. It also covers the runner's list of boards. The next pass runs the step again. `HephaestusMentorReviewPassFailing` reads it |
-| `mentor_review_call_refused_total` | Counter | `refusal` | The mentor's calls for a board's review that the model gateway refused. `refusal` is what the call was refused for. The final values settle the request at once, unless the attempt lost its lease before its end was stored. They are `limits_changed`, `authorization_changed`, `review_unavailable`, `not_admitted` and `provider_refused`. `limits_changed` is the budget's measured spend or the call bound, and the request stores it as `LIMIT_REACHED`. `authorization_changed`: the workspace's board review setting or the review's authority changed, or its captured inputs can no longer be used. `review_unavailable`: the call guard no longer admits the review, and the request stores `AUTHORIZATION_CHANGED`. `not_admitted`: the review's model or route changed. `provider_refused`: the provider refused the call with a client error, and the request stores `PROVIDER_REFUSED`. `stale_attempt`: the attempt's lease had already ended. `passing`: capacity, a budget that open calls hold, a timeout, a rate limit or a server error. A later claim can call again, or the mentor posts the reply that it already accepted. `consent_changed` stays at zero. Each value reads 0 from start. `HephaestusMentorReviewCallsRefused` reads it. The [log record](./log-records#review-and-conversation-events) `mentor.review.call_refused` names the gateway's reason |
-| `mentor_request_provider_unavailable_total` | Counter | `owner` | The mentor's calls for a board that the AI provider failed. The connection failed, the response stalled or the provider returned HTTP 408, 429 or 5xx. A call during the pause after repeated failures of the connection counts too, and so does a call on a connection with an invalid address. The call counts at once, while its request can still wait for the provider. A local deadline does not count, and an empty answer with HTTP 200 does not count. `owner` is `board`. Each of these calls also counts in `mentor_review_call_refused_total`, as `passing`. The value reads 0 from start. `HephaestusMentorProviderUnavailable` reads it |
-| `mentor_review_board_post_total` | Counter | `outcome` | A board review's mentor feedback whose commit answered the request, by what became of it. A commit that ends the attempt without an answer counts nothing. `WRITTEN`: the feedback is stored for the board. `NOTHING_TO_SAY` and `NOT_ENABLED`: no observation of the review could be used, so the mentor wrote nothing. `ANSWER_INVALID`: the model's two replies failed their checks, and `mentor_review_board_reply_refused_total` names why. `OUTPUT_LIMIT`: the output limit cut the last reply ([what to do](./troubleshooting#the-mentor-ends-a-review-without-feedback-because-the-models-output-limit-cut-its-answer)). `TOO_LARGE`: not one observation of the review fits the mentor's input budget ([what to do](./troubleshooting#a-board-review-ends-without-feedback-because-it-is-too-large)) |
-| `mentor_review_board_reply_refused_total` | Counter | `reason` | Replies for a board that the mentor's check refused, by reason. `NO_CALL`: the model answered without the feedback tool. `MALFORMED`: the reply does not have the required shape. `NO_CITATION` and `UNKNOWN_CITATION`: it cites no observation, or one that the review does not hold. `GRADE_WORD`: it grades the work. A refused reply gets one more call. When both replies are refused, the outcome is `ANSWER_INVALID` ([what to do](./troubleshooting#a-board-review-ends-without-feedback-because-the-mentors-replies-failed-their-check)). Each value reads 0 from start |
-| `mentor_review_board_reply_shape_total` | Counter | `part`, `rule` | Board replies that break the tool schema. The part is `reply`, `body` or `citations`. The rule identifies the check that failed. |
 
-The mentor takes the event of a sealed board review.
-It opens a request or records why it cannot open one.
-The counter `mentor_review_event_total` has the labels `disposition` and `reason`.
-An open request adds one to `opened` with reason `none`.
-A refusal adds one to `recorded` with the reason for the refusal.
-See [Review and conversation events](./log-records#review-and-conversation-events).
+## Model provider metrics
+
+Reviews, conversations and product feedback drafts call a model through the workflow runtime.
+The server counts each of these calls once, when the runtime reports its end.
+A server registers every series of a provider at start.
+A new connection gets its series within one minute.
+No series names a workspace, a person or a model.
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `llm_provider_calls_ended_total` | Counter | `provider`, `outcome` | Model calls that ended. `provider` is the slug of an instance connection, `workspace_owned` for all providers of workspaces, or `no_longer_configured` for a model that an admin removed during the call. `finished`: the provider answered, also when the answer reached the output maximum. `throttled`: the provider was over its rate, and the call asks again after a pause. `failed`: the provider gave no usable answer, or the answer was lost, also when the person stopped the conversation. `refused`: the server granted the call, but the call did not go to the provider. `HephaestusModelProviderFailing` reads `throttled` and `failed` |
 
 ## Personal AI metrics
 
 Personal AI conversations run on the instance's personal model and spend from its personal purse.
 Before each model call, the server grants the call and holds its cost bound against both personal caps.
-Only a server with agent jobs on (`AGENT_ENABLED`) makes these calls. On a server without them, personal AI shows as not set up.
 A server registers every series at start, so a rate starts from zero.
 No series names an account, an attempt or a model.
 
@@ -1014,9 +829,10 @@ A request above the limit gets status 429 and a `Retry-After` header.
 | `auth_ratelimit_blocked_total` | Counter | `bucket` | Requests refused above a limit. `bucket` names the limit, for example `review-request` or `provider-call` |
 
 The operations of one `bucket` share its limit.
-Two of them can meet normal use of a large instance:
+Three of them can meet normal use of a large instance:
 
 - `open-request` counts requests that need no sign-in. A sign-in in the web app spends four of them. Before the sign-in, everyone behind one address shares the limit, such as a lecture hall. The limit is 1200 requests a minute, enough for 300 sign-ins from one address.
+- `work-read` counts the requests of one account for its pages of work, reviews and feedback. A page of a running review asks again every 3 seconds. The limit is 600 requests a minute.
 - `provider-call` counts the requests of one account that ask GitHub, GitLab, Slack, Outline, an identity provider or the mail server. The limit is 300 in 10 minutes. Checks of a GitLab token and starts of a sync have buckets of their own, `gitlab-token-validation` and `sync-trigger`.
 
 These limits are fixed, and the chart has no value that changes them.

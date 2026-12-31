@@ -15,7 +15,6 @@ public final class CoreMetrics {
     public static final String ACTION_WORK_COPY_OLDEST_BLOCKED_SECONDS = "action.work_copy_oldest_blocked_seconds";
     public static final String ACTION_RECORD_FAILED = "action.record.failed";
     public static final String RESTORE_CHECK_OLDEST_PENDING_SECONDS = "restore.check.oldest_pending_seconds";
-    public static final String AUTHORITY_REFUSED = "authority.refused";
     public static final String AUTH_AUDIT_WRITE_FAILED = "auth.audit.write_failed";
     public static final String BROWSER_FAULTS = "browser.faults";
     public static final String BROWSER_FAULTS_REFUSED = "browser.faults.refused";

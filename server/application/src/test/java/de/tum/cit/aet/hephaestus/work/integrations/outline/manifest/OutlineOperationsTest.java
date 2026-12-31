@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
@@ -42,8 +43,8 @@ class OutlineOperationsTest {
 
     @Test
     void shouldProveThePinnedReaderAndRevisionWithoutLoadingTheBodyAndRefuseAnExpiredGrant() {
-        var access = new Access(7, 5, "review", "review", 1, "PERSONAL");
-        var item = new ItemRef(7, 41, DocumentEvents.DOCUMENT, 19L, null, null, 21L, "OUTLINE");
+        var access = new Access(7, 5, "mentor", "turn", 1, "PERSONAL");
+        var item = new ItemRef(7, 41, DocumentEvents.DOCUMENT, 19L, null, 21L, "OUTLINE");
         var source = new Outline.Server(
                 new Connection(7, 21, "outline", "team"),
                 true,
@@ -80,6 +81,7 @@ class OutlineOperationsTest {
                 .thenReturn(Optional.of(selection));
         var proof = operations.authorize(access, item, version.value()).orElseThrow();
         assertThat(proof.accounts()).containsExactly(5L, 6L);
+        assertThat(proof.dependencies()).contains(SourceDependencies.writer(new PersonIdentity(1, "writer", "team")));
         assertThat(proof.expiresAt()).isEqualTo(now.plus(OutlineReaders.MAX_AGE));
         assertThat(operations.authorize(access, item, "earlier")).isEmpty();
         assertThat(operations.authorize(new Access(7, 5, "review", "review", 1, "WORKSPACE"), item, version.value()))
@@ -93,6 +95,7 @@ class OutlineOperationsTest {
         assertThat(body.path()).isEqualTo("item/document.md");
         assertThat(body.side()).isNull();
         assertThat(body.text()).isEqualTo("First line");
+        assertThat(body.writers()).containsExactly(new PersonIdentity(1, "writer", "team"));
         when(permission.identities(7, 19))
                 .thenReturn(List.of(new PersonIdentity(1, "writer", "team"), new PersonIdentity(1, "peer", "team")));
         when(identities.resolveActiveAccountIds(1L, List.of("writer", "peer"), "team"))

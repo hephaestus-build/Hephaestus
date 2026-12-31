@@ -201,7 +201,8 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     JsonNode ownTrace(String token, String workspaceSlug, String itemId, String reviewId) {
         var trace = (ObjectNode)
                 route(token, workspaceSlug, "/practices/items/" + itemId + "/own-trace", "reviewId", reviewId);
-        assertThat(trace.remove("live")).isNotNull();
+        for (var progress : List.of("live", "runs", "outcomes"))
+            assertThat(trace.remove(progress)).as(progress).isNotNull();
         return trace;
     }
 

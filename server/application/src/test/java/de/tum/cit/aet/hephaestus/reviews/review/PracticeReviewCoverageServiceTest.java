@@ -2,12 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -111,18 +107,15 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
                 ReviewScopeMode.ALL,
                 List.of(new ReviewRepositoryTarget(2L, List.of("main")), new ReviewRepositoryTarget(3L, List.of())),
                 List.of());
-        var pull = new ItemRef(1L, 20L, new ItemKind("scm.pull_request"), 42L, 2L, null);
-        var issue = new ItemRef(1L, 21L, new ItemKind("scm.issue"), 43L, 2L, null);
-        var repository = new ItemRef(1L, 2L, new ItemKind("scm.repository"), 2L, null, null);
+        var pull = new ItemRef(1L, 20L, new ItemKind("scm.pull_request"), 42L, 2L);
+        var issue = new ItemRef(1L, 21L, new ItemKind("scm.issue"), 43L, 2L);
         when(items.repositoryItemId(1L, 20L)).thenReturn(2L);
         when(items.repositoryItemId(1L, 21L)).thenReturn(2L);
-        when(items.repositoryItemId(1L, 2L)).thenReturn(2L);
         when(items.repositoryItemId(1L, 30L)).thenReturn(3L);
         when(items.repositoryItemId(1L, 40L)).thenReturn(4L);
         when(items.repositoryItemId(1L, 50L)).thenReturn(null);
         when(productItems.find(1L, 20L)).thenReturn(Optional.of(pull));
         when(productItems.find(1L, 21L)).thenReturn(Optional.of(issue));
-        when(productItems.find(1L, 2L)).thenReturn(Optional.of(repository));
         when(productItems.pin(pull, null))
                 .thenReturn(ItemFixtures.snapshot(pull, Map.of("baseBranch", "main"))
                         .build())
@@ -142,10 +135,6 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
         assertThat(service.admitsWork(1L, scope, 21L))
                 .as("an issue has no base branch")
                 .isTrue();
-        assertThat(service.admitsWork(1L, scope, 2L))
-                .as("a scan of a repository with selected branches")
-                .isTrue();
-        verify(productItems, never()).pin(eq(repository), any());
         assertThat(service.admitsWork(1L, scope, 30L))
                 .as("a repository with every branch")
                 .isTrue();

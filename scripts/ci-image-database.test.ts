@@ -58,7 +58,7 @@ function evaluates(
 					outputs: {
 						"amd64-digests":
 							(results["Image-build"] ?? "success") === "success"
-								? '{"server":"sha256:image","agent":"sha256:image","postgres":"sha256:image"}'
+								? '{"server":"sha256:image","runtime":"sha256:image","postgres":"sha256:image"}'
 								: "",
 					},
 				},
@@ -81,7 +81,7 @@ void test("one advisory snapshot is selected for every image-policy consumer, no
 		"all-images",
 		"server-image",
 		"kubernetes",
-		"agent-images",
+		"runtime-image",
 		"postgres-image",
 		"docker-config",
 	]) {
@@ -173,7 +173,7 @@ void test("one advisory snapshot is selected for every image-policy consumer, no
 	const published = ["jobs", "Docker", "with", "server"];
 	assert.ok(runs("Docker", reused, reuse));
 	assert.equal(evaluates(published, reused, reuse), "true");
-	assert.equal(evaluates(["jobs", "Docker", "with", "agent"], reused, reuse), "false");
+	assert.equal(evaluates(["jobs", "Docker", "with", "runtime"], reused, reuse), "false");
 	assert.equal(
 		evaluates(published, reused, { ...reuse, "server-package": "failure" }),
 		"false",

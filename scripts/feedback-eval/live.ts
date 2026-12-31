@@ -183,7 +183,6 @@ ${correction}`;
 		kind: "scm.pull_request",
 		name: "Synthetic work",
 		item: null,
-		scope: "ITEM",
 		trial: false,
 		people: [],
 		practices: [],

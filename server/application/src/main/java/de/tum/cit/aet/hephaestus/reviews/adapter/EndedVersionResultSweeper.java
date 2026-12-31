@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionRepository.ReviewedVersion;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobOutputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
@@ -15,11 +14,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -35,13 +34,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Deletes the results of submitted versions that have ended (ADR 0165), with the feedback that rests on them, and clears
- * the job output and the trial report that can quote them: nothing derived from a version outlives
+ * the trial report that can quote them: nothing derived from a version outlives
  * it. The review stays.
  *
  * <p>One transaction for each review. It locks the review, then the item, then the results, the order that admission takes, so no admission reads a result between the read and the delete. Before
  * these locks it takes the workspace's context fence, but only for a review whose results it will erase: a review with
- * no results, or with an unfinished job, does not hold back the workspace's turns. It locks no version,
- * because an end is permanent. A review with an unfinished job waits for a later run.
+ * no results, or with an unfinished run, does not hold back the workspace's turns. It locks no version,
+ * because an end is permanent. A review with an unfinished run waits for a later run.
  *
  * <p>A run that stops at its deadline records where, and the next run goes on from there, so reviews that stay for ever
  * never hide the ones after them.
@@ -64,12 +63,10 @@ class EndedVersionResultSweeper {
     private final EndedVersionRepository reviews;
     private final ResultRepository results;
     private final DerivedResultEraser eraser;
-    private final ReviewCopies copies;
     private final ConversationContextLocks context;
     private final ItemIndexService items;
     private final SubmittedVersions versions;
     private final ReviewRuntimeQuery runtime;
-    private final ReviewJobOutputs outputs;
     private final CleanupRuns.Cleanup cleanup;
     private final TransactionTemplate transaction;
     private final Clock clock;
@@ -81,24 +78,20 @@ class EndedVersionResultSweeper {
             EndedVersionRepository reviews,
             ResultRepository results,
             DerivedResultEraser eraser,
-            ReviewCopies copies,
             ConversationContextLocks context,
             ItemIndexService items,
             SubmittedVersions versions,
             ReviewRuntimeQuery runtime,
-            ReviewJobOutputs outputs,
             CleanupRuns runs,
             PlatformTransactionManager transactions,
             Clock clock) {
         this.reviews = reviews;
         this.results = results;
         this.eraser = eraser;
-        this.copies = copies;
         this.context = context;
         this.items = items;
         this.versions = versions;
         this.runtime = runtime;
-        this.outputs = outputs;
         this.cleanup = runs.cleanup("board_result_cleanup");
         this.transaction = new TransactionTemplate(transactions);
         this.transaction.setTimeout(60);
@@ -182,8 +175,7 @@ class EndedVersionResultSweeper {
     private void judge(long workspaceId, List<ReviewedVersion> submitted, Map<UUID, Verdict> verdicts) {
         // A review with nothing left to remove needs no verdict, so it is never locked or reported.
         var ids = submitted.stream().map(ReviewedVersion::getReviewId).toList();
-        var holding = new HashSet<>(reviews.holdingContent(workspaceId, ids.toArray(UUID[]::new)));
-        holding.addAll(outputs.reviewsHoldingOutput(workspaceId, ids));
+        var holding = Set.copyOf(reviews.holdingContent(workspaceId, ids.toArray(UUID[]::new)));
         var reviewed = submitted.stream()
                 .filter(review -> holding.contains(review.getReviewId()))
                 .toList();
@@ -234,7 +226,7 @@ class EndedVersionResultSweeper {
                     // Nothing derived from an ended version stays, so an answer that showed feedback from it goes too.
                     erased = eraser.erase(workspaceId, ids, ResultErasureCause.WITHDRAWAL);
                 }
-                return erased + copies.clear(workspaceId, List.of(review.getReviewId()));
+                return erased + reviews.clearTrialReports(workspaceId, new UUID[] {review.getReviewId()});
             });
             if (removed == null) run.incomplete = true;
             else run.removed += removed;
@@ -247,15 +239,14 @@ class EndedVersionResultSweeper {
         }
     }
 
-    /** Read with no lock: whether the review holds results and has no unfinished job. */
+    /** Read with no lock: whether the review holds results and has no unfinished run. */
     private boolean erasesResults(long workspaceId, UUID review) {
         return !reviews.resultIds(workspaceId, review).isEmpty() && !unfinished(workspaceId, review);
     }
 
-    /** Whether a job of the review is queued or running, or still waits for settlement. */
+    /** Whether a run of the review is queued or running. */
     private boolean unfinished(long workspaceId, UUID review) {
-        return !runtime.activeJobIds(workspaceId, review).isEmpty()
-                || !runtime.unsettledJobIds(workspaceId, review).isEmpty();
+        return !runtime.activeJobIds(workspaceId, review).isEmpty();
     }
 
     /** One review's failure leaves the others' deletion due, so the run goes on. */

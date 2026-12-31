@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.manifest.OutlineManif
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.work.integrations.slack.manifest.SlackManifest;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
@@ -143,7 +142,6 @@ class ToolWorkTypesTest extends BaseUnitTest {
                 new PullRequestItemDescriptor(),
                 new PullRequestReviewItemDescriptor(),
                 new RepositoryItemDescriptor(),
-                new FileItemDescriptor(),
                 new IssueItemDescriptor())));
         var rows = types.of(new GitLabManifest());
         var merge = rows.stream()

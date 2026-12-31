@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -28,7 +29,19 @@ public final class ConversationFeedbackRows {
 
     /** {@link #claimedBy(JdbcTemplate, long, long, UUID, String)} with the id the feedback gets. */
     public static UUID claimedBy(
-            JdbcTemplate jdbc, long workspaceId, long developerAccountId, UUID turnId, String body, UUID feedback) {
+            JdbcTemplate jdbc,
+            long workspaceId,
+            long developerAccountId,
+            @Nullable UUID turnId,
+            String body,
+            UUID feedback) {
+        feedback(jdbc, workspaceId, developerAccountId, body, feedback);
+        copy(jdbc, workspaceId, turnId, feedback);
+        return feedback;
+    }
+
+    private static void feedback(
+            JdbcTemplate jdbc, long workspaceId, long developerAccountId, String body, UUID feedback) {
         long item = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',"
                         + "(SELECT COALESCE(max(source_id),0)+1 FROM item),now()) RETURNING id",
@@ -43,21 +56,50 @@ public final class ConversationFeedbackRows {
                 item,
                 item,
                 workspaceId);
-        return claim(jdbc, workspaceId, developerAccountId, turnId, body, feedback, review, item);
+        feedback(jdbc, workspaceId, developerAccountId, body, feedback, review, item);
+    }
+
+    /**
+     * Feedback that an answer in Slack showed, as the upgrade to the runtime leaves its copy: it names the reply and no
+     * conversation.
+     *
+     * @param locator the reply, or the place after which it can be
+     */
+    public static UUID inSlack(
+            JdbcTemplate jdbc, long workspaceId, long person, String body, String locator, boolean delivered) {
+        UUID feedback = UUID.randomUUID();
+        feedback(jdbc, workspaceId, person, body, feedback);
+        UUID copy = UUID.randomUUID();
+        // Only the upgrade writes this end state, so no update can reach it from a running write.
+        jdbc.update("""
+                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_write_key,
+                    chat_write_started_at,chat_posted_at,chat_readback,chat_last_error,stop_reason,chat_locator,created_at)
+                SELECT ?,?,?,'CHAT_TURN',0,CASE WHEN posted THEN 'POSTED' ELSE 'WRITE_STARTED' END,?,
+                    now(),CASE WHEN posted THEN now() END,CASE WHEN NOT posted THEN 'UNKNOWN' END,
+                    CASE WHEN NOT posted THEN 'Slack did not confirm the answer.' END,
+                    CASE WHEN NOT posted THEN 'DELIVERY_UNCONFIRMED' END,?,now()
+                FROM (VALUES (CAST(? AS boolean))) AS answer(posted)
+                """, copy, workspaceId, feedback, copy.toString(), locator, delivered);
+        if (delivered) jdbc.update("""
+                    UPDATE feedback SET state='DELIVERED', delivered_at=clock_timestamp(), stop_reason=NULL
+                    WHERE workspace_id=? AND id=?
+                    """, workspaceId, feedback);
+        return feedback;
     }
 
     /** A claim whose basis is a result the turn's developer can read. */
     public static UUID claimedWithReadableSupport(JdbcTemplate jdbc, Result result, UUID turnId, String body) {
-        long developerAccountId = Objects.requireNonNull(result.getDeveloperId());
-        UUID feedback = claim(
+        long developerAccountId = Objects.requireNonNull(result.getAboutAccountId());
+        UUID feedback = UUID.randomUUID();
+        feedback(
                 jdbc,
                 result.getWorkspaceId(),
                 developerAccountId,
-                turnId,
                 body,
-                UUID.randomUUID(),
+                feedback,
                 result.getReviewId(),
                 result.getItemId());
+        copy(jdbc, result.getWorkspaceId(), turnId, feedback);
         jdbc.update(
                 "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES (?,?,?,?,?,0)",
@@ -69,11 +111,10 @@ public final class ConversationFeedbackRows {
         return feedback;
     }
 
-    private static UUID claim(
+    private static void feedback(
             JdbcTemplate jdbc,
             long workspaceId,
             long developerAccountId,
-            UUID turnId,
             String body,
             UUID feedback,
             UUID review,
@@ -89,6 +130,9 @@ public final class ConversationFeedbackRows {
                 workspaceId,
                 developerAccountId,
                 body);
+    }
+
+    private static void copy(JdbcTemplate jdbc, long workspaceId, @Nullable UUID turnId, UUID feedback) {
         UUID copy = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_write_key,chat_write_started_at,"
@@ -99,7 +143,6 @@ public final class ConversationFeedbackRows {
                 feedback,
                 copy.toString(),
                 turnId);
-        return feedback;
     }
 
     public static void delivered(JdbcTemplate jdbc, long workspace, UUID turn, UUID entry, UUID feedback) {

@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecks;
 import java.time.Instant;
 import java.util.List;

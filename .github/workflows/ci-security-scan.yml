@@ -231,18 +231,17 @@ jobs:
         if: always()
         run: node scripts/check-changelog-compatibility.ts
 
-      - name: Assert no release-channel agent image references
+      - name: Assert no release-channel runtime image references
         id: release-channel-policy
         continue-on-error: true
         if: always()
         run: |
           set -euo pipefail
-          NEEDLE="agent:$(printf 'lat\x65st')"
+          NEEDLE="runtime:$(printf 'lat\x65st')"
           if grep -rEnI "$NEEDLE" \
                 --exclude-dir=node_modules --exclude-dir=target --exclude-dir=.git \
-                . \
-              | grep -vE '^\./(MIGRATION\.md|server/application/src/test/java/de/tum/cit/aet/hephaestus/agentruns/sandbox/AgentImageReferenceGuardTest\.java):' ; then
-            echo "::error::A release-channel agent image tag resolves to another release's image. Leave the reference unset so it follows this deployment's image tag, or pin a digest."
+                .; then
+            echo "::error::A release-channel runtime image tag resolves to another release's image. Use the signed release digest."
             exit 1
           fi
 

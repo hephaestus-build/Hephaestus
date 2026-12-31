@@ -10,9 +10,8 @@ DO $$ BEGIN
         WHERE m.workspace_id = 986600 AND a.display_name !~ '^capacity-bench-[0-9]{3}$') THEN
         RAISE EXCEPTION 'Non-synthetic workspace member';
     END IF;
-    IF EXISTS (SELECT FROM conversation_turn WHERE workspace_id = 986600 AND status IN ('QUEUED', 'RUNNING')) THEN
-        RAISE EXCEPTION 'Synthetic turns still active';
+    IF EXISTS (SELECT FROM llm_usage_event WHERE workspace_id=986600 AND runtime_call IS NOT NULL AND call_state='OPEN') THEN
+        RAISE EXCEPTION 'Synthetic model calls still active';
     END IF;
 END $$;
-DELETE FROM conversation WHERE workspace_id = 986600;
 COMMIT;

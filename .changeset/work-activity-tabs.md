@@ -2,6 +2,4 @@
 "hephaestus": minor
 ---
 
-Both **Yours** and **Workspace** open **By item**. Select **Trends** to see activity over time.
-Find your review requests and assignments under **Open work** on **Yours**.
-Select **People** on **Workspace** to see who worked on what and which accounts count as automation.
+**Work** has two views, **Yours** and **Workspace**. **Yours** starts with what needs your attention: the reviews that someone asks of you, your own work with requested changes or failed checks, and your own approved work. Both views then show the counts of each tool for the period and a table of the work by type. Open a type to see its latest items, or select **Show all** to list all of it.

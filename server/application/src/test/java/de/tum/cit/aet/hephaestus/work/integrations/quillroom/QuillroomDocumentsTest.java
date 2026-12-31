@@ -34,11 +34,9 @@ import org.junit.jupiter.api.Test;
 class QuillroomDocumentsTest extends BaseUnitTest {
     private static final PersonIdentity AUTHOR = new PersonIdentity(9L, "ari", null);
     private static final PersonIdentity OTHER = new PersonIdentity(9L, "rowan", null);
-    private static final ItemRef WIKI = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 19L, null, null, 21L, "OUTLINE");
-    private static final ItemRef DRAFT =
-            new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 19L, null, null, 22L, "QUILLROOM");
-    private static final ItemRef PEER =
-            new ItemRef(7L, 43L, DocumentEvents.DOCUMENT, 19L, null, null, 23L, "QUILLROOM");
+    private static final ItemRef WIKI = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 19L, null, 21L, "OUTLINE");
+    private static final ItemRef DRAFT = new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 19L, null, 22L, "QUILLROOM");
+    private static final ItemRef PEER = new ItemRef(7L, 43L, DocumentEvents.DOCUMENT, 19L, null, 23L, "QUILLROOM");
     private final QuillroomStore store = new QuillroomStore();
     private final QuillroomDocuments source = new QuillroomDocuments(store);
 
@@ -46,7 +44,7 @@ class QuillroomDocumentsTest extends BaseUnitTest {
     void shouldRouteCollidingDocumentNumbersByToolAndRefuseUnboundHistory() {
         var documents = mock(OutlineDocumentRepository.class);
         var outline = new DocumentItemSource(documents, mock(), mock(), mock(), mock(), mock());
-        var unbound = new ItemRef(7L, 44L, DocumentEvents.DOCUMENT, 19L, null, null);
+        var unbound = new ItemRef(7L, 44L, DocumentEvents.DOCUMENT, 19L, null);
         deliver(DRAFT, "Plan");
         for (var order : List.of(List.<ItemSource>of(outline, source), List.<ItemSource>of(source, outline))) {
             var registry = new ItemSourceRegistry(order);

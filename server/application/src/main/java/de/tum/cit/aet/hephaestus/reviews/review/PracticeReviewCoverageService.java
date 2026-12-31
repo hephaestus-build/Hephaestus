@@ -145,13 +145,6 @@ public class PracticeReviewCoverageService {
                         .toList());
     }
 
-    public boolean admitsRepositoryItem(ReviewWorkspace workspace, long itemId) {
-        var repository = monitored.repositories(workspace.id()).get(itemId);
-        return repository != null
-                && !acting.replacedRepositories(workspace.id()).containsKey(itemId)
-                && scope(workspace).admitsRepository(itemId, null, false);
-    }
-
     public PracticeReviewScopeSummaryDTO summary(ReviewWorkspace workspace, int volume) {
         return summary(workspace, scope(workspace), volume);
     }
@@ -215,7 +208,7 @@ public class PracticeReviewCoverageService {
 
     /**
      * Whether the review scope covers the repository and the base branch of work that is already under review, as both
-     * are now. Work without a base branch, such as an issue or a repository under a scan, needs only its repository.
+     * are now. Work without a base branch, such as an issue, needs only its repository.
      * Work that cannot be read stays covered: that is no scope decision, and the capture and the feedback gate name the
      * reason.
      */
@@ -225,7 +218,6 @@ public class PracticeReviewCoverageService {
         if (repository == null || scope.admitsRepository(repository, null, true)) return true;
         if (!scope.admitsRepository(repository, null, false)) return false;
         var work = productItems.find(workspaceId, itemId).orElse(null);
-        // A pin of a repository or a file fetches its mirror, which no transaction may do.
         if (work == null || !ReviewPlanner.hasBaseBranch(work.kind())) return true;
         try {
             String branch = productItems.pin(work, null).state().get("baseBranch");

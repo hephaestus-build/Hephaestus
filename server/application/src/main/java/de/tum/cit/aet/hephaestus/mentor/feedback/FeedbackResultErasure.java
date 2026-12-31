@@ -40,6 +40,12 @@ public class FeedbackResultErasure {
         results.lockInIdOrder(workspaceId, distinct(resultIds));
     }
 
+    /** Each result that one of these replaced stays replaced when the step deletes these. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void keepReplaced(long workspaceId, Collection<UUID> resultIds) {
+        results.keepReplaced(workspaceId, distinct(resultIds));
+    }
+
     /**
      * Deletes the lineages of the feedback that cites these results and of the named feedback, with their basis, copies, sends, decisions
      * and responses, and returns how many. Feedback with a copy that may be outside Hephaestus refuses the step instead:

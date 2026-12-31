@@ -106,6 +106,13 @@ public class FeedbackCopy {
     @Column(name = "chat_write_key", columnDefinition = "TEXT")
     private @Nullable String chatWriteKey;
 
+    /** The Slack receipt or search location of this claim, and any earlier post that Slack did not confirm. */
+    @Column(name = "chat_locator", columnDefinition = "TEXT", updatable = false)
+    private @Nullable String chatLocator;
+
+    @Column(name = "chat_earlier", columnDefinition = "TEXT", updatable = false)
+    private @Nullable String chatEarlier;
+
     @Column(name = "chat_posted_at")
     private @Nullable Instant chatPostedAt;
 

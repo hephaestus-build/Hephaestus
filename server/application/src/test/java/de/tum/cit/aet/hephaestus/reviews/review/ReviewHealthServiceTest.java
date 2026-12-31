@@ -12,20 +12,17 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DispatchHoldEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.FeedbackModeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Problem;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueBudgetEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.ScopeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.StoppedPracticesEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingStageDTO;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewDispatchHolds;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -37,7 +34,6 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
 class ReviewHealthServiceTest extends BaseUnitTest {
     private static final long WORKSPACE = 17L;
@@ -52,21 +48,13 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final FeedbackModeQuery modes = mock(FeedbackModeQuery.class);
     private final StoppedPractices stopped = mock(StoppedPractices.class);
-    private final DefaultListableBeanFactory dispatch = new DefaultListableBeanFactory();
     private final FeedbackSending sending = mock(FeedbackSending.class);
     private final ReviewHealthService health = new ReviewHealthService(
-            queue,
-            timing,
-            settings,
-            practices,
-            modes,
-            stopped,
-            dispatch.getBeanProvider(ReviewDispatchHolds.class),
-            sending);
+            mock(RunStatistics.class), queue, timing, settings, practices, modes, stopped, sending);
 
     @BeforeEach
     void startWithoutProblems() {
-        queue(0, null, 0, 0);
+        queue(0, null, 0);
         settings(PracticeDeliveryStatus.ACTIVE, 1, 2);
         when(practices.inUse(WORKSPACE)).thenReturn(List.of());
         lenient().when(modes.effectiveModes(WORKSPACE, List.of())).thenReturn(Map.of());
@@ -75,90 +63,61 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     @Test
     void shouldReportAStallOnlyAboveBothWaitThresholdsWithNoRecentCompletion() {
         p90(2400.5);
-        queue(2, NOW.minusMillis(2_400_500), 0, 0);
+        queue(2, NOW.minusMillis(2_400_500), 0);
         assertThat(health.health(CONTEXT, READER)).isEmpty();
 
-        queue(2, NOW.minusMillis(2_400_501), 0, 0);
+        queue(2, NOW.minusMillis(2_400_501), 0);
         assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
-                        new QueueStallEvidenceDTO(2, 2400.501, 0, 2400.5, null),
+                        new QueueStallEvidenceDTO(2, 2400.501, 0, 2400.5),
                         "get_review_queue"));
 
-        queue(2, NOW.minusSeconds(2500), 0, 1);
+        queue(2, NOW.minusSeconds(2500), 1);
         assertThat(health.health(CONTEXT, READER)).isEmpty();
-        queue(0, null, 0, 0);
+        queue(0, null, 0);
         assertThat(health.health(CONTEXT, READER)).isEmpty();
     }
 
     @Test
     void shouldReportAStallWithCountsOnlyWhenEveryWaitingReviewIsHidden() {
         p90(null);
-        queue(4, NOW.minusSeconds(3600), null, 0, 0);
+        queue(4, NOW.minusSeconds(3600), null, 0);
 
         assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
-                        new QueueStallEvidenceDTO(4, null, 0, null, null),
+                        new QueueStallEvidenceDTO(4, null, 0, null),
                         "get_review_queue"));
     }
 
     @Test
     void shouldNameTheOldestWaitOnlyAmongReadableReviewsWhenAHiddenReviewWaitsLonger() {
         p90(null);
-        queue(4, NOW.minusSeconds(7200), NOW.minusSeconds(2000), 0, 0);
+        queue(4, NOW.minusSeconds(7200), NOW.minusSeconds(2000), 0);
 
         assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
-                        new QueueStallEvidenceDTO(4, 2000.0, 0, null, null),
+                        new QueueStallEvidenceDTO(4, 2000.0, 0, null),
                         "get_review_queue"));
     }
 
     @Test
     void shouldUseOnlyTheThirtyMinuteThresholdWhenP90IsMissing() {
         p90(null);
-        queue(1, NOW.minusSeconds(1800), 0, 0);
+        queue(1, NOW.minusSeconds(1800), 0);
         assertThat(health.health(CONTEXT, READER)).isEmpty();
 
-        queue(1, NOW.minusSeconds(1801), 0, 0);
+        queue(1, NOW.minusSeconds(1801), 0);
         assertThat(health.health(CONTEXT, READER))
                 .containsExactly(new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
-                        new QueueStallEvidenceDTO(1, 1801.0, 0, null, null),
-                        "get_review_queue"));
-    }
-
-    @Test
-    void shouldIncludeDispatchEvidenceWhenTheProviderIsPresent() {
-        var holds = mock(ReviewDispatchHolds.class);
-        dispatch.registerSingleton("reviewDispatchHolds", holds);
-        when(holds.heldByReason(WORKSPACE)).thenReturn(Map.of(ReviewHoldReason.FULL, 2L));
-        p90(null);
-        queue(3, NOW.minusSeconds(2000), 0, 0);
-
-        assertThat(health.health(CONTEXT, READER))
-                .containsExactly(new Problem(
-                        Code.QUEUE_STALLED,
-                        Severity.CRITICAL,
-                        new QueueStallEvidenceDTO(3, 2000.0, 0, null, new DispatchHoldEvidenceDTO(0, 0, 2, 0, 0)),
-                        "get_review_queue"));
-    }
-
-    @Test
-    void shouldReportBudgetOnlyWhileReviewsAreHeld() {
-        assertThat(health.health(CONTEXT, READER)).isEmpty();
-        queue(0, null, 3, 0);
-
-        assertThat(health.health(CONTEXT, READER))
-                .containsExactly(new Problem(
-                        Code.QUEUE_HELD_FOR_BUDGET,
-                        Severity.WARNING,
-                        new QueueBudgetEvidenceDTO(3),
+                        new QueueStallEvidenceDTO(1, 1801.0, 0, null),
                         "get_review_queue"));
     }
 
@@ -250,14 +209,13 @@ class ReviewHealthServiceTest extends BaseUnitTest {
         assertThat(health.health(CONTEXT, READER)).isEmpty();
     }
 
-    private void queue(long waiting, @Nullable Instant oldest, long budget, long finished) {
-        queue(waiting, oldest, oldest, budget, finished);
+    private void queue(long waiting, @Nullable Instant oldest, long finished) {
+        queue(waiting, oldest, oldest, finished);
     }
 
     /** {@code oldest} is the oldest wait among all reviews, {@code readableOldest} among those the reader may read. */
-    private void queue(
-            long waiting, @Nullable Instant oldest, @Nullable Instant readableOldest, long budget, long finished) {
-        var all = new ReviewQueueSnapshot(NOW, 0, waiting, oldest, budget, List.of(), finished, finished);
+    private void queue(long waiting, @Nullable Instant oldest, @Nullable Instant readableOldest, long finished) {
+        var all = new ReviewQueueSnapshot(NOW, 0, waiting, oldest, List.of(), finished, finished);
         when(queue.totals(WORKSPACE, READER)).thenReturn(new ReviewQueueTotals(all, readableOldest));
     }
 

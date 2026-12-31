@@ -1,0 +1,188 @@
+package de.tum.cit.aet.hephaestus.platform.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RowSweepRule;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
+import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
+import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+
+/**
+ * What a merge of two accounts and a purge do with the rows of sessions and with the profile, as the application role.
+ * Ada (11) claims Bo (12). Bo has no membership. Bo has a closed Mentor in workspace 1, and both have one in workspace 2.
+ */
+@Tag("database")
+class SessionAndProfileMergeDatabaseTest {
+    private static final UUID ADA_NOTE = UUID.fromString("00000000-0000-0000-0000-00000000a001");
+    private static final UUID BO_NOTE = UUID.fromString("00000000-0000-0000-0000-00000000b001");
+    private static final UUID EARLIER_NOTE = UUID.fromString("00000000-0000-0000-0000-00000000c001");
+    private static final UUID ADA_WISH = UUID.fromString("00000000-0000-0000-0000-00000000a002");
+    private static final UUID BO_WISH = UUID.fromString("00000000-0000-0000-0000-00000000b002");
+    private static final UUID BO_GOAL = UUID.fromString("00000000-0000-0000-0000-00000000b003");
+
+    private static final TestDatabase SEEDED = seed();
+
+    private static TestDatabase seed() {
+        var database = PostgreSQLTestContainer.createDatabase("hephaestus_session_merge");
+        PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_session_merge");
+        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "dev,prod");
+        try (var connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            RowSweepAdmissionDatabaseFixture.installKey(connection);
+            var owner = jdbc(connection);
+            owner.execute("""
+                    INSERT INTO workspace (id, account_login, account_type, display_name, slug, status)
+                    VALUES (1, 'first-org', 'ORG', 'First', 'first-org', 'ACTIVE'),
+                           (2, 'second-org', 'ORG', 'Second', 'second-org', 'ACTIVE');
+                    INSERT INTO account (id, display_name, status) VALUES (11, 'Ada', 'ACTIVE'), (12, 'Bo', 'UNCLAIMED');
+                    INSERT INTO session (address, workspace_id, account_id, state)
+                    VALUES ('mentor:1/12', 1, 12, 'CLOSED'), ('mentor:2/12', 2, 12, 'OPEN'),
+                           ('mentor:2/11', 2, 11, 'OPEN'), ('work:5', 1, NULL, 'OPEN');
+                    INSERT INTO own_note (id, account_id, text, revision, joined_ids)
+                    VALUES ('00000000-0000-0000-0000-00000000a001', 11, 'I lead payments', 1, '{}'),
+                           ('00000000-0000-0000-0000-00000000b001', 12, 'I am new to Java', 1,
+                            '{00000000-0000-0000-0000-00000000c001}');
+                    INSERT INTO feedback_preference (id, account_id, words)
+                    VALUES ('00000000-0000-0000-0000-00000000a002', 11, 'Short'),
+                           ('00000000-0000-0000-0000-00000000b002', 12, 'Long');
+                    INSERT INTO learning_goal (id, account_id, words, started_by, state)
+                    VALUES ('00000000-0000-0000-0000-00000000b003', 12, 'Review faster', 'PERSON', 'ACTIVE');
+                    """);
+            for (long account : List.of(11L, 12L)) {
+                owner.queryForObject(
+                        ReadyExportFence.CTE
+                                + "INSERT INTO account_export(account_id, status, expires_at, payload)"
+                                + " SELECT ?, 'READY', now() + interval '1 day', '\\x01' FROM fence RETURNING id",
+                        Long.class,
+                        account,
+                        account);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to seed the session merge database", e);
+        }
+        return database;
+    }
+
+    @Test
+    void shouldNameEveryStoreOfTheAbsorbedAccountAndKeepARowForTheMentorThatStays() throws Exception {
+        var database = TestDatabaseCleanup.copyDatabase("hephaestus_session_merge_absorb", SEEDED);
+        try (var connection = connect(PostgreSQLTestContainer.asApplication(database))) {
+            connection.setAutoCommit(false);
+            admit(database, connection, RowSweepRule.ACCOUNT_ABSORB, 12, 11L);
+            var app = jdbc(connection);
+            assertThat(app.queryForList(
+                            "SELECT address FROM public.take_sessions('ACCOUNT_ABSORB', 12, 11) ORDER BY address",
+                            String.class))
+                    .containsExactly("mentor:1/12", "mentor:2/12");
+            app.queryForObject("SELECT public.person_row_sweep('ACCOUNT_ABSORB', 12, 11, NULL)", Integer.class);
+            connection.commit();
+        }
+        try (var connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            var owner = jdbc(connection);
+            assertThat(owner.queryForList("SELECT address || ' ' || state FROM session ORDER BY address", String.class))
+                    .containsExactly("mentor:1/11 CLOSED", "mentor:2/11 OPEN", "work:5 OPEN");
+            assertThat(owner.queryForObject("SELECT text FROM own_note", String.class))
+                    .isEqualTo("I lead payments\n\nI am new to Java");
+            assertThat(owner.queryForList("SELECT id FROM own_note", UUID.class))
+                    .containsExactly(ADA_NOTE);
+            assertThat(owner.queryForList("SELECT unnest(joined_ids) FROM own_note", UUID.class))
+                    .as("a deletion of the note names each note that it took in")
+                    .containsExactly(BO_NOTE, EARLIER_NOTE);
+            assertThat(owner.queryForList("SELECT id FROM feedback_preference", UUID.class))
+                    .containsExactly(ADA_WISH);
+            assertThat(owner.queryForList("SELECT unnest(joined_ids) FROM feedback_preference", UUID.class))
+                    .containsExactly(BO_WISH);
+            assertThat(owner.queryForList("SELECT id FROM learning_goal WHERE account_id = 11", UUID.class))
+                    .containsExactly(BO_GOAL);
+            assertThat(owner.queryForList("SELECT status FROM account_export", String.class))
+                    .as("the ready exports of both accounts end, because the rows of both changed")
+                    .containsExactly("EXPIRED", "EXPIRED");
+        }
+    }
+
+    @Test
+    void shouldTakeTheSessionsOfAPurgedWorkspaceOnly() throws Exception {
+        var database = TestDatabaseCleanup.copyDatabase("hephaestus_session_merge_purge", SEEDED);
+        try (var connection = connect(PostgreSQLTestContainer.asApplication(database))) {
+            connection.setAutoCommit(false);
+            // A personal space is purged while the account of its owner is bound.
+            jdbc(connection).queryForObject("SELECT set_config('hephaestus.owner_account', '11', true)", String.class);
+            admit(database, connection, RowSweepRule.WORKSPACE_PURGE, 1, null);
+            assertThat(jdbc(connection)
+                            .queryForList(
+                                    "SELECT address FROM public.take_sessions('WORKSPACE_PURGE', 1, NULL) ORDER BY 1",
+                                    String.class))
+                    .containsExactly("mentor:1/12", "work:5");
+            connection.commit();
+        }
+        try (var connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            assertThat(jdbc(connection).queryForList("SELECT address FROM session ORDER BY address", String.class))
+                    .containsExactly("mentor:2/11", "mentor:2/12");
+        }
+    }
+
+    @Test
+    void shouldTakeNothingWithoutTheAdmissionOfThisPurge() throws Exception {
+        try (var connection = connect(PostgreSQLTestContainer.asApplication(SEEDED))) {
+            connection.setAutoCommit(false);
+            admit(SEEDED, connection, RowSweepRule.WORKSPACE_PURGE, 1, null);
+            assertThatThrownBy(() -> jdbc(connection)
+                            .queryForList(
+                                    "SELECT address FROM public.take_sessions('WORKSPACE_PURGE', 2, NULL)",
+                                    String.class))
+                    .isInstanceOf(DataAccessException.class)
+                    .rootCause()
+                    .hasMessageContaining("lifecycle admission required");
+            connection.rollback();
+        }
+    }
+
+    @Test
+    void shouldShowAPersonOnlyTheirOwnProfileAndSessions() throws Exception {
+        try (var connection = connect(PostgreSQLTestContainer.asApplication(SEEDED))) {
+            connection.setAutoCommit(false);
+            var app = jdbc(connection);
+            for (String table : List.of("session", "own_note", "feedback_preference", "learning_goal"))
+                assertThat(app.queryForObject("SELECT count(*) FROM " + table, Long.class))
+                        .as("%s without a bound owner", table)
+                        .isZero();
+            app.queryForObject("SELECT set_config('hephaestus.owner_account', '11', true)", String.class);
+            assertThat(app.queryForList("SELECT address FROM session", String.class))
+                    .containsExactly("mentor:2/11");
+            assertThat(app.queryForList("SELECT id FROM own_note", UUID.class)).containsExactly(ADA_NOTE);
+            assertThat(app.queryForList("SELECT id FROM learning_goal", UUID.class))
+                    .isEmpty();
+            connection.rollback();
+        }
+    }
+
+    private static void admit(
+            TestDatabase database, Connection application, RowSweepRule rule, long subject, @Nullable Long other)
+            throws Exception {
+        byte[] key;
+        try (var owner = connect(PostgreSQLTestContainer.asOwner(database))) {
+            key = RowSweepAdmissionDatabaseFixture.installKey(owner);
+        }
+        RowSweepAdmissionDatabaseFixture.admit(application, key, rule, subject, other);
+    }
+
+    private static Connection connect(TestDatabase database) throws SQLException {
+        return DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+    }
+
+    private static JdbcTemplate jdbc(Connection connection) {
+        return new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+    }
+}

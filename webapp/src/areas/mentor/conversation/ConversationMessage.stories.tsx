@@ -5,8 +5,10 @@ import preview from "#.storybook/preview";
 import { Button } from "@/components/ui/button";
 import { header } from "@/integrations/citations/fixtures";
 import { EvidenceReaderContext, type OwnReaderProps } from "@/integrations/citations/readers";
+import { unavailable } from "@/integrations/items/token-examples";
 import { formatTime } from "@/lib/dates";
 import { parseSearch } from "@/lib/router-search";
+import { pull } from "@/stories/integrations/examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 
@@ -70,6 +72,44 @@ export const Default = meta.story({
 	},
 });
 
+/** A question about one line of a pull request links the work and the line. */
+export const AboutWork = meta.story({
+	args: {
+		workspaceSlug: WORKSPACE_SLUG,
+		message: {
+			...QUESTION,
+			about: { itemId: "18", part: "file:src/retry/policy.ts:NEW:42", reference: pull },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /Save the last stop/u })).toHaveAttribute(
+			"href",
+			`/w/${WORKSPACE_SLUG}/work/items/18?type=github.pull_request`,
+		);
+		await expect(canvas.getByRole("link", { name: "policy.ts:42" })).toHaveAttribute(
+			"href",
+			`/w/${WORKSPACE_SLUG}/work/items/18?type=github.pull_request#file:src/retry/policy.ts:NEW:42`,
+		);
+	},
+});
+
+/** Work that the reader can no longer open keeps no name, and its part keeps none either. */
+export const AboutUnavailableWork = meta.story({
+	args: {
+		workspaceSlug: WORKSPACE_SLUG,
+		message: {
+			...QUESTION,
+			about: { itemId: "18", part: "file:src/retry/policy.ts", reference: unavailable },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("About")).toBeVisible();
+		await expect(canvas.getByText(QUESTION.text)).toBeVisible();
+		await expect(canvas.queryByText("policy.ts")).toBeNull();
+		await expect(canvas.queryByRole("link")).toBeNull();
+	},
+});
+
 /** Hephaestus's headings stand out from its text, one level below the heading the message sits under. */
 export const Answer = meta.story({
 	args: { message: { ...ANSWER, text: SLACK_ANSWER.text } },
@@ -94,7 +134,6 @@ export const LinkOnlyAnswers = meta.story({
 			used: {
 				recorded: true,
 				cited: true,
-				askedFromPage: false,
 				read: [],
 				couldNotCheck: [],
 				refs: [],
@@ -193,6 +232,7 @@ const observation = {
 	id: EARLIER_RESULT_ID,
 	kind: "RESULT",
 	available: true,
+	itemUnavailable: false,
 	itemId: 418,
 	practiceSlug: "explain-decisions",
 	text: "You explained why overnight trips need both dates.",
@@ -277,7 +317,13 @@ export const CopyVisibleWords = meta.story({
 			text: "Here is the observation.",
 			links: [
 				observation,
-				{ ...observation, kind: "FEEDBACK", available: false, text: "Former words" },
+				{
+					...observation,
+					kind: "FEEDBACK",
+					available: false,
+					itemUnavailable: false,
+					text: "Former words",
+				},
 			],
 		},
 	},
@@ -312,7 +358,9 @@ export const UnavailableLink = meta.story({
 		message: {
 			...ANSWER_WITH_FEEDBACK,
 			links: ANSWER_WITH_FEEDBACK.links.map((link) =>
-				link.kind === "PROBLEM" ? { id: link.id, kind: link.kind, available: false } : link,
+				link.kind === "PROBLEM"
+					? { id: link.id, kind: link.kind, available: false, itemUnavailable: false }
+					: link,
 			),
 		},
 		workspaceSlug: WORKSPACE_SLUG,
@@ -340,7 +388,14 @@ export const AnswerWithOnlyAnUnavailableLink = meta.story({
 		message: {
 			...ANSWER_WITH_FEEDBACK,
 			text: "",
-			links: [{ id: "8b2e4d6f-1a3c-4e5b-9d7f-0c2e4a6b8d1f", kind: "FEEDBACK", available: false }],
+			links: [
+				{
+					id: "8b2e4d6f-1a3c-4e5b-9d7f-0c2e4a6b8d1f",
+					kind: "FEEDBACK",
+					available: false,
+					itemUnavailable: false,
+				},
+			],
 		},
 		workspaceSlug: WORKSPACE_SLUG,
 	},

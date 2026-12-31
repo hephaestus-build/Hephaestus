@@ -17,10 +17,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
@@ -39,7 +39,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * #5225: an instance-only erasure of an Outline person that completed before rc.17 (rc.20 for Outline documents) can
@@ -68,7 +67,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
     private static final String WORDS = "Leftover Outline words";
 
     @Autowired
-    private ScanReportTestData scans;
+    private ReviewIntegrationData data;
 
     @Autowired
     private ReviewItemRepository members;
@@ -291,24 +290,24 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
             String subject, long workspaceId, UUID review, UUID result, UUID feedback, long document, UUID job) {}
 
     /**
-     * A completed scan whose judged file copied the Outline person {@code subject} under {@link #COPY_TEAM}, with its
+     * A completed pull request review that copied the Outline person {@code subject} under {@link #COPY_TEAM}, with its
      * result, delivered feedback that quotes the result, and the person's document in {@link #DOCUMENT_TEAM}. Job
      * retention already removed the job, so only the copy custody keeps its id.
      */
     private Leftover leftover(String origin, String subject) {
-        var scenario = scans.scenario();
-        var scan = scans.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(3600));
-        // The feedback below quotes the result, and a feedback basis names the result's own developer.
-        long developer = Objects.requireNonNull(scenario.owner().account().getId());
-        var result = scans.result(scenario, scan, developer);
-        long workspaceId = scan.getWorkspaceId();
+        var scenario = data.scenario();
+        var result = data.operationalResult(
+                scenario, ResultOutcome.MET, Instant.now().minusSeconds(3600));
+        long developer = Objects.requireNonNull(scenario.account().getId());
+        long workspaceId = result.getWorkspaceId();
 
         // The capture copied the Outline person under a team, as the copy custody records it.
         var member = members.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
-                        workspaceId, scan.getId(), result.getPracticeId(), result.getItemId())
+                        workspaceId, result.getReviewId(), result.getPracticeId(), result.getItemId())
                 .orElseThrow();
-        UUID job = Objects.requireNonNull(member.getJobId());
-        var detail = (ObjectNode) Objects.requireNonNull(member.getDetail()).deepCopy();
+        UUID job = data.job(result);
+        member.setJobId(job);
+        var detail = json.createObjectNode();
         new TransactionTemplate(transactions)
                 .executeWithoutResult(ignored -> custodies.record(
                         member,
@@ -339,7 +338,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                                 + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED',:body,now(),now())")
                 .param("id", feedback)
                 .param("ws", workspaceId)
-                .param("review", scan.getId())
+                .param("review", result.getReviewId())
                 .param("item", result.getItemId())
                 .param("developer", developer)
                 .param("body", WORDS)
@@ -354,10 +353,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                 .update();
 
         // An Outline document of the person in another team than the copy's.
-        var connection = new Connection(
-                scenario.owner().workspace().getId(),
-                IntegrationKind.OUTLINE,
-                new OutlineConfig(origin, DOCUMENT_TEAM));
+        var connection = new Connection(workspaceId, IntegrationKind.OUTLINE, new OutlineConfig(origin, DOCUMENT_TEAM));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         var document = new OutlineDocument();
@@ -371,7 +367,8 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         document.setUpdatedBySubject(subject);
         document.setCollaboratorSubjects(List.of(subject));
         documents.saveAndFlush(document);
-        return new Leftover(subject, workspaceId, scan.getId(), result.getId(), feedback, document.getId(), job);
+        return new Leftover(
+                subject, workspaceId, result.getReviewId(), result.getId(), feedback, document.getId(), job);
     }
 
     /** The count of the copy, its review's items, the result and the feedback of {@code rows}, in that order. */

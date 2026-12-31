@@ -124,7 +124,6 @@ export const PullRequests = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("columnheader", { name: "Pull request" })).toBeVisible();
 		await expect(canvas.getByRole("columnheader", { name: "Reviewers" })).toBeVisible();
-		await expect(canvas.getByText("0")).toBeVisible();
 		await expect(await canvas.findByRole("link", { name: /Save the last stop/u })).toHaveAttribute(
 			"href",
 			"#work-change-18",

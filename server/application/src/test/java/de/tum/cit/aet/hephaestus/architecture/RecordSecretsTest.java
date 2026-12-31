@@ -5,10 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeRunnerProfile;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRunnerProfile;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.ResourceLimits;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmProbeTarget;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceConnectionTokenRequestDTO;
@@ -21,7 +17,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.Slack
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
 import java.lang.reflect.RecordComponent;
 import java.net.URI;
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -63,7 +58,6 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
             "CookieOAuth2AuthorizationRequestRepository$StoredAuthorizationRequest.authorizationRequestUri",
             "CookieOAuth2AuthorizationRequestRepository$StoredAuthorizationRequest.state",
             "HephaestusJwtIssuer$Token.value",
-            "LlmProxyService$Exchange.headers",
             "McpAuthorizationService$Approval$Approved.location",
             "McpAuthorizationService$TokenRequest.code",
             "McpConsentRedirectDTO.redirectUri",
@@ -71,10 +65,6 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
             "PasskeyController$RegisterPasskeyRequestDTO.credentialJson",
             "PasskeyController$VerifyPasskeyRequestDTO.credentialJson",
             "PasskeyService$PasskeyRecoveryCodesDTO.codes",
-            "PiRuntimeFactory$PiPlan.environment",
-            "PracticeSandboxSpec.environment",
-            "SandboxClaims$Claim.env",
-            "SandboxSpec.environment",
             "SignedState.value",
             "TokenRenewal$Token.value");
 
@@ -113,8 +103,7 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
                         WebhookRoutingProperties.class,
                         AuthProperties.class,
                         SecurityProperties.class,
-                        LlmProbeTarget.class,
-                        SandboxSpec.class);
+                        LlmProbeTarget.class);
         assertThat(recordsWithASecret()
                         .flatMap(type -> Arrays.stream(type.getRecordComponents()))
                         .map(RecordSecretsTest::nameInRecord))
@@ -160,8 +149,6 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
         if (type == long.class) return 1L;
         if (type == UUID.class) return new UUID(0, 1);
         if (type == URI.class) return URI.create("http://localhost" + (isSecret(component) ? "/" + text : ""));
-        if (type == ResourceLimits.class) return new ResourceLimits(1, Duration.ofMinutes(1));
-        if (type == PiRunnerProfile.class) return new PracticeRunnerProfile();
         return null;
     }
 

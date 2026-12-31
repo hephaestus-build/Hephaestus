@@ -990,8 +990,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         monitors.save(monitor);
         long repositoryItemId = itemWriter
                 .importRoot(
-                        new ItemRegistration(
-                                workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                        new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
                         monitor.getConnectionId())
                 .itemId();
         var reviewWorkspace = ReviewSettingsFixtures.replace(

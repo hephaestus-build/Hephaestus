@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-While Slack refuses Hephaestus access, reviews of its threads wait without a sandbox and leave their place to the next review. For one hour after the server finds such a refusal, the metric `agent_run_runs` counts the review with `hold_reason="source"`. The upgrade needs no action.
+No release note: this change was to the sandboxes of reviews and conversations, which are gone before a release has it.

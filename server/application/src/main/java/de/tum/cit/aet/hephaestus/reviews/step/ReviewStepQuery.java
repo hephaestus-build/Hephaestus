@@ -6,9 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Row;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.Effort;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView.FailureReason;
@@ -50,24 +48,6 @@ public class ReviewStepQuery {
     private final Practices practices;
     private final PracticeWorkflows workflows;
     private final JsonMapper json;
-
-    /** Used by capture while the caller owns the job and its current copy. */
-    public boolean hasKeptAnswer(long workspaceId, UUID jobId, UUID copyId) {
-        owners.ofWorkspaceJob(workspaceId);
-        return steps.hasKeptAnswer(workspaceId, jobId, copyId);
-    }
-
-    public boolean acceptedFeedbackAnswer(AdmissionIdentity attempt, UUID reader, JsonNode answer) {
-        owners.ofWorkspaceJob(attempt.workspaceId());
-        return steps.acceptedFeedbackAnswer(
-                attempt.workspaceId(), attempt.jobId(), reader, json.writeValueAsString(answer));
-    }
-
-    public @Nullable String failedFeedbackReason(AdmissionIdentity attempt, UUID reader) {
-        owners.ofWorkspaceJob(attempt.workspaceId());
-        return steps.failedFeedbackReason(attempt.workspaceId(), attempt.jobId(), reader)
-                .orElse(null);
-    }
 
     public List<ReviewStepView> ofReview(long workspaceId, UUID reviewId) {
         return read(workspaceId, reviewId, null, null, null);
@@ -156,6 +136,11 @@ public class ReviewStepQuery {
         return List.copyOf(metadata);
     }
 
+    /** The key under which the sandboxes stored a person's calls for feedback on the work. */
+    private static UUID workReader(UUID reviewId, long accountId) {
+        return UUID.nameUUIDFromBytes((reviewId + "/" + accountId + "/WORK").getBytes(StandardCharsets.UTF_8));
+    }
+
     private static String workflowName(String entry) {
         var parts = List.of(entry.split("/"));
         return parts.get(parts.size() - 2);
@@ -168,7 +153,7 @@ public class ReviewStepQuery {
             @Nullable Set<String> practiceSlugs,
             @Nullable Long reader) {
         owners.ofWorkspaceJob(workspaceId);
-        var workReader = reader == null ? null : AfterReview.readerId(reviewId, reader, AfterReview.Place.WORK);
+        var workReader = reader == null ? null : workReader(reviewId, reader);
         var all = steps.findSteps(workspaceId, reviewId, id, reader, practiceSlugs != null, workReader);
         if (practiceSlugs == null)
             return all.stream()

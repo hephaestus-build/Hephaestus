@@ -33,6 +33,9 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ObjectMapper mapper;
 
+    @Autowired
+    private ActionKinds kinds;
+
     /** The outbox on the owner's connection. */
     private record Outbox(
             JdbcTemplate sql, ActionStore store, AgentActionRepository actions, RestoreBarrierRepository barrier) {
@@ -70,7 +73,7 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
             UUID unknown = outbox.admitted(FUTURE_KIND, "{}", lane, "-2 minutes", "1 day");
             UUID sameLane = outbox.admitted("EMAIL", "{}", lane, "-1 minute", "1 day");
             UUID separate = outbox.admitted("EMAIL", "{}", lane + ":separate", "-1 minute", "1 day");
-            assertThat(outbox.actions().backlog(ActionKind.names()))
+            assertThat(outbox.actions().backlog(kinds.names()))
                     .anySatisfy(row -> assertThat(row.getKind()).isEqualTo("EMAIL"))
                     .noneSatisfy(row -> assertThat(row.getKind()).isEqualTo(FUTURE_KIND));
 
@@ -90,12 +93,12 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
         inRolledBackTransaction(outbox -> {
             UUID unknown = outbox.admitted(FUTURE_KIND, "{}", "lane:" + UUID.randomUUID(), "-1 minute", "1 day");
             var heldSince = outbox.barrier().raise(null);
-            outbox.barrier().mark(heldSince, ActionKind.names());
+            outbox.barrier().mark(heldSince, kinds.names());
             outbox.sql().update("""
                     UPDATE agent_action SET restore_outcome='REPEATS', check_after=NULL
                     WHERE restore_outcome='PENDING' AND workspace_id IS DISTINCT FROM ?
                     """, WORKSPACE_ID);
-            assertThat(outbox.barrier().lift(ActionKind.names())).isOne();
+            assertThat(outbox.barrier().lift(kinds.names())).isOne();
             assertThat(outbox.sql().queryForMap("SELECT state, restore_outcome FROM agent_action WHERE id=?", unknown))
                     .containsEntry("state", "ADMITTED")
                     .containsEntry("restore_outcome", "NOT_DECODED");
@@ -154,7 +157,7 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
                     try (var ignored = TenancyBypass.open("outbox statements of an unknown kind")) {
                         body.accept(new Outbox(
                                 sql,
-                                new ActionStore(repository, mapper, new SimpleMeterRegistry()),
+                                new ActionStore(repository, kinds, mapper, new SimpleMeterRegistry()),
                                 repository,
                                 repositories.getRepository(RestoreBarrierRepository.class)));
                     }

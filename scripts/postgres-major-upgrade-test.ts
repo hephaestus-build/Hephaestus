@@ -541,8 +541,6 @@ async function assertReleaseRuns(image: string, label: string): Promise<void> {
 			"SPRING_PROFILES_ACTIVE=e2e",
 			"--env",
 			"SPRING_LIQUIBASE_ENABLED=false",
-			"--env",
-			"AGENT_ENABLED=false",
 			...databaseEnvironment("app"),
 			image,
 		);

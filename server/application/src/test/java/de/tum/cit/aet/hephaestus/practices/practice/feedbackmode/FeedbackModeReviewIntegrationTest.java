@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.practice.feedbackmode;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
@@ -21,24 +19,16 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAttemptGuard;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,13 +42,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
     ReviewAdmissionData admissions;
 
     @Autowired
-    ResultStore resultStore;
-
-    @Autowired
     ResultRepository results;
-
-    @MockitoBean
-    ReviewAttemptGuard ownership;
 
     @MockitoBean
     ReviewRuntimeQuery runtime;
@@ -219,28 +203,9 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         var pending =
                 admissions.pending(scenario, Instant.now(), scenario.account().getId());
         var workspaceId = scenario.workspace().getId();
-        when(runtime.runtime(workspaceId, pending.review().getId()))
-                .thenReturn(Optional.of(new ReviewRuntimeSnapshot(List.of(new ReviewJobSnapshot(
-                        pending.jobId(),
-                        ReviewJobStatus.RUNNING,
-                        1,
-                        ProcessingStatus.PENDING,
-                        Instant.now(),
-                        Instant.now(),
-                        null,
-                        null,
-                        "mode-test")))));
-        when(custody.find(workspaceId, List.of(pending.jobId())))
-                .thenReturn(new HistoryCustody(true, false, List.of(), List.of(), List.of(pending.jobId())));
-        var receipt = resultStore.admit(
-                workspaceId,
-                pending.review().getId(),
-                pending.jobId(),
-                1,
-                List.of(admissions.candidate(pending, ResultOutcome.NOT_MET)));
-        assertThat(receipt.withheldItems()).isEmpty();
-        var recorded = results.findByIdAndWorkspaceId(receipt.resultIds().getFirst(), workspaceId)
-                .orElseThrow();
+        var stored = admissions.admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET));
+        var recorded =
+                results.findByIdAndWorkspaceId(stored.getFirst(), workspaceId).orElseThrow();
         assertThat(recorded.getPracticeId()).isEqualTo(scenario.practice().getId());
         assertThat(recorded.getOutcome()).isEqualTo(ResultOutcome.NOT_MET);
         assertThat(service.getPractice(ctx, scenario.practice().getSlug()).getFeedbackMode())

@@ -1,10 +1,13 @@
 # The order in which a person's erasure runs the stores, with the module that owns each. A step commits before the next one starts.
 # A new store gets its line where its rows must go. Do not move a line without the reason why the later step cannot need the earlier rows.
 REVIEWS calibration_file
+REVIEWS calibration_session
 REVIEWS calibration_capture
 REVIEWS person_evidence_copy
 REVIEWS review_attempt_input
 REVIEWS review_step
+REVIEWS review_target
+WORK artifact
 ACCOUNTS event_publication
 MENTOR conversation_entry_feedback_copy
 WORK captured_version
@@ -20,6 +23,7 @@ MENTOR feedback
 MENTOR feedback_decision_actor
 MENTOR result_mark_created_actor
 MENTOR result_mark_removed_actor
+REVIEWS evidence_author
 MENTOR review
 MENTOR review_batch
 MENTOR review_schedule
@@ -28,7 +32,6 @@ MENTOR feedback_decision
 MENTOR review_feedback
 MENTOR review_item
 REVIEWS review_person
-MENTOR problem_lineage
 MENTOR result
 MENTOR problem
 MENTOR result_mark
@@ -96,6 +99,15 @@ MENTOR mentor_check_in
 MENTOR mentor_contact_settings
 MENTOR mentoring_plan_person
 MENTOR mentoring_plan_person_milestone
+MENTOR feedback_plan
+MENTOR send_intent
+MENTOR item_news
+MENTOR feedback_plan_advice
+MENTOR person_quiet
+MENTOR send_pass
+MENTOR session_item_read
+MENTOR feedback_plan_ended_session
+MENTOR session_person
 DELIVERY agent_action
 AI agent_run
 INSTANCE product_feedback_filing
@@ -114,6 +126,7 @@ INSTANCE product_feedback_destination
 INSTANCE product_feedback_resolver
 WORK sync_job
 PRACTICES practice_version_publication
+PRACTICES workflow_decision
 WORKSPACES membership
 WORK user
 ACCOUNTS privacy_journal

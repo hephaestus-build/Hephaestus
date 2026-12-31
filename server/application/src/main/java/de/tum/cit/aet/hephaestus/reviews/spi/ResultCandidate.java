@@ -9,12 +9,18 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * What a workflow concluded for one target, before the server admits it.
+ *
+ * @param revision the revision of the item that the workflow judged
+ * @param about the work, or the contribution of one person
+ */
 public record ResultCandidate(
         long practiceId,
         long practiceVersionId,
         long itemId,
-        String itemVersion,
-        @Nullable Long developerId,
+        String revision,
+        About about,
         ResultOutcome outcome,
         String summary,
         String explanation,

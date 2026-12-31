@@ -1,6 +1,5 @@
 import { createRouter } from "@tanstack/react-router";
 
-import { COMPLETE_REVIEW } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import { refText } from "@/integrations/items/sentence";
 import { commandList } from "@/lib/commands/command-list";
 import { isRecord } from "@/lib/is-record";
@@ -16,6 +15,7 @@ import {
 	MCP_REQUEST,
 	MENTORING_PLAN_ID,
 	PAIRING_REQUEST,
+	RUN_ADDRESS,
 	WORK_ITEM_DETAIL,
 } from "@/test/confirm-sweep-fixtures";
 import { testQueryClient } from "@/test/router-harness";
@@ -39,7 +39,7 @@ export const ACCOUNT_ROUTES = {
 		url: "/product-feedback",
 		heading: "Feedback you sent",
 	},
-	"/_authenticated/our-work": { url: "/our-work", heading: "Personal goal" },
+	"/_authenticated/our-work": { url: "/our-work", heading: "Goals and preferences" },
 	"/_authenticated/integrations": {
 		url: "/integrations",
 		heading: "Open an integration from workspace administration",
@@ -249,11 +249,6 @@ export const PRACTICE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/practices/reviews/results",
 		heading: "Reviews",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/practices/reviews_/$reviewId/report": {
-		url: `/w/acme/admin/practices/reviews/${COMPLETE_REVIEW.id}/report`,
-		// The page's heading is the repository of the review that the fixtures serve for this id.
-		heading: /ls1intum\/hephaestus\s*·\s*GitHub/u,
-	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
 export const MEMBER_ROUTES = {
@@ -273,7 +268,7 @@ export const MEMBER_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/mentoring-plans": {
 		url: "/w/acme/mentoring-plans",
-		heading: "Goal and plans",
+		heading: "Goals and plans",
 	},
 	"/_authenticated/w/$workspaceSlug/conversation": {
 		url: "/w/acme/conversation",
@@ -314,6 +309,31 @@ export const MEMBER_ROUTES = {
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
+/** The workflow runs and the workflows of the workspace, and the reader's own run and mentor activity. */
+export const RUNTIME_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/admin/runs/": { url: "/w/acme/admin/runs", heading: "Runs" },
+	"/_authenticated/w/$workspaceSlug/admin/runs/$reviewId/$run": {
+		url: `/w/acme/admin/runs/${RUN_ADDRESS.review}/${RUN_ADDRESS.run}`,
+		heading: "Run",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/workflows/": {
+		url: "/w/acme/admin/workflows",
+		heading: "Workflows",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/workflows/$workflow": {
+		url: `/w/acme/admin/workflows/${RUN_ADDRESS.workflow}`,
+		heading: "Record the outcome of a closed issue",
+	},
+	"/_authenticated/w/$workspaceSlug/my-reviews_/$review/runs/$run": {
+		url: `/w/acme/my-reviews/${RUN_ADDRESS.review}/runs/${RUN_ADDRESS.run}`,
+		heading: "Run",
+	},
+	"/_authenticated/w/$workspaceSlug/mentor": {
+		url: "/w/acme/mentor",
+		heading: "Mentor activity",
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
 /** Every swept route, for the check that no signed-in page is left out. */
 export const SWEPT_ROUTE_IDS: readonly string[] = [
 	ACCOUNT_ROUTES,
@@ -322,6 +342,7 @@ export const SWEPT_ROUTE_IDS: readonly string[] = [
 	PRACTICE_ADMIN_ROUTES,
 	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
+	RUNTIME_ROUTES,
 ].flatMap((group) => Object.keys(group));
 
 /** The ids of the routes under `route` that render a page, not a layout around other routes. */
@@ -353,6 +374,7 @@ const ALL_SWEPT_ROUTES: readonly SweptRoute[] = [
 	PRACTICE_ADMIN_ROUTES,
 	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
+	RUNTIME_ROUTES,
 ].flatMap((group) => Object.values<SweptRoute>(group));
 
 /** A page that `open_page` opens, at the link that its command produces. */

@@ -77,22 +77,6 @@ public class LlmCallPool {
     @Column(name = "throttled_at", insertable = false, updatable = false)
     private Instant throttledAt;
 
-    /** See {@link LlmCallDelay#baselineMillis()}. */
-    @Nullable
-    @Column(name = "baseline_first_token_ms", insertable = false, updatable = false)
-    private Integer baselineFirstTokenMs;
-
-    /** See {@link LlmCallDelay#windowMillis()}. */
-    @Nullable
-    @Column(name = "window_first_token_ms", insertable = false, updatable = false)
-    private Integer windowFirstTokenMs;
-
-    /** See {@link LlmCallDelay#samples()}. */
-    @ColumnDefault("0")
-    @Generated(event = EventType.INSERT)
-    @Column(name = "window_samples", nullable = false, insertable = false, updatable = false)
-    private int windowSamples;
-
     /** The pool the database made for one model. It lives and ends with the model and takes no other member. */
     @ColumnDefault("false")
     @Generated(event = EventType.INSERT)

@@ -1,0 +1,35 @@
+package de.tum.cit.aet.hephaestus.reviews.contract;
+
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The review of a work item that its own session asks for, with one question that the results do not answer. The caller
+ * proves that the session is the one of the item.
+ */
+public interface AnotherLook {
+    /** Runs with no transaction: the pins and source reads fetch from the provider. */
+    Answer request(Look look);
+
+    /**
+     * @param session the address of the session, which the review names as its cause
+     * @param key names this call, so that a repeat of it finds its review
+     * @param revision the revision that the question is about, or null for the current one
+     * @param root the first cause of the turn that asks
+     */
+    record Look(
+            long workspace,
+            long item,
+            String session,
+            String key,
+            @Nullable String revision,
+            String question,
+            String root) {}
+
+    sealed interface Answer {
+        record Asked(UUID review) implements Answer {}
+
+        /** @param reason what the session reads instead of a review */
+        record Refused(String reason) implements Answer {}
+    }
+}

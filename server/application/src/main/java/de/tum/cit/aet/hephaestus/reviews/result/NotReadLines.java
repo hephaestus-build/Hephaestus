@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class NotReadLines {
     private final ReviewPracticeRepository practices;
-    private final ProblemRepository problems;
+    private final EvidenceRepository evidence;
 
     /**
      * The line of each result whose capture left something out, by result id. A result that an earlier release captured
@@ -50,11 +50,10 @@ public class NotReadLines {
             var kinds = result.sourceKinds();
             sources.put(result.getId(), kinds == null ? new HashSet<>() : new HashSet<>(kinds));
         }
-        for (var row : problems.findCitations(workspaceId, sources.keySet()))
-            for (var citation : row.citations())
-                if (citation.path("sourceKind").isString())
-                    Objects.requireNonNull(sources.get(row.resultId()))
-                            .add(citation.path("sourceKind").asString());
+        // A quote names its source also after its text ended.
+        var quotes = evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(workspaceId, sources.keySet());
+        for (var quote : quotes)
+            Objects.requireNonNull(sources.get(quote.getResultId())).add(quote.getSource());
         Map<UUID, String> lines = new HashMap<>();
         for (var result : partial) {
             var line = ReviewCaptureDecision.notRead(

@@ -7,8 +7,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.WorkflowMetaDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.WorkflowPackageDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +16,6 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
@@ -62,15 +59,8 @@ public class StoredWorkflows implements PracticeWorkflows {
 
     @Override
     public WorkflowContentDTO defaultWorkflow() {
-        var files = new TreeMap<String, String>();
-        try {
-            files.put(
-                    WorkflowFiles.ENTRY,
-                    new ClassPathResource("workflows/default.ts").getContentAsString(StandardCharsets.UTF_8));
-        } catch (IOException missing) {
-            throw new IllegalStateException("The release has no default workflow.", missing);
-        }
-        return content("default", WorkflowFiles.digest(files), files);
+        var standard = ShippedWorkflows.standard();
+        return new WorkflowContentDTO("default", standard.digest(), standard.files(), standard.meta());
     }
 
     public WorkflowComparison comparison(long workspaceId, List<PracticeVersion> versions) {

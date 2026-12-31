@@ -10,5 +10,19 @@ const tokens = asStringArray(
 	"sessions",
 );
 const result = await stopSyntheticTurns(base, tokens);
+if (process.argv.includes("--reset") && result.failures === 0 && result.remaining === 0) {
+	for (const token of tokens) {
+		const response = await fetch(base, {
+			method: "DELETE",
+			headers: { authorization: `Bearer ${token}` },
+			redirect: "error",
+			signal: AbortSignal.timeout(30_000),
+		});
+		await response.arrayBuffer();
+		if (!response.ok) {
+			throw new Error(`Synthetic owner reset failed: HTTP ${response.status}`);
+		}
+	}
+}
 process.stdout.write(`${JSON.stringify(result)}\n`);
 process.exitCode = result.failures === 0 && result.remaining === 0 ? 0 : 1;

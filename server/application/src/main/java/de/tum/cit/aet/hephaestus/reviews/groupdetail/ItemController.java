@@ -52,13 +52,12 @@ public class ItemController {
         return OffsetPageDTO.from(directory.list(ws.id(), itemKind, PageRequest.of(page, size)));
     }
 
-    // The facts of a repository or a file come from a fetch of the repository.
     @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping("/{itemId}/facts")
     @RequireAtLeastWorkspaceAdmin
     @Operation(operationId = "getItemFacts", summary = "Get current facts about an item")
     public ItemFactsDTO facts(WorkspaceContext ws, @PathVariable long itemId) {
-        // Before the provider read: a board reads as unknown here (ADR 0167 decision 3).
+        // A board reads as unknown here (ADR 0167 decision 3).
         trace.requireItem(ws.id(), itemId);
         var item = items.require(ws.id(), itemId);
         Map<String, String> state;
@@ -85,6 +84,7 @@ public class ItemController {
                         .toList());
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{itemId}/reviews")
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(operationId = "listOwnItemReviews", summary = "List your reviews of an item")

@@ -13,7 +13,7 @@ export const topologyImage = (name: string): string =>
 export const applicationImage = topologyImage("server");
 
 /** Synthetic names and pins. These values never contact a registry, API server or Secret. */
-export function renderDeployTopology(root = REPO_ROOT, sandboxEnabled = true): string {
+export function renderDeployTopology(root = REPO_ROOT): string {
 	const schema = asRecord(
 		readJsonFileSync(path.join(root, CHART, "values.schema.json")),
 		"chart schema",
@@ -54,7 +54,6 @@ export function renderDeployTopology(root = REPO_ROOT, sandboxEnabled = true): s
 			// postgres_exporter, a pinned upstream image of its own.
 			metrics: { enabled: true },
 		},
-		sandbox: { enabled: sandboxEnabled, namespace: "hephaestus-sandboxes" },
 		// The monitoring stack runs the upstream images that the release pins.
 		observability: { stack: { enabled: true, alertmanager: { configSecret: "alertmanager" } } },
 	};

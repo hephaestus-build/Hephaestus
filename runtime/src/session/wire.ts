@@ -1,0 +1,150 @@
+import { z } from "zod";
+import type { Envelope } from "#src/contract/session.ts";
+import { cause, id } from "#src/schema.ts";
+import type { Address } from "#src/together/forms.ts";
+
+const positive = z.int().positive();
+const at = z.iso.datetime();
+// A person's words have no fixed length. The wire bounds one request, not one message.
+const text = z
+	.string()
+	.min(1)
+	.refine((value) => value.trim().length > 0 && !value.includes("\0"));
+export const person = z.string().regex(/^[1-9]\d{0,18}$/u);
+export const address = z.custom<Address>(
+	(value) =>
+		typeof value === "string" &&
+		(/^mentor:[1-9]\d{0,18}\/[1-9]\d{0,18}$/u.test(value) ||
+			/^work:[^\p{Cc}\s]{1,200}$/u.test(value)),
+);
+export const owner = z.strictObject({ kind: z.literal("session"), address });
+const ref = z.strictObject({ kind: id, id });
+const surface = z.discriminatedUnion("kind", [
+	z.strictObject({ kind: z.literal("app") }),
+	z.strictObject({ kind: z.literal("tool"), connection: id, channel: id }),
+]);
+const subject = z.strictObject({ item: id, part: ref.optional(), revision: id.optional() });
+const message = z.strictObject({
+	conversation: id,
+	surface,
+	sender: person,
+	nativeId: id,
+	revision: id,
+	at,
+	replyTo: id.optional(),
+	about: subject.optional(),
+	unreadFile: z.literal(true).optional(),
+	text,
+	attachments: z.array(z.strictObject({ id, digest: id })),
+});
+export const delivery = z.union([
+	z.strictObject({ state: z.literal("confirmed"), nativeId: id }),
+	z.strictObject({ state: z.enum(["pending", "uncertain", "refused", "failed"]), reason: id }),
+]);
+export const envelope = z.strictObject({
+	to: address,
+	at,
+	cause,
+	body: z.discriminatedUnion("kind", [
+		z.strictObject({ kind: z.literal("said"), message }),
+		z.strictObject({
+			kind: z.literal("edited"),
+			surface: surface.options[1],
+			nativeId: id,
+			revision: id,
+			text: text.nullable(),
+		}),
+		z.strictObject({ kind: z.literal("stop"), conversation: id, turn: id }),
+		z.strictObject({
+			kind: z.literal("conversation"),
+			id,
+			op: z.enum(["open", "archive", "reopen", "erase"]),
+		}),
+		z.strictObject({
+			kind: z.literal("mark"),
+			conversation: id,
+			message: id,
+			op: z.enum(["read", "up", "down", "clearVote", "erase"]),
+		}),
+		z.strictObject({
+			kind: z.literal("note"),
+			id,
+			expectedRevision: positive.nullable(),
+			text: text.nullable(),
+		}),
+		z.strictObject({ kind: z.literal("wake"), about: ref.optional() }),
+		z.strictObject({
+			kind: z.literal("receipt"),
+			key: id,
+			state: z.enum(["confirmed", "pending", "uncertain", "refused", "failed"]),
+		}),
+		z.strictObject({ kind: z.literal("erase"), subject: id }),
+		z.strictObject({ kind: z.literal("rename"), subject: id, now: id }),
+		z.strictObject({ kind: z.literal("forget"), connection: id }),
+		z.strictObject({ kind: z.literal("uncopy"), from: at, to: at }),
+	]),
+}) satisfies z.ZodType<Envelope>;
+export const history = z.union([
+	z.strictObject({
+		op: z.literal("search"),
+		query: z.string().max(512),
+		conversations: z.array(id).optional(),
+		from: at.optional(),
+		to: at.optional(),
+		cursor: z
+			.string()
+			.regex(/^\d{1,15}$/u)
+			.optional(),
+	}),
+	z.strictObject({
+		op: z.literal("messages"),
+		conversation: id,
+		message: id,
+		before: z.int().min(0).max(50),
+		after: z.int().min(0).max(50),
+	}),
+]);
+export const inspect = z.strictObject({
+	owner,
+	query: z.union([
+		z.strictObject({
+			op: z.literal("timeline"),
+			section: z.enum(["snapshot", "changes", "page", "entry", "thread", "turn", "submission"]),
+			conversation: id.optional(),
+			id: z.uuid().optional(),
+			size: z.int().min(1).max(100).optional(),
+			before: z.int().positive().optional(),
+			after: z.int().nonnegative().optional(),
+		}),
+		history,
+		z.strictObject({
+			op: z.literal("entries"),
+			conversation: id,
+			size: z.int().min(1).max(100),
+			cursor: z
+				.string()
+				.regex(/^\d{1,15}$/u)
+				.optional(),
+		}),
+		z.strictObject({ op: z.literal("room"), conversation: id }),
+		z.strictObject({
+			op: z.enum(["journal", "notes", "conversations"]),
+			after: z.int().nonnegative(),
+		}),
+	]),
+});
+export const stream = z.strictObject({ owner, conversation: id, after: z.int().nonnegative() });
+export const control = z.strictObject({
+	owner,
+	generation: z.literal(1),
+	op: z.enum(["stop", "status", "close", "open", "erase", "export"]),
+	cursor: id.optional(),
+});
+export type Inspection = z.infer<typeof inspect>["query"];
+// One person had two accounts. The Mentor of the one that stays takes the other's conversations.
+export const absorption = z.strictObject({
+	owner,
+	generation: z.literal(1),
+	op: z.literal("absorb"),
+	source: person,
+});

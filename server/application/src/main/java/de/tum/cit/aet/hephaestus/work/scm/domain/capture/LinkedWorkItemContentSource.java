@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureContex
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCapture;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
@@ -26,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -86,7 +84,6 @@ public class LinkedWorkItemContentSource {
     private final GitRepositoryManager gitRepositoryManager;
     private final ReviewRepositoryPreparer repositoryPreparer;
     private final ScmCaptureConsent consent;
-    private final RepositoryMonitors monitors;
 
     public LinkedWorkItemContentSource(
             ObjectMapper objectMapper,
@@ -94,9 +91,7 @@ public class LinkedWorkItemContentSource {
             IssueRepository issueRepository,
             GitRepositoryManager gitRepositoryManager,
             ReviewRepositoryPreparer repositoryPreparer,
-            ScmCaptureConsent consent,
-            RepositoryMonitors monitors) {
-        this.monitors = monitors;
+            ScmCaptureConsent consent) {
         this.objectMapper = objectMapper;
         this.pullRequestRepository = pullRequestRepository;
         this.issueRepository = issueRepository;
@@ -154,7 +149,7 @@ public class LinkedWorkItemContentSource {
                                     .map(ItemVersion::value)
                                     .orElse(null)))
                 return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE);
-            var references = new IssueReferences(capture);
+            var references = new IssueReferences(capture.work());
             boolean authorLeftOut = (pullRequest != null && capture.leftOut(pullRequest.getAuthor()))
                     || (occasion != null && occasion.authorLeftOut());
             if (!authorLeftOut) {
@@ -166,12 +161,7 @@ public class LinkedWorkItemContentSource {
             // A review on an older commit attests none of the commits up to the occasion's head.
             if (prepared != null && (occasion == null || occasion.pairAttested())) {
                 // Resolve candidates here, but keep the occurrences only with the permitted commit record.
-                gitRepositoryManager.forEachCommitSignature(
-                        prepared.key(),
-                        prepared.base(),
-                        prepared.head(),
-                        commit -> references.collect(
-                                null, PullRequestContentSource.withoutTrailerAddresses(commit.message())));
+                collectMessages(references, prepared);
             }
 
             ArrayNode items = objectMapper.createArrayNode();
@@ -218,26 +208,14 @@ public class LinkedWorkItemContentSource {
             unresolved.forEach(unresolvedRefs::add);
             root.put("truncated", false);
             references.recordOccurrences(root);
-            var unread = references.record(
-                    root,
-                    monitors,
-                    capture.workspaceId(),
-                    Objects.requireNonNull(capture.pinned().integration()).connectionId());
+            boolean otherRepositories = references.recordOtherRepositories(root);
 
             files.put(OUTPUT_FILE, objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(root));
             List<String> missing = new ArrayList<>(List.of(NOT_PROVEN_COMPLETE));
             if (wordsLeftOut) missing.add(LeftOutWords.LIMITATION);
             log.debug("Linked work items: wrote {} item(s), unresolved={}", items.size(), unresolved.size());
-            var content = items.isEmpty() && unread.isEmpty() ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY;
-            Map<SourceKind, SourceCaptureState> states = unread.isEmpty()
-                    ? Map.of()
-                    : Map.of(
-                            KIND,
-                            new SourceCaptureState.Available(
-                                    content,
-                                    SourceCompleteness.PARTIAL,
-                                    new SourceCaptureFacts(capture.capturedAt(), null, null, null, unread),
-                                    missing));
+            var content =
+                    items.isEmpty() && !otherRepositories ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY;
             return new CaptureContribution(
                     files,
                     Map.of(KIND, SourceCompleteness.PARTIAL),
@@ -245,7 +223,7 @@ public class LinkedWorkItemContentSource {
                     Map.of(),
                     Map.of(),
                     Map.of(KIND, content),
-                    states,
+                    Map.of(),
                     Map.of(),
                     null,
                     Map.of(KIND, missing),
@@ -258,6 +236,24 @@ public class LinkedWorkItemContentSource {
         } catch (GitRepositoryManager.GitOperationException e) {
             throw new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "Linked-work-item collection failed", e);
         }
+    }
+
+    /** The issues that {@code work} names, and with {@code range} also those that only its commit messages name. */
+    public IssueMentions mentions(ScmCapturedWork work, ReviewRepositoryPreparer.@Nullable PreparedReview range) {
+        var references = new IssueReferences(work);
+        references.collect("title", work.title());
+        references.collect("body", work.body());
+        references.branch(work.sourceBranch());
+        if (range != null) collectMessages(references, range);
+        return references.mentions(range != null);
+    }
+
+    private void collectMessages(IssueReferences references, ReviewRepositoryPreparer.PreparedReview range) {
+        gitRepositoryManager.forEachCommitSignature(
+                range.key(),
+                range.base(),
+                range.head(),
+                commit -> references.collect(null, PullRequestContentSource.withoutTrailerAddresses(commit.message())));
     }
 
     /** The same context from the pull request's closing issues as it stores them now. */

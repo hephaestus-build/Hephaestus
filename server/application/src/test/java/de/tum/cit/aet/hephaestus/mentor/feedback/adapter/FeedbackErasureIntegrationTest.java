@@ -244,8 +244,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
     private UUID feedback(Scenario in, UUID resultId) {
         UUID id = UUID.randomUUID();
-        var result =
-                jdbc.queryForMap("SELECT review_id, item_id, person_account_id FROM result WHERE id = ?", resultId);
+        var result = jdbc.queryForMap("SELECT review_id, item_id, about_account_id FROM result WHERE id = ?", resultId);
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
                         + "created_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','READY','erasure-canary',?)",
@@ -255,7 +254,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 result.get("item_id"),
                 result.get("item_id"),
                 in.workspace().getId(),
-                result.get("person_account_id"),
+                result.get("about_account_id"),
                 Timestamp.from(Instant.now()));
         jdbc.update(
                 "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
@@ -264,7 +263,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 in.workspace().getId(),
                 id,
                 resultId,
-                result.get("person_account_id"));
+                result.get("about_account_id"));
         return id;
     }
 

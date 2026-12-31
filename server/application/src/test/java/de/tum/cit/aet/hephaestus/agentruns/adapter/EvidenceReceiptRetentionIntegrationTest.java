@@ -81,39 +81,11 @@ class EvidenceReceiptRetentionIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(jobs.findById(deleted)).isEmpty();
         assertThat(jobs.findById(live)).isPresent();
 
-        // No server needs to confirm: each removes the folders of a job without its row in its next pass.
         receipts.retireReceiptsOfDeletedJobs(500);
 
         assertThat(states(liveReady, liveErased, ready, capturing, erased, erasing))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(liveReady, "READY:people", liveErased, "ERASED:cleared"));
         assertThat(CapturedCopies.withFiles(jdbc, live, deleted)).containsExactly(liveReady);
-    }
-
-    @Test
-    void shouldRetainPhysicalCleanupUntilADeletedJobsSandboxIsRemoved() {
-        Workspace workspace = createWorkspace(
-                "pending-sandbox-receipt",
-                "Pending sandbox receipt",
-                "pending-sandbox-org",
-                AccountType.ORG,
-                persistUser("pending-sandbox-owner"));
-        UUID job = job(workspace).getId();
-        UUID sandbox = UUID.randomUUID();
-        UUID pending = receipt(
-                workspace, job, "READY", "{\"sandboxId\":\"" + sandbox + "\",\"identities\":[{\"subject\":\"42\"}]}");
-        jdbc.update("DELETE FROM review_job WHERE id=?", job);
-
-        receipts.retireReceiptsOfDeletedJobs(500);
-        assertThat(jdbc.queryForMap(
-                        "SELECT state,payload::text AS payload FROM person_evidence_copy WHERE id=?", pending))
-                .containsEntry("state", "ERASED");
-        assertThat(jdbc.queryForObject(
-                        "SELECT payload::text FROM person_evidence_copy WHERE id=?", String.class, pending))
-                .contains(sandbox.toString())
-                .doesNotContain("identities");
-        jdbc.update("UPDATE person_evidence_copy SET payload=payload-'sandboxId' WHERE id=?", pending);
-        receipts.retireReceiptsOfDeletedJobs(500);
-        assertThat(states(pending)).isEmpty();
     }
 
     /**

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -50,7 +51,8 @@ import tools.jackson.databind.ObjectMapper;
  * redacts every answer after a tool result that can copy anyone's data. The teammate's feedback from that review is
  * frozen; the teammate's other feedback is not.
  */
-class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceIntegrationTest
+        implements EmptyMentorHistory {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final String DERIVED = "Pin the base image by digest in the release workflow.";
     private static final String OWN = "Name each test after the behaviour it checks.";

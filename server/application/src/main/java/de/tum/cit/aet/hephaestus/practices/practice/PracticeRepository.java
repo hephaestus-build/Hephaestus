@@ -13,7 +13,6 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
-import tools.jackson.databind.JsonNode;
 
 /**
  * Each query here names the state, or has {@code WithDrafts} in its name and includes drafts, so a draft never reaches
@@ -79,24 +78,6 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     Optional<Practice> findWithDraftsByWorkspaceIdAndSlug(Long workspaceId, String slug);
-
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository$ContentRow(
-            p.id, v.id, v.number, p.slug, p.kind, v.definition, v.reviewDigest, v.meaningKey)
-        FROM PracticeVersion v JOIN v.practice p
-        WHERE v.workspaceId = :workspaceId AND p.workspaceId = :workspaceId AND v.id IN :ids
-        """)
-    List<ContentRow> findContentsWithDrafts(long workspaceId, Collection<Long> ids);
-
-    record ContentRow(
-            long practiceId,
-            long versionId,
-            int number,
-            String slug,
-            ItemKind itemKind,
-            JsonNode definition,
-            String reviewDigest,
-            long meaningKey) {}
 
     // PostgreSQL gives an updated version a new xmin, also when a dismissed proposal returns to the list.
     @Query(value = """

@@ -23,6 +23,7 @@ import { ReviewResultDetails, ReviewResultRow } from "./ReviewResultRow";
 function codeQuote(piece: typeof first, quote: string): EvidenceCitation {
 	return {
 		sourceKind: "scm.pull-request.diff",
+		hidden: null,
 		sourcePath: "harbor/timetable#93",
 		path: piece.path,
 		side: piece.side,
@@ -162,6 +163,7 @@ export const GroupFare = meta.story({
 function instruction(quote: string): EvidenceCitation {
 	return {
 		sourceKind: "docs.document.core",
+		hidden: null,
 		sourcePath: "Overnight service",
 		path: null,
 		side: null,

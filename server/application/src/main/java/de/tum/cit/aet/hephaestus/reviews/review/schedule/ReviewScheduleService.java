@@ -11,9 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewScheduleDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewScheduleInputDTO;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
@@ -32,7 +30,6 @@ public class ReviewScheduleService {
     private final AuditLog audit;
     private final Clock clock;
     private final ReviewBatchRepository batchRows;
-    private final ScanScopes scanScopes;
 
     public ReviewSchedule require(long ws, UUID id) {
         return schedules
@@ -58,7 +55,6 @@ public class ReviewScheduleService {
                 .kind(input.itemKind())
                 .cadence(input.cadence())
                 .lookbackDays(input.lookbackDays())
-                .budgetUsd(budget(input.budgetUsd()))
                 .enabled(input.enabled())
                 .nextRunAt(now.plus(input.cadence().interval()))
                 .createdByAccountId(SecurityUtils.getCurrentAccountId().orElseThrow())
@@ -82,7 +78,6 @@ public class ReviewScheduleService {
         var before = ReviewScheduleSnapshot.of(schedule);
         schedule.setCadence(input.cadence());
         schedule.setLookbackDays(input.lookbackDays());
-        schedule.setBudgetUsd(budget(input.budgetUsd()));
         schedule.setEnabled(input.enabled());
         schedule.setUpdatedAt(clock.instant());
         schedule.setNextRunAt(clock.instant().plus(input.cadence().interval()));
@@ -122,28 +117,8 @@ public class ReviewScheduleService {
 
     private void validate(ReviewScheduleInputDTO input) {
         batches.requireKind(input.itemKind());
-        if (scanScopes.contains(input.itemKind())) {
-            if (input.lookbackDays() != null || input.budgetUsd() == null)
-                throw new InvalidInputException("A repository schedule needs a scan budget and no lookback.");
-            budget(input.budgetUsd());
-        } else if (input.budgetUsd() != null
-                || input.lookbackDays() == null
-                || input.lookbackDays() < 1
-                || input.lookbackDays() > input.cadence().maxLookback())
-            throw new InvalidInputException("Choose a lookback within the schedule cadence and no scan budget.");
-    }
-
-    private static @Nullable BigDecimal budget(@Nullable String text) {
-        if (text == null) return null;
-        if (!text.matches("(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,4})?"))
-            throw new InvalidInputException("Enter a decimal budget with at most four decimal places.");
-        var value = new BigDecimal(text);
-        if (value.scale() > 4
-                || value.compareTo(new BigDecimal("0.0001")) < 0
-                || value.compareTo(new BigDecimal("100000")) > 0)
-            throw new InvalidInputException(
-                    "The scan budget must be 0.0001 to 100000 USD with at most four decimal places.");
-        return value;
+        if (input.lookbackDays() < 1 || input.lookbackDays() > input.cadence().maxLookback())
+            throw new InvalidInputException("Choose a lookback within the schedule cadence.");
     }
 
     public ReviewScheduleDTO dto(ReviewSchedule s) {
@@ -152,7 +127,6 @@ public class ReviewScheduleService {
                 s.getCadence(),
                 s.getLookbackDays(),
                 s.isEnabled(),
-                ReviewBatchService.decimal(s.getBudgetUsd()),
                 s.getId(),
                 Long.toString(s.getVersion()),
                 s.getNextRunAt(),

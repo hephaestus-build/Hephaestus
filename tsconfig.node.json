@@ -23,21 +23,10 @@
 		"paths": {
 			"@hephaestus/workflow": ["./docker/agents/practice-scripts/lib/index.ts"],
 			"@hephaestus/workflow/review": ["./docker/agents/practice-scripts/lib/review.ts"]
-		},
-		// Match the runtime's toolkit link so relative imports resolve in source and staged layouts.
-		"rootDirs": [
-			"server/application/src/main/resources/agent/work/practice-scripts",
-			"docker/agents/practice-scripts"
-		]
+		}
 	},
-	// The link checked in for tests and editors points at the toolkit, which is type-checked once, at home.
-	"exclude": ["server/application/src/main/resources/agent/work/**"],
 	"include": [
-		"server/application/src/main/resources/agent/**/*.ts",
-		"server/application/src/test/resources/agent/**/*.ts",
-		"server/application/src/test/resources/integration/scm/sarif/**/*.ts",
 		"server/application/src/main/resources/workflows/**/*.ts",
-		"docker/agents/practice-scripts/**/*.ts",
-		"docker/agents/pi/**/*.ts"
+		"docker/agents/practice-scripts/**/*.ts"
 	]
 }

@@ -29,10 +29,10 @@ import { needsReadersNotice } from "./ReadersNoticeDialog";
 
 /** Who can read the threads of a channel in Hephaestus, by the state of its notice. */
 const READERS = {
-	NOT_POSTED: "Thread authors can read",
-	POSTING: "Posting the readers notice…",
-	POSTED: "Everyone in the channel can read",
-	FAILED: "Readers notice not posted",
+	NOT_POSTED: "Thread participants only",
+	POSTING: "Posting notice…",
+	POSTED: "Thread access notice posted",
+	FAILED: "Couldn’t post notice",
 } satisfies Record<SlackMonitoredChannel["readersNotice"], string>;
 
 export interface SlackChannelRowProps {
@@ -130,7 +130,7 @@ export function SlackChannelRow({
 						{needsReadersNotice(channel) && (
 							<DropdownMenuItem onSelect={() => onPostReadersNotice(channel)}>
 								<MegaphoneIcon className="size-4" />
-								Post the readers notice…
+								Post notice…
 							</DropdownMenuItem>
 						)}
 						{channel.consentState === "PAUSED" && (

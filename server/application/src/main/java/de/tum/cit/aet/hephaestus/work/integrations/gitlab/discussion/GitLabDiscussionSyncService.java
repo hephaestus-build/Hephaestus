@@ -22,6 +22,8 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -219,6 +221,47 @@ public class GitLabDiscussionSyncService {
         }
     }
 
+    /** Adds the later pages of a long discussion. If a page is missing, the page mark still says that more follow. */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> withAllNotes(HttpGraphQlClient client, Map<String, Object> discussion) {
+        if (!(discussion.get("notes") instanceof Map<?, ?> first)
+                || !(first.get("nodes") instanceof List<?> rows)
+                || rows.isEmpty()
+                || !(rows.getFirst() instanceof Map<?, ?> root)
+                || !(root.get("id") instanceof String note)
+                || !hasMore(first)) return discussion;
+        var nodes = new ArrayList<Object>(rows);
+        var seen = new HashSet<String>();
+        Map<?, ?> last = first;
+        while (hasMore(last)
+                && last.get("pageInfo") instanceof Map<?, ?> page
+                && page.get("endCursor") instanceof String after
+                && seen.add(after)) {
+            var response = ScmGraphQlRead.execute(client.documentName("GetDiscussionNotes")
+                    .variable("note", note)
+                    .variable("after", after));
+            if (response == null
+                    || ScmGraphQlRead.refusal(response) != null
+                    || !Objects.equals(
+                            discussion.get("id"),
+                            response.field("note.discussion.id").getValue())
+                    || !(response.field("note.discussion.notes").getValue() instanceof Map<?, ?> next)
+                    || !(next.get("nodes") instanceof List<?> more)) break;
+            nodes.addAll(more);
+            last = next;
+        }
+        var notes = new HashMap<>((Map<String, Object>) first);
+        notes.put("nodes", nodes);
+        notes.put("pageInfo", last.get("pageInfo"));
+        var whole = new HashMap<>(discussion);
+        whole.put("notes", notes);
+        return whole;
+    }
+
+    private static boolean hasMore(Map<?, ?> notes) {
+        return notes.get("pageInfo") instanceof Map<?, ?> page && Boolean.TRUE.equals(page.get("hasNextPage"));
+    }
+
     /**
      * Reads the merge request's discussions page by page, handing each page to {@code onPage}.
      *
@@ -282,7 +325,8 @@ public class GitLabDiscussionSyncService {
                 @SuppressWarnings("rawtypes")
                 List nodesRaw = response.field(discussionsPath + ".nodes").toEntityList(Map.class);
                 @SuppressWarnings("unchecked")
-                List<Map<String, Object>> nodes = (List<Map<String, Object>>) nodesRaw;
+                List<Map<String, Object>> nodes = ((List<Map<String, Object>>) nodesRaw)
+                        .stream().map(node -> withAllNotes(client, node)).toList();
                 var head = response.field("project.mergeRequest.diffHeadSha");
                 onPage.accept(nodes, head.getErrors().isEmpty() && head.getValue() instanceof String sha ? sha : null);
 

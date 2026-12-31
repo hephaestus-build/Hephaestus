@@ -26,8 +26,6 @@ postgresql:
     existingSecret: capacity-bench-db-tls
 server:
   replicas: 0
-sandbox:
-  namespace: capacity-bench-20261030-sandboxes
 config:
   auth:
     assuranceEnforced: false

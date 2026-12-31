@@ -48,7 +48,7 @@ class PracticePageFeedbackWorkResolutionIntegrationTest extends AbstractFeedback
     }
 
     @Test
-    void shouldLeaveTheCurrentClaimOccupiedAfterAnAcceptedMark() {
+    void shouldOfferAResultAfterAnAcceptedMark() {
         var result = result();
         jdbc.update(
                 "INSERT INTO"
@@ -59,7 +59,6 @@ class PracticePageFeedbackWorkResolutionIntegrationTest extends AbstractFeedback
                 result.getId(),
                 developerId,
                 Timestamp.from(AT));
-        assertThat(results.findById(result.getId()).orElseThrow().getEndedAt()).isNull();
         occasionedByTheWork();
         assertThat(later(AT.minusSeconds(1), AT.plusSeconds(1), result.getPracticeId()))
                 .extracting(ResultFacts::id)

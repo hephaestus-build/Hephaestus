@@ -55,8 +55,7 @@ public class OutlineDocumentEventRecorder {
         long workspaceId = grant.workspaceId();
         if (!attempt.claim("outline.document.event." + document.id())) return Optional.empty();
         var item = items.importRoot(
-                new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, document.id(), null, null),
-                grant.connectionId());
+                new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, document.id(), null), grant.connectionId());
         var version = document.itemVersion(hash);
         Instant nativeTime = switch (outlineEventName == null ? "" : outlineEventName) {
             case "documents.publish" -> document.publishedAt();

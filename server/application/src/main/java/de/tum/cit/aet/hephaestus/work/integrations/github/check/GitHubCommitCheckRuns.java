@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRef
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHApp;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHCheckConclusionState;
@@ -25,15 +26,16 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatus
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatusCheckRollupContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatusContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatusState;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -95,12 +97,7 @@ public class GitHubCommitCheckRuns {
         if (name == null) return Optional.empty();
         try {
             Instant observedAt = Instant.now();
-            ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                    clients.forConnection(grant.workspaceId(), grant.connection(), syncProperties.graphqlTimeout())
-                            .documentName(QUERY_DOCUMENT)
-                            .variable("owner", name.owner())
-                            .variable("name", name.name())
-                            .variable("oid", sha));
+            ClientGraphQlResponse response = page(grant, name, sha, null);
             if (response == null || !response.isValid() || !response.getErrors().isEmpty()) {
                 log.warn("Check run read got no whole answer: repoName={}, sha={}", sanitizeForLog(nameWithOwner), sha);
                 return Optional.empty();
@@ -110,6 +107,7 @@ public class GitHubCommitCheckRuns {
                     response.field("repository.object.statusCheckRollup").toEntity(GHStatusCheckRollup.class);
             GHCheckSuiteConnection suites =
                     response.field("repository.object.checkSuites").toEntity(GHCheckSuiteConnection.class);
+            if (rollup != null) readOn(grant, name, sha, rollup);
             var runs = toRuns(sha, rollup, suites, app.appId(), observedAt);
             if (runs.isEmpty())
                 log.info(
@@ -135,11 +133,45 @@ public class GitHubCommitCheckRuns {
         }
     }
 
+    private @Nullable ClientGraphQlResponse page(
+            SourceGrant grant, RepositoryOwnerAndName name, String sha, @Nullable String after) {
+        var request = clients.forConnection(grant.workspaceId(), grant.connection(), syncProperties.graphqlTimeout())
+                .documentName(QUERY_DOCUMENT)
+                .variable("owner", name.owner())
+                .variable("name", name.name())
+                .variable("oid", sha);
+        return ScmGraphQlRead.execute(after == null ? request : request.variable("after", after));
+    }
+
+    /** Adds the later pages to the first. If one cannot be read, the last page still says that more follow. */
+    private void readOn(SourceGrant grant, RepositoryOwnerAndName name, String sha, GHStatusCheckRollup rollup) {
+        var contexts = rollup.getContexts();
+        if (contexts == null || contexts.getNodes() == null) return;
+        var nodes = new ArrayList<>(contexts.getNodes());
+        var seen = new HashSet<String>();
+        while (!whole(contexts.getPageInfo()) && nodes.size() < HeadCheckRuns.MAX_RUNS) {
+            String after = contexts.getPageInfo() == null
+                    ? null
+                    : contexts.getPageInfo().getEndCursor();
+            if (after == null || !seen.add(after)) break;
+            var response = page(grant, name, sha, after);
+            if (response == null
+                    || !response.isValid()
+                    || !response.getErrors().isEmpty()
+                    || !sha.equals(response.field("repository.object.oid").getValue())) break;
+            var next = response.field("repository.object.statusCheckRollup").toEntity(GHStatusCheckRollup.class);
+            if (next == null || next.getContexts() == null || next.getContexts().getNodes() == null) break;
+            nodes.addAll(next.getContexts().getNodes());
+            contexts.setPageInfo(next.getContexts().getPageInfo());
+        }
+        contexts.setNodes(nodes);
+    }
+
     /**
      * The runs the rollup lists. A read only follows a suite or status that ended, so a missing rollup or list says
      * the read lagged, not that the commit has no runs, and gives nothing.
      *
-     * <p>The list is complete only when nothing GitHub knows of is still to come: it fits one page, the rollup waits
+     * <p>The list is complete only when nothing GitHub knows of is still to come: every page was read, the rollup waits
      * for no expected status, every listed run has ended, and every check suite with runs has completed. A failed
      * rollup is no such sign: GitHub reports a failure while other runs still go, and a suite still under way can add
      * a run that waits for another. A suite that waits for approval of its workflows makes the list incomplete,

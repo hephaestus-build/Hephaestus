@@ -31,14 +31,13 @@ class DocumentCaseAccessTest {
         when(admins.mayAdminister(7L, 9L)).thenReturn(true);
         var access = new CaseAccess(
                 mock(),
-                mock(),
                 source,
                 mock(),
                 items,
                 admins,
                 mock(),
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
-                new PracticeTrialProperties(Duration.ofDays(1), 1));
+                new PracticeTrialProperties(Duration.ofDays(1)));
         var deps = new CaseAccess.Dependencies(
                 1L,
                 DocumentEvents.DOCUMENT.value(),
@@ -61,9 +60,9 @@ class DocumentCaseAccessTest {
                 "digest",
                 deps);
         for (var item : List.of(
-                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 101L, null, null, 23L, "QUILLROOM"),
-                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 101L, null, null, 21L, "OUTLINE"),
-                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 101L, null, null))) {
+                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 101L, null, 23L, "QUILLROOM"),
+                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 101L, null, 21L, "OUTLINE"),
+                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 101L, null))) {
             when(items.find(7L, 42L)).thenReturn(Optional.of(item));
             assertThat(access.check(saved, hold)).isEqualTo(CaseAccess.Access.ENDED);
         }

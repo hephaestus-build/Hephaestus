@@ -1,0 +1,163 @@
+package de.tum.cit.aet.hephaestus.platform.persistence;
+
+import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.column;
+import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.execute;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import ch.qos.logback.classic.Level;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureFixtures;
+import java.nio.charset.StandardCharsets;
+import java.sql.DriverManager;
+import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Stored reviews of whole repositories go with everything that hangs on them. The reviews of items stay. */
+@Tag("database")
+class RepositoryReviewRemovalMigrationTest {
+    @Test
+    void shouldDeleteStoredRepositoryReviewsAndKeepTheReviewsOfItems() throws Exception {
+        String name = "repository_review_" + UUID.randomUUID().toString().replace("-", "");
+        var database = TestDatabaseCleanup.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", "-feat-runtime.xml");
+        execute(owner, seed("seed"));
+        execute(owner, """
+            WITH pin AS (
+                SELECT '[{"slot":"review","kind":"CHAT","model":{"options":{"practiceModelCalls":36,"practiceOutputTokens":48000}}}]'::jsonb AS models
+            )
+            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,about,method)
+            SELECT '00000000-0000-4000-8000-000000974462',974450,974453,974454,'DONE','ITEM','AUTHOR',
+                jsonb_build_object('epoch',1,'modelDigest',review_model_digest(models),'models',models) FROM pin;
+            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,state)
+            SELECT id,workspace_id,974453,item_id,item_kind,item_version,'JUDGED'
+            FROM review WHERE workspace_id=974450 AND kind='ITEM';
+            INSERT INTO review_item_copied_identity(workspace_id,review_id,practice_id,item_id,provider_origin,provider_type,subject)
+            SELECT workspace_id,review_id,practice_id,item_id,'https://github.com','GITHUB','author'
+            FROM review_item WHERE workspace_id=974450 AND item_id=974452;
+            INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,review_id,review_step_id,
+                                        model_kind,started_at,occurred_at,run_id,lease_epoch,call_state,cost_bound_usd)
+            SELECT gen_random_uuid(),j.workspace_id,'REVIEW','REVIEW_JOB',j.id,j.review_id,s.id,
+                   'CHAT',now(),now(),j.run_id,1,'OPEN',0.001
+            FROM review_step s JOIN review_job j ON j.id=s.job_id AND j.workspace_id=s.workspace_id
+            WHERE s.workspace_id=974450;
+            INSERT INTO person_evidence_copy (id,workspace_id,job_id,state,payload)
+            SELECT gen_random_uuid(),workspace_id,id,'READY','{"sandboxId":"old-folder","identities":["old"]}'
+            FROM review_job WHERE workspace_id=974450;
+            INSERT INTO account (id, display_name, status) VALUES (974450, 'Reader', 'ACTIVE');
+            INSERT INTO membership(workspace_id,account_id,role) VALUES(974450,974450,'MEMBER');
+            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,
+                               person_account_id,outcome,summary,explanation,facts,recorded_at)
+            SELECT '00000000-0000-4000-8000-000000974469',workspace_id,id,974453,974454,item_id,item_kind,item_version,
+                   974450,'MET','The purpose is clear','The description gives the reason.','{}',now()
+            FROM review WHERE workspace_id=974450 AND kind='ITEM';
+            UPDATE review SET checks='{"MIGRATION":{}}' WHERE workspace_id=974450 AND kind='ITEM';
+            INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,delivered_at)
+            SELECT gen_random_uuid(),workspace_id,id,974450,'PRACTICE_PAGE','DELIVERED','Helpful note',now()
+            FROM review WHERE workspace_id=974450 AND kind='ITEM';
+            INSERT INTO review_item_copied_identity(workspace_id,review_id,practice_id,item_id,provider_origin,provider_type,subject)
+            SELECT workspace_id,review_id,practice_id,item_id,'https://github.com','GITHUB','former-reader'
+            FROM review_item WHERE workspace_id=974450 AND item_id=974457;
+            INSERT INTO calibration_capture (id, workspace_id, account_id, item_id, item_version, captured_at,
+                                              expires_at, digest, dependencies)
+            SELECT gen_random_uuid(), workspace_id, 974450, id, 'v1', now(), now() + interval '1 day', repeat('a',64),
+                   jsonb_build_object('kind',kind,'identities','[]'::jsonb,'repositories','[]'::jsonb,
+                                      'roles','[]'::jsonb,'writers','[]'::jsonb)
+            FROM item WHERE id IN (974451,974452);
+            INSERT INTO catalog_entry (entry_type, slug, kind, definition, base)
+            SELECT 'PRACTICE',p.slug,p.kind,jsonb_build_object('definition',v.definition),
+                   jsonb_build_object('definition',v.definition)
+            FROM practice p JOIN practice_version v ON p.current_version_id=v.id WHERE p.workspace_id=974450;
+            UPDATE practice p SET catalog_slug=c.slug, catalog_base=c.definition
+            FROM catalog_entry c WHERE p.workspace_id=974450 AND p.slug=c.slug;
+            """);
+
+        // Feedback on a repository review stops the upgrade before its first change.
+        execute(owner, """
+            INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,delivered_at)
+            SELECT '00000000-0000-4000-8000-000000974471',workspace_id,id,974450,'PRACTICE_PAGE','DELIVERED','Note',now()
+            FROM review WHERE workspace_id=974450 AND kind='SCAN'
+            """);
+        try (var logs = new LogCapture(RepositoryPracticeRemovalCounts.class)) {
+            assertThatThrownBy(() -> PostgreSQLTestContainer.migrateDatabase(owner, "prod"))
+                    .hasStackTraceContaining("other data needs them (feedback: 1). It deleted nothing.");
+            assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
+            assertThat(column(owner, "SELECT id FROM databasechangelog WHERE id LIKE '1798604671463-%'"))
+                    .isEmpty();
+            execute(owner, "DELETE FROM feedback WHERE id='00000000-0000-4000-8000-000000974471'");
+
+            PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+
+            assertThat(logs.messagesAtLeast(Level.WARN))
+                    .containsExactly("The upgrade deletes the practices that review only repositories or files: 1."
+                            + " Written by an admin: 0. From the catalog and changed later: 0."
+                            + " From the catalog and unchanged: 1.");
+        }
+        assertThat(column(owner, """
+            SELECT c.subject FROM feedback_copied_identity c JOIN feedback f
+                ON (f.workspace_id,f.id)=(c.workspace_id,c.feedback_id)
+            WHERE f.workspace_id=974450 AND c.only_named
+            """)).containsExactly("former-reader");
+        assertThat(column(owner, """
+            SELECT m.state FROM review_item m JOIN review_item_copied_identity c
+            USING (workspace_id,review_id,practice_id,item_id)
+            WHERE c.workspace_id=974450 AND c.subject='author' AND m.item_id=974452
+            """)).containsExactly("JUDGED");
+        assertThat(column(owner, """
+            SELECT method #>> '{models,0,model,options,practiceOutputTokens}' FROM review_practice
+            WHERE workspace_id=974450 AND NOT jsonb_path_exists(method, '$.models[*].model.options.practiceModelCalls')
+            AND method->>'modelDigest'=review_model_digest(method->'models')
+            """)).containsExactly("48000");
+        assertThat(column(owner, """
+            SELECT call_state FROM llm_usage_event WHERE workspace_id=974450 AND run_id IS NULL
+                AND pricing_state='UNPRICED' AND cost_usd IS NULL AND measurement_verification='UNVERIFIABLE'
+            """)).containsExactly("SETTLED");
+        assertThat(column(owner, """
+            SELECT state FROM person_evidence_copy
+            WHERE workspace_id=974450 AND payload='{"sandboxId":"old-folder"}'::jsonb
+            """)).containsExactly("ERASED");
+        assertThat(column(owner, "SELECT item_id FROM calibration_capture WHERE workspace_id=974450"))
+                .containsExactly("974452");
+        assertThat(column(owner, """
+            SELECT c.slug FROM catalog_entry c
+            JOIN practice p ON p.workspace_id=974450 AND p.catalog_slug=c.slug
+            JOIN practice_version v ON p.current_version_id=v.id
+            WHERE p.catalog_base=c.definition AND c.base=c.definition AND c.definition->'definition'=v.definition
+            """)).containsExactly("explain-why");
+        assertThat(column(owner, "SELECT summary FROM result WHERE workspace_id=974450 AND outcome='MET'"))
+                .containsExactly("The purpose is clear");
+        assertThat(column(owner, "SELECT slug FROM catalog_entry WHERE slug='explain-repository'"))
+                .isEmpty();
+        execute(owner, seed("expect"));
+        var bundled = Objects.requireNonNull(
+                ScmCaptureFixtures.bundledPractices().get("merged-past-unresolved-review-threads"));
+        try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                var statement = connection.prepareStatement("""
+                 INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
+                 VALUES(974470,974450,974453,2,CAST(? AS jsonb))
+                 """)) {
+            statement.setString(1, JsonMapper.builder().build().writeValueAsString(bundled.definition()));
+            assertThat(statement.executeUpdate()).isOne();
+        }
+        assertThatThrownBy(() -> execute(owner, """
+            INSERT INTO review (id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience)
+            VALUES (gen_random_uuid(),974450,974451,'scm.repository','SCAN','v1','REQUEST',now(),'ITEM_REVISION','OPERATIONAL')
+            """)).hasStackTraceContaining("ck_review_kind");
+        assertThatThrownBy(() -> execute(owner, "UPDATE review_batch SET from_at=NULL WHERE workspace_id=974450"))
+                .hasStackTraceContaining("null value in column \"from_at\"");
+    }
+
+    private static String seed(String part) throws Exception {
+        try (var input = Objects.requireNonNull(RepositoryReviewRemovalMigrationTest.class.getResourceAsStream(
+                "/db/cutover-seeds/remove-repository-review." + part + ".sql"))) {
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+}

@@ -1,0 +1,28 @@
+import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
+import { APPLE } from "@/lib/keyboard-shortcuts";
+import { WorkflowEditor } from "./WorkflowEditor";
+
+const meta = preview.meta({
+	component: WorkflowEditor,
+	args: { source: "const count = 1;\nconst total = count;", onLine: fn() },
+});
+export const ReadOnly = meta.story({
+	args: { selection: { line: 2 } },
+	play: async ({ args }) => {
+		await expect(args.onLine).toHaveBeenCalledWith(2);
+	},
+});
+export const Changes = meta.story({ args: { original: "const count = 2;" } });
+export const Edit = meta.story({
+	args: { onEdit: fn() },
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByLabelText("Workflow source"));
+		await userEvent.keyboard("x");
+		await expect(args.onEdit).toHaveBeenCalledWith(expect.stringContaining("x"));
+		await userEvent.keyboard(APPLE ? "{Meta>}z{/Meta}" : "{Control>}z{/Control}");
+		await expect(args.onEdit).toHaveBeenLastCalledWith(args.source);
+		await userEvent.keyboard(APPLE ? "{Meta>}{Shift>}z{/Shift}{/Meta}" : "{Control>}y{/Control}");
+		await expect(args.onEdit).toHaveBeenLastCalledWith(expect.stringContaining("x"));
+	},
+});

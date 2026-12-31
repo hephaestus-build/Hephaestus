@@ -16,17 +16,6 @@ reads:
       need: COMPLETE
     - source: scm.repository.tree
       need: OPTIONAL
-scan:
-  itemKind: scm.file
-  include:
-    - "**/*"
-  exclude: []
-  context:
-    - "**/*"
-  reads:
-    sources:
-      - source: scm.repository.tree
-        need: COMPLETE
 reviewedBy:
   by: HEPHAESTUS
   limits: []
@@ -37,13 +26,7 @@ guidance:
   goingWell: Code lands clean, with comments that explain why
   visualAlt: A comment that says what, sleep for 250 ms, only adds noise above sleep(250). A comment that says why, stay under the rate limit, makes the reason clear.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
-
-## On a change
-Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
-
-## Sources
-For an ITEM, the captured diff bounds the change. For a SCAN, the assigned file and pinned tree establish present state. Shared context is limited to the declared capture.
+Review the selected code at its pinned commit. Judge only what the captured diff introduces or materially changes. Use the declared context to check the change. Before you report a problem, show what the change introduced, made worse or required for this event. Do not claim to have compiled or executed code.
 
 ---
 
@@ -53,10 +36,7 @@ REVIEW FOCUS: selected hand-written code has no established writing residue, and
 Judge the added implementation lines, every one, for code that ships clean and comments that earn their place. Implementation is hand-written source, and markup or templates that implement application behavior. Decide each added surface by its purpose, never by its file extension or by what else the change contains: drawing data, documentation prose and configuration text are not implementation, even as editable text with comments and even beside selected code, so a comment that labels the shapes of a vector drawing is not residue. A senior reviewer scanning the implementation lines should find no residue: no commented-out code, no leftover debug or trace output, no throwaway scaffolding shipped as if final. Any comment that IS present should explain the WHY — intent, a non-obvious constraint, a trade-off, a caveat, a reference — rather than restate the WHAT the next line already says. An interface comment may instead tell callers the contract they rely on — behavior, inputs, results, failures — even though the body below implements it; whether it adds that context, rather than repeating the declaration, decides it. Blemishes, open and illustrative: an added line that is itself plausible source behind a comment marker (a commented-out assignment, call or control statement); a leftover breakpoint; a "TEMP" or "remove before merge" stub; "// increment i" above `i++`; a comment that narrates the editing session rather than the code ("// FIX 2: added the date field", "// changed this to use X", "// moved from Foo"); a comment with no code under it, left where code was meant to follow. Print-style diagnostics belong to `logs-through-the-platform-logger`, even when they are temporary traces. Do not report the same print here as residue. Clean, open and illustrative: a comment that gives a reason ("retry once: upstream drops the first call after idle"); output that is the file's deliberate purpose (a CLI's own stdout, a test's expected output); a logger call through a real logging facility; a sanctioned TODO referencing a tracked issue. Code-shaped text inside a comment is not sufficient evidence of debris: documentation examples, API usage, commands and explanations may legitimately quote executable syntax. Assess the surrounding purpose, and flag an inactive implementation only when the captured context establishes it is leftover rather than an intentional example.
 
 ## Applicability
-This is a gate for a review of a change. It applies when the change adds a hand-written implementation line: source code, or markup and templates that implement application behavior. Record DOES_NOT_APPLY, name the fact, and stop when the change adds no hand-written implementation line: a change that only deletes lines, documentation, drawing data, configuration, or generated or vendored code. Use COULD_NOT_DETERMINE only for the single candidate line that the Judge section names. An unreadable diff is a collection gap, not a result. In a scan, the In a scan section decides.
-
-## In a scan
-Judge every implementation line and comment in this file. Documentation, drawing data, and configuration are not implementation. Apply the same exceptions for tracked notes and deliberate examples. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+This is a gate for a review of a change. It applies when the change adds a hand-written implementation line: source code, or markup and templates that implement application behavior. Record DOES_NOT_APPLY, name the fact, and stop when the change adds no hand-written implementation line: a change that only deletes lines, documentation, drawing data, configuration, or generated or vendored code. Use COULD_NOT_DETERMINE only for the single candidate line that the Judge section names. An unreadable diff is a collection gap, not a result.
 
 ## Sources
 1. The diff: only the lines marked ADDED. Residue is visible in the line itself. Removed and unchanged lines are not graded; code the author commented out and DELETED is a cleanup, never a blemish.

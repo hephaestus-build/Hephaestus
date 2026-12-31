@@ -55,7 +55,7 @@ const noLoginProvider = fact("auth.login-provider", "login-provider capability",
 const notApplicable = fact(
 	"llm.proxy-egress",
 	"hephaestus.llm.egress.allow-loopback",
-	"llm-proxy",
+	"model-connections",
 	{
 		roles: ["SERVER"],
 		status: "NOT_APPLICABLE",

@@ -119,7 +119,7 @@ describe("practice review queue on the overview", () => {
 	});
 });
 
-/** Where each review's job stands, as the server keeps it: the first seven reviews, in line. */
+/** Where each review's job stands, as the server keeps it: the first six reviews, in line. */
 const QUEUE_STATES_IN_LINE: QueueState[] = [
 	"RUNNING",
 	"RUNNING",
@@ -127,7 +127,6 @@ const QUEUE_STATES_IN_LINE: QueueState[] = [
 	"WAITING",
 	"WAITING",
 	"WAITING",
-	"HELD",
 ];
 const QUEUE_STATE_OF = new Map<string, QueueState>(
 	QUEUE_STATES_IN_LINE.map((state, index) => [reviews[index]?.id ?? "", state]),
@@ -151,7 +150,6 @@ function serveQueueAndList() {
 				...busyReviewQueue,
 				waiting: countOf("WAITING"),
 				running: countOf("RUNNING"),
-				heldForBudget: countOf("HELD"),
 			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews", ({ request }) => {
@@ -177,12 +175,6 @@ describe("the queue's figures", () => {
 	it.each([
 		["4 waiting", 4, "4 reviews match your filters.", "Waiting"],
 		["2 running", 2, "2 reviews match your filters.", "Running"],
-		[
-			"Needs a look: 1 on hold for budget",
-			1,
-			"1 review matches your filters.",
-			"On hold for budget",
-		],
 	])("%s opens as many reviews as it counts", async (name, count, total, pill) => {
 		serveQueueAndList();
 		renderRouteAtWithRouter(OVERVIEW);

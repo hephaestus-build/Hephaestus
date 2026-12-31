@@ -121,13 +121,3 @@ hephaestus:
     # GITLAB INTEGRATION (Production)
     # ═══════════════════════════════════════════════════════════════════════════
     # Enabled via GITLAB_ENABLED env var; defaults come from base application.yml.
-
-    # ═══════════════════════════════════════════════════════════════════════════
-    # AGENT SANDBOX & PRACTICE REVIEW (Production)
-    # ═══════════════════════════════════════════════════════════════════════════
-    # Sandbox, the agent job queue (PostgreSQL-backed), git checkout, and LLM proxy are
-    # configured by the Helm chart. Defaults come from base application.yml.
-
-    agent:
-        image:
-            require-digest: true

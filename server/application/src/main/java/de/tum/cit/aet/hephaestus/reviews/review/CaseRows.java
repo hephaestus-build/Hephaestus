@@ -9,10 +9,13 @@ import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.CaptureRow;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Details;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Owner;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +24,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Saved cases with their recorded dependencies as values. The access of a case is decided by {@link CaseAccess}. */
@@ -32,6 +36,7 @@ class CaseRows {
     private final SavedCaseRepository store;
     private final JsonMapper json;
     private final OwnerScope owners;
+    private final Optional<CalibrationCleanup> cleanup;
 
     void insert(Capture c, @Nullable String note) {
         store.insertCapture(
@@ -46,6 +51,31 @@ class CaseRows {
                         c.digest(),
                         json.writeValueAsString(c.dependencies())),
                 text(note));
+    }
+
+    record Material(ItemSnapshot snapshot, Set<SourceKind> sources, JsonNode pin) {}
+
+    void attach(Capture c, Material data) {
+        if (store.attach(c.workspace(), c.account(), c.id(), json.writeValueAsString(data)) != 1)
+            throw CaseHold.unknown();
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public Optional<Material> material(Capture c) {
+        owners.ofJob(c.account());
+        return store.material(c.workspace(), c.account(), c.id()).map(raw -> json.readValue(raw, Material.class));
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public Optional<String> expected(Capture c, Instant at) {
+        owners.ofJob(c.account());
+        return store.expected(c.workspace(), c.account(), c.id(), at);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public Optional<String> currentExpected(Capture c) {
+        owners.ofJob(c.account());
+        return store.currentExpected(c.workspace(), c.account(), c.id());
     }
 
     record Listed(
@@ -74,7 +104,8 @@ class CaseRows {
                         : new SavedCaseDTO.ExpectedAnswerDTO(
                                 ResultOutcome.valueOf(details.expectedOutcome()),
                                 capture.account(),
-                                Objects.requireNonNull(details.expectedAt())));
+                                Objects.requireNonNull(details.expectedAt()),
+                                Objects.requireNonNull(details.expectedAt()).toString()));
     }
 
     private static @Nullable String text(@Nullable String note) {
@@ -152,6 +183,7 @@ class CaseRows {
     /** SET NULL updates these same trials. As for source erasure, take their locks before the capture. */
     boolean delete(long workspace, long owner, UUID capture) {
         store.lockTrials(workspace, owner, capture);
+        cleanup.ifPresent(c -> c.capture(workspace, owner, capture));
         return store.deleteCapture(workspace, owner, capture) == 1;
     }
 

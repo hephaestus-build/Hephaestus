@@ -26,7 +26,7 @@ export const productAreas = [
 		id: "work",
 		name: "Work",
 		task: "Explore contributions and project activity.",
-		example: "overview-WorkspaceActivityPage",
+		example: "WorkPage",
 		link: "Work",
 	},
 	{
@@ -42,6 +42,13 @@ export const productAreas = [
 		task: "Inspect evidence, review results and problems.",
 		example: "admin-practice-reviews-PracticeReviewOverviewPage",
 		link: "Review overview",
+	},
+	{
+		id: "calibration",
+		name: "Workflow tests",
+		task: "Test a workflow version on saved work against the answers you expect.",
+		example: "WorkflowTests",
+		link: "Test cases",
 	},
 	{
 		id: "mentor",

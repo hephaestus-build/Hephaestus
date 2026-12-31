@@ -123,6 +123,6 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
                 repositoryUrl + (provider == IdentityProviderType.GITHUB ? "/pull/900" : "/-/merge_requests/900"));
         var stored = issues.saveAndFlush(earlier);
         return index.upsert(new ItemRegistration(
-                current.workspaceId(), ScmItemEvents.PULL_REQUEST, stored.getId(), current.parentId(), null));
+                current.workspaceId(), ScmItemEvents.PULL_REQUEST, stored.getId(), current.parentId()));
     }
 }

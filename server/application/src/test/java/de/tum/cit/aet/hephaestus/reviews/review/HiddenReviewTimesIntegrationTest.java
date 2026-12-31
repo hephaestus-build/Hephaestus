@@ -93,11 +93,13 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         var createdAt = Map.of(
                 ofBoard.getReviewId(), HIDDEN_AT, later.getReviewId(), LATER_AT, earlier.getReviewId(), EARLIER_AT);
         createdAt.forEach((review, created) -> jdbc.sql(
-                        "UPDATE review SET ordered_at = :ordered, created_at = :created, completed_at = :completed"
-                                + " WHERE id = :id")
+                        "UPDATE review SET ordered_at = :ordered, created_at = :created, completed_at = :completed,"
+                                + " sealed_at = :sealed WHERE id = :id")
                 .param("ordered", Timestamp.from(created.minusSeconds(60)))
                 .param("created", Timestamp.from(created))
                 .param("completed", Timestamp.from(created.plusSeconds(1800)))
+                // Before the time of the stored result, as after the deletion of an earlier one.
+                .param("sealed", Timestamp.from(created.minusSeconds(30)))
                 .param("id", review)
                 .update());
     }
@@ -126,27 +128,46 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(LATER_AT);
     }
 
-    /**
-     * R5 and R6: the detail of a hidden review, and the times of its jobs, carry UTC days. The job is on its second
-     * attempt, so it no longer has the first start, and the review still names it.
-     */
+    /** Retention and an erasure delete results, but the review keeps when it recorded its first one. */
     @Test
-    void shouldShowAHiddenReviewsDetailAndJobTimesAsUtcDays() {
-        var job = data.job(ofBoard, HIDDEN_AT);
-        jdbc.sql("UPDATE review_job SET started_at = :started, completed_at = :completed WHERE id = :id")
-                .param("started", Timestamp.from(HIDDEN_AT.plusSeconds(90)))
-                .param("completed", Timestamp.from(HIDDEN_AT.plusSeconds(900)))
-                .param("id", job)
-                .update();
-        var path = "/practices/reviews/" + ofBoard.getReviewId();
+    void shouldKeepWhenAReviewRecordedItsFirstResultWhenItsResultsAreDeleted() {
+        var sealed = sealedAt(later);
+        assertThat(sealed).isBefore(later.getRecordedAt());
+        assertThat(time(row(body("/practices/reviews?size=100"), later.getReviewId()), "sealedAt"))
+                .as("an earlier result is gone")
+                .isEqualTo(sealed);
 
-        var hidden = body(path);
+        assertThat(jdbc.sql("DELETE FROM result WHERE workspace_id = :ws AND id = :id")
+                        .param("ws", ws)
+                        .param("id", later.getId())
+                        .update())
+                .isOne();
+
+        assertThat(time(row(body("/practices/reviews?size=100"), later.getReviewId()), "sealedAt"))
+                .as("the last result is gone")
+                .isEqualTo(sealed);
+    }
+
+    /** R5 and R6: the detail of a hidden review carries UTC days, also for the start of its first run. */
+    @Test
+    void shouldShowAHiddenReviewsDetailTimesAsUtcDays() {
+        for (var review : List.of(ofBoard, later))
+            jdbc.sql(
+                            "UPDATE review SET checks = checks || jsonb_build_object('startedAt', CAST(:started AS timestamptz))"
+                                    + " WHERE id = :id")
+                    .param("started", Timestamp.from(HIDDEN_AT.plusSeconds(90)))
+                    .param("id", review.getReviewId())
+                    .update();
+
+        var hidden = body("/practices/reviews/" + ofBoard.getReviewId());
         assertThat(hidden.get("contentState").asString()).isEqualTo("HIDDEN");
-        for (var field : List.of("createdAt", "orderedAt", "completedAt"))
+        for (var field : List.of("createdAt", "orderedAt", "firstStartedAt", "completedAt"))
             assertThat(time(hidden, field)).as(field).isEqualTo(DAY);
-        var hiddenJob = hidden.path("runtime").path("jobs").get(0);
-        for (var field : List.of("availableAt", "startedAt", "completedAt"))
-            assertThat(time(hiddenJob, field)).as(field).isEqualTo(DAY);
+        assertThat(body("/practices/reviews/" + later.getReviewId())
+                        .get("firstStartedAt")
+                        .isNull())
+                .as("a personal review")
+                .isTrue();
     }
 
     /** R7 and R8: the MCP review tools serialize the days that the routes show. */
@@ -176,7 +197,6 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         assertThat(time(got, "createdAt")).isEqualTo(DAY);
         assertThat(time(got, "completedAt")).isEqualTo(DAY);
         assertThat(got.path("practices")).isEmpty();
-        assertThat(got.path("linkedIssueNotes")).isEmpty();
     }
 
     @ParameterizedTest
@@ -312,7 +332,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * R11 and R12: a hidden review's job counts in waiting, but takes no place in the head and no part in the oldest
+     * R11 and R12: a hidden review's run counts in waiting, but takes no place in the head and no part in the oldest
      * wait, because its place among exact waits would bound its own.
      */
     @Test
@@ -320,8 +340,8 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         var queued = data.queuedReviewOfOnePerson(board(), developer);
         new BoardReviewRows(jdbc).asBoardReview(queued.getId());
         var twin = data.queuedReviewOfOnePerson(scm, developer);
-        waitSince(queued.getId(), HIDDEN_AT);
-        waitSince(twin.getId(), LATER_AT);
+        data.waitingRun(queued, HIDDEN_AT);
+        data.waitingRun(twin, LATER_AT);
 
         var outside = body("/practices/reviews/queue");
         assertThat(headReviews(outside)).contains(twin.getId()).doesNotContain(queued.getId());
@@ -338,7 +358,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     void shouldReportAStallOfOnlyHiddenReviewsWithCountsAndNoDetail() {
         var queued = data.queuedReviewOfOnePerson(board(), developer);
         new BoardReviewRows(jdbc).asBoardReview(queued.getId());
-        waitSince(queued.getId(), Instant.now().minus(3, ChronoUnit.HOURS));
+        data.waitingRun(queued, Instant.now().minus(3, ChronoUnit.HOURS));
         asTheAdministrator();
 
         var outside = call("get_review_health", Map.of());
@@ -354,15 +374,6 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                 .filter(problem -> problem.get("code").asString().equals("QUEUE_STALLED"))
                 .findFirst()
                 .orElseThrow();
-    }
-
-    private void waitSince(UUID review, Instant at) {
-        jdbc.sql("UPDATE agent_run SET available_at = :at WHERE id IN (SELECT run_id FROM review_job WHERE"
-                        + " workspace_id = :ws AND review_id = :review)")
-                .param("at", Timestamp.from(at))
-                .param("ws", ws)
-                .param("review", review)
-                .update();
     }
 
     private UUID batch(Result result) {
@@ -383,13 +394,13 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    private @Nullable Instant sealedAt(Result result) {
+    /** When the review recorded its first result. */
+    private Instant sealedAt(Result result) {
         return jdbc.sql("SELECT sealed_at FROM review WHERE id = :id")
                 .param("id", result.getReviewId())
                 .query(OffsetDateTime.class)
-                .optional()
-                .map(OffsetDateTime::toInstant)
-                .orElse(null);
+                .single()
+                .toInstant();
     }
 
     /** The developer's scenario on a new board of the workspace. */

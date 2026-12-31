@@ -61,11 +61,6 @@ public class IssueItemDescriptor implements ItemDescriptor, ItemDescriptor.Repos
     }
 
     @Override
-    public Set<ItemKind> memberKinds() {
-        return Set.of();
-    }
-
-    @Override
     public Set<Feature> repositoryFeatures() {
         return Set.of(Feature.ISSUES);
     }
@@ -91,7 +86,6 @@ public class IssueItemDescriptor implements ItemDescriptor, ItemDescriptor.Repos
                         "State",
                         List.of(new ReviewStateValue("OPEN", "Open"), new ReviewStateValue("CLOSED", "Closed")),
                         Set.of("OPEN", "CLOSED"))),
-                Set.of(),
                 Set.of(),
                 Set.of());
     }

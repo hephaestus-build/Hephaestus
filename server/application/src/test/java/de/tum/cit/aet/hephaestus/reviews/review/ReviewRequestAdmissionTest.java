@@ -97,7 +97,7 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
     @Test
     void shouldLeaveTheModelAndBudgetDecisionForATrialToItsPinnedVersion() {
         var request = trial(UUID.randomUUID());
-        when(budget.canRequest(1, ReviewKind.TRIAL, null)).thenReturn(false);
+        when(budget.canRequest(1)).thenReturn(false);
 
         assertThat(admission.admit(request, WorkspacePortFixtures.reviewWorkspace(workspace)))
                 .isInstanceOfSatisfying(

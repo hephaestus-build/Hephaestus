@@ -23,11 +23,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHUserCo
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.dto.GitHubMilestoneDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.MergeStateStatus;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.ArrayList;

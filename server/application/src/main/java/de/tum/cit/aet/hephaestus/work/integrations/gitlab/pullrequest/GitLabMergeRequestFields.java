@@ -80,13 +80,14 @@ final class GitLabMergeRequestFields {
         return GitLabHeadPipeline.NOT_CAPTURED;
     }
 
-    private static @Nullable HeadPipelineDetails jobs(Map<?, ?> pipeline, String sha) {
+    /** One page of jobs. It is complete only if it is the last page and each of its jobs is readable. */
+    static @Nullable HeadPipelineDetails jobs(Map<?, ?> pipeline, String sha) {
         if (!(pipeline.get("path") instanceof String path)
                 || path.length() > 512
                 || !path.matches("/[a-zA-Z0-9._/-]+/-/pipelines/[1-9][0-9]*")
                 || !(pipeline.get("jobs") instanceof Map<?, ?> jobs)
                 || !(jobs.get("nodes") instanceof List<?> rows)
-                || rows.size() > 20) return null;
+                || rows.size() > 100) return null;
         String prefix = path.substring(0, path.lastIndexOf("/pipelines/")) + "/jobs/";
         var values = new ArrayList<HeadPipelineDetails.Job>();
         boolean complete =

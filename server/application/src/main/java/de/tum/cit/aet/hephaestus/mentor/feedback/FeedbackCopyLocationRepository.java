@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -32,10 +33,10 @@ interface FeedbackCopyLocationRepository extends Repository<FeedbackCopyLocation
         boolean getSettledAnswer();
 
         @Nullable
-        UUID getTurn();
+        String getSlackReply();
 
         @Nullable
-        Instant getClaimedAt();
+        String getEarlier();
     }
 
     @Query(value = """
@@ -44,8 +45,8 @@ interface FeedbackCopyLocationRepository extends Repository<FeedbackCopyLocation
               THEN COALESCE(NULLIF(btrim(cp.edited_url), ''), NULLIF(btrim(cp.edited_ref), '')) END) AS locator,
           (c.kind = 'CHAT_TURN' AND coalesce(cp.readback,c.chat_readback) IS DISTINCT FROM 'ABSENT'
             AND (coalesce(cp.posted_at,c.chat_posted_at) IS NOT NULL OR coalesce(cp.last_error,c.chat_last_error) IS NOT NULL)
-            AND c.conversation_turn_id IS NOT NULL AND coalesce(cp.write_started_at,c.chat_write_started_at) IS NOT NULL) AS "settledAnswer",
-          c.conversation_turn_id AS turn, coalesce(cp.write_started_at,c.chat_write_started_at) AS "claimedAt", c.feedback_id AS "feedbackId",
+            AND (c.conversation_turn_id IS NOT NULL OR c.chat_locator IS NOT NULL) AND coalesce(cp.write_started_at,c.chat_write_started_at) IS NOT NULL) AS "settledAnswer",
+          c.chat_locator AS "slackReply", c.chat_earlier AS earlier, c.feedback_id AS "feedbackId",
           (coalesce(cp.write_started_at,c.chat_write_started_at) IS NOT NULL AND coalesce(cp.posted_at,c.chat_posted_at) IS NULL AND coalesce(cp.readback,c.chat_readback) IS DISTINCT FROM 'ABSENT') AS uncertain
         FROM feedback_copy c LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id WHERE c.workspace_id = :workspaceId AND c.id = ANY(CAST(:ids AS uuid[])) ORDER BY c.id
         """, nativeQuery = true)
@@ -70,6 +71,18 @@ interface FeedbackCopyLocationRepository extends Repository<FeedbackCopyLocation
             @Param("ids") UUID[] ids,
             @Param("locators") String[] locators,
             @Param("recordedAt") Instant recordedAt);
+
+    @Modifying
+    @Query(value = """
+        INSERT INTO feedback_copy_location(workspace_id, copy_id, person_account_id, locator)
+        VALUES (:workspaceId, :question, :account, :locator)
+        ON CONFLICT (workspace_id, copy_id, locator) WHERE recorded_at IS NULL DO NOTHING
+        """, nativeQuery = true)
+    void keepSlackAnswer(
+            @Param("workspaceId") long workspaceId,
+            @Param("account") long account,
+            @Param("question") UUID question,
+            @Param("locator") String locator);
 
     /** Deletes the places of a workspace that were recorded by {@code cutoff}, and returns how many. */
     @Transactional

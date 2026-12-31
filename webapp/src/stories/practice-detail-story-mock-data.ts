@@ -101,6 +101,7 @@ function cited(
 ): EvidenceCitation {
 	return {
 		sourcePath: null,
+		hidden: null,
 		path: null,
 		side: null,
 		commit: null,
@@ -188,8 +189,6 @@ function recorded(
 		problems: [],
 		example: null,
 		facts: null,
-		endedAt: null,
-		endReason: null,
 		feedback: [],
 		...fields,
 	};

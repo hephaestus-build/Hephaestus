@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
+import de.tum.cit.aet.hephaestus.reviews.model.EvidenceUse;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -14,6 +16,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -24,23 +27,17 @@ class NotReadLinesTest extends BaseUnitTest {
     private static final JsonMapper JSON = JsonMapper.shared();
 
     private final ReviewPracticeRepository practices = mock(ReviewPracticeRepository.class);
-    private final ProblemRepository problems = mock(ProblemRepository.class);
-    private final NotReadLines lines = new NotReadLines(practices, problems);
+    private final EvidenceRepository evidence = mock(EvidenceRepository.class);
+    private final NotReadLines lines = new NotReadLines(practices, evidence);
 
     @Test
     void shouldNameWhatTheCaptureLeftOutOfTheWorkAndOfTheSourcesThatAResultOrItsProblemsName() {
-        var cites = result(1, """
-                {"citations": [{"sourceKind": "design.work.elements"}]}""");
-        var consults = result(2, """
-                {"citations": [], "search": {"consulted": ["scm.pull-request.comments"]}}""");
-        var problemCites = result(3, """
-                {"citations": [{"sourceKind": "scm.pull-request.core"}]}""");
-        var restsOnNeither = result(4, """
-                {"citations": [{"sourceKind": "scm.pull-request.core"}]}""");
-        var olderRelease = result(5, """
-                {"citations": [{"sourceKind": "design.work.elements"}]}""");
-        var namesNoSource = result(6, """
-                {"citations": []}""");
+        var cites = result(1);
+        var consults = result(2, "scm.pull-request.comments");
+        var problemCites = result(3, "scm.pull-request.core");
+        var restsOnNeither = result(4, "scm.pull-request.core");
+        var olderRelease = result(5, "design.work.elements");
+        var namesNoSource = result(6);
         String leftOut = """
                 {"leftOut": {"design.work.elements": ["IMAGE"], "scm.pull-request.comments": ["DISCUSSION_NOT_READ_WHOLE"]}}""";
         when(practices.sourceCaptures(eq(WORKSPACE), any(), any()))
@@ -54,9 +51,11 @@ class NotReadLinesTest extends BaseUnitTest {
                                 {"ownSources": ["scm.pull-request.comments", "scm.pull-request.core"],
                                  "leftOut": {"scm.pull-request.comments": ["NOTE_NOT_STORED"],
                                              "scm.linked-work-items": ["LINKED_WORK_NOT_PROVEN_COMPLETE"]}}""")));
-        when(problems.findCitations(eq(WORKSPACE), any()))
-                .thenReturn(List.of(new ProblemRepository.Citations(problemCites.getId(), JSON.readTree("""
-                        [{"sourceKind": "design.work.elements"}]"""))));
+        when(evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(eq(WORKSPACE), any()))
+                .thenReturn(List.of(
+                        quote(cites, null, "design.work.elements"),
+                        quote(problemCites, UUID.randomUUID(), "design.work.elements"),
+                        quote(restsOnNeither, null, "scm.pull-request.core")));
 
         assertThat(lines.of(
                         WORKSPACE, List.of(cites, consults, problemCites, restsOnNeither, olderRelease, namesNoSource)))
@@ -67,14 +66,26 @@ class NotReadLinesTest extends BaseUnitTest {
                         namesNoSource.getId(), "Some messages were not read."));
     }
 
-    private static Result result(long practice, String evidence) {
+    private static Result result(long practice, String... sourceKinds) {
         return Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(WORKSPACE)
                 .reviewId(REVIEW)
                 .practiceId(practice)
                 .itemId(ITEM)
-                .evidence(JSON.readTree(evidence))
+                .recordedSourceKinds(sourceKinds)
+                .build();
+    }
+
+    /** A quote whose text ended: it still names its source. */
+    private static Evidence quote(Result result, @Nullable UUID problem, String source) {
+        return Evidence.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(WORKSPACE)
+                .resultId(result.getId())
+                .problemId(problem)
+                .use(EvidenceUse.CLAIM)
+                .source(source)
                 .build();
     }
 

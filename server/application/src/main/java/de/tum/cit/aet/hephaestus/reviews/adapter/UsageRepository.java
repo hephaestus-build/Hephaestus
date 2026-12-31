@@ -14,7 +14,7 @@ interface UsageRepository extends Repository<Review, UUID> {
     @WorkspaceAgnostic("Instance totals over every workspace for the public usage page")
     @NativeQuery("""
             SELECT count(DISTINCT res.workspace_id) AS workspaces,
-                   count(DISTINCT res.person_account_id) AS people,
+                   count(DISTINCT res.about_account_id) AS people,
                    count(DISTINCT res.item_id) AS work
             FROM result res
             JOIN review v ON v.id = res.review_id AND v.workspace_id = res.workspace_id
