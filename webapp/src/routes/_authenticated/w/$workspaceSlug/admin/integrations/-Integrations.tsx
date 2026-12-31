@@ -287,6 +287,18 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 								search={search}
 								header={header}
 								draft={levelDraft}
+								onConnected={(id) => {
+									// An answer that comes after the admin left the level opens nothing.
+									void setSearch(
+										(previous) => {
+											const detail: unknown = previous.detail;
+											return Array.isArray(detail) && detail.includes(`add:${entry.id}`)
+												? { ...previous, detail: [`connection:${id}`] }
+												: previous;
+										},
+										{ replace: true },
+									);
+								}}
 							/>
 						);
 					}
