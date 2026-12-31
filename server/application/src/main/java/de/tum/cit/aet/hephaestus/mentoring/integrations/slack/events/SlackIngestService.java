@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
@@ -289,8 +290,8 @@ public class SlackIngestService {
     }
 
     /**
-     * An erasure recovery manifest lists each edit and deletion after its recovery point, by the stored row: a restore
-     * brings back the old words. Logged only after commit, by ids alone.
+     * An erasure recovery manifest lists each edit and deletion after its recovery point, by the stored row and its place
+     * in Slack: a restore brings back the old words. Logged only after commit, by ids alone.
      *
      * @param looks one fact for each of them, with what else it names
      */
@@ -299,7 +300,19 @@ public class SlackIngestService {
         channelErasure.invalidateMessage(workspaceId, message.teamId(), message.channelId(), message.ts());
         for (var look : looks) {
             Map<String, Object> refs = new HashMap<>(look);
-            refs.putAll(Map.of("workspaceId", workspaceId, "messageId", message.id(), "change", change));
+            refs.putAll(Map.of(
+                    "workspaceId",
+                    workspaceId,
+                    "messageId",
+                    message.id(),
+                    "change",
+                    change,
+                    "slackTeamId",
+                    new NativeId(message.teamId()),
+                    "channelId",
+                    new NativeId(message.channelId()),
+                    "message",
+                    new NativeId(message.ts())));
             journal.record(PrivacyJournalKind.SLACK_MESSAGE_CHANGED, Map.copyOf(refs));
         }
         TransactionCallbacks.afterCommit(() -> log.atInfo()

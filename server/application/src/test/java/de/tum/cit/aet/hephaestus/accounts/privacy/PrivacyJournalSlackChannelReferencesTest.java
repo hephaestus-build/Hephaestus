@@ -42,7 +42,7 @@ class PrivacyJournalSlackChannelReferencesTest extends BaseUnitTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    /** A stored message has an ID, and a message that only a session holds has its place in Slack. */
+    /** A stored message has an ID and its place in Slack. A message that only a session holds has no ID. */
     @Test
     void shouldNameAChangedMessageByItsIdOrByItsWholePlace() {
         var kind = PrivacyJournalKind.SLACK_MESSAGE_CHANGED;
@@ -85,6 +85,15 @@ class PrivacyJournalSlackChannelReferencesTest extends BaseUnitTest {
         both.put("messageId", 5L);
         assertThatThrownBy(() -> PrivacyJournalReferences.validate(kind, both))
                 .isInstanceOf(IllegalArgumentException.class);
+        both.remove("through");
+        assertThatCode(() -> PrivacyJournalReferences.validate(kind, both)).doesNotThrowAnyException();
+        for (String missing : List.of("slackTeamId", "channelId", "message")) {
+            var part = new HashMap<>(both);
+            part.remove(missing);
+            assertThatThrownBy(() -> PrivacyJournalReferences.validate(kind, part))
+                    .as(missing)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
         for (String missing : placed.keySet()) {
             var part = new HashMap<>(placed);
             part.remove(missing);

@@ -1056,7 +1056,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(told).containsExactly("uncopy 2026-01-02T00:00:00Z [\"987654322\"]");
     }
 
-    /** The retention removed the thread, and the answers that repeat it stay. Then the author deletes a reply in Slack. */
+    /**
+     * The retention removed the thread, and the answers that repeat it stay. Then the author deletes a reply in Slack. The
+     * restored backup is older than the retention, so it has the words again, under the first ID of the message.
+     */
     @Test
     void shouldEndWhatLookedAtAThreadThatTheRetentionRemovedAndEndItAgainAfterARestore() throws Exception {
         long ws = workspace.getId();
@@ -1070,7 +1073,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         + " consent_announced_at, created_at)"
                         + " VALUES (?, 'T-restore', 'C-restore', 'ACTIVE', '2023-11-01T00:00:00Z', '2023-11-01T00:00:00Z')",
                 ws);
-        slackMessage(root, "Words of the first message");
+        long first = slackMessage(root, "Words of the first message");
         long stored = slackMessage(reply, "Words of a reply");
         jdbc.update("UPDATE slack.message SET slack_thread_ts = ? WHERE id = ?", root, stored);
         new SlackThreadTestSupport(jdbc).seedThread(ws, "C-restore", root, reply, 2, "{}");
@@ -1080,6 +1083,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .itemId();
         var told = tellTheOwnersSession();
 
+        var backup = Backup.of(jdbc, ws);
         beans.getBean(SlackRetentionPurger.class).purgeWorkspaceBefore(ws, Instant.parse("2024-01-01T00:00:00Z"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM slack.message WHERE workspace_id = ?", Long.class, ws))
                 .isZero();
@@ -1095,6 +1099,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         + " WHERE kind = 'SLACK_MESSAGE_CHANGED' AND refs ->> 'itemId' = ?",
                 Long.toString(item));
 
+        backup.restore();
+        assertThat(slackText(stored)).isEqualTo("Words of a reply");
         told.clear();
         recover("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
@@ -1104,6 +1110,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         ((Timestamp) Objects.requireNonNull(fact.get("recorded_at"))).toInstant(),
                         fact.get("refs")));
         assertThat(told).containsExactly(end);
+        assertThat(slackText(stored)).isNull();
+        assertThat(slackText(first)).isEqualTo("Words of the first message");
     }
 
     /** What the session of the owner is told, in order. */

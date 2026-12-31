@@ -128,28 +128,6 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         assertThat(receive(reply)).isEqualTo(channelDeletion("1780000000.000100"));
     }
 
-    /** Slack sends the deletion of a message with replies as a change of the message. */
-    @Test
-    void shouldTakeTheChangeToADeletedMessageWithRepliesAsItsDeletion() {
-        when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
-        when(channels.findConsentAnnouncedAt(42L, "T1", "C1")).thenReturn(Optional.of(Instant.EPOCH));
-        var event = MAPPER.createObjectNode()
-                .put("type", "message")
-                .put("subtype", "message_changed")
-                .put("channel", "C1")
-                .put("channel_type", "channel")
-                .put("event_ts", "1790000001.000100");
-        event.putObject("message")
-                .put("subtype", "tombstone")
-                .put("text", "This message was deleted.")
-                .put("user", "USLACKBOT")
-                .put("ts", "1790000000.000100")
-                .put("thread_ts", "1790000000.000100");
-        event.set("previous_message", previousMessage());
-
-        assertThat(receive(event)).isEqualTo(channelDeletion("1790000000.000100"));
-    }
-
     private static Answer.Later channelDeletion(String thread) {
         return new Answer.Later(MAPPER.writeValueAsString(MAPPER.readTree("""
             {"team_id":"T1","event":{"type":"message","subtype":"message_deleted",

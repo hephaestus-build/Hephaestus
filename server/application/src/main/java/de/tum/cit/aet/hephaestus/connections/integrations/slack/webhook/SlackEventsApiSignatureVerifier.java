@@ -128,12 +128,20 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
                 "event_ts",
                 "user",
                 "bot_id");
-        switch (event.path("subtype").asString("")) {
+        // Slack keeps the place of a deleted message that has replies, and sends its deletion as a change. From here on
+        // both are one deletion, so each reader and a suspended workspace take them alike.
+        boolean emptied = "message_changed".equals(event.path("subtype").asString(""))
+                && "tombstone".equals(event.path("message").path("subtype").asString(""));
+        if (emptied) delivery.put("subtype", "message_deleted");
+        switch (delivery.path("subtype").asString("")) {
             case "message_deleted" -> {
-                scalars(event, delivery, "deleted_ts");
+                if (emptied)
+                    delivery.put("deleted_ts", event.path("message").path("ts").asString(""));
+                else scalars(event, delivery, "deleted_ts");
                 var previous = event.path("previous_message");
                 var old = delivery.putObject("previous_message");
                 scalars(previous, old, "ts", "channel", "thread_ts", "user", "bot_id");
+                if (emptied && !old.has("thread_ts")) scalars(event.path("message"), old, "thread_ts");
                 // Admission matches deletions of the app's own answers before it acknowledges Slack.
                 if (previous.has("metadata")
                         && event.path("channel").asString("").startsWith("D")) {

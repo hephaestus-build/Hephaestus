@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -205,9 +206,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
                     .doesNotContain("New words");
             assertThat(journal.facts())
                     .as("only the edit that replaced words")
-                    .containsExactly(new Fact(
-                            PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
-                            Map.of("workspaceId", 7L, "messageId", 42L, "change", MessageChange.EDITED)));
+                    .containsExactly(
+                            new Fact(PrivacyJournalKind.SLACK_MESSAGE_CHANGED, stored("100.1", MessageChange.EDITED)));
         } finally {
             logger.detachAppender(appender);
         }
@@ -406,9 +406,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
         assertThat(events).containsExactly(new SourceErased(7, SlackDependencies.message(7, "T1", "C1", "100.1")));
         assertThat(journal.facts())
-                .containsExactly(new Fact(
-                        PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
-                        Map.of("workspaceId", 7L, "messageId", 42L, "change", MessageChange.DELETED)));
+                .containsExactly(
+                        new Fact(PrivacyJournalKind.SLACK_MESSAGE_CHANGED, stored("100.1", MessageChange.DELETED)));
     }
 
     @Test
@@ -429,19 +428,9 @@ class SlackIngestServiceTest extends BaseUnitTest {
         assertThat(journal.facts())
                 .containsExactly(new Fact(
                         PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
-                        Map.of(
-                                "workspaceId",
-                                7L,
-                                "messageId",
-                                42L,
-                                "change",
-                                MessageChange.DELETED,
-                                "itemId",
-                                900L,
-                                "postedAt",
-                                postedAt,
-                                "copiesErasedThrough",
-                                through)));
+                        with(
+                                stored("100.100000", MessageChange.DELETED),
+                                Map.of("itemId", 900L, "postedAt", postedAt, "copiesErasedThrough", through))));
     }
 
     /** The retention removed the thread once, and a later reply made a new one in its place. */
@@ -560,5 +549,28 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
         // Idempotent retry: the message already existed (0 inserted) → no double thread bookkeeping.
         verify(threadRepository, never()).upsertOnMessage(anyLong(), any(), any(), any(), any(), any());
+    }
+
+    /** A fact names a stored message by its ID and its place: an older backup has the message under another ID. */
+    private static Map<String, Object> stored(String ts, MessageChange change) {
+        return Map.of(
+                "workspaceId",
+                7L,
+                "messageId",
+                42L,
+                "change",
+                change,
+                "slackTeamId",
+                new NativeId("T1"),
+                "channelId",
+                new NativeId("C1"),
+                "message",
+                new NativeId(ts));
+    }
+
+    private static Map<String, Object> with(Map<String, Object> refs, Map<String, Object> more) {
+        var all = new HashMap<>(refs);
+        all.putAll(more);
+        return all;
     }
 }

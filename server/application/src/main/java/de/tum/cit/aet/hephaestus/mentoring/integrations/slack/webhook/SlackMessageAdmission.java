@@ -205,8 +205,8 @@ class SlackMessageAdmission implements EventAdmission {
     private Answer channelMessage(long workspaceId, String team, JsonNode event) {
         String channelId = event.path("channel").asString("");
         if (!ID.matcher(channelId).matches()) return new Answer.StoreNothing();
-        if (SlackChannelEvents.isDeletion(event)) {
-            var previous = SlackChannelEvents.isEdit(event) ? event.path("message") : event.path("previous_message");
+        if ("message_deleted".equals(event.path("subtype").asString(""))) {
+            var previous = event.path("previous_message");
             String deleted = event.has("deleted_ts") ? text(event, "deleted_ts") : text(previous, "ts");
             if (deleted == null
                     || !TIMESTAMP.matcher(deleted).matches()

@@ -90,7 +90,7 @@ public class SlackThreadRemoval {
         return ended;
     }
 
-    /** Slack names a thread with three texts, and an item keeps one number. It holds no words, person or time. */
+    /** Slack names a thread with three texts, and an item keeps one number. It holds no words and no person. */
     static long place(String teamId, String channelId, String threadTs) {
         String digest = CanonicalDigest.sha256Hex(teamId + "/" + channelId + "/" + threadTs);
         return Long.parseUnsignedLong(digest.substring(0, 16), 16) >>> 1;
