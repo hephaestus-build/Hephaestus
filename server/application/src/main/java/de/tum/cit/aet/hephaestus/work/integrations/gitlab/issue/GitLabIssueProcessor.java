@@ -182,14 +182,17 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
 
     private Claim claim(ProcessingContext context, int iid, long nativeId) {
         long projectId = context.project().getId();
-        var existing = locked(projectId, iid, nativeId);
+        var existing = locked(context, iid, nativeId);
         if (existing.isPresent()) return new Claim(existing, false);
         boolean created = issueRepository.insertIfAbsent(context.providerId(), nativeId, projectId, iid) == 1;
-        return new Claim(locked(projectId, iid, nativeId), created);
+        return new Claim(locked(context, iid, nativeId), created);
     }
 
-    private Optional<GitLabIssue> locked(long projectId, int iid, long nativeId) {
-        return issueRepository.lock(projectId, iid).or(() -> issueRepository.lockHidden(projectId, iid, nativeId));
+    private Optional<GitLabIssue> locked(ProcessingContext context, int iid, long nativeId) {
+        long projectId = context.project().getId();
+        return issueRepository
+                .lock(projectId, iid)
+                .or(() -> issueRepository.lockHidden(projectId, iid, context.providerId(), nativeId));
     }
     /** Hides the former public copy of the issue. A sync also applies this change if GitLab missed the webhook. */
     @Transactional

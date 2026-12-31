@@ -297,15 +297,17 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     private record Claim(@Nullable MergeRequest row, boolean created) {}
 
     private Claim claim(Project project, int iid, long nativeId) {
-        var existing = locked(project.getId(), iid, nativeId);
+        var existing = locked(project, iid, nativeId);
         if (existing.isPresent()) return new Claim(existing.get(), false);
         boolean created = mergeRequests.insertIfAbsent(project.getProviderId(), nativeId, project.getId(), iid) == 1;
-        return new Claim(locked(project.getId(), iid, nativeId).orElse(null), created);
+        return new Claim(locked(project, iid, nativeId).orElse(null), created);
     }
 
     /** The row that has the number now. If none has it, the deleted row of this merge request. */
-    private Optional<MergeRequest> locked(long projectId, int iid, long nativeId) {
-        return mergeRequests.lock(projectId, iid).or(() -> mergeRequests.lockHidden(projectId, iid, nativeId));
+    private Optional<MergeRequest> locked(Project project, int iid, long nativeId) {
+        return mergeRequests
+                .lock(project.getId(), iid)
+                .or(() -> mergeRequests.lockHidden(project.getId(), iid, project.getProviderId(), nativeId));
     }
 
     private MergeRequest store(MergeRequest mergeRequest) {

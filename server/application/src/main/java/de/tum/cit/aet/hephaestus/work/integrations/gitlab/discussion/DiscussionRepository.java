@@ -18,9 +18,11 @@ public interface DiscussionRepository extends JpaRepository<Discussion, Long> {
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query("""
             SELECT d FROM Discussion d
-            WHERE d.nativeId = :nativeId AND (d.mergeRequest.id = :workId OR d.issue.id = :workId)
+            WHERE d.providerId = :providerId AND d.nativeId = :nativeId
+                AND (d.mergeRequest.id = :workId OR d.issue.id = :workId)
             """)
-    Optional<Discussion> find(@Param("workId") long workId, @Param("nativeId") String nativeId);
+    Optional<Discussion> find(
+            @Param("providerId") long providerId, @Param("workId") long workId, @Param("nativeId") String nativeId);
 
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
@@ -65,7 +67,8 @@ public interface DiscussionRepository extends JpaRepository<Discussion, Long> {
     /** The state of the named discussions on the workspace's merge requests. */
     @Query(value = """
             SELECT d.native_id AS "nativeId", d.resolved AS "resolved" FROM item i
-            JOIN gitlab.discussion d ON d.merge_request_id = i.source_id
+            JOIN gitlab.merge_request m ON m.id = i.source_id
+            JOIN gitlab.discussion d ON d.merge_request_id = m.id AND d.provider_id = m.provider_id
             WHERE i.workspace_id = :workspaceId AND i.id IN (:itemIds) AND i.kind = 'scm.pull_request'
                 AND d.native_id IN (:nativeIds) AND d.resolved IS NOT NULL
             """, nativeQuery = true)

@@ -91,10 +91,16 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query(
-            "SELECT i FROM GitLabIssue i WHERE i.project.id = :projectId AND i.iid = :iid AND i.nativeId = :nativeId AND i.deletedAt IS NOT NULL")
+    @Query("""
+            SELECT i FROM GitLabIssue i
+            WHERE i.project.id = :projectId AND i.iid = :iid AND i.providerId = :providerId
+                AND i.nativeId = :nativeId AND i.deletedAt IS NOT NULL
+            """)
     Optional<GitLabIssue> lockHidden(
-            @Param("projectId") long projectId, @Param("iid") int iid, @Param("nativeId") long nativeId);
+            @Param("projectId") long projectId,
+            @Param("iid") int iid,
+            @Param("providerId") long providerId,
+            @Param("nativeId") long nativeId);
 
     /** Two reads can both find an empty number. Only the insert that took it reports a creation. */
     @Modifying
@@ -156,13 +162,15 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT i FROM GitLabIssue i
-            WHERE i.project.id = :projectId AND i.nativeId IN :nativeIds AND i.deletedAt <= :before AND i.confidential = FALSE
+            WHERE i.project.id = :projectId AND i.providerId = :providerId
+                AND i.nativeId IN :nativeIds AND i.deletedAt <= :before AND i.confidential = FALSE
                 AND NOT EXISTS (SELECT 1 FROM GitLabIssue owner
                     WHERE owner.project.id = :projectId AND owner.iid = i.iid AND owner.deletedAt IS NULL)
             ORDER BY i.id
             """)
     List<GitLabIssue> lockHiddenBefore(
             @Param("projectId") long projectId,
+            @Param("providerId") long providerId,
             @Param("nativeIds") Collection<Long> nativeIds,
             @Param("before") Instant before);
 

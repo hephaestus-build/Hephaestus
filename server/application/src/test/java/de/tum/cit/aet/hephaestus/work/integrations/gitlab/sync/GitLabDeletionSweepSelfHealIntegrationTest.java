@@ -98,12 +98,12 @@ class GitLabDeletionSweepSelfHealIntegrationTest extends GitLabTablesIntegration
 
     private GitLabListedItems.Applied applyToIssues(List<Long> show, List<Integer> hide, Instant listedAt) {
         return Objects.requireNonNull(transactions.execute(
-                status -> listed.applyToIssues(project.getId(), new ListedItemChanges(hide, show), listedAt)));
+                status -> listed.applyToIssues(project, new ListedItemChanges(hide, show), listedAt)));
     }
 
     private GitLabListedItems.Applied applyToMergeRequests(List<Long> show, List<Integer> hide, Instant listedAt) {
         return Objects.requireNonNull(transactions.execute(
-                status -> listed.applyToMergeRequests(project.getId(), new ListedItemChanges(hide, show), listedAt)));
+                status -> listed.applyToMergeRequests(project, new ListedItemChanges(hide, show), listedAt)));
     }
 
     private void hide(GitLabIssue hidden, Instant at) {

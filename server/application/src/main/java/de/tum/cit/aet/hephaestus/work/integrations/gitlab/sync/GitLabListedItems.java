@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItemChanges;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
 import java.time.Instant;
@@ -38,11 +39,13 @@ public class GitLabListedItems {
      *     it. A row that something hid later stays hidden.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Applied applyToIssues(long projectId, ListedItemChanges changes, Instant listedAt) {
-        List<GitLabIssue> show =
-                changes.show().isEmpty() ? List.of() : issues.lockHiddenBefore(projectId, changes.show(), listedAt);
+    public Applied applyToIssues(Project project, ListedItemChanges changes, Instant listedAt) {
+        List<GitLabIssue> show = changes.show().isEmpty()
+                ? List.of()
+                : issues.lockHiddenBefore(project.getId(), project.getProviderId(), changes.show(), listedAt);
         show.forEach(issue -> issue.setDeletedAt(null));
-        List<GitLabIssue> hide = changes.hide().isEmpty() ? List.of() : issues.lockLive(projectId, changes.hide());
+        List<GitLabIssue> hide =
+                changes.hide().isEmpty() ? List.of() : issues.lockLive(project.getId(), changes.hide());
         hide.forEach(issue -> issue.setDeletedAt(listedAt));
         issues.flush();
         return new Applied(show.size(), hide.size());
@@ -50,13 +53,13 @@ public class GitLabListedItems {
 
     /** As {@link #applyToIssues}. GitLab counts merge requests on their own, so issue 5 and merge request 5 both exist. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Applied applyToMergeRequests(long projectId, ListedItemChanges changes, Instant listedAt) {
+    public Applied applyToMergeRequests(Project project, ListedItemChanges changes, Instant listedAt) {
         List<MergeRequest> show = changes.show().isEmpty()
                 ? List.of()
-                : mergeRequests.lockHiddenBefore(projectId, changes.show(), listedAt);
+                : mergeRequests.lockHiddenBefore(project.getId(), project.getProviderId(), changes.show(), listedAt);
         show.forEach(mergeRequest -> mergeRequest.setDeletedAt(null));
         List<MergeRequest> hide =
-                changes.hide().isEmpty() ? List.of() : mergeRequests.lockLive(projectId, changes.hide());
+                changes.hide().isEmpty() ? List.of() : mergeRequests.lockLive(project.getId(), changes.hide());
         hide.forEach(mergeRequest -> mergeRequest.setDeletedAt(listedAt));
         mergeRequests.flush();
         return new Applied(show.size(), hide.size());

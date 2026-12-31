@@ -25,7 +25,7 @@ public class GitLabDeletedItems {
     public boolean contains(long projectId, GitLabDeletedItem.Kind kind, long nativeId) {
         // Two statements: the second takes its snapshot after a deletion that held the lock has committed.
         deletions.lockToStore(projectId, kind.name(), nativeId);
-        return deletions.count(projectId, kind, nativeId) > 0;
+        return deletions.existsById(new GitLabDeletedItem.Key(projectId, kind, nativeId));
     }
 
     /** Records the deletion, also of an item that has no row yet. Call it before the rows are deleted. */
