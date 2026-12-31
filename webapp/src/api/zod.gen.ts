@@ -1867,17 +1867,17 @@ export const zGitHubRepositoryReading = z.enum([
  * A repository that a GitHub connection includes
  */
 export const zConnectionRepository = z.object({
-	acting: z.boolean(),
-	alsoReadBy: z.array(z.int()),
-	can: z.array(zGitHubRepositoryAction),
+	acting: z.boolean().optional(),
+	alsoReadBy: z.array(z.int()).optional(),
+	can: z.array(zGitHubRepositoryAction).optional(),
 	historySince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	name: z.string(),
 	nativeId: z.string(),
 	reason: z.string().optional(),
 	repositoryId: z.string().optional(),
-	state: zGitHubRepositoryReading,
+	state: zGitHubRepositoryReading.optional(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	version: z.string(),
+	version: z.string().optional(),
 });
 
 /**
@@ -1897,6 +1897,11 @@ export const zGitHubTeam = z.object({
 	parentTeamId: z.string().optional(),
 	server: z.string(),
 	url: z.string().optional(),
+});
+
+export const zGitHubWorkLabel = z.object({
+	color: z.string(),
+	name: z.string(),
 });
 
 /**
@@ -1974,15 +1979,6 @@ export const zConnectionProjectList = z.object({
 });
 
 /**
- * A stopped GitLab project whose synced work the workspace still keeps
- */
-export const zGitLabStoppedProject = z.object({
-	pathWithNamespace: z.string(),
-	repositoryItemId: z.string(),
-	stopReceipt: z.uuid(),
-});
-
-/**
  * Request to validate a GitLab access token or list accessible groups before workspace creation
  */
 export const zGitLabTokenValidationRequest = z.object({
@@ -1997,6 +1993,11 @@ export const zGitLabTokenValidationRequest = z.object({
 export const zGitLabTokenValidationResponse = z.object({
 	userId: z.int(),
 	username: z.string(),
+});
+
+export const zGitLabWorkLabel = z.object({
+	color: z.string(),
+	name: z.string(),
 });
 
 /**
@@ -4793,13 +4794,6 @@ export const zConnectionRepositoryDetail = z.object({
 export const zRepositorySelection = z.enum(["ALL", "SELECTED"]);
 
 /**
- * Whether a GitLab workspace follows every project of its group or only the projects it monitors
- */
-export const zGitLabRepositorySelection = z.object({
-	repositorySelection: zRepositorySelection,
-});
-
-/**
  * Give the group path to connect a group or the connection ID to reconnect it.
  */
 export const zReconnectGitLabRequest = z.object({
@@ -6888,6 +6882,12 @@ export const zGitHubMemberships = z.object({
 	teams: z.array(zGitHubMembership),
 });
 
+export const zGitHubPermission = z.object({
+	accountKey: z.string(),
+	permission: zToolRole.optional(),
+	throughTeamId: z.string().optional(),
+});
+
 export const zGitLabAccountRole = z.object({
 	accountKey: z.string(),
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -8427,6 +8427,19 @@ export const zPerson = z.object({
  */
 export const zCursorPageDtoPerson = z.object({
 	content: z.array(zPerson),
+	nextCursor: z.string().optional(),
+});
+
+export const zGitHubAccess = z.object({
+	permissions: z.array(zGitHubPermission),
+	person: zPerson,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoGitHubAccess = z.object({
+	content: z.array(zGitHubAccess),
 	nextCursor: z.string().optional(),
 });
 
@@ -10069,6 +10082,93 @@ export const zCursorPageDtoWorkItemRow = z.object({
 	nextCursor: z.string().optional(),
 });
 
+export const zGitHubIssueRow = z.object({
+	labels: z.array(zGitHubWorkLabel),
+	milestone: z.string().optional(),
+	number: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	repositoryId: z.string(),
+	work: zWorkItemRow,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoGitHubIssueRow = z.object({
+	content: z.array(zGitHubIssueRow),
+	nextCursor: z.string().optional(),
+});
+
+export const zGitHubPullRequestRow = z.object({
+	checks: zCheckState.optional(),
+	draft: z.boolean(),
+	labels: z.array(zGitHubWorkLabel),
+	milestone: z.string().optional(),
+	number: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	repositoryId: z.string(),
+	reviewDecision: zReviewDecision.optional(),
+	sourceBranch: z.string().optional(),
+	targetBranch: z.string().optional(),
+	work: zWorkItemRow,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoGitHubPullRequestRow = z.object({
+	content: z.array(zGitHubPullRequestRow),
+	nextCursor: z.string().optional(),
+});
+
+export const zGitLabIssueRow = z.object({
+	iid: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	labels: z.array(zGitLabWorkLabel),
+	milestone: z.string().optional(),
+	projectId: z.string(),
+	work: zWorkItemRow,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoGitLabIssueRow = z.object({
+	content: z.array(zGitLabIssueRow),
+	nextCursor: z.string().optional(),
+});
+
+export const zGitLabMergeRequestRow = z.object({
+	approved: z.boolean().optional(),
+	draft: z.boolean(),
+	iid: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	labels: z.array(zGitLabWorkLabel),
+	mergeStatus: z.string().optional(),
+	milestone: z.string().optional(),
+	pipeline: zCheckState.optional(),
+	projectId: z.string(),
+	sourceBranch: z.string().optional(),
+	targetBranch: z.string().optional(),
+	work: zWorkItemRow,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoGitLabMergeRequestRow = z.object({
+	content: z.array(zGitLabMergeRequestRow),
+	nextCursor: z.string().optional(),
+});
+
 /**
  * The work of a period in each tool that you can read here
  */
@@ -10205,6 +10305,16 @@ export const zGitHubDetail = z.object({
 	work: zWorkItem,
 });
 
+/**
+ * One piece of work at the address of GitHub: what every tool says of its work, and the content of GitHub.
+ */
+export const zGitHubWorkPage = z.object({
+	detail: zGitHubDetail,
+	earlier: z.boolean().optional(),
+	history: z.array(zSourceOccurrence),
+	work: zWorkItemPage,
+});
+
 export const zWorkSource = z.object({
 	active: z.boolean(),
 	failed: z.boolean(),
@@ -10318,6 +10428,16 @@ export const zAdmittedWorkDetail = z.object({
 	revision: z.string().optional(),
 });
 
+/**
+ * One piece of work at the address of GitLab: what every tool says of its work, and the content of GitLab.
+ */
+export const zGitLabWorkPage = z.object({
+	detail: zGitLabDetail,
+	earlier: z.boolean().optional(),
+	history: z.array(zSourceOccurrence),
+	work: zWorkItemPage,
+});
+
 export const zWorkTypeWaitsFor = z.enum(["AUTHOR", "REVIEWER", "ASSIGNEE"]);
 
 export const zWorkStatus = z.object({
@@ -10356,6 +10476,44 @@ export const zTool = z.object({
 	placeKinds: z.array(zPlaceKind),
 	types: z.array(zWorkType),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+export const zWorkWeek = z.object({
+	from: z.iso.date().pipe(z.coerce.date()),
+	opened: zWorkCount,
+});
+
+export const zWorkPlaceCounts = z.object({
+	latest: z.array(zWorkLatest),
+	open: zWorkCount.optional(),
+	total: zWorkCount,
+	weeks: z.array(zWorkWeek),
+});
+
+export const zGitHubPlace = z.object({
+	issues: zWorkPlaceCounts.optional(),
+	pullRequests: zWorkPlaceCounts.optional(),
+	repositoryId: z.string(),
+});
+
+export const zGitHubInsights = z.object({
+	durations: z.array(zWorkDurations),
+	issues: zWorkCount.optional(),
+	pullRequests: zWorkCount.optional(),
+	repositories: z.array(zGitHubPlace),
+});
+
+export const zGitLabPlace = z.object({
+	issues: zWorkPlaceCounts.optional(),
+	mergeRequests: zWorkPlaceCounts.optional(),
+	projectId: z.string(),
+});
+
+export const zGitLabInsights = z.object({
+	durations: z.array(zWorkDurations),
+	issues: zWorkCount.optional(),
+	mergeRequests: zWorkCount.optional(),
+	projects: z.array(zGitLabPlace),
 });
 
 export const zWorkflowBase = z.object({

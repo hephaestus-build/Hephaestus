@@ -83,7 +83,6 @@ export { acknowledgeCatalogPracticeMutation } from "./react-query/acknowledgeCat
 export { activatePracticeDraftMutation } from "./react-query/activatePracticeDraft.gen.js";
 export { addLearningGoalMutation } from "./react-query/addLearningGoal.gen.js";
 export { addOwnNoteMutation } from "./react-query/addOwnNote.gen.js";
-export { addRepositoryToMonitorMutation } from "./react-query/addRepositoryToMonitor.gen.js";
 export { adminCheckReleaseMutation } from "./react-query/adminCheckRelease.gen.js";
 export { adminClearNewWorkspaceLlmBudgetMutation } from "./react-query/adminClearNewWorkspaceLlmBudget.gen.js";
 export { adminCompleteLlmModelPriceMutation } from "./react-query/adminCompleteLlmModelPrice.gen.js";
@@ -449,9 +448,23 @@ export {
 	getFigJamInsightsQueryKey,
 } from "./react-query/getFigJamInsights.gen.js";
 export {
-	getGitLabRepositorySelectionOptions,
-	getGitLabRepositorySelectionQueryKey,
-} from "./react-query/getGitLabRepositorySelection.gen.js";
+	getGitHubInsightsOptions,
+	getGitHubInsightsQueryKey,
+} from "./react-query/getGitHubInsights.gen.js";
+export { getGitHubIssueOptions, getGitHubIssueQueryKey } from "./react-query/getGitHubIssue.gen.js";
+export {
+	getGitHubPullRequestOptions,
+	getGitHubPullRequestQueryKey,
+} from "./react-query/getGitHubPullRequest.gen.js";
+export {
+	getGitLabInsightsOptions,
+	getGitLabInsightsQueryKey,
+} from "./react-query/getGitLabInsights.gen.js";
+export { getGitLabIssueOptions, getGitLabIssueQueryKey } from "./react-query/getGitLabIssue.gen.js";
+export {
+	getGitLabMergeRequestOptions,
+	getGitLabMergeRequestQueryKey,
+} from "./react-query/getGitLabMergeRequest.gen.js";
 export {
 	getHostBoardReviewOptions,
 	getHostBoardReviewQueryKey,
@@ -656,10 +669,6 @@ export {
 	getPublicUsagePolicyQueryKey,
 } from "./react-query/getPublicUsagePolicy.gen.js";
 export {
-	getRepositoriesToMonitorOptions,
-	getRepositoriesToMonitorQueryKey,
-} from "./react-query/getRepositoriesToMonitor.gen.js";
-export {
 	getRestoreNoticeOptions,
 	getRestoreNoticeQueryKey,
 } from "./react-query/getRestoreNotice.gen.js";
@@ -714,10 +723,6 @@ export {
 	getSlackUserPreferencesQueryKey,
 } from "./react-query/getSlackUserPreferences.gen.js";
 export { getStepOptions, getStepQueryKey } from "./react-query/getStep.gen.js";
-export {
-	getStoppedGitLabProjectsOptions,
-	getStoppedGitLabProjectsQueryKey,
-} from "./react-query/getStoppedGitLabProjects.gen.js";
 export {
 	getUserSettingsOptions,
 	getUserSettingsQueryKey,
@@ -867,6 +872,12 @@ export {
 	listGitHubInstallationsQueryKey,
 } from "./react-query/listGitHubInstallations.gen.js";
 export {
+	listGitHubIssuesInfiniteOptions,
+	listGitHubIssuesInfiniteQueryKey,
+	listGitHubIssuesOptions,
+	listGitHubIssuesQueryKey,
+} from "./react-query/listGitHubIssues.gen.js";
+export {
 	listGitHubMembershipsOptions,
 	listGitHubMembershipsQueryKey,
 } from "./react-query/listGitHubMemberships.gen.js";
@@ -881,9 +892,21 @@ export {
 	listGitHubOrganizationsQueryKey,
 } from "./react-query/listGitHubOrganizations.gen.js";
 export {
+	listGitHubPullRequestsInfiniteOptions,
+	listGitHubPullRequestsInfiniteQueryKey,
+	listGitHubPullRequestsOptions,
+	listGitHubPullRequestsQueryKey,
+} from "./react-query/listGitHubPullRequests.gen.js";
+export {
 	listGitHubRepositoriesOptions,
 	listGitHubRepositoriesQueryKey,
 } from "./react-query/listGitHubRepositories.gen.js";
+export {
+	listGitHubRepositoryAccessInfiniteOptions,
+	listGitHubRepositoryAccessInfiniteQueryKey,
+	listGitHubRepositoryAccessOptions,
+	listGitHubRepositoryAccessQueryKey,
+} from "./react-query/listGitHubRepositoryAccess.gen.js";
 export {
 	listGitHubTeamMembersInfiniteOptions,
 	listGitHubTeamMembersInfiniteQueryKey,
@@ -902,9 +925,27 @@ export {
 } from "./react-query/listGitLabGroupMembers.gen.js";
 export { listGitLabGroupsMutation } from "./react-query/listGitLabGroups.gen.js";
 export {
+	listGitLabIssuesInfiniteOptions,
+	listGitLabIssuesInfiniteQueryKey,
+	listGitLabIssuesOptions,
+	listGitLabIssuesQueryKey,
+} from "./react-query/listGitLabIssues.gen.js";
+export {
 	listGitLabMembershipsOptions,
 	listGitLabMembershipsQueryKey,
 } from "./react-query/listGitLabMemberships.gen.js";
+export {
+	listGitLabMergeRequestsInfiniteOptions,
+	listGitLabMergeRequestsInfiniteQueryKey,
+	listGitLabMergeRequestsOptions,
+	listGitLabMergeRequestsQueryKey,
+} from "./react-query/listGitLabMergeRequests.gen.js";
+export {
+	listGitLabProjectMembersInfiniteOptions,
+	listGitLabProjectMembersInfiniteQueryKey,
+	listGitLabProjectMembersOptions,
+	listGitLabProjectMembersQueryKey,
+} from "./react-query/listGitLabProjectMembers.gen.js";
 export { listGitLabProjectsMutation } from "./react-query/listGitLabProjects.gen.js";
 export {
 	listGlobalContributorsOptions,
@@ -1244,9 +1285,7 @@ export { removeNoteMutation } from "./react-query/removeNote.gen.js";
 export { removeOwnNoteMutation } from "./react-query/removeOwnNote.gen.js";
 export { removePasskeyMutation } from "./react-query/removePasskey.gen.js";
 export { removePersonMembershipMutation } from "./react-query/removePersonMembership.gen.js";
-export { removeRepositoryToMonitorMutation } from "./react-query/removeRepositoryToMonitor.gen.js";
 export { removeResultMarkMutation } from "./react-query/removeResultMark.gen.js";
-export { removeStoppedGitLabProjectMutation } from "./react-query/removeStoppedGitLabProject.gen.js";
 export { reorderCatalogGroupsMutation } from "./react-query/reorderCatalogGroups.gen.js";
 export { reorderPracticeGroupsMutation } from "./react-query/reorderPracticeGroups.gen.js";
 export { repeatMyCheckMutation } from "./react-query/repeatMyCheck.gen.js";
@@ -1342,7 +1381,6 @@ export { updateFeedbackSettingsMutation } from "./react-query/updateFeedbackSett
 export { updateGetStartedMutation } from "./react-query/updateGetStarted.gen.js";
 export { updateGitHubTeamMutation } from "./react-query/updateGitHubTeam.gen.js";
 export { updateGitLabGroupMutation } from "./react-query/updateGitLabGroup.gen.js";
-export { updateGitLabRepositorySelectionMutation } from "./react-query/updateGitLabRepositorySelection.gen.js";
 export { updateMemberOnboardingSettingsMutation } from "./react-query/updateMemberOnboardingSettings.gen.js";
 export { updateNotificationPreferencesMutation } from "./react-query/updateNotificationPreferences.gen.js";
 export { updatePasskeyProtectionMutation } from "./react-query/updatePasskeyProtection.gen.js";

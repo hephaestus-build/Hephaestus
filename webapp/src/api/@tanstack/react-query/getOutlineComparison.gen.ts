@@ -17,7 +17,7 @@ export const getOutlineComparisonQueryKey = (options: Options<GetOutlineComparis
 /**
  * Compare two readable revisions of the same Outline document
  *
- * Answers 502 if Outline did not answer.
+ * Answers 502 if Outline did not answer. Answers 503 if Outline limits requests; Retry-After says how many seconds to wait.
  */
 export const getOutlineComparisonOptions = (options: Options<GetOutlineComparisonData>) =>
 	queryOptions<

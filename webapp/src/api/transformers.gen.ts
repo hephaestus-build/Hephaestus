@@ -93,6 +93,12 @@ import type {
 	GetFeedbackPlanResponse,
 	GetFigJamBoardResponse,
 	GetFigJamInsightsResponse,
+	GetGitHubInsightsResponse,
+	GetGitHubIssueResponse,
+	GetGitHubPullRequestResponse,
+	GetGitLabInsightsResponse,
+	GetGitLabIssueResponse,
+	GetGitLabMergeRequestResponse,
 	GetHostBoardReviewResponse,
 	GetHostPairingResponse,
 	GetIntegrationCatalogResponse,
@@ -168,11 +174,17 @@ import type {
 	ListFeedbackDecisionsResponse,
 	ListFigJamBoardsResponse,
 	ListGitHubInstallationsResponse,
+	ListGitHubIssuesResponse,
 	ListGitHubOrganizationMembersResponse,
+	ListGitHubPullRequestsResponse,
 	ListGitHubRepositoriesResponse,
+	ListGitHubRepositoryAccessResponse,
 	ListGitHubTeamMembersResponse,
 	ListGitLabGroupMembersResponse,
+	ListGitLabIssuesResponse,
 	ListGitLabMembershipsResponse,
+	ListGitLabMergeRequestsResponse,
+	ListGitLabProjectMembersResponse,
 	ListHostBoardReviewsResponse,
 	ListInstanceFailedEventsResponse,
 	ListInstanceProviderResourceCleanupsResponse,
@@ -6335,101 +6347,39 @@ export const getFigJamInsightsResponseTransformer = async (
 	return data;
 };
 
-const gitHubMemberSchemaResponseTransformer = (data: any) => {
-	data.person = personSchemaResponseTransformer(data.person);
+const workWeekSchemaResponseTransformer = (data: any) => {
+	data.from = new Date(data.from);
 	return data;
 };
 
-const cursorPageDtoGitHubMemberSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => gitHubMemberSchemaResponseTransformer(item));
+const workPlaceCountsSchemaResponseTransformer = (data: any) => {
+	data.latest = data.latest.map((item: any) => workLatestSchemaResponseTransformer(item));
+	data.weeks = data.weeks.map((item: any) => workWeekSchemaResponseTransformer(item));
 	return data;
 };
 
-export const listGitHubOrganizationMembersResponseTransformer = async (
-	data: any,
-): Promise<ListGitHubOrganizationMembersResponse> => {
-	data = cursorPageDtoGitHubMemberSchemaResponseTransformer(data);
-	return data;
-};
-
-const gitHubRepositorySchemaResponseTransformer = (data: any) => {
-	if (data.updatedAt) {
-		data.updatedAt = new Date(data.updatedAt);
+const gitHubPlaceSchemaResponseTransformer = (data: any) => {
+	if (data.issues) {
+		data.issues = workPlaceCountsSchemaResponseTransformer(data.issues);
+	}
+	if (data.pullRequests) {
+		data.pullRequests = workPlaceCountsSchemaResponseTransformer(data.pullRequests);
 	}
 	return data;
 };
 
-export const listGitHubRepositoriesResponseTransformer = async (
-	data: any,
-): Promise<ListGitHubRepositoriesResponse> => {
-	data = data.map((item: any) => gitHubRepositorySchemaResponseTransformer(item));
-	return data;
-};
-
-export const listGitHubTeamMembersResponseTransformer = async (
-	data: any,
-): Promise<ListGitHubTeamMembersResponse> => {
-	data = cursorPageDtoGitHubMemberSchemaResponseTransformer(data);
-	return data;
-};
-
-const gitLabAccountRoleSchemaResponseTransformer = (data: any) => {
-	if (data.expiresAt) {
-		data.expiresAt = new Date(data.expiresAt);
-	}
-	return data;
-};
-
-const gitLabMemberSchemaResponseTransformer = (data: any) => {
-	data.memberships = data.memberships.map((item: any) =>
-		gitLabAccountRoleSchemaResponseTransformer(item),
+const gitHubInsightsSchemaResponseTransformer = (data: any) => {
+	data.durations = data.durations.map((item: any) => workDurationsSchemaResponseTransformer(item));
+	data.repositories = data.repositories.map((item: any) =>
+		gitHubPlaceSchemaResponseTransformer(item),
 	);
-	data.person = personSchemaResponseTransformer(data.person);
 	return data;
 };
 
-const cursorPageDtoGitLabMemberSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => gitLabMemberSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listGitLabGroupMembersResponseTransformer = async (
+export const getGitHubInsightsResponseTransformer = async (
 	data: any,
-): Promise<ListGitLabGroupMembersResponse> => {
-	data = cursorPageDtoGitLabMemberSchemaResponseTransformer(data);
-	return data;
-};
-
-const gitLabMembershipSchemaResponseTransformer = (data: any) => {
-	if (data.expiresAt) {
-		data.expiresAt = new Date(data.expiresAt);
-	}
-	return data;
-};
-
-const gitLabMembershipsSchemaResponseTransformer = (data: any) => {
-	data.groups = data.groups.map((item: any) => gitLabMembershipSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listGitLabMembershipsResponseTransformer = async (
-	data: any,
-): Promise<ListGitLabMembershipsResponse> => {
-	data = data.map((item: any) => gitLabMembershipsSchemaResponseTransformer(item));
-	return data;
-};
-
-const workspaceGitLabProjectSchemaResponseTransformer = (data: any) => {
-	if (data.updatedAt) {
-		data.updatedAt = new Date(data.updatedAt);
-	}
-	return data;
-};
-
-export const listWorkspaceGitLabProjectsResponseTransformer = async (
-	data: any,
-): Promise<ListWorkspaceGitLabProjectsResponse> => {
-	data = data.map((item: any) => workspaceGitLabProjectSchemaResponseTransformer(item));
+): Promise<GetGitHubInsightsResponse> => {
+	data = gitHubInsightsSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -6453,43 +6403,20 @@ const workItemRowSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const cursorPageDtoWorkItemRowSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => workItemRowSchemaResponseTransformer(item));
+const gitHubIssueRowSchemaResponseTransformer = (data: any) => {
+	data.work = workItemRowSchemaResponseTransformer(data.work);
 	return data;
 };
 
-export const listWorkItemsResponseTransformer = async (
+const cursorPageDtoGitHubIssueRowSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => gitHubIssueRowSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listGitHubIssuesResponseTransformer = async (
 	data: any,
-): Promise<ListWorkItemsResponse> => {
-	data = cursorPageDtoWorkItemRowSchemaResponseTransformer(data);
-	return data;
-};
-
-const workMessageDetailsSchemaResponseTransformer = (data: any) => {
-	data.observedAt = new Date(data.observedAt);
-	return data;
-};
-
-const workMessageSchemaResponseTransformer = (data: any) => {
-	if (data.details) {
-		data.details = workMessageDetailsSchemaResponseTransformer(data.details);
-	}
-	data.sentAt = new Date(data.sentAt);
-	return data;
-};
-
-const workDiscussionSchemaResponseTransformer = (data: any) => {
-	data.messages = data.messages.map((item: any) => workMessageSchemaResponseTransformer(item));
-	return data;
-};
-
-const figJamDetailSchemaResponseTransformer = (data: any) => {
-	if (data.submittedAt) {
-		data.submittedAt = new Date(data.submittedAt);
-	}
-	if (data.submittedBy) {
-		data.submittedBy = visibleReferenceSchemaResponseTransformer(data.submittedBy);
-	}
+): Promise<ListGitHubIssuesResponse> => {
+	data = cursorPageDtoGitHubIssueRowSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -6601,6 +6528,176 @@ const gitHubDetailSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const sourceOccurrenceSchemaResponseTransformer = (data: any) => {
+	if (data.actor) {
+		data.actor = visibleReferenceSchemaResponseTransformer(data.actor);
+	}
+	data.occurredAt = new Date(data.occurredAt);
+	return data;
+};
+
+const gitHubWorkPageSchemaResponseTransformer = (data: any) => {
+	data.detail = gitHubDetailSchemaResponseTransformer(data.detail);
+	data.history = data.history.map((item: any) => sourceOccurrenceSchemaResponseTransformer(item));
+	data.work = workItemPageSchemaResponseTransformer(data.work);
+	return data;
+};
+
+export const getGitHubIssueResponseTransformer = async (
+	data: any,
+): Promise<GetGitHubIssueResponse> => {
+	data = gitHubWorkPageSchemaResponseTransformer(data);
+	return data;
+};
+
+const gitHubMemberSchemaResponseTransformer = (data: any) => {
+	data.person = personSchemaResponseTransformer(data.person);
+	return data;
+};
+
+const cursorPageDtoGitHubMemberSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => gitHubMemberSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listGitHubOrganizationMembersResponseTransformer = async (
+	data: any,
+): Promise<ListGitHubOrganizationMembersResponse> => {
+	data = cursorPageDtoGitHubMemberSchemaResponseTransformer(data);
+	return data;
+};
+
+const gitHubPullRequestRowSchemaResponseTransformer = (data: any) => {
+	data.work = workItemRowSchemaResponseTransformer(data.work);
+	return data;
+};
+
+const cursorPageDtoGitHubPullRequestRowSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) =>
+		gitHubPullRequestRowSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const listGitHubPullRequestsResponseTransformer = async (
+	data: any,
+): Promise<ListGitHubPullRequestsResponse> => {
+	data = cursorPageDtoGitHubPullRequestRowSchemaResponseTransformer(data);
+	return data;
+};
+
+export const getGitHubPullRequestResponseTransformer = async (
+	data: any,
+): Promise<GetGitHubPullRequestResponse> => {
+	data = gitHubWorkPageSchemaResponseTransformer(data);
+	return data;
+};
+
+const gitHubRepositorySchemaResponseTransformer = (data: any) => {
+	if (data.updatedAt) {
+		data.updatedAt = new Date(data.updatedAt);
+	}
+	return data;
+};
+
+export const listGitHubRepositoriesResponseTransformer = async (
+	data: any,
+): Promise<ListGitHubRepositoriesResponse> => {
+	data = data.map((item: any) => gitHubRepositorySchemaResponseTransformer(item));
+	return data;
+};
+
+const gitHubAccessSchemaResponseTransformer = (data: any) => {
+	data.person = personSchemaResponseTransformer(data.person);
+	return data;
+};
+
+const cursorPageDtoGitHubAccessSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => gitHubAccessSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listGitHubRepositoryAccessResponseTransformer = async (
+	data: any,
+): Promise<ListGitHubRepositoryAccessResponse> => {
+	data = cursorPageDtoGitHubAccessSchemaResponseTransformer(data);
+	return data;
+};
+
+export const listGitHubTeamMembersResponseTransformer = async (
+	data: any,
+): Promise<ListGitHubTeamMembersResponse> => {
+	data = cursorPageDtoGitHubMemberSchemaResponseTransformer(data);
+	return data;
+};
+
+const gitLabAccountRoleSchemaResponseTransformer = (data: any) => {
+	if (data.expiresAt) {
+		data.expiresAt = new Date(data.expiresAt);
+	}
+	return data;
+};
+
+const gitLabMemberSchemaResponseTransformer = (data: any) => {
+	data.memberships = data.memberships.map((item: any) =>
+		gitLabAccountRoleSchemaResponseTransformer(item),
+	);
+	data.person = personSchemaResponseTransformer(data.person);
+	return data;
+};
+
+const cursorPageDtoGitLabMemberSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => gitLabMemberSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listGitLabGroupMembersResponseTransformer = async (
+	data: any,
+): Promise<ListGitLabGroupMembersResponse> => {
+	data = cursorPageDtoGitLabMemberSchemaResponseTransformer(data);
+	return data;
+};
+
+const gitLabPlaceSchemaResponseTransformer = (data: any) => {
+	if (data.issues) {
+		data.issues = workPlaceCountsSchemaResponseTransformer(data.issues);
+	}
+	if (data.mergeRequests) {
+		data.mergeRequests = workPlaceCountsSchemaResponseTransformer(data.mergeRequests);
+	}
+	return data;
+};
+
+const gitLabInsightsSchemaResponseTransformer = (data: any) => {
+	data.durations = data.durations.map((item: any) => workDurationsSchemaResponseTransformer(item));
+	data.projects = data.projects.map((item: any) => gitLabPlaceSchemaResponseTransformer(item));
+	return data;
+};
+
+export const getGitLabInsightsResponseTransformer = async (
+	data: any,
+): Promise<GetGitLabInsightsResponse> => {
+	data = gitLabInsightsSchemaResponseTransformer(data);
+	return data;
+};
+
+const gitLabIssueRowSchemaResponseTransformer = (data: any) => {
+	data.work = workItemRowSchemaResponseTransformer(data.work);
+	return data;
+};
+
+const cursorPageDtoGitLabIssueRowSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => gitLabIssueRowSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listGitLabIssuesResponseTransformer = async (
+	data: any,
+): Promise<ListGitLabIssuesResponse> => {
+	data = cursorPageDtoGitLabIssueRowSchemaResponseTransformer(data);
+	return data;
+};
+
 const gitLabMergeSchemaResponseTransformer = (data: any) => {
 	if (data.mergedAt) {
 		data.mergedAt = new Date(data.mergedAt);
@@ -6629,11 +6726,123 @@ const gitLabDetailSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const sourceOccurrenceSchemaResponseTransformer = (data: any) => {
-	if (data.actor) {
-		data.actor = visibleReferenceSchemaResponseTransformer(data.actor);
+const gitLabWorkPageSchemaResponseTransformer = (data: any) => {
+	data.detail = gitLabDetailSchemaResponseTransformer(data.detail);
+	data.history = data.history.map((item: any) => sourceOccurrenceSchemaResponseTransformer(item));
+	data.work = workItemPageSchemaResponseTransformer(data.work);
+	return data;
+};
+
+export const getGitLabIssueResponseTransformer = async (
+	data: any,
+): Promise<GetGitLabIssueResponse> => {
+	data = gitLabWorkPageSchemaResponseTransformer(data);
+	return data;
+};
+
+const gitLabMembershipSchemaResponseTransformer = (data: any) => {
+	if (data.expiresAt) {
+		data.expiresAt = new Date(data.expiresAt);
 	}
-	data.occurredAt = new Date(data.occurredAt);
+	return data;
+};
+
+const gitLabMembershipsSchemaResponseTransformer = (data: any) => {
+	data.groups = data.groups.map((item: any) => gitLabMembershipSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listGitLabMembershipsResponseTransformer = async (
+	data: any,
+): Promise<ListGitLabMembershipsResponse> => {
+	data = data.map((item: any) => gitLabMembershipsSchemaResponseTransformer(item));
+	return data;
+};
+
+const gitLabMergeRequestRowSchemaResponseTransformer = (data: any) => {
+	data.work = workItemRowSchemaResponseTransformer(data.work);
+	return data;
+};
+
+const cursorPageDtoGitLabMergeRequestRowSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) =>
+		gitLabMergeRequestRowSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const listGitLabMergeRequestsResponseTransformer = async (
+	data: any,
+): Promise<ListGitLabMergeRequestsResponse> => {
+	data = cursorPageDtoGitLabMergeRequestRowSchemaResponseTransformer(data);
+	return data;
+};
+
+export const getGitLabMergeRequestResponseTransformer = async (
+	data: any,
+): Promise<GetGitLabMergeRequestResponse> => {
+	data = gitLabWorkPageSchemaResponseTransformer(data);
+	return data;
+};
+
+const workspaceGitLabProjectSchemaResponseTransformer = (data: any) => {
+	if (data.updatedAt) {
+		data.updatedAt = new Date(data.updatedAt);
+	}
+	return data;
+};
+
+export const listWorkspaceGitLabProjectsResponseTransformer = async (
+	data: any,
+): Promise<ListWorkspaceGitLabProjectsResponse> => {
+	data = data.map((item: any) => workspaceGitLabProjectSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listGitLabProjectMembersResponseTransformer = async (
+	data: any,
+): Promise<ListGitLabProjectMembersResponse> => {
+	data = cursorPageDtoGitLabMemberSchemaResponseTransformer(data);
+	return data;
+};
+
+const cursorPageDtoWorkItemRowSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => workItemRowSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listWorkItemsResponseTransformer = async (
+	data: any,
+): Promise<ListWorkItemsResponse> => {
+	data = cursorPageDtoWorkItemRowSchemaResponseTransformer(data);
+	return data;
+};
+
+const workMessageDetailsSchemaResponseTransformer = (data: any) => {
+	data.observedAt = new Date(data.observedAt);
+	return data;
+};
+
+const workMessageSchemaResponseTransformer = (data: any) => {
+	if (data.details) {
+		data.details = workMessageDetailsSchemaResponseTransformer(data.details);
+	}
+	data.sentAt = new Date(data.sentAt);
+	return data;
+};
+
+const workDiscussionSchemaResponseTransformer = (data: any) => {
+	data.messages = data.messages.map((item: any) => workMessageSchemaResponseTransformer(item));
+	return data;
+};
+
+const figJamDetailSchemaResponseTransformer = (data: any) => {
+	if (data.submittedAt) {
+		data.submittedAt = new Date(data.submittedAt);
+	}
+	if (data.submittedBy) {
+		data.submittedBy = visibleReferenceSchemaResponseTransformer(data.submittedBy);
+	}
 	return data;
 };
 

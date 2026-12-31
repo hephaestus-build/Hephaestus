@@ -155,8 +155,12 @@ tags:
 - description: The setup page that GitHub returns a person to after they install the
     app.
   name: git-hub-installation-claim
+- description: "The pull requests and issues of GitHub, in its own words."
+  name: git-hub-work
 - description: GitLab-specific REST endpoints used during the workspace creation wizard.
   name: git-lab-token-validation
+- description: "The merge requests and issues of GitLab, in its own words."
+  name: git-lab-work
 - description: |-
     Lists only installation events that no workspace owns yet. The records of a workspace have their own
      workspace-scoped API.
@@ -23944,317 +23948,6 @@ paths:
       summary: Send product feedback to instance administrators
       tags:
       - feedback
-  /workspaces/{workspaceSlug}/repositories:
-    delete:
-      operationId: removeRepositoryToMonitor
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: query
-        name: nameWithOwner
-        required: true
-        schema:
-          type: string
-      responses:
-        "204":
-          description: Repository removed from the monitor list
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Remove a repository from a workspace monitor list
-      tags:
-      - workspace
-    get:
-      description: Workspace admins can list every monitored repository. Members can
-        list a repository when Hephaestus confirms that every current member can read
-        it on the provider.
-      operationId: getRepositoriesToMonitor
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  type: string
-          description: Repository list
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List repositories monitored by a workspace
-      tags:
-      - workspace
-    post:
-      operationId: addRepositoryToMonitor
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: query
-        name: nameWithOwner
-        required: true
-        schema:
-          type: string
-      responses:
-        "201":
-          description: Repository added to the monitor list
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Add a repository to a workspace monitor list
-      tags:
-      - workspace
-  /workspaces/{workspaceSlug}/repositories/selection:
-    get:
-      operationId: getGitLabRepositorySelection
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GitLabRepositorySelection"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read whether a GitLab workspace follows every project of its group
-        or only selected ones
-      tags:
-      - workspace
-    patch:
-      operationId: updateGitLabRepositorySelection
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/GitLabRepositorySelection"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GitLabRepositorySelection"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Choose whether a GitLab workspace follows every project of its group
-        or only the projects it monitors
-      tags:
-      - workspace
-  /workspaces/{workspaceSlug}/repositories/stopped:
-    get:
-      operationId: getStoppedGitLabProjects
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/GitLabStoppedProject"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List stopped GitLab projects whose synced work the workspace still
-        keeps
-      tags:
-      - workspace
-  /workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}:
-    delete:
-      operationId: removeStoppedGitLabProject
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: connectionId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      - in: path
-        name: repositoryItemId
-        required: true
-        schema:
-          type: string
-          maxLength: 19
-          pattern: "^[1-9][0-9]*$"
-      - in: query
-        name: stopReceipt
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "204":
-          description: No Content
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Remove the synced work a workspace keeps from a stopped GitLab project
-      tags:
-      - workspace
   /workspaces/{workspaceSlug}/runs:
     get:
       operationId: listRuns
@@ -25498,6 +25191,431 @@ paths:
         \ as the list"
       tags:
       - fig-jam-board
+  /workspaces/{workspaceSlug}/work/github/insights:
+    get:
+      description: "A period selects openings unless you choose another stage. Without\
+        \ a period, weeks show openings in the last 12 calendar weeks."
+      operationId: getGitHubInsights
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: "Ids of organizations, as the list of organizations gives them"
+        in: query
+        name: organization
+        required: false
+        schema:
+          type: array
+          description: "Ids of organizations, as the list of organizations gives them"
+          items:
+            type: string
+            description: "Ids of organizations, as the list of organizations gives\
+              \ them"
+      - description: "Ids of repositories, as the list of repositories gives them"
+        in: query
+        name: repository
+        required: false
+        schema:
+          type: array
+          description: "Ids of repositories, as the list of repositories gives them"
+          items:
+            type: string
+            description: "Ids of repositories, as the list of repositories gives them"
+      - description: "Ids of teams, as the list of teams gives them: work of a member,\
+          \ in a repository that the team has access to. The teams inside a team count\
+          \ too"
+        in: query
+        name: team
+        required: false
+        schema:
+          type: array
+          description: "Ids of teams, as the list of teams gives them: work of a member,\
+            \ in a repository that the team has access to. The teams inside a team\
+            \ count too"
+          items:
+            type: string
+            description: "Ids of teams, as the list of teams gives them: work of a\
+              \ member, in a repository that the team has access to. The teams inside\
+              \ a team count too"
+      - description: Names of labels
+        in: query
+        name: label
+        required: false
+        schema:
+          type: array
+          description: Names of labels
+          items:
+            type: string
+            description: Names of labels
+      - description: Titles of milestones
+        in: query
+        name: milestone
+        required: false
+        schema:
+          type: array
+          description: Titles of milestones
+          items:
+            type: string
+            description: Titles of milestones
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: array
+          description: An issue is only `open` or `closed`
+          items:
+            type: string
+            enum:
+            - draft
+            - changes
+            - failed
+            - review
+            - merge
+            - open
+            - merged
+            - closed
+      - description: "Keys of people, or `me`"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: array
+          description: "Keys of people, or `me`"
+          items:
+            type: string
+            description: "Keys of people, or `me`"
+      - description: What the person is to the work. An issue has only `author` and
+          `assignee`
+        in: query
+        name: role
+        required: false
+        schema:
+          type: string
+          description: What the person is to the work. An issue has only `author`
+            and `assignee`
+          enum:
+          - author
+          - reviewer
+          - team-reviewer
+          - reviewed
+          - assignee
+      - description: "Words in the title, in the name of the repository with the number,\
+          \ or in the name of a person of the work"
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          description: "Words in the title, in the name of the repository with the\
+            \ number, or in the name of a person of the work"
+      - description: First UTC day of the period
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          description: First UTC day of the period
+      - description: The UTC day after the last day of the period
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          description: The UTC day after the last day of the period
+      - description: "What the period is about; without it, the latest change. For\
+          \ issues, choose opened"
+        in: query
+        name: stage
+        required: false
+        schema:
+          type: string
+          description: "What the period is about; without it, the latest change. For\
+            \ issues, choose opened"
+          enum:
+          - opened
+          - review
+          - merged
+      - description: Only pull requests that have this step
+        in: query
+        name: measure
+        required: false
+        schema:
+          type: string
+          description: Only pull requests that have this step
+          enum:
+          - first-review
+          - merge
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubInsights"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Count work that you can open in GitHub
+      tags:
+      - git-hub-work
+  /workspaces/{workspaceSlug}/work/github/issues:
+    get:
+      description: "A filter that GitHub does not have is refused. A person or a place\
+        \ that you cannot see answers 404, the same as one that does not exist."
+      operationId: listGitHubIssues
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: "Ids of organizations, as the list of organizations gives them"
+        in: query
+        name: organization
+        required: false
+        schema:
+          type: array
+          description: "Ids of organizations, as the list of organizations gives them"
+          items:
+            type: string
+            description: "Ids of organizations, as the list of organizations gives\
+              \ them"
+      - description: "Ids of repositories, as the list of repositories gives them"
+        in: query
+        name: repository
+        required: false
+        schema:
+          type: array
+          description: "Ids of repositories, as the list of repositories gives them"
+          items:
+            type: string
+            description: "Ids of repositories, as the list of repositories gives them"
+      - description: "Ids of teams, as the list of teams gives them: work of a member,\
+          \ in a repository that the team has access to. The teams inside a team count\
+          \ too"
+        in: query
+        name: team
+        required: false
+        schema:
+          type: array
+          description: "Ids of teams, as the list of teams gives them: work of a member,\
+            \ in a repository that the team has access to. The teams inside a team\
+            \ count too"
+          items:
+            type: string
+            description: "Ids of teams, as the list of teams gives them: work of a\
+              \ member, in a repository that the team has access to. The teams inside\
+              \ a team count too"
+      - description: Names of labels
+        in: query
+        name: label
+        required: false
+        schema:
+          type: array
+          description: Names of labels
+          items:
+            type: string
+            description: Names of labels
+      - description: Titles of milestones
+        in: query
+        name: milestone
+        required: false
+        schema:
+          type: array
+          description: Titles of milestones
+          items:
+            type: string
+            description: Titles of milestones
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: array
+          description: An issue is only `open` or `closed`
+          items:
+            type: string
+            enum:
+            - draft
+            - changes
+            - failed
+            - review
+            - merge
+            - open
+            - merged
+            - closed
+      - description: "Keys of people, or `me`"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: array
+          description: "Keys of people, or `me`"
+          items:
+            type: string
+            description: "Keys of people, or `me`"
+      - description: What the person is to the work. An issue has only `author` and
+          `assignee`
+        in: query
+        name: role
+        required: false
+        schema:
+          type: string
+          description: What the person is to the work. An issue has only `author`
+            and `assignee`
+          enum:
+          - author
+          - reviewer
+          - team-reviewer
+          - reviewed
+          - assignee
+      - description: "Words in the title, in the name of the repository with the number,\
+          \ or in the name of a person of the work"
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          description: "Words in the title, in the name of the repository with the\
+            \ number, or in the name of a person of the work"
+      - description: First UTC day of the period
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          description: First UTC day of the period
+      - description: The UTC day after the last day of the period
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          description: The UTC day after the last day of the period
+      - description: "What the period is about; without it, the latest change. For\
+          \ issues, choose opened"
+        in: query
+        name: stage
+        required: false
+        schema:
+          type: string
+          description: "What the period is about; without it, the latest change. For\
+            \ issues, choose opened"
+          enum:
+          - opened
+          - review
+          - merged
+      - description: Only pull requests that have this step
+        in: query
+        name: measure
+        required: false
+        schema:
+          type: string
+          description: Only pull requests that have this step
+          enum:
+          - first-review
+          - merge
+      - description: "`-lastEventAt`, the default: latest change first. `openedAt`:\
+          \ oldest opening first"
+        in: query
+        name: sort
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOGitHubIssueRow"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the issues that you can open in GitHub
+      tags:
+      - git-hub-work
+  /workspaces/{workspaceSlug}/work/github/issues/{itemId}:
+    get:
+      operationId: getGitHubIssue
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubWorkPage"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read one issue and its related work
+      tags:
+      - git-hub-work
   /workspaces/{workspaceSlug}/work/github/memberships:
     get:
       description: "Takes 1 to 50 keys of people, and me for yourself. Somebody whom\
@@ -25645,6 +25763,249 @@ paths:
       summary: "List the people in an organization, by name"
       tags:
       - GitHub
+  /workspaces/{workspaceSlug}/work/github/pull-requests:
+    get:
+      description: "A filter that GitHub does not have is refused. A person or a place\
+        \ that you cannot see answers 404, the same as one that does not exist."
+      operationId: listGitHubPullRequests
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: "Ids of organizations, as the list of organizations gives them"
+        in: query
+        name: organization
+        required: false
+        schema:
+          type: array
+          description: "Ids of organizations, as the list of organizations gives them"
+          items:
+            type: string
+            description: "Ids of organizations, as the list of organizations gives\
+              \ them"
+      - description: "Ids of repositories, as the list of repositories gives them"
+        in: query
+        name: repository
+        required: false
+        schema:
+          type: array
+          description: "Ids of repositories, as the list of repositories gives them"
+          items:
+            type: string
+            description: "Ids of repositories, as the list of repositories gives them"
+      - description: "Ids of teams, as the list of teams gives them: work of a member,\
+          \ in a repository that the team has access to. The teams inside a team count\
+          \ too"
+        in: query
+        name: team
+        required: false
+        schema:
+          type: array
+          description: "Ids of teams, as the list of teams gives them: work of a member,\
+            \ in a repository that the team has access to. The teams inside a team\
+            \ count too"
+          items:
+            type: string
+            description: "Ids of teams, as the list of teams gives them: work of a\
+              \ member, in a repository that the team has access to. The teams inside\
+              \ a team count too"
+      - description: Names of labels
+        in: query
+        name: label
+        required: false
+        schema:
+          type: array
+          description: Names of labels
+          items:
+            type: string
+            description: Names of labels
+      - description: Titles of milestones
+        in: query
+        name: milestone
+        required: false
+        schema:
+          type: array
+          description: Titles of milestones
+          items:
+            type: string
+            description: Titles of milestones
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: array
+          description: An issue is only `open` or `closed`
+          items:
+            type: string
+            enum:
+            - draft
+            - changes
+            - failed
+            - review
+            - merge
+            - open
+            - merged
+            - closed
+      - description: "Keys of people, or `me`"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: array
+          description: "Keys of people, or `me`"
+          items:
+            type: string
+            description: "Keys of people, or `me`"
+      - description: What the person is to the work. An issue has only `author` and
+          `assignee`
+        in: query
+        name: role
+        required: false
+        schema:
+          type: string
+          description: What the person is to the work. An issue has only `author`
+            and `assignee`
+          enum:
+          - author
+          - reviewer
+          - team-reviewer
+          - reviewed
+          - assignee
+      - description: "Words in the title, in the name of the repository with the number,\
+          \ or in the name of a person of the work"
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          description: "Words in the title, in the name of the repository with the\
+            \ number, or in the name of a person of the work"
+      - description: First UTC day of the period
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          description: First UTC day of the period
+      - description: The UTC day after the last day of the period
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          description: The UTC day after the last day of the period
+      - description: "What the period is about; without it, the latest change. For\
+          \ issues, choose opened"
+        in: query
+        name: stage
+        required: false
+        schema:
+          type: string
+          description: "What the period is about; without it, the latest change. For\
+            \ issues, choose opened"
+          enum:
+          - opened
+          - review
+          - merged
+      - description: Only pull requests that have this step
+        in: query
+        name: measure
+        required: false
+        schema:
+          type: string
+          description: Only pull requests that have this step
+          enum:
+          - first-review
+          - merge
+      - description: "`-lastEventAt`, the default: latest change first. `openedAt`:\
+          \ oldest opening first"
+        in: query
+        name: sort
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOGitHubPullRequestRow"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the pull requests that you can open in GitHub
+      tags:
+      - git-hub-work
+  /workspaces/{workspaceSlug}/work/github/pull-requests/{itemId}:
+    get:
+      operationId: getGitHubPullRequest
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubWorkPage"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read one pull request and its related work
+      tags:
+      - git-hub-work
   /workspaces/{workspaceSlug}/work/github/repositories:
     get:
       operationId: listGitHubRepositories
@@ -25680,6 +26041,66 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: List the repositories that you can open
+      tags:
+      - GitHub
+  /workspaces/{workspaceSlug}/work/github/repositories/{id}/access:
+    get:
+      operationId: listGitHubRepositoryAccess
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: automated
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      - description: Search by name
+        in: query
+        name: q
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOGitHubAccess"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the known readers of a repository
       tags:
       - GitHub
   /workspaces/{workspaceSlug}/work/github/teams:
@@ -25968,6 +26389,403 @@ paths:
       summary: "List the people in a group, by name"
       tags:
       - GitLab
+  /workspaces/{workspaceSlug}/work/gitlab/insights:
+    get:
+      description: "A period selects openings unless you choose another stage. Without\
+        \ a period, weeks show openings in the last 12 calendar weeks."
+      operationId: getGitLabInsights
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: "Ids of groups, as the list of groups gives them: the work in\
+          \ the projects of the group and of its subgroups"
+        in: query
+        name: group
+        required: false
+        schema:
+          type: array
+          description: "Ids of groups, as the list of groups gives them: the work\
+            \ in the projects of the group and of its subgroups"
+          items:
+            type: string
+            description: "Ids of groups, as the list of groups gives them: the work\
+              \ in the projects of the group and of its subgroups"
+      - description: "Ids of projects, as the list of projects gives them"
+        in: query
+        name: project
+        required: false
+        schema:
+          type: array
+          description: "Ids of projects, as the list of projects gives them"
+          items:
+            type: string
+            description: "Ids of projects, as the list of projects gives them"
+      - description: Names of labels
+        in: query
+        name: label
+        required: false
+        schema:
+          type: array
+          description: Names of labels
+          items:
+            type: string
+            description: Names of labels
+      - description: Titles of milestones
+        in: query
+        name: milestone
+        required: false
+        schema:
+          type: array
+          description: Titles of milestones
+          items:
+            type: string
+            description: Titles of milestones
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: array
+          description: An issue is only `open` or `closed`
+          items:
+            type: string
+            enum:
+            - draft
+            - changes
+            - failed
+            - review
+            - merge
+            - open
+            - merged
+            - closed
+      - description: "Keys of people, or `me`"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: array
+          description: "Keys of people, or `me`"
+          items:
+            type: string
+            description: "Keys of people, or `me`"
+      - description: What the person is to the work. An issue has only `author` and
+          `assignee`
+        in: query
+        name: role
+        required: false
+        schema:
+          type: string
+          description: What the person is to the work. An issue has only `author`
+            and `assignee`
+          enum:
+          - author
+          - reviewer
+          - team-reviewer
+          - reviewed
+          - assignee
+      - description: "Words in the title, in the name of the project with the number,\
+          \ or in the name of a person of the work"
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          description: "Words in the title, in the name of the project with the number,\
+            \ or in the name of a person of the work"
+      - description: First UTC day of the period
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          description: First UTC day of the period
+      - description: The UTC day after the last day of the period
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          description: The UTC day after the last day of the period
+      - description: "What the period is about; without it, the latest change. For\
+          \ issues, choose opened"
+        in: query
+        name: stage
+        required: false
+        schema:
+          type: string
+          description: "What the period is about; without it, the latest change. For\
+            \ issues, choose opened"
+          enum:
+          - opened
+          - review
+          - merged
+      - description: Only merge requests that have this step
+        in: query
+        name: measure
+        required: false
+        schema:
+          type: string
+          description: Only merge requests that have this step
+          enum:
+          - first-review
+          - merge
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitLabInsights"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Count work that you can open in GitLab
+      tags:
+      - git-lab-work
+  /workspaces/{workspaceSlug}/work/gitlab/issues:
+    get:
+      description: "A filter that GitLab does not have is refused. A person or a place\
+        \ that you cannot see answers 404, the same as one that does not exist."
+      operationId: listGitLabIssues
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: "Ids of groups, as the list of groups gives them: the work in\
+          \ the projects of the group and of its subgroups"
+        in: query
+        name: group
+        required: false
+        schema:
+          type: array
+          description: "Ids of groups, as the list of groups gives them: the work\
+            \ in the projects of the group and of its subgroups"
+          items:
+            type: string
+            description: "Ids of groups, as the list of groups gives them: the work\
+              \ in the projects of the group and of its subgroups"
+      - description: "Ids of projects, as the list of projects gives them"
+        in: query
+        name: project
+        required: false
+        schema:
+          type: array
+          description: "Ids of projects, as the list of projects gives them"
+          items:
+            type: string
+            description: "Ids of projects, as the list of projects gives them"
+      - description: Names of labels
+        in: query
+        name: label
+        required: false
+        schema:
+          type: array
+          description: Names of labels
+          items:
+            type: string
+            description: Names of labels
+      - description: Titles of milestones
+        in: query
+        name: milestone
+        required: false
+        schema:
+          type: array
+          description: Titles of milestones
+          items:
+            type: string
+            description: Titles of milestones
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: array
+          description: An issue is only `open` or `closed`
+          items:
+            type: string
+            enum:
+            - draft
+            - changes
+            - failed
+            - review
+            - merge
+            - open
+            - merged
+            - closed
+      - description: "Keys of people, or `me`"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: array
+          description: "Keys of people, or `me`"
+          items:
+            type: string
+            description: "Keys of people, or `me`"
+      - description: What the person is to the work. An issue has only `author` and
+          `assignee`
+        in: query
+        name: role
+        required: false
+        schema:
+          type: string
+          description: What the person is to the work. An issue has only `author`
+            and `assignee`
+          enum:
+          - author
+          - reviewer
+          - team-reviewer
+          - reviewed
+          - assignee
+      - description: "Words in the title, in the name of the project with the number,\
+          \ or in the name of a person of the work"
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          description: "Words in the title, in the name of the project with the number,\
+            \ or in the name of a person of the work"
+      - description: First UTC day of the period
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          description: First UTC day of the period
+      - description: The UTC day after the last day of the period
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          description: The UTC day after the last day of the period
+      - description: "What the period is about; without it, the latest change. For\
+          \ issues, choose opened"
+        in: query
+        name: stage
+        required: false
+        schema:
+          type: string
+          description: "What the period is about; without it, the latest change. For\
+            \ issues, choose opened"
+          enum:
+          - opened
+          - review
+          - merged
+      - description: Only merge requests that have this step
+        in: query
+        name: measure
+        required: false
+        schema:
+          type: string
+          description: Only merge requests that have this step
+          enum:
+          - first-review
+          - merge
+      - description: "`-lastEventAt`, the default: latest change first. `openedAt`:\
+          \ oldest opening first"
+        in: query
+        name: sort
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOGitLabIssueRow"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the issues that you can open in GitLab
+      tags:
+      - git-lab-work
+  /workspaces/{workspaceSlug}/work/gitlab/issues/{itemId}:
+    get:
+      operationId: getGitLabIssue
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitLabWorkPage"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read one issue and its related work
+      tags:
+      - git-lab-work
   /workspaces/{workspaceSlug}/work/gitlab/memberships:
     get:
       description: "Takes 1 to 50 keys of people, and me for yourself. Somebody whom\
@@ -26014,6 +26832,235 @@ paths:
       summary: "List where people are on GitLab, one entry for each of their accounts"
       tags:
       - GitLab
+  /workspaces/{workspaceSlug}/work/gitlab/merge-requests:
+    get:
+      description: "A filter that GitLab does not have is refused. A person or a place\
+        \ that you cannot see answers 404, the same as one that does not exist."
+      operationId: listGitLabMergeRequests
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: "Ids of groups, as the list of groups gives them: the work in\
+          \ the projects of the group and of its subgroups"
+        in: query
+        name: group
+        required: false
+        schema:
+          type: array
+          description: "Ids of groups, as the list of groups gives them: the work\
+            \ in the projects of the group and of its subgroups"
+          items:
+            type: string
+            description: "Ids of groups, as the list of groups gives them: the work\
+              \ in the projects of the group and of its subgroups"
+      - description: "Ids of projects, as the list of projects gives them"
+        in: query
+        name: project
+        required: false
+        schema:
+          type: array
+          description: "Ids of projects, as the list of projects gives them"
+          items:
+            type: string
+            description: "Ids of projects, as the list of projects gives them"
+      - description: Names of labels
+        in: query
+        name: label
+        required: false
+        schema:
+          type: array
+          description: Names of labels
+          items:
+            type: string
+            description: Names of labels
+      - description: Titles of milestones
+        in: query
+        name: milestone
+        required: false
+        schema:
+          type: array
+          description: Titles of milestones
+          items:
+            type: string
+            description: Titles of milestones
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: array
+          description: An issue is only `open` or `closed`
+          items:
+            type: string
+            enum:
+            - draft
+            - changes
+            - failed
+            - review
+            - merge
+            - open
+            - merged
+            - closed
+      - description: "Keys of people, or `me`"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: array
+          description: "Keys of people, or `me`"
+          items:
+            type: string
+            description: "Keys of people, or `me`"
+      - description: What the person is to the work. An issue has only `author` and
+          `assignee`
+        in: query
+        name: role
+        required: false
+        schema:
+          type: string
+          description: What the person is to the work. An issue has only `author`
+            and `assignee`
+          enum:
+          - author
+          - reviewer
+          - team-reviewer
+          - reviewed
+          - assignee
+      - description: "Words in the title, in the name of the project with the number,\
+          \ or in the name of a person of the work"
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          description: "Words in the title, in the name of the project with the number,\
+            \ or in the name of a person of the work"
+      - description: First UTC day of the period
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          description: First UTC day of the period
+      - description: The UTC day after the last day of the period
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          description: The UTC day after the last day of the period
+      - description: "What the period is about; without it, the latest change. For\
+          \ issues, choose opened"
+        in: query
+        name: stage
+        required: false
+        schema:
+          type: string
+          description: "What the period is about; without it, the latest change. For\
+            \ issues, choose opened"
+          enum:
+          - opened
+          - review
+          - merged
+      - description: Only merge requests that have this step
+        in: query
+        name: measure
+        required: false
+        schema:
+          type: string
+          description: Only merge requests that have this step
+          enum:
+          - first-review
+          - merge
+      - description: "`-lastEventAt`, the default: latest change first. `openedAt`:\
+          \ oldest opening first"
+        in: query
+        name: sort
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOGitLabMergeRequestRow"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the merge requests that you can open in GitLab
+      tags:
+      - git-lab-work
+  /workspaces/{workspaceSlug}/work/gitlab/merge-requests/{itemId}:
+    get:
+      operationId: getGitLabMergeRequest
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitLabWorkPage"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read one merge request and its related work
+      tags:
+      - git-lab-work
   /workspaces/{workspaceSlug}/work/gitlab/projects:
     get:
       operationId: listWorkspaceGitLabProjects
@@ -26049,6 +27096,66 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: List the projects that you can open
+      tags:
+      - GitLab
+  /workspaces/{workspaceSlug}/work/gitlab/projects/{id}/members:
+    get:
+      operationId: listGitLabProjectMembers
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: automated
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      - description: Search by name
+        in: query
+        name: q
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOGitLabMember"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the members of a project
       tags:
       - GitLab
   /workspaces/{workspaceSlug}/work/items:
@@ -26533,7 +27640,8 @@ paths:
       - outline-document
   /workspaces/{workspaceSlug}/work/outline/documents/{itemId}/comparison:
     get:
-      description: Answers 502 if Outline did not answer.
+      description: Answers 502 if Outline did not answer. Answers 503 if Outline limits
+        requests; Retry-After says how many seconds to wait.
       operationId: getOutlineComparison
       parameters:
       - description: Workspace slug
@@ -29950,13 +31058,8 @@ components:
           description: Send it back to end the repository. It changes when the repository
             is included again
       required:
-      - acting
-      - alsoReadBy
-      - can
       - name
       - nativeId
-      - state
-      - version
     ConnectionRepositoryDetail:
       type: object
       description: "One repository of a GitHub connection, and what its end does"
@@ -31432,6 +32535,32 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
+    CursorPageDTOGitHubAccess:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitHubAccess"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOGitHubIssueRow:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitHubIssueRow"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
     CursorPageDTOGitHubMember:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -31440,6 +32569,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GitHubMember"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOGitHubPullRequestRow:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitHubPullRequestRow"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -31458,6 +32600,19 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
+    CursorPageDTOGitLabIssueRow:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitLabIssueRow"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
     CursorPageDTOGitLabMember:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -31466,6 +32621,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GitLabMember"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOGitLabMergeRequestRow:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitLabMergeRequestRow"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -34162,6 +35330,18 @@ components:
           type: boolean
       required:
       - hidden
+    GitHubAccess:
+      type: object
+      properties:
+        permissions:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitHubPermission"
+        person:
+          $ref: "#/components/schemas/Person"
+      required:
+      - permissions
+      - person
     GitHubAccountRole:
       type: object
       properties:
@@ -34234,6 +35414,24 @@ components:
       - discussions
       - labels
       - work
+    GitHubInsights:
+      type: object
+      properties:
+        durations:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkDurations"
+        issues:
+          $ref: "#/components/schemas/WorkCount"
+        pullRequests:
+          $ref: "#/components/schemas/WorkCount"
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitHubPlace"
+      required:
+      - durations
+      - repositories
     GitHubInstallation:
       type: object
       description: A GitHub App installation and an instance admin's decision on it
@@ -34324,6 +35522,29 @@ components:
       - APPROVAL
       - CONNECTION
       - DELETION
+    GitHubIssueRow:
+      type: object
+      properties:
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitHubWorkLabel"
+        milestone:
+          type: string
+          description: The title of its milestone
+        number:
+          type: integer
+          format: int32
+        repositoryId:
+          type: string
+          description: As the list of repositories gives it
+        work:
+          $ref: "#/components/schemas/WorkItemRow"
+      required:
+      - labels
+      - number
+      - repositoryId
+      - work
     GitHubMember:
       type: object
       properties:
@@ -34417,6 +35638,68 @@ components:
       - membersVisible
       - name
       - server
+    GitHubPermission:
+      type: object
+      properties:
+        accountKey:
+          type: string
+        permission:
+          $ref: "#/components/schemas/ToolRole"
+        throughTeamId:
+          type: string
+          description: "A team that gives this account access, if known and visible"
+      required:
+      - accountKey
+    GitHubPlace:
+      type: object
+      properties:
+        issues:
+          $ref: "#/components/schemas/WorkPlaceCounts"
+        pullRequests:
+          $ref: "#/components/schemas/WorkPlaceCounts"
+        repositoryId:
+          type: string
+      required:
+      - repositoryId
+    GitHubPullRequestRow:
+      type: object
+      properties:
+        checks:
+          $ref: "#/components/schemas/CheckState"
+          description: "The checks of the latest commit; absent if they are not known,\
+            \ or if you may not read the files"
+        draft:
+          type: boolean
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitHubWorkLabel"
+        milestone:
+          type: string
+          description: The title of its milestone
+        number:
+          type: integer
+          format: int32
+        repositoryId:
+          type: string
+          description: As the list of repositories gives it
+        reviewDecision:
+          $ref: "#/components/schemas/ReviewDecision"
+          description: What the reviews decide so far; absent if GitHub gives no decision
+        sourceBranch:
+          type: string
+          description: Absent if you may not read the files
+        targetBranch:
+          type: string
+          description: Absent if you may not read the files
+        work:
+          $ref: "#/components/schemas/WorkItemRow"
+      required:
+      - draft
+      - labels
+      - number
+      - repositoryId
+      - work
     GitHubRepository:
       type: object
       properties:
@@ -34494,6 +35777,39 @@ components:
       - membersVisible
       - name
       - server
+    GitHubWorkLabel:
+      type: object
+      properties:
+        color:
+          type: string
+          description: "As GitHub gives it, with or without a leading #"
+        name:
+          type: string
+      required:
+      - color
+      - name
+    GitHubWorkPage:
+      type: object
+      description: "One piece of work at the address of GitHub: what every tool says\
+        \ of its work, and the content of GitHub."
+      properties:
+        detail:
+          $ref: "#/components/schemas/GitHubDetail"
+        earlier:
+          type: boolean
+          description: True if older events than the listed ones are stored; absent
+            otherwise
+        history:
+          type: array
+          description: "What happened to it, the latest first"
+          items:
+            $ref: "#/components/schemas/SourceOccurrence"
+        work:
+          $ref: "#/components/schemas/WorkItemPage"
+      required:
+      - detail
+      - history
+      - work
     GitLabAccountRole:
       type: object
       properties:
@@ -34509,8 +35825,8 @@ components:
             it
         origin:
           $ref: "#/components/schemas/PlaceReaderMembershipOrigin"
-          description: How the account came to be in the group; absent if GitLab did
-            not say it
+          description: How the account joined the group or project; absent if GitLab
+            did not say it
         role:
           $ref: "#/components/schemas/ToolRole"
           description: Absent if it is not known
@@ -34607,12 +35923,54 @@ components:
       - fullPath
       - id
       - name
+    GitLabInsights:
+      type: object
+      properties:
+        durations:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkDurations"
+        issues:
+          $ref: "#/components/schemas/WorkCount"
+        mergeRequests:
+          $ref: "#/components/schemas/WorkCount"
+        projects:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitLabPlace"
+      required:
+      - durations
+      - projects
+    GitLabIssueRow:
+      type: object
+      properties:
+        iid:
+          type: integer
+          format: int32
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitLabWorkLabel"
+        milestone:
+          type: string
+          description: The title of its milestone
+        projectId:
+          type: string
+          description: As the list of projects gives it
+        work:
+          $ref: "#/components/schemas/WorkItemRow"
+      required:
+      - iid
+      - labels
+      - projectId
+      - work
     GitLabMember:
       type: object
       properties:
         memberships:
           type: array
-          description: One for each account of the person in this group
+          description: The memberships of the accounts of this person in the group
+            or project
           items:
             $ref: "#/components/schemas/GitLabAccountRole"
         person:
@@ -34636,8 +35994,8 @@ components:
           description: The group
         origin:
           $ref: "#/components/schemas/PlaceReaderMembershipOrigin"
-          description: How the account came to be in the group; absent if GitLab did
-            not say it
+          description: How the account joined the group or project; absent if GitLab
+            did not say it
         role:
           $ref: "#/components/schemas/ToolRole"
           description: Absent if it is not known
@@ -34675,6 +36033,61 @@ components:
         mergedAt:
           type: string
           format: date-time
+    GitLabMergeRequestRow:
+      type: object
+      properties:
+        approved:
+          type: boolean
+          description: Whether it has the required approvals; absent if GitLab did
+            not say it
+        draft:
+          type: boolean
+        iid:
+          type: integer
+          format: int32
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitLabWorkLabel"
+        mergeStatus:
+          type: string
+          description: "Whether it can be merged, in GitLab's own word, such as `not_approved`;\
+            \ absent if GitLab did not say it"
+        milestone:
+          type: string
+          description: The title of its milestone
+        pipeline:
+          $ref: "#/components/schemas/CheckState"
+          description: "The pipeline of the latest commit; absent if it is not known,\
+            \ or if you may not read the files"
+        projectId:
+          type: string
+          description: As the list of projects gives it
+        sourceBranch:
+          type: string
+          description: Absent if you may not read the files
+        targetBranch:
+          type: string
+          description: Absent if you may not read the files
+        work:
+          $ref: "#/components/schemas/WorkItemRow"
+      required:
+      - draft
+      - iid
+      - labels
+      - projectId
+      - work
+    GitLabPlace:
+      type: object
+      properties:
+        issues:
+          $ref: "#/components/schemas/WorkPlaceCounts"
+        mergeRequests:
+          $ref: "#/components/schemas/WorkPlaceCounts"
+        projectId:
+          type: string
+      required:
+      - projectId
     GitLabProject:
       type: object
       description: GitLab project of a group that the provided access token can read
@@ -34713,36 +36126,6 @@ components:
       - archived
       - failed
       - not_found
-    GitLabRepositorySelection:
-      type: object
-      description: Whether a GitLab workspace follows every project of its group or
-        only the projects it monitors
-      properties:
-        repositorySelection:
-          $ref: "#/components/schemas/RepositorySelection"
-          description: "ALL admits projects that discovery later finds in the group,\
-            \ except stopped ones. SELECTED admits only the projects the workspace\
-            \ monitors."
-      required:
-      - repositorySelection
-    GitLabStoppedProject:
-      type: object
-      description: A stopped GitLab project whose synced work the workspace still
-        keeps
-      properties:
-        pathWithNamespace:
-          type: string
-        repositoryItemId:
-          type: string
-          description: The workspace's repository item that holds the kept work
-        stopReceipt:
-          type: string
-          format: uuid
-          description: Names the Stop that a removal of the kept work answers
-      required:
-      - pathWithNamespace
-      - repositoryItemId
-      - stopReceipt
     GitLabTokenValidationRequest:
       type: object
       description: Request to validate a GitLab access token or list accessible groups
@@ -34779,6 +36162,39 @@ components:
       required:
       - userId
       - username
+    GitLabWorkLabel:
+      type: object
+      properties:
+        color:
+          type: string
+          description: "As GitLab gives it, with or without a leading #"
+        name:
+          type: string
+      required:
+      - color
+      - name
+    GitLabWorkPage:
+      type: object
+      description: "One piece of work at the address of GitLab: what every tool says\
+        \ of its work, and the content of GitLab."
+      properties:
+        detail:
+          $ref: "#/components/schemas/GitLabDetail"
+        earlier:
+          type: boolean
+          description: True if older events than the listed ones are stored; absent
+            otherwise
+        history:
+          type: array
+          description: "What happened to it, the latest first"
+          items:
+            $ref: "#/components/schemas/SourceOccurrence"
+        work:
+          $ref: "#/components/schemas/WorkItemPage"
+      required:
+      - detail
+      - history
+      - work
     GrantSlackPersonalContextRequest:
       type: object
       description: The retention and export terms that the person read before they
@@ -50767,6 +52183,25 @@ components:
       required:
       - person
       - role
+    WorkPlaceCounts:
+      type: object
+      properties:
+        latest:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkLatest"
+        open:
+          $ref: "#/components/schemas/WorkCount"
+        total:
+          $ref: "#/components/schemas/WorkCount"
+        weeks:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkWeek"
+      required:
+      - latest
+      - total
+      - weeks
     WorkQuartiles:
       type: object
       description: The lower and upper quartile in seconds
@@ -51010,6 +52445,17 @@ components:
       - AUTHOR
       - REVIEWER
       - ASSIGNEE
+    WorkWeek:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date
+        opened:
+          $ref: "#/components/schemas/WorkCount"
+      required:
+      - from
+      - opened
     Workflow:
       type: object
       properties:

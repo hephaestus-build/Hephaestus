@@ -31,9 +31,6 @@ import type {
 	AddOwnNoteData,
 	AddOwnNoteErrors,
 	AddOwnNoteResponses,
-	AddRepositoryToMonitorData,
-	AddRepositoryToMonitorErrors,
-	AddRepositoryToMonitorResponses,
 	AdminCheckReleaseData,
 	AdminCheckReleaseErrors,
 	AdminCheckReleaseResponses,
@@ -560,9 +557,24 @@ import type {
 	GetFigJamInsightsData,
 	GetFigJamInsightsErrors,
 	GetFigJamInsightsResponses,
-	GetGitLabRepositorySelectionData,
-	GetGitLabRepositorySelectionErrors,
-	GetGitLabRepositorySelectionResponses,
+	GetGitHubInsightsData,
+	GetGitHubInsightsErrors,
+	GetGitHubInsightsResponses,
+	GetGitHubIssueData,
+	GetGitHubIssueErrors,
+	GetGitHubIssueResponses,
+	GetGitHubPullRequestData,
+	GetGitHubPullRequestErrors,
+	GetGitHubPullRequestResponses,
+	GetGitLabInsightsData,
+	GetGitLabInsightsErrors,
+	GetGitLabInsightsResponses,
+	GetGitLabIssueData,
+	GetGitLabIssueErrors,
+	GetGitLabIssueResponses,
+	GetGitLabMergeRequestData,
+	GetGitLabMergeRequestErrors,
+	GetGitLabMergeRequestResponses,
 	GetHostBoardReviewData,
 	GetHostBoardReviewErrors,
 	GetHostBoardReviewResponses,
@@ -752,9 +764,6 @@ import type {
 	GetPublicUsagePolicyErrors,
 	GetPublicUsagePolicyResponses,
 	GetPublicUsageResponses,
-	GetRepositoriesToMonitorData,
-	GetRepositoriesToMonitorErrors,
-	GetRepositoriesToMonitorResponses,
 	GetRestoreNoticeData,
 	GetRestoreNoticeErrors,
 	GetRestoreNoticeResponses,
@@ -812,9 +821,6 @@ import type {
 	GetStepData,
 	GetStepErrors,
 	GetStepResponses,
-	GetStoppedGitLabProjectsData,
-	GetStoppedGitLabProjectsErrors,
-	GetStoppedGitLabProjectsResponses,
 	GetUserSettingsData,
 	GetUserSettingsErrors,
 	GetUserSettingsResponses,
@@ -944,6 +950,9 @@ import type {
 	ListGitHubInstallationsData,
 	ListGitHubInstallationsErrors,
 	ListGitHubInstallationsResponses,
+	ListGitHubIssuesData,
+	ListGitHubIssuesErrors,
+	ListGitHubIssuesResponses,
 	ListGitHubMembershipsData,
 	ListGitHubMembershipsErrors,
 	ListGitHubMembershipsResponses,
@@ -953,9 +962,15 @@ import type {
 	ListGitHubOrganizationsData,
 	ListGitHubOrganizationsErrors,
 	ListGitHubOrganizationsResponses,
+	ListGitHubPullRequestsData,
+	ListGitHubPullRequestsErrors,
+	ListGitHubPullRequestsResponses,
 	ListGitHubRepositoriesData,
 	ListGitHubRepositoriesErrors,
 	ListGitHubRepositoriesResponses,
+	ListGitHubRepositoryAccessData,
+	ListGitHubRepositoryAccessErrors,
+	ListGitHubRepositoryAccessResponses,
 	ListGitHubTeamMembersData,
 	ListGitHubTeamMembersErrors,
 	ListGitHubTeamMembersResponses,
@@ -968,9 +983,18 @@ import type {
 	ListGitLabGroupsData,
 	ListGitLabGroupsErrors,
 	ListGitLabGroupsResponses,
+	ListGitLabIssuesData,
+	ListGitLabIssuesErrors,
+	ListGitLabIssuesResponses,
 	ListGitLabMembershipsData,
 	ListGitLabMembershipsErrors,
 	ListGitLabMembershipsResponses,
+	ListGitLabMergeRequestsData,
+	ListGitLabMergeRequestsErrors,
+	ListGitLabMergeRequestsResponses,
+	ListGitLabProjectMembersData,
+	ListGitLabProjectMembersErrors,
+	ListGitLabProjectMembersResponses,
 	ListGitLabProjectsData,
 	ListGitLabProjectsErrors,
 	ListGitLabProjectsResponses,
@@ -1298,15 +1322,9 @@ import type {
 	RemovePersonMembershipData,
 	RemovePersonMembershipErrors,
 	RemovePersonMembershipResponses,
-	RemoveRepositoryToMonitorData,
-	RemoveRepositoryToMonitorErrors,
-	RemoveRepositoryToMonitorResponses,
 	RemoveResultMarkData,
 	RemoveResultMarkErrors,
 	RemoveResultMarkResponses,
-	RemoveStoppedGitLabProjectData,
-	RemoveStoppedGitLabProjectErrors,
-	RemoveStoppedGitLabProjectResponses,
 	ReorderCatalogGroupsData,
 	ReorderCatalogGroupsErrors,
 	ReorderCatalogGroupsResponses,
@@ -1559,9 +1577,6 @@ import type {
 	UpdateGitLabGroupData,
 	UpdateGitLabGroupErrors,
 	UpdateGitLabGroupResponses,
-	UpdateGitLabRepositorySelectionData,
-	UpdateGitLabRepositorySelectionErrors,
-	UpdateGitLabRepositorySelectionResponses,
 	UpdateMemberOnboardingSettingsData,
 	UpdateMemberOnboardingSettingsErrors,
 	UpdateMemberOnboardingSettingsResponses,
@@ -13263,182 +13278,6 @@ export const submitWorkspaceProductFeedback = <ThrowOnError extends boolean = fa
 	});
 
 /**
- * Remove a repository from a workspace monitor list
- */
-export const removeRepositoryToMonitor = <ThrowOnError extends boolean = false>(
-	options: Options<RemoveRepositoryToMonitorData, ThrowOnError>,
-): RequestResult<
-	RemoveRepositoryToMonitorResponses,
-	RemoveRepositoryToMonitorErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).delete<
-		RemoveRepositoryToMonitorResponses,
-		RemoveRepositoryToMonitorErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/repositories",
-		...options,
-	});
-
-/**
- * List repositories monitored by a workspace
- *
- * Workspace admins can list every monitored repository. Members can list a repository when Hephaestus confirms that every current member can read it on the provider.
- */
-export const getRepositoriesToMonitor = <ThrowOnError extends boolean = false>(
-	options: Options<GetRepositoriesToMonitorData, ThrowOnError>,
-): RequestResult<GetRepositoriesToMonitorResponses, GetRepositoriesToMonitorErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetRepositoriesToMonitorResponses,
-		GetRepositoriesToMonitorErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/repositories",
-		...options,
-	});
-
-/**
- * Add a repository to a workspace monitor list
- */
-export const addRepositoryToMonitor = <ThrowOnError extends boolean = false>(
-	options: Options<AddRepositoryToMonitorData, ThrowOnError>,
-): RequestResult<AddRepositoryToMonitorResponses, AddRepositoryToMonitorErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		AddRepositoryToMonitorResponses,
-		AddRepositoryToMonitorErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/repositories",
-		...options,
-	});
-
-/**
- * Read whether a GitLab workspace follows every project of its group or only selected ones
- */
-export const getGitLabRepositorySelection = <ThrowOnError extends boolean = false>(
-	options: Options<GetGitLabRepositorySelectionData, ThrowOnError>,
-): RequestResult<
-	GetGitLabRepositorySelectionResponses,
-	GetGitLabRepositorySelectionErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		GetGitLabRepositorySelectionResponses,
-		GetGitLabRepositorySelectionErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/repositories/selection",
-		...options,
-	});
-
-/**
- * Choose whether a GitLab workspace follows every project of its group or only the projects it monitors
- */
-export const updateGitLabRepositorySelection = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateGitLabRepositorySelectionData, ThrowOnError>,
-): RequestResult<
-	UpdateGitLabRepositorySelectionResponses,
-	UpdateGitLabRepositorySelectionErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).patch<
-		UpdateGitLabRepositorySelectionResponses,
-		UpdateGitLabRepositorySelectionErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/repositories/selection",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List stopped GitLab projects whose synced work the workspace still keeps
- */
-export const getStoppedGitLabProjects = <ThrowOnError extends boolean = false>(
-	options: Options<GetStoppedGitLabProjectsData, ThrowOnError>,
-): RequestResult<GetStoppedGitLabProjectsResponses, GetStoppedGitLabProjectsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetStoppedGitLabProjectsResponses,
-		GetStoppedGitLabProjectsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/repositories/stopped",
-		...options,
-	});
-
-/**
- * Remove the synced work a workspace keeps from a stopped GitLab project
- */
-export const removeStoppedGitLabProject = <ThrowOnError extends boolean = false>(
-	options: Options<RemoveStoppedGitLabProjectData, ThrowOnError>,
-): RequestResult<
-	RemoveStoppedGitLabProjectResponses,
-	RemoveStoppedGitLabProjectErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).delete<
-		RemoveStoppedGitLabProjectResponses,
-		RemoveStoppedGitLabProjectErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}",
-		...options,
-	});
-
-/**
  * List workflow runs and session activity
  */
 export const listRuns = <ThrowOnError extends boolean = false>(
@@ -13865,6 +13704,66 @@ export const getFigJamInsights = <ThrowOnError extends boolean = false>(
 	);
 
 /**
+ * Count work that you can open in GitHub
+ *
+ * A period selects openings unless you choose another stage. Without a period, weeks show openings in the last 12 calendar weeks.
+ */
+export const getGitHubInsights = <ThrowOnError extends boolean = false>(
+	options: Options<GetGitHubInsightsData, ThrowOnError>,
+): RequestResult<GetGitHubInsightsResponses, GetGitHubInsightsErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetGitHubInsightsResponses, GetGitHubInsightsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/work/github/insights",
+			...options,
+		},
+	);
+
+/**
+ * List the issues that you can open in GitHub
+ *
+ * A filter that GitHub does not have is refused. A person or a place that you cannot see answers 404, the same as one that does not exist.
+ */
+export const listGitHubIssues = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitHubIssuesData, ThrowOnError>,
+): RequestResult<ListGitHubIssuesResponses, ListGitHubIssuesErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListGitHubIssuesResponses, ListGitHubIssuesErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/issues",
+		...options,
+	});
+
+/**
+ * Read one issue and its related work
+ */
+export const getGitHubIssue = <ThrowOnError extends boolean = false>(
+	options: Options<GetGitHubIssueData, ThrowOnError>,
+): RequestResult<GetGitHubIssueResponses, GetGitHubIssueErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetGitHubIssueResponses, GetGitHubIssueErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/issues/{itemId}",
+		...options,
+	});
+
+/**
  * List where people are on GitHub, one entry for each of their accounts
  *
  * Takes 1 to 50 keys of people, and me for yourself. Somebody whom you cannot see, or who has no account on GitHub, has no entry.
@@ -13939,6 +13838,52 @@ export const listGitHubOrganizationMembers = <ThrowOnError extends boolean = fal
 	});
 
 /**
+ * List the pull requests that you can open in GitHub
+ *
+ * A filter that GitHub does not have is refused. A person or a place that you cannot see answers 404, the same as one that does not exist.
+ */
+export const listGitHubPullRequests = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitHubPullRequestsData, ThrowOnError>,
+): RequestResult<ListGitHubPullRequestsResponses, ListGitHubPullRequestsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListGitHubPullRequestsResponses,
+		ListGitHubPullRequestsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/pull-requests",
+		...options,
+	});
+
+/**
+ * Read one pull request and its related work
+ */
+export const getGitHubPullRequest = <ThrowOnError extends boolean = false>(
+	options: Options<GetGitHubPullRequestData, ThrowOnError>,
+): RequestResult<GetGitHubPullRequestResponses, GetGitHubPullRequestErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetGitHubPullRequestResponses,
+		GetGitHubPullRequestErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/pull-requests/{itemId}",
+		...options,
+	});
+
+/**
  * List the repositories that you can open
  */
 export const listGitHubRepositories = <ThrowOnError extends boolean = false>(
@@ -13957,6 +13902,32 @@ export const listGitHubRepositories = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/github/repositories",
+		...options,
+	});
+
+/**
+ * List the known readers of a repository
+ */
+export const listGitHubRepositoryAccess = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitHubRepositoryAccessData, ThrowOnError>,
+): RequestResult<
+	ListGitHubRepositoryAccessResponses,
+	ListGitHubRepositoryAccessErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListGitHubRepositoryAccessResponses,
+		ListGitHubRepositoryAccessErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/repositories/{id}/access",
 		...options,
 	});
 
@@ -14107,6 +14078,66 @@ export const listGitLabGroupMembers = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Count work that you can open in GitLab
+ *
+ * A period selects openings unless you choose another stage. Without a period, weeks show openings in the last 12 calendar weeks.
+ */
+export const getGitLabInsights = <ThrowOnError extends boolean = false>(
+	options: Options<GetGitLabInsightsData, ThrowOnError>,
+): RequestResult<GetGitLabInsightsResponses, GetGitLabInsightsErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetGitLabInsightsResponses, GetGitLabInsightsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/work/gitlab/insights",
+			...options,
+		},
+	);
+
+/**
+ * List the issues that you can open in GitLab
+ *
+ * A filter that GitLab does not have is refused. A person or a place that you cannot see answers 404, the same as one that does not exist.
+ */
+export const listGitLabIssues = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitLabIssuesData, ThrowOnError>,
+): RequestResult<ListGitLabIssuesResponses, ListGitLabIssuesErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListGitLabIssuesResponses, ListGitLabIssuesErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/gitlab/issues",
+		...options,
+	});
+
+/**
+ * Read one issue and its related work
+ */
+export const getGitLabIssue = <ThrowOnError extends boolean = false>(
+	options: Options<GetGitLabIssueData, ThrowOnError>,
+): RequestResult<GetGitLabIssueResponses, GetGitLabIssueErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetGitLabIssueResponses, GetGitLabIssueErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/gitlab/issues/{itemId}",
+		...options,
+	});
+
+/**
  * List where people are on GitLab, one entry for each of their accounts
  *
  * Takes 1 to 50 keys of people, and me for yourself. Somebody whom you cannot see, or who has no account on GitLab, has no entry.
@@ -14127,6 +14158,52 @@ export const listGitLabMemberships = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/gitlab/memberships",
+		...options,
+	});
+
+/**
+ * List the merge requests that you can open in GitLab
+ *
+ * A filter that GitLab does not have is refused. A person or a place that you cannot see answers 404, the same as one that does not exist.
+ */
+export const listGitLabMergeRequests = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitLabMergeRequestsData, ThrowOnError>,
+): RequestResult<ListGitLabMergeRequestsResponses, ListGitLabMergeRequestsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListGitLabMergeRequestsResponses,
+		ListGitLabMergeRequestsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/gitlab/merge-requests",
+		...options,
+	});
+
+/**
+ * Read one merge request and its related work
+ */
+export const getGitLabMergeRequest = <ThrowOnError extends boolean = false>(
+	options: Options<GetGitLabMergeRequestData, ThrowOnError>,
+): RequestResult<GetGitLabMergeRequestResponses, GetGitLabMergeRequestErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetGitLabMergeRequestResponses,
+		GetGitLabMergeRequestErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/gitlab/merge-requests/{itemId}",
 		...options,
 	});
 
@@ -14153,6 +14230,28 @@ export const listWorkspaceGitLabProjects = <ThrowOnError extends boolean = false
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/gitlab/projects",
+		...options,
+	});
+
+/**
+ * List the members of a project
+ */
+export const listGitLabProjectMembers = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitLabProjectMembersData, ThrowOnError>,
+): RequestResult<ListGitLabProjectMembersResponses, ListGitLabProjectMembersErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListGitLabProjectMembersResponses,
+		ListGitLabProjectMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/gitlab/projects/{id}/members",
 		...options,
 	});
 
@@ -14267,7 +14366,7 @@ export const getOutlineDocument = <ThrowOnError extends boolean = false>(
 /**
  * Compare two readable revisions of the same Outline document
  *
- * Answers 502 if Outline did not answer.
+ * Answers 502 if Outline did not answer. Answers 503 if Outline limits requests; Retry-After says how many seconds to wait.
  */
 export const getOutlineComparison = <ThrowOnError extends boolean = false>(
 	options: Options<GetOutlineComparisonData, ThrowOnError>,

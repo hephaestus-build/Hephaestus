@@ -1687,15 +1687,15 @@ export type ConnectionRepository = {
 	/**
 	 * Whether Hephaestus reviews work and writes in the repository through this connection. Of the connections that read it, exactly one does
 	 */
-	acting: boolean;
+	acting?: boolean;
 	/**
 	 * IDs of the other active connections of this workspace that read the repository
 	 */
-	alsoReadBy: Array<number>;
+	alsoReadBy?: Array<number>;
 	/**
 	 * What an admin can do with the repository now
 	 */
-	can: Array<GitHubRepositoryAction>;
+	can?: Array<GitHubRepositoryAction>;
 	/**
 	 * When the oldest issue or pull request was created that Hephaestus stores for it. Absent until the older issues and pull requests are imported, and if it has none
 	 */
@@ -1716,7 +1716,7 @@ export type ConnectionRepository = {
 	 * ID of the repository in Hephaestus; absent until its first import
 	 */
 	repositoryId?: string;
-	state: GitHubRepositoryReading;
+	state?: GitHubRepositoryReading;
 	/**
 	 * Its issues and pull requests are read up to this time; absent until both are read once
 	 */
@@ -1724,7 +1724,7 @@ export type ConnectionRepository = {
 	/**
 	 * Send it back to end the repository. It changes when the repository is included again
 	 */
-	version: string;
+	version?: string;
 };
 
 /**
@@ -2830,8 +2830,41 @@ export type CursorPageDtoFigJamBoardRow = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
+export type CursorPageDtoGitHubAccess = {
+	content: Array<GitHubAccess>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoGitHubIssueRow = {
+	content: Array<GitHubIssueRow>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
 export type CursorPageDtoGitHubMember = {
 	content: Array<GitHubMember>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoGitHubPullRequestRow = {
+	content: Array<GitHubPullRequestRow>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -2852,8 +2885,30 @@ export type CursorPageDtoGitLabGroup = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
+export type CursorPageDtoGitLabIssueRow = {
+	content: Array<GitLabIssueRow>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
 export type CursorPageDtoGitLabMember = {
 	content: Array<GitLabMember>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoGitLabMergeRequestRow = {
+	content: Array<GitLabMergeRequestRow>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -4347,6 +4402,11 @@ export type GetStartedRequest = {
 	hidden: boolean;
 };
 
+export type GitHubAccess = {
+	permissions: Array<GitHubPermission>;
+	person: Person;
+};
+
 export type GitHubAccountRole = {
 	accountKey: string;
 	/**
@@ -4386,6 +4446,13 @@ export type GitHubDetail = {
 	sourceBranch?: string;
 	targetBranch?: string;
 	work: WorkItem;
+};
+
+export type GitHubInsights = {
+	durations: Array<WorkDurations>;
+	issues?: WorkCount;
+	pullRequests?: WorkCount;
+	repositories: Array<GitHubPlace>;
 };
 
 /**
@@ -4447,6 +4514,20 @@ export type GitHubInstallationClaimRequest = {
 export type GitHubInstallationStatus = "PENDING" | "DECLINED" | "ADOPTED";
 
 export type GitHubInstallationWait = "APPROVAL" | "CONNECTION" | "DELETION";
+
+export type GitHubIssueRow = {
+	labels: Array<GitHubWorkLabel>;
+	/**
+	 * The title of its milestone
+	 */
+	milestone?: string;
+	number: number;
+	/**
+	 * As the list of repositories gives it
+	 */
+	repositoryId: string;
+	work: WorkItemRow;
+};
 
 export type GitHubMember = {
 	/**
@@ -4514,6 +4595,52 @@ export type GitHubOrganization = {
 	url?: string;
 };
 
+export type GitHubPermission = {
+	accountKey: string;
+	permission?: ToolRole;
+	/**
+	 * A team that gives this account access, if known and visible
+	 */
+	throughTeamId?: string;
+};
+
+export type GitHubPlace = {
+	issues?: WorkPlaceCounts;
+	pullRequests?: WorkPlaceCounts;
+	repositoryId: string;
+};
+
+export type GitHubPullRequestRow = {
+	/**
+	 * The checks of the latest commit; absent if they are not known, or if you may not read the files
+	 */
+	checks?: CheckState;
+	draft: boolean;
+	labels: Array<GitHubWorkLabel>;
+	/**
+	 * The title of its milestone
+	 */
+	milestone?: string;
+	number: number;
+	/**
+	 * As the list of repositories gives it
+	 */
+	repositoryId: string;
+	/**
+	 * What the reviews decide so far; absent if GitHub gives no decision
+	 */
+	reviewDecision?: ReviewDecision;
+	/**
+	 * Absent if you may not read the files
+	 */
+	sourceBranch?: string;
+	/**
+	 * Absent if you may not read the files
+	 */
+	targetBranch?: string;
+	work: WorkItemRow;
+};
+
 export type GitHubRepository = {
 	/**
 	 * Whether Hephaestus read all work of it once
@@ -4570,6 +4697,30 @@ export type GitHubTeam = {
 	url?: string;
 };
 
+export type GitHubWorkLabel = {
+	/**
+	 * As GitHub gives it, with or without a leading #
+	 */
+	color: string;
+	name: string;
+};
+
+/**
+ * One piece of work at the address of GitHub: what every tool says of its work, and the content of GitHub.
+ */
+export type GitHubWorkPage = {
+	detail: GitHubDetail;
+	/**
+	 * True if older events than the listed ones are stored; absent otherwise
+	 */
+	earlier?: boolean;
+	/**
+	 * What happened to it, the latest first
+	 */
+	history: Array<SourceOccurrence>;
+	work: WorkItemPage;
+};
+
 export type GitLabAccountRole = {
 	accountKey: string;
 	/**
@@ -4581,7 +4732,7 @@ export type GitLabAccountRole = {
 	 */
 	fromGroupId?: string;
 	/**
-	 * How the account came to be in the group; absent if GitLab did not say it
+	 * How the account joined the group or project; absent if GitLab did not say it
 	 */
 	origin?: PlaceReaderMembershipOrigin;
 	/**
@@ -4654,9 +4805,30 @@ export type GitLabGroup = {
 	webUrl?: string;
 };
 
+export type GitLabInsights = {
+	durations: Array<WorkDurations>;
+	issues?: WorkCount;
+	mergeRequests?: WorkCount;
+	projects: Array<GitLabPlace>;
+};
+
+export type GitLabIssueRow = {
+	iid: number;
+	labels: Array<GitLabWorkLabel>;
+	/**
+	 * The title of its milestone
+	 */
+	milestone?: string;
+	/**
+	 * As the list of projects gives it
+	 */
+	projectId: string;
+	work: WorkItemRow;
+};
+
 export type GitLabMember = {
 	/**
-	 * One for each account of the person in this group
+	 * The memberships of the accounts of this person in the group or project
 	 */
 	memberships: Array<GitLabAccountRole>;
 	person: Person;
@@ -4676,7 +4848,7 @@ export type GitLabMembership = {
 	 */
 	id: string;
 	/**
-	 * How the account came to be in the group; absent if GitLab did not say it
+	 * How the account joined the group or project; absent if GitLab did not say it
 	 */
 	origin?: PlaceReaderMembershipOrigin;
 	/**
@@ -4702,6 +4874,47 @@ export type GitLabMerge = {
 	mergeCommitUrl?: string;
 	mergeUser?: UserInfo;
 	mergedAt?: Date;
+};
+
+export type GitLabMergeRequestRow = {
+	/**
+	 * Whether it has the required approvals; absent if GitLab did not say it
+	 */
+	approved?: boolean;
+	draft: boolean;
+	iid: number;
+	labels: Array<GitLabWorkLabel>;
+	/**
+	 * Whether it can be merged, in GitLab's own word, such as `not_approved`; absent if GitLab did not say it
+	 */
+	mergeStatus?: string;
+	/**
+	 * The title of its milestone
+	 */
+	milestone?: string;
+	/**
+	 * The pipeline of the latest commit; absent if it is not known, or if you may not read the files
+	 */
+	pipeline?: CheckState;
+	/**
+	 * As the list of projects gives it
+	 */
+	projectId: string;
+	/**
+	 * Absent if you may not read the files
+	 */
+	sourceBranch?: string;
+	/**
+	 * Absent if you may not read the files
+	 */
+	targetBranch?: string;
+	work: WorkItemRow;
+};
+
+export type GitLabPlace = {
+	issues?: WorkPlaceCounts;
+	mergeRequests?: WorkPlaceCounts;
+	projectId: string;
 };
 
 /**
@@ -4737,31 +4950,6 @@ export type GitLabProjectReading =
 	| "not_found";
 
 /**
- * Whether a GitLab workspace follows every project of its group or only the projects it monitors
- */
-export type GitLabRepositorySelection = {
-	/**
-	 * ALL admits projects that discovery later finds in the group, except stopped ones. SELECTED admits only the projects the workspace monitors.
-	 */
-	repositorySelection: RepositorySelection;
-};
-
-/**
- * A stopped GitLab project whose synced work the workspace still keeps
- */
-export type GitLabStoppedProject = {
-	pathWithNamespace: string;
-	/**
-	 * The workspace's repository item that holds the kept work
-	 */
-	repositoryItemId: string;
-	/**
-	 * Names the Stop that a removal of the kept work answers
-	 */
-	stopReceipt: string;
-};
-
-/**
  * Request to validate a GitLab access token or list accessible groups before workspace creation
  */
 export type GitLabTokenValidationRequest = {
@@ -4791,6 +4979,30 @@ export type GitLabTokenValidationResponse = {
 	 * GitLab username of the token's user
 	 */
 	username: string;
+};
+
+export type GitLabWorkLabel = {
+	/**
+	 * As GitLab gives it, with or without a leading #
+	 */
+	color: string;
+	name: string;
+};
+
+/**
+ * One piece of work at the address of GitLab: what every tool says of its work, and the content of GitLab.
+ */
+export type GitLabWorkPage = {
+	detail: GitLabDetail;
+	/**
+	 * True if older events than the listed ones are stored; absent otherwise
+	 */
+	earlier?: boolean;
+	/**
+	 * What happened to it, the latest first
+	 */
+	history: Array<SourceOccurrence>;
+	work: WorkItemPage;
 };
 
 /**
@@ -13560,6 +13772,13 @@ export type WorkPerson = {
 	role: "author" | "assignee" | "reviewer";
 };
 
+export type WorkPlaceCounts = {
+	latest: Array<WorkLatest>;
+	open?: WorkCount;
+	total: WorkCount;
+	weeks: Array<WorkWeek>;
+};
+
 /**
  * The lower and upper quartile in seconds
  */
@@ -13667,6 +13886,11 @@ export type WorkType = {
 };
 
 export type WorkTypeWaitsFor = "AUTHOR" | "REVIEWER" | "ASSIGNEE";
+
+export type WorkWeek = {
+	from: Date;
+	opened: WorkCount;
+};
 
 export type Workflow = {
 	meta: WorkflowMeta;
@@ -34264,273 +34488,6 @@ export type SubmitWorkspaceProductFeedbackResponses = {
 export type SubmitWorkspaceProductFeedbackResponse =
 	SubmitWorkspaceProductFeedbackResponses[keyof SubmitWorkspaceProductFeedbackResponses];
 
-export type RemoveRepositoryToMonitorData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query: {
-		connectionId: number;
-		nameWithOwner: string;
-	};
-	url: "/workspaces/{workspaceSlug}/repositories";
-};
-
-export type RemoveRepositoryToMonitorErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RemoveRepositoryToMonitorError =
-	RemoveRepositoryToMonitorErrors[keyof RemoveRepositoryToMonitorErrors];
-
-export type RemoveRepositoryToMonitorResponses = {
-	/**
-	 * Repository removed from the monitor list
-	 */
-	204: void;
-};
-
-export type RemoveRepositoryToMonitorResponse =
-	RemoveRepositoryToMonitorResponses[keyof RemoveRepositoryToMonitorResponses];
-
-export type GetRepositoriesToMonitorData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query: {
-		connectionId: number;
-	};
-	url: "/workspaces/{workspaceSlug}/repositories";
-};
-
-export type GetRepositoriesToMonitorErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetRepositoriesToMonitorError =
-	GetRepositoriesToMonitorErrors[keyof GetRepositoriesToMonitorErrors];
-
-export type GetRepositoriesToMonitorResponses = {
-	/**
-	 * Repository list
-	 */
-	200: Array<string>;
-};
-
-export type GetRepositoriesToMonitorResponse =
-	GetRepositoriesToMonitorResponses[keyof GetRepositoriesToMonitorResponses];
-
-export type AddRepositoryToMonitorData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query: {
-		connectionId: number;
-		nameWithOwner: string;
-	};
-	url: "/workspaces/{workspaceSlug}/repositories";
-};
-
-export type AddRepositoryToMonitorErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AddRepositoryToMonitorError =
-	AddRepositoryToMonitorErrors[keyof AddRepositoryToMonitorErrors];
-
-export type AddRepositoryToMonitorResponses = {
-	/**
-	 * Repository added to the monitor list
-	 */
-	201: unknown;
-};
-
-export type GetGitLabRepositorySelectionData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query: {
-		connectionId: number;
-	};
-	url: "/workspaces/{workspaceSlug}/repositories/selection";
-};
-
-export type GetGitLabRepositorySelectionErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetGitLabRepositorySelectionError =
-	GetGitLabRepositorySelectionErrors[keyof GetGitLabRepositorySelectionErrors];
-
-export type GetGitLabRepositorySelectionResponses = {
-	/**
-	 * OK
-	 */
-	200: GitLabRepositorySelection;
-};
-
-export type GetGitLabRepositorySelectionResponse =
-	GetGitLabRepositorySelectionResponses[keyof GetGitLabRepositorySelectionResponses];
-
-export type UpdateGitLabRepositorySelectionData = {
-	body: GitLabRepositorySelection;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query: {
-		connectionId: number;
-	};
-	url: "/workspaces/{workspaceSlug}/repositories/selection";
-};
-
-export type UpdateGitLabRepositorySelectionErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdateGitLabRepositorySelectionError =
-	UpdateGitLabRepositorySelectionErrors[keyof UpdateGitLabRepositorySelectionErrors];
-
-export type UpdateGitLabRepositorySelectionResponses = {
-	/**
-	 * OK
-	 */
-	200: GitLabRepositorySelection;
-};
-
-export type UpdateGitLabRepositorySelectionResponse =
-	UpdateGitLabRepositorySelectionResponses[keyof UpdateGitLabRepositorySelectionResponses];
-
-export type GetStoppedGitLabProjectsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query: {
-		connectionId: number;
-	};
-	url: "/workspaces/{workspaceSlug}/repositories/stopped";
-};
-
-export type GetStoppedGitLabProjectsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetStoppedGitLabProjectsError =
-	GetStoppedGitLabProjectsErrors[keyof GetStoppedGitLabProjectsErrors];
-
-export type GetStoppedGitLabProjectsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<GitLabStoppedProject>;
-};
-
-export type GetStoppedGitLabProjectsResponse =
-	GetStoppedGitLabProjectsResponses[keyof GetStoppedGitLabProjectsResponses];
-
-export type RemoveStoppedGitLabProjectData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		repositoryItemId: string;
-	};
-	query: {
-		connectionId: number;
-		stopReceipt: string;
-	};
-	url: "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}";
-};
-
-export type RemoveStoppedGitLabProjectErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RemoveStoppedGitLabProjectError =
-	RemoveStoppedGitLabProjectErrors[keyof RemoveStoppedGitLabProjectErrors];
-
-export type RemoveStoppedGitLabProjectResponses = {
-	/**
-	 * No Content
-	 */
-	204: void;
-};
-
-export type RemoveStoppedGitLabProjectResponse =
-	RemoveStoppedGitLabProjectResponses[keyof RemoveStoppedGitLabProjectResponses];
-
 export type ListRunsData = {
 	body?: never;
 	path: {
@@ -35429,6 +35386,226 @@ export type GetFigJamInsightsResponses = {
 export type GetFigJamInsightsResponse =
 	GetFigJamInsightsResponses[keyof GetFigJamInsightsResponses];
 
+export type GetGitHubInsightsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Ids of organizations, as the list of organizations gives them
+		 */
+		organization?: Array<string>;
+		/**
+		 * Ids of repositories, as the list of repositories gives them
+		 */
+		repository?: Array<string>;
+		/**
+		 * Ids of teams, as the list of teams gives them: work of a member, in a repository that the team has access to. The teams inside a team count too
+		 */
+		team?: Array<string>;
+		/**
+		 * Names of labels
+		 */
+		label?: Array<string>;
+		/**
+		 * Titles of milestones
+		 */
+		milestone?: Array<string>;
+		/**
+		 * An issue is only `open` or `closed`
+		 */
+		status?: Array<
+			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
+		>;
+		/**
+		 * Keys of people, or `me`
+		 */
+		person?: Array<string>;
+		/**
+		 * What the person is to the work. An issue has only `author` and `assignee`
+		 */
+		role?: "author" | "reviewer" | "team-reviewer" | "reviewed" | "assignee";
+		/**
+		 * Words in the title, in the name of the repository with the number, or in the name of a person of the work
+		 */
+		q?: string;
+		/**
+		 * First UTC day of the period
+		 */
+		from?: string;
+		/**
+		 * The UTC day after the last day of the period
+		 */
+		to?: string;
+		/**
+		 * What the period is about; without it, the latest change. For issues, choose opened
+		 */
+		stage?: "opened" | "review" | "merged";
+		/**
+		 * Only pull requests that have this step
+		 */
+		measure?: "first-review" | "merge";
+	};
+	url: "/workspaces/{workspaceSlug}/work/github/insights";
+};
+
+export type GetGitHubInsightsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetGitHubInsightsError = GetGitHubInsightsErrors[keyof GetGitHubInsightsErrors];
+
+export type GetGitHubInsightsResponses = {
+	/**
+	 * OK
+	 */
+	200: GitHubInsights;
+};
+
+export type GetGitHubInsightsResponse =
+	GetGitHubInsightsResponses[keyof GetGitHubInsightsResponses];
+
+export type ListGitHubIssuesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Ids of organizations, as the list of organizations gives them
+		 */
+		organization?: Array<string>;
+		/**
+		 * Ids of repositories, as the list of repositories gives them
+		 */
+		repository?: Array<string>;
+		/**
+		 * Ids of teams, as the list of teams gives them: work of a member, in a repository that the team has access to. The teams inside a team count too
+		 */
+		team?: Array<string>;
+		/**
+		 * Names of labels
+		 */
+		label?: Array<string>;
+		/**
+		 * Titles of milestones
+		 */
+		milestone?: Array<string>;
+		/**
+		 * An issue is only `open` or `closed`
+		 */
+		status?: Array<
+			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
+		>;
+		/**
+		 * Keys of people, or `me`
+		 */
+		person?: Array<string>;
+		/**
+		 * What the person is to the work. An issue has only `author` and `assignee`
+		 */
+		role?: "author" | "reviewer" | "team-reviewer" | "reviewed" | "assignee";
+		/**
+		 * Words in the title, in the name of the repository with the number, or in the name of a person of the work
+		 */
+		q?: string;
+		/**
+		 * First UTC day of the period
+		 */
+		from?: string;
+		/**
+		 * The UTC day after the last day of the period
+		 */
+		to?: string;
+		/**
+		 * What the period is about; without it, the latest change. For issues, choose opened
+		 */
+		stage?: "opened" | "review" | "merged";
+		/**
+		 * Only pull requests that have this step
+		 */
+		measure?: "first-review" | "merge";
+		/**
+		 * `-lastEventAt`, the default: latest change first. `openedAt`: oldest opening first
+		 */
+		sort?: string;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/github/issues";
+};
+
+export type ListGitHubIssuesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitHubIssuesError = ListGitHubIssuesErrors[keyof ListGitHubIssuesErrors];
+
+export type ListGitHubIssuesResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoGitHubIssueRow;
+};
+
+export type ListGitHubIssuesResponse = ListGitHubIssuesResponses[keyof ListGitHubIssuesResponses];
+
+export type GetGitHubIssueData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/github/issues/{itemId}";
+};
+
+export type GetGitHubIssueErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetGitHubIssueError = GetGitHubIssueErrors[keyof GetGitHubIssueErrors];
+
+export type GetGitHubIssueResponses = {
+	/**
+	 * OK
+	 */
+	200: GitHubWorkPage;
+};
+
+export type GetGitHubIssueResponse = GetGitHubIssueResponses[keyof GetGitHubIssueResponses];
+
 export type ListGitHubMembershipsData = {
 	body?: never;
 	path: {
@@ -35545,6 +35722,140 @@ export type ListGitHubOrganizationMembersResponses = {
 export type ListGitHubOrganizationMembersResponse =
 	ListGitHubOrganizationMembersResponses[keyof ListGitHubOrganizationMembersResponses];
 
+export type ListGitHubPullRequestsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Ids of organizations, as the list of organizations gives them
+		 */
+		organization?: Array<string>;
+		/**
+		 * Ids of repositories, as the list of repositories gives them
+		 */
+		repository?: Array<string>;
+		/**
+		 * Ids of teams, as the list of teams gives them: work of a member, in a repository that the team has access to. The teams inside a team count too
+		 */
+		team?: Array<string>;
+		/**
+		 * Names of labels
+		 */
+		label?: Array<string>;
+		/**
+		 * Titles of milestones
+		 */
+		milestone?: Array<string>;
+		/**
+		 * An issue is only `open` or `closed`
+		 */
+		status?: Array<
+			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
+		>;
+		/**
+		 * Keys of people, or `me`
+		 */
+		person?: Array<string>;
+		/**
+		 * What the person is to the work. An issue has only `author` and `assignee`
+		 */
+		role?: "author" | "reviewer" | "team-reviewer" | "reviewed" | "assignee";
+		/**
+		 * Words in the title, in the name of the repository with the number, or in the name of a person of the work
+		 */
+		q?: string;
+		/**
+		 * First UTC day of the period
+		 */
+		from?: string;
+		/**
+		 * The UTC day after the last day of the period
+		 */
+		to?: string;
+		/**
+		 * What the period is about; without it, the latest change. For issues, choose opened
+		 */
+		stage?: "opened" | "review" | "merged";
+		/**
+		 * Only pull requests that have this step
+		 */
+		measure?: "first-review" | "merge";
+		/**
+		 * `-lastEventAt`, the default: latest change first. `openedAt`: oldest opening first
+		 */
+		sort?: string;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/github/pull-requests";
+};
+
+export type ListGitHubPullRequestsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitHubPullRequestsError =
+	ListGitHubPullRequestsErrors[keyof ListGitHubPullRequestsErrors];
+
+export type ListGitHubPullRequestsResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoGitHubPullRequestRow;
+};
+
+export type ListGitHubPullRequestsResponse =
+	ListGitHubPullRequestsResponses[keyof ListGitHubPullRequestsResponses];
+
+export type GetGitHubPullRequestData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/github/pull-requests/{itemId}";
+};
+
+export type GetGitHubPullRequestErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetGitHubPullRequestError =
+	GetGitHubPullRequestErrors[keyof GetGitHubPullRequestErrors];
+
+export type GetGitHubPullRequestResponses = {
+	/**
+	 * OK
+	 */
+	200: GitHubWorkPage;
+};
+
+export type GetGitHubPullRequestResponse =
+	GetGitHubPullRequestResponses[keyof GetGitHubPullRequestResponses];
+
 export type ListGitHubRepositoriesData = {
 	body?: never;
 	path: {
@@ -35580,6 +35891,51 @@ export type ListGitHubRepositoriesResponses = {
 
 export type ListGitHubRepositoriesResponse =
 	ListGitHubRepositoriesResponses[keyof ListGitHubRepositoriesResponses];
+
+export type ListGitHubRepositoryAccessData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: {
+		automated?: boolean;
+		cursor?: string;
+		size?: number;
+		/**
+		 * Search by name
+		 */
+		q?: unknown;
+	};
+	url: "/workspaces/{workspaceSlug}/work/github/repositories/{id}/access";
+};
+
+export type ListGitHubRepositoryAccessErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitHubRepositoryAccessError =
+	ListGitHubRepositoryAccessErrors[keyof ListGitHubRepositoryAccessErrors];
+
+export type ListGitHubRepositoryAccessResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoGitHubAccess;
+};
+
+export type ListGitHubRepositoryAccessResponse =
+	ListGitHubRepositoryAccessResponses[keyof ListGitHubRepositoryAccessResponses];
 
 export type ListGitHubTeamsData = {
 	body?: never;
@@ -35806,6 +36162,218 @@ export type ListGitLabGroupMembersResponses = {
 export type ListGitLabGroupMembersResponse =
 	ListGitLabGroupMembersResponses[keyof ListGitLabGroupMembersResponses];
 
+export type GetGitLabInsightsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Ids of groups, as the list of groups gives them: the work in the projects of the group and of its subgroups
+		 */
+		group?: Array<string>;
+		/**
+		 * Ids of projects, as the list of projects gives them
+		 */
+		project?: Array<string>;
+		/**
+		 * Names of labels
+		 */
+		label?: Array<string>;
+		/**
+		 * Titles of milestones
+		 */
+		milestone?: Array<string>;
+		/**
+		 * An issue is only `open` or `closed`
+		 */
+		status?: Array<
+			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
+		>;
+		/**
+		 * Keys of people, or `me`
+		 */
+		person?: Array<string>;
+		/**
+		 * What the person is to the work. An issue has only `author` and `assignee`
+		 */
+		role?: "author" | "reviewer" | "team-reviewer" | "reviewed" | "assignee";
+		/**
+		 * Words in the title, in the name of the project with the number, or in the name of a person of the work
+		 */
+		q?: string;
+		/**
+		 * First UTC day of the period
+		 */
+		from?: string;
+		/**
+		 * The UTC day after the last day of the period
+		 */
+		to?: string;
+		/**
+		 * What the period is about; without it, the latest change. For issues, choose opened
+		 */
+		stage?: "opened" | "review" | "merged";
+		/**
+		 * Only merge requests that have this step
+		 */
+		measure?: "first-review" | "merge";
+	};
+	url: "/workspaces/{workspaceSlug}/work/gitlab/insights";
+};
+
+export type GetGitLabInsightsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetGitLabInsightsError = GetGitLabInsightsErrors[keyof GetGitLabInsightsErrors];
+
+export type GetGitLabInsightsResponses = {
+	/**
+	 * OK
+	 */
+	200: GitLabInsights;
+};
+
+export type GetGitLabInsightsResponse =
+	GetGitLabInsightsResponses[keyof GetGitLabInsightsResponses];
+
+export type ListGitLabIssuesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Ids of groups, as the list of groups gives them: the work in the projects of the group and of its subgroups
+		 */
+		group?: Array<string>;
+		/**
+		 * Ids of projects, as the list of projects gives them
+		 */
+		project?: Array<string>;
+		/**
+		 * Names of labels
+		 */
+		label?: Array<string>;
+		/**
+		 * Titles of milestones
+		 */
+		milestone?: Array<string>;
+		/**
+		 * An issue is only `open` or `closed`
+		 */
+		status?: Array<
+			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
+		>;
+		/**
+		 * Keys of people, or `me`
+		 */
+		person?: Array<string>;
+		/**
+		 * What the person is to the work. An issue has only `author` and `assignee`
+		 */
+		role?: "author" | "reviewer" | "team-reviewer" | "reviewed" | "assignee";
+		/**
+		 * Words in the title, in the name of the project with the number, or in the name of a person of the work
+		 */
+		q?: string;
+		/**
+		 * First UTC day of the period
+		 */
+		from?: string;
+		/**
+		 * The UTC day after the last day of the period
+		 */
+		to?: string;
+		/**
+		 * What the period is about; without it, the latest change. For issues, choose opened
+		 */
+		stage?: "opened" | "review" | "merged";
+		/**
+		 * Only merge requests that have this step
+		 */
+		measure?: "first-review" | "merge";
+		/**
+		 * `-lastEventAt`, the default: latest change first. `openedAt`: oldest opening first
+		 */
+		sort?: string;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/gitlab/issues";
+};
+
+export type ListGitLabIssuesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitLabIssuesError = ListGitLabIssuesErrors[keyof ListGitLabIssuesErrors];
+
+export type ListGitLabIssuesResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoGitLabIssueRow;
+};
+
+export type ListGitLabIssuesResponse = ListGitLabIssuesResponses[keyof ListGitLabIssuesResponses];
+
+export type GetGitLabIssueData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/gitlab/issues/{itemId}";
+};
+
+export type GetGitLabIssueErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetGitLabIssueError = GetGitLabIssueErrors[keyof GetGitLabIssueErrors];
+
+export type GetGitLabIssueResponses = {
+	/**
+	 * OK
+	 */
+	200: GitLabWorkPage;
+};
+
+export type GetGitLabIssueResponse = GetGitLabIssueResponses[keyof GetGitLabIssueResponses];
+
 export type ListGitLabMembershipsData = {
 	body?: never;
 	path: {
@@ -35844,6 +36412,136 @@ export type ListGitLabMembershipsResponses = {
 export type ListGitLabMembershipsResponse =
 	ListGitLabMembershipsResponses[keyof ListGitLabMembershipsResponses];
 
+export type ListGitLabMergeRequestsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Ids of groups, as the list of groups gives them: the work in the projects of the group and of its subgroups
+		 */
+		group?: Array<string>;
+		/**
+		 * Ids of projects, as the list of projects gives them
+		 */
+		project?: Array<string>;
+		/**
+		 * Names of labels
+		 */
+		label?: Array<string>;
+		/**
+		 * Titles of milestones
+		 */
+		milestone?: Array<string>;
+		/**
+		 * An issue is only `open` or `closed`
+		 */
+		status?: Array<
+			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
+		>;
+		/**
+		 * Keys of people, or `me`
+		 */
+		person?: Array<string>;
+		/**
+		 * What the person is to the work. An issue has only `author` and `assignee`
+		 */
+		role?: "author" | "reviewer" | "team-reviewer" | "reviewed" | "assignee";
+		/**
+		 * Words in the title, in the name of the project with the number, or in the name of a person of the work
+		 */
+		q?: string;
+		/**
+		 * First UTC day of the period
+		 */
+		from?: string;
+		/**
+		 * The UTC day after the last day of the period
+		 */
+		to?: string;
+		/**
+		 * What the period is about; without it, the latest change. For issues, choose opened
+		 */
+		stage?: "opened" | "review" | "merged";
+		/**
+		 * Only merge requests that have this step
+		 */
+		measure?: "first-review" | "merge";
+		/**
+		 * `-lastEventAt`, the default: latest change first. `openedAt`: oldest opening first
+		 */
+		sort?: string;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/gitlab/merge-requests";
+};
+
+export type ListGitLabMergeRequestsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitLabMergeRequestsError =
+	ListGitLabMergeRequestsErrors[keyof ListGitLabMergeRequestsErrors];
+
+export type ListGitLabMergeRequestsResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoGitLabMergeRequestRow;
+};
+
+export type ListGitLabMergeRequestsResponse =
+	ListGitLabMergeRequestsResponses[keyof ListGitLabMergeRequestsResponses];
+
+export type GetGitLabMergeRequestData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/gitlab/merge-requests/{itemId}";
+};
+
+export type GetGitLabMergeRequestErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetGitLabMergeRequestError =
+	GetGitLabMergeRequestErrors[keyof GetGitLabMergeRequestErrors];
+
+export type GetGitLabMergeRequestResponses = {
+	/**
+	 * OK
+	 */
+	200: GitLabWorkPage;
+};
+
+export type GetGitLabMergeRequestResponse =
+	GetGitLabMergeRequestResponses[keyof GetGitLabMergeRequestResponses];
+
 export type ListWorkspaceGitLabProjectsData = {
 	body?: never;
 	path: {
@@ -35879,6 +36577,51 @@ export type ListWorkspaceGitLabProjectsResponses = {
 
 export type ListWorkspaceGitLabProjectsResponse =
 	ListWorkspaceGitLabProjectsResponses[keyof ListWorkspaceGitLabProjectsResponses];
+
+export type ListGitLabProjectMembersData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: {
+		automated?: boolean;
+		cursor?: string;
+		size?: number;
+		/**
+		 * Search by name
+		 */
+		q?: unknown;
+	};
+	url: "/workspaces/{workspaceSlug}/work/gitlab/projects/{id}/members";
+};
+
+export type ListGitLabProjectMembersErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitLabProjectMembersError =
+	ListGitLabProjectMembersErrors[keyof ListGitLabProjectMembersErrors];
+
+export type ListGitLabProjectMembersResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoGitLabMember;
+};
+
+export type ListGitLabProjectMembersResponse =
+	ListGitLabProjectMembersResponses[keyof ListGitLabProjectMembersResponses];
 
 export type ListWorkItemsData = {
 	body?: never;

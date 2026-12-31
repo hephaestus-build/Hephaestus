@@ -188,6 +188,7 @@ erDiagram
         JSONB runtime_attempt
         TIMESTAMPTZ dispatched_at
         TIMESTAMPTZ runtime_expires_at
+        BIGINT session_account_id FK
     }
 
     PersonalModelAssignment {
@@ -266,8 +267,9 @@ erDiagram
     LlmConnection ||--o{ LlmModel : has
     LlmCallPool ||--o{ LlmModel : has
     LlmModel ||--o{ LlmModelPrice : has
-    Account ||--o{ LlmUsageEvent : has
+    Account ||--o{ LlmUsageEvent : payer_account_id
     Review ||--o{ LlmUsageEvent : has
+    Account ||--o{ LlmUsageEvent : session_account_id
     Workspace ||--o{ LlmUsageEvent : has
     LlmModel ||--o{ PersonalModelAssignment : has
     Workspace ||--o{ WorkspaceLlmConnection : has

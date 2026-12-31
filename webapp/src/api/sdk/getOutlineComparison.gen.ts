@@ -12,7 +12,7 @@ import type {
 /**
  * Compare two readable revisions of the same Outline document
  *
- * Answers 502 if Outline did not answer.
+ * Answers 502 if Outline did not answer. Answers 503 if Outline limits requests; Retry-After says how many seconds to wait.
  */
 export const getOutlineComparison = <ThrowOnError extends boolean = false>(
 	options: Options<GetOutlineComparisonData, ThrowOnError>,

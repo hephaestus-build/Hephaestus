@@ -3372,7 +3372,7 @@ export const ConnectionRepositorySchema = {
 				"Send it back to end the repository. It changes when the repository is included again",
 		},
 	},
-	required: ["acting", "alsoReadBy", "can", "name", "nativeId", "state", "version"],
+	required: ["name", "nativeId"],
 } as const;
 
 export const ConnectionRepositoryDetailSchema = {
@@ -5078,6 +5078,42 @@ export const CursorPageDTOFigJamBoardRowSchema = {
 	required: ["content"],
 } as const;
 
+export const CursorPageDTOGitHubAccessSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/GitHubAccess",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOGitHubIssueRowSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/GitHubIssueRow",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
 export const CursorPageDTOGitHubMemberSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -5086,6 +5122,24 @@ export const CursorPageDTOGitHubMemberSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/GitHubMember",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOGitHubPullRequestRowSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/GitHubPullRequestRow",
 			},
 		},
 		nextCursor: {
@@ -5114,6 +5168,24 @@ export const CursorPageDTOGitLabGroupSchema = {
 	required: ["content"],
 } as const;
 
+export const CursorPageDTOGitLabIssueRowSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/GitLabIssueRow",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
 export const CursorPageDTOGitLabMemberSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -5122,6 +5194,24 @@ export const CursorPageDTOGitLabMemberSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/GitLabMember",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOGitLabMergeRequestRowSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/GitLabMergeRequestRow",
 			},
 		},
 		nextCursor: {
@@ -8454,6 +8544,22 @@ export const GetStartedRequestSchema = {
 	required: ["hidden"],
 } as const;
 
+export const GitHubAccessSchema = {
+	type: "object",
+	properties: {
+		permissions: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/GitHubPermission",
+			},
+		},
+		person: {
+			$ref: "#/components/schemas/Person",
+		},
+	},
+	required: ["permissions", "person"],
+} as const;
+
 export const GitHubAccountRoleSchema = {
 	type: "object",
 	properties: {
@@ -8548,6 +8654,31 @@ export const GitHubDetailSchema = {
 		},
 	},
 	required: ["discussions", "labels", "work"],
+} as const;
+
+export const GitHubInsightsSchema = {
+	type: "object",
+	properties: {
+		durations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkDurations",
+			},
+		},
+		issues: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		pullRequests: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		repositories: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/GitHubPlace",
+			},
+		},
+	},
+	required: ["durations", "repositories"],
 } as const;
 
 export const GitHubInstallationSchema = {
@@ -8646,6 +8777,34 @@ export const GitHubInstallationStatusSchema = {
 export const GitHubInstallationWaitSchema = {
 	type: "string",
 	enum: ["APPROVAL", "CONNECTION", "DELETION"],
+} as const;
+
+export const GitHubIssueRowSchema = {
+	type: "object",
+	properties: {
+		labels: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/GitHubWorkLabel",
+			},
+		},
+		milestone: {
+			type: "string",
+			description: "The title of its milestone",
+		},
+		number: {
+			type: "integer",
+			format: "int32",
+		},
+		repositoryId: {
+			type: "string",
+			description: "As the list of repositories gives it",
+		},
+		work: {
+			$ref: "#/components/schemas/WorkItemRow",
+		},
+	},
+	required: ["labels", "number", "repositoryId", "work"],
 } as const;
 
 export const GitHubMemberSchema = {
@@ -8765,6 +8924,87 @@ export const GitHubOrganizationSchema = {
 	required: ["id", "login", "membersVisible", "name", "server"],
 } as const;
 
+export const GitHubPermissionSchema = {
+	type: "object",
+	properties: {
+		accountKey: {
+			type: "string",
+		},
+		permission: {
+			$ref: "#/components/schemas/ToolRole",
+		},
+		throughTeamId: {
+			type: "string",
+			description: "A team that gives this account access, if known and visible",
+		},
+	},
+	required: ["accountKey"],
+} as const;
+
+export const GitHubPlaceSchema = {
+	type: "object",
+	properties: {
+		issues: {
+			$ref: "#/components/schemas/WorkPlaceCounts",
+		},
+		pullRequests: {
+			$ref: "#/components/schemas/WorkPlaceCounts",
+		},
+		repositoryId: {
+			type: "string",
+		},
+	},
+	required: ["repositoryId"],
+} as const;
+
+export const GitHubPullRequestRowSchema = {
+	type: "object",
+	properties: {
+		checks: {
+			$ref: "#/components/schemas/CheckState",
+			description:
+				"The checks of the latest commit; absent if they are not known, or if you may not read the files",
+		},
+		draft: {
+			type: "boolean",
+		},
+		labels: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/GitHubWorkLabel",
+			},
+		},
+		milestone: {
+			type: "string",
+			description: "The title of its milestone",
+		},
+		number: {
+			type: "integer",
+			format: "int32",
+		},
+		repositoryId: {
+			type: "string",
+			description: "As the list of repositories gives it",
+		},
+		reviewDecision: {
+			$ref: "#/components/schemas/ReviewDecision",
+			description: "What the reviews decide so far; absent if GitHub gives no decision",
+		},
+		sourceBranch: {
+			type: "string",
+			description: "Absent if you may not read the files",
+		},
+		targetBranch: {
+			type: "string",
+			description: "Absent if you may not read the files",
+		},
+		work: {
+			$ref: "#/components/schemas/WorkItemRow",
+		},
+	},
+	required: ["draft", "labels", "number", "repositoryId", "work"],
+} as const;
+
 export const GitHubRepositorySchema = {
 	type: "object",
 	properties: {
@@ -8851,6 +9091,46 @@ export const GitHubTeamSchema = {
 	required: ["id", "membersVisible", "name", "server"],
 } as const;
 
+export const GitHubWorkLabelSchema = {
+	type: "object",
+	properties: {
+		color: {
+			type: "string",
+			description: "As GitHub gives it, with or without a leading #",
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["color", "name"],
+} as const;
+
+export const GitHubWorkPageSchema = {
+	type: "object",
+	description:
+		"One piece of work at the address of GitHub: what every tool says of its work, and the content of GitHub.",
+	properties: {
+		detail: {
+			$ref: "#/components/schemas/GitHubDetail",
+		},
+		earlier: {
+			type: "boolean",
+			description: "True if older events than the listed ones are stored; absent otherwise",
+		},
+		history: {
+			type: "array",
+			description: "What happened to it, the latest first",
+			items: {
+				$ref: "#/components/schemas/SourceOccurrence",
+			},
+		},
+		work: {
+			$ref: "#/components/schemas/WorkItemPage",
+		},
+	},
+	required: ["detail", "history", "work"],
+} as const;
+
 export const GitLabAccountRoleSchema = {
 	type: "object",
 	properties: {
@@ -8868,7 +9148,7 @@ export const GitLabAccountRoleSchema = {
 		},
 		origin: {
 			$ref: "#/components/schemas/PlaceReaderMembershipOrigin",
-			description: "How the account came to be in the group; absent if GitLab did not say it",
+			description: "How the account joined the group or project; absent if GitLab did not say it",
 		},
 		role: {
 			$ref: "#/components/schemas/ToolRole",
@@ -8998,12 +9278,65 @@ export const GitLabGroupSchema = {
 	required: ["fullPath", "id", "name"],
 } as const;
 
+export const GitLabInsightsSchema = {
+	type: "object",
+	properties: {
+		durations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkDurations",
+			},
+		},
+		issues: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		mergeRequests: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		projects: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/GitLabPlace",
+			},
+		},
+	},
+	required: ["durations", "projects"],
+} as const;
+
+export const GitLabIssueRowSchema = {
+	type: "object",
+	properties: {
+		iid: {
+			type: "integer",
+			format: "int32",
+		},
+		labels: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/GitLabWorkLabel",
+			},
+		},
+		milestone: {
+			type: "string",
+			description: "The title of its milestone",
+		},
+		projectId: {
+			type: "string",
+			description: "As the list of projects gives it",
+		},
+		work: {
+			$ref: "#/components/schemas/WorkItemRow",
+		},
+	},
+	required: ["iid", "labels", "projectId", "work"],
+} as const;
+
 export const GitLabMemberSchema = {
 	type: "object",
 	properties: {
 		memberships: {
 			type: "array",
-			description: "One for each account of the person in this group",
+			description: "The memberships of the accounts of this person in the group or project",
 			items: {
 				$ref: "#/components/schemas/GitLabAccountRole",
 			},
@@ -9033,7 +9366,7 @@ export const GitLabMembershipSchema = {
 		},
 		origin: {
 			$ref: "#/components/schemas/PlaceReaderMembershipOrigin",
-			description: "How the account came to be in the group; absent if GitLab did not say it",
+			description: "How the account joined the group or project; absent if GitLab did not say it",
 		},
 		role: {
 			$ref: "#/components/schemas/ToolRole",
@@ -9084,6 +9417,75 @@ export const GitLabMergeSchema = {
 	},
 } as const;
 
+export const GitLabMergeRequestRowSchema = {
+	type: "object",
+	properties: {
+		approved: {
+			type: "boolean",
+			description: "Whether it has the required approvals; absent if GitLab did not say it",
+		},
+		draft: {
+			type: "boolean",
+		},
+		iid: {
+			type: "integer",
+			format: "int32",
+		},
+		labels: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/GitLabWorkLabel",
+			},
+		},
+		mergeStatus: {
+			type: "string",
+			description:
+				"Whether it can be merged, in GitLab's own word, such as `not_approved`; absent if GitLab did not say it",
+		},
+		milestone: {
+			type: "string",
+			description: "The title of its milestone",
+		},
+		pipeline: {
+			$ref: "#/components/schemas/CheckState",
+			description:
+				"The pipeline of the latest commit; absent if it is not known, or if you may not read the files",
+		},
+		projectId: {
+			type: "string",
+			description: "As the list of projects gives it",
+		},
+		sourceBranch: {
+			type: "string",
+			description: "Absent if you may not read the files",
+		},
+		targetBranch: {
+			type: "string",
+			description: "Absent if you may not read the files",
+		},
+		work: {
+			$ref: "#/components/schemas/WorkItemRow",
+		},
+	},
+	required: ["draft", "iid", "labels", "projectId", "work"],
+} as const;
+
+export const GitLabPlaceSchema = {
+	type: "object",
+	properties: {
+		issues: {
+			$ref: "#/components/schemas/WorkPlaceCounts",
+		},
+		mergeRequests: {
+			$ref: "#/components/schemas/WorkPlaceCounts",
+		},
+		projectId: {
+			type: "string",
+		},
+	},
+	required: ["projectId"],
+} as const;
+
 export const GitLabProjectSchema = {
 	type: "object",
 	description: "GitLab project of a group that the provided access token can read",
@@ -9118,40 +9520,6 @@ export const GitLabProjectActionSchema = {
 export const GitLabProjectReadingSchema = {
 	type: "string",
 	enum: ["importing", "reading", "paused", "archived", "failed", "not_found"],
-} as const;
-
-export const GitLabRepositorySelectionSchema = {
-	type: "object",
-	description:
-		"Whether a GitLab workspace follows every project of its group or only the projects it monitors",
-	properties: {
-		repositorySelection: {
-			$ref: "#/components/schemas/RepositorySelection",
-			description:
-				"ALL admits projects that discovery later finds in the group, except stopped ones. SELECTED admits only the projects the workspace monitors.",
-		},
-	},
-	required: ["repositorySelection"],
-} as const;
-
-export const GitLabStoppedProjectSchema = {
-	type: "object",
-	description: "A stopped GitLab project whose synced work the workspace still keeps",
-	properties: {
-		pathWithNamespace: {
-			type: "string",
-		},
-		repositoryItemId: {
-			type: "string",
-			description: "The workspace's repository item that holds the kept work",
-		},
-		stopReceipt: {
-			type: "string",
-			format: "uuid",
-			description: "Names the Stop that a removal of the kept work answers",
-		},
-	},
-	required: ["pathWithNamespace", "repositoryItemId", "stopReceipt"],
 } as const;
 
 export const GitLabTokenValidationRequestSchema = {
@@ -9195,6 +9563,46 @@ export const GitLabTokenValidationResponseSchema = {
 		},
 	},
 	required: ["userId", "username"],
+} as const;
+
+export const GitLabWorkLabelSchema = {
+	type: "object",
+	properties: {
+		color: {
+			type: "string",
+			description: "As GitLab gives it, with or without a leading #",
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["color", "name"],
+} as const;
+
+export const GitLabWorkPageSchema = {
+	type: "object",
+	description:
+		"One piece of work at the address of GitLab: what every tool says of its work, and the content of GitLab.",
+	properties: {
+		detail: {
+			$ref: "#/components/schemas/GitLabDetail",
+		},
+		earlier: {
+			type: "boolean",
+			description: "True if older events than the listed ones are stored; absent otherwise",
+		},
+		history: {
+			type: "array",
+			description: "What happened to it, the latest first",
+			items: {
+				$ref: "#/components/schemas/SourceOccurrence",
+			},
+		},
+		work: {
+			$ref: "#/components/schemas/WorkItemPage",
+		},
+	},
+	required: ["detail", "history", "work"],
 } as const;
 
 export const GrantSlackPersonalContextRequestSchema = {
@@ -28529,6 +28937,31 @@ export const WorkPersonSchema = {
 	required: ["person", "role"],
 } as const;
 
+export const WorkPlaceCountsSchema = {
+	type: "object",
+	properties: {
+		latest: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkLatest",
+			},
+		},
+		open: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		total: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		weeks: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkWeek",
+			},
+		},
+	},
+	required: ["latest", "total", "weeks"],
+} as const;
+
 export const WorkQuartilesSchema = {
 	type: "object",
 	description: "The lower and upper quartile in seconds",
@@ -28822,6 +29255,20 @@ export const WorkTypeSchema = {
 export const WorkTypeWaitsForSchema = {
 	type: "string",
 	enum: ["AUTHOR", "REVIEWER", "ASSIGNEE"],
+} as const;
+
+export const WorkWeekSchema = {
+	type: "object",
+	properties: {
+		from: {
+			type: "string",
+			format: "date",
+		},
+		opened: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+	},
+	required: ["from", "opened"],
 } as const;
 
 export const WorkflowSchema = {
