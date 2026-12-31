@@ -10,8 +10,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ApprovalR
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.GitLabGeneralWords;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Reviewer;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ReviewerRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
@@ -41,7 +39,6 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
     private final GitLabIssueRepository issues;
     private final MergeRequestRepository mergeRequests;
     private final ApprovalRepository approvals;
-    private final ReviewerRepository reviewers;
     private final NoteRepository notes;
     private final ProjectRepository projects;
     private final ConnectedProjectRepository connected;
@@ -200,9 +197,7 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
 
     private StoredChange stored(MergeRequest change) {
         var decision = GitLabGeneralWords.reviewDecision(
-                change.getDetailedMergeStatus(),
-                reviewers.existsByMergeRequest_IdAndState(change.getId(), Reviewer.State.REQUESTED_CHANGES),
-                change.getApproved());
+                change.getDetailedMergeStatus(), change.isChangesRequested(), change.getApproved());
         var state = change.getState();
         return new StoredChange(
                 new StoredWork(

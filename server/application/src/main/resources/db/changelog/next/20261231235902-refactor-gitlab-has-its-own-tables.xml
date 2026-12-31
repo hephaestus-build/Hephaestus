@@ -197,6 +197,7 @@ CREATE TABLE gitlab.merge_request (
     draft boolean NOT NULL DEFAULT false,
     approved boolean,  -- GitLab's answer whether the required approvals are there; empty when GitLab did not say it
     detailed_merge_status varchar(48),  -- GitLab's own word, lower case; empty when GitLab did not say it
+    changes_requested boolean NOT NULL DEFAULT false,  -- whether a reviewer asks for changes, also one who was erased
     source_branch varchar(255), target_branch varchar(255),
     head_sha varchar(64), base_sha varchar(64), start_sha varchar(64), merge_commit_sha varchar(64),
     author_id bigint REFERENCES public."user", merge_user_id bigint REFERENCES public."user",
@@ -1025,7 +1026,7 @@ UPDATE gitlab.issue g SET parent_issue_id = i.parent_issue_id FROM issue i WHERE
 
 INSERT INTO gitlab.merge_request (id, provider_id, native_id, project_id, iid, title, description, web_url, state, state_observed_at, draft,
     source_branch, target_branch, head_sha, base_sha, merge_commit_sha, author_id, merge_user_id, closed_by_id, milestone_id, additions, deletions,
-    changed_files, commits, user_notes_count, approved, head_pipeline_sha, head_pipeline_status, head_pipeline, head_pipeline_observed_at, reviewers_observed_at, discussions_observed_at,
+    changed_files, commits, user_notes_count, approved, changes_requested, head_pipeline_sha, head_pipeline_status, head_pipeline, head_pipeline_observed_at, reviewers_observed_at, discussions_observed_at,
     discussions_read_whole, discussions_unstored_notes, commits_read_head, commits_unlisted_head, authored_text_erased,
     created_at, updated_at, merged_at, closed_at, read_whole_at, last_sync_at, deleted_at)
 SELECT i.id, i.provider_id, i.native_id, i.repository_id, i.number, i.title, i.body, i.html_url,
@@ -1033,7 +1034,8 @@ SELECT i.id, i.provider_id, i.native_id, i.repository_id, i.number, i.title, i.b
          WHEN i.is_merged THEN 'merged' WHEN i.state = 'OPEN' THEN 'opened' ELSE lower(i.state) END,
     i.native_state_observed_at, coalesce(i.is_draft, false), i.head_ref_name, i.base_ref_name, i.head_ref_oid, i.base_ref_oid, i.merge_commit_sha,
     i.author_id, i.merged_by_id, i.closed_by_id, i.milestone_id, i.additions, i.deletions, i.changed_files, i.commits, i.comments_count,
-    CASE i.review_decision WHEN 'APPROVED' THEN true WHEN 'REVIEW_REQUIRED' THEN false END, i.head_check_sha,
+    CASE i.review_decision WHEN 'APPROVED' THEN true WHEN 'REVIEW_REQUIRED' THEN false END,
+    coalesce(i.review_decision = 'CHANGES_REQUESTED', false) OR EXISTS (SELECT FROM pull_request_requested_reviewers r WHERE r.pull_request_id = i.id AND r.review_state = 'REQUESTED_CHANGES'), i.head_check_sha,
     -- The old column held our word for GitLab's status. Each has one GitLab word that means the same. A commit without a pipeline keeps its sha and has no status.
     CASE i.head_check_state WHEN 'SUCCESS' THEN 'success' WHEN 'FAILURE' THEN 'failed' WHEN 'CANCELLED' THEN 'canceled' WHEN 'SKIPPED' THEN 'skipped' WHEN 'PENDING' THEN 'pending' END,
     i.head_pipeline_details, i.head_check_observed_at, i.reviewers_observed_at, i.discussions_observed_at,
@@ -1283,7 +1285,7 @@ CREATE VIEW gitlab.item_facts AS
     SELECT w.id, 'scm.pull_request', w.project_id, w.title IS NOT NULL AND w.deleted_at IS NULL AND NOT w.authored_text_erased,
         w.title::text, '!' || w.iid, w.web_url::text,
         CASE WHEN w.state = 'merged' THEN 'merged' WHEN w.state = 'closed' THEN 'closed' WHEN w.state IS NULL THEN NULL WHEN w.draft THEN 'draft'
-             WHEN w.detailed_merge_status = 'requested_changes' OR EXISTS (SELECT FROM gitlab.reviewer q WHERE q.merge_request_id = w.id AND q.state = 'REQUESTED_CHANGES') THEN 'changes'
+             WHEN w.detailed_merge_status = 'requested_changes' OR w.changes_requested THEN 'changes'
              WHEN EXISTS (SELECT FROM gitlab.reviewer q WHERE q.merge_request_id = w.id AND (q.state IS NULL OR q.state IN ('UNREVIEWED', 'REVIEW_STARTED'))) THEN 'review'
              WHEN w.approved THEN 'merge' ELSE 'open' END,
         CASE WHEN w.head_pipeline_sha = w.head_sha THEN CASE w.head_pipeline_status WHEN 'success' THEN 'SUCCESS' WHEN 'failed' THEN 'FAILURE' WHEN 'canceled' THEN 'CANCELLED'

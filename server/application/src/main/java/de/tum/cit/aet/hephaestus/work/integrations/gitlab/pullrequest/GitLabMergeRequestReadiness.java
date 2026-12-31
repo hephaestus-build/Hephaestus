@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -519,14 +520,16 @@ public class GitLabMergeRequestReadiness {
         if (syncReviewers == null) return false;
         long providerId = mergeRequest.getProviderId();
         Map<User, @Nullable String> listed = new LinkedHashMap<>();
+        var states = new ArrayList<@Nullable String>();
         for (SyncReviewerData reviewer : syncReviewers) {
+            states.add(reviewer.reviewState());
             GitLabUserLookup lookup = reviewer.user();
             // An erased person is asked for no review again (#6188).
             if (gitLabUserService.isErased(lookup, providerId)) continue;
             User user = gitLabUserService.findOrCreateUser(lookup, providerId);
             if (user != null) listed.put(user, reviewer.reviewState());
         }
-        return replaceReviewers(mergeRequest, listed, context.observedAt());
+        return replaceReviewers(mergeRequest, listed, states, context.observedAt());
     }
 
     /**
@@ -534,12 +537,21 @@ public class GitLabMergeRequestReadiness {
      *     webhook can send none, and a reviewer who lost access to the merge request has none in GraphQL. A state that
      *     Hephaestus does not know clears the stored one.
      */
-    boolean replaceReviewers(MergeRequest mergeRequest, Map<User, @Nullable String> listed, Instant observedAt) {
+    boolean replaceReviewers(
+            MergeRequest mergeRequest,
+            Map<User, @Nullable String> listed,
+            List<@Nullable String> states,
+            Instant observedAt) {
         if (!mergeRequest.takesReviewSnapshotAt(observedAt)) return false;
+        boolean requested =
+                states.stream().anyMatch(sent -> sent != null && state(sent) == Reviewer.State.REQUESTED_CHANGES);
+        // Without the state of a reviewer, a stored request for changes can still be theirs.
+        if (!requested && states.contains(null)) requested = mergeRequest.isChangesRequested();
         Map<Long, Reviewer> stored = new HashMap<>();
         for (Reviewer reviewer : reviewers.findByMergeRequest_Id(mergeRequest.getId()))
             stored.put(reviewer.getUser().getId(), reviewer);
-        boolean changed = false;
+        boolean changed = mergeRequest.isChangesRequested() != requested;
+        mergeRequest.setChangesRequested(requested);
         for (var entry : listed.entrySet()) {
             User user = entry.getKey();
             String sent = entry.getValue();

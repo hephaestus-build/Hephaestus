@@ -43,6 +43,29 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
             """)
     List<Project> findProjects(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
+    /**
+     * Puts the stored work of the project that lacks its title, or the words of a note, on the list that the next sync
+     * reads by number. A sync by time does not name it, because it did not change at GitLab.
+     */
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO gitlab.item_retry (workspace_id, connected_project_id, kind, iid, last_attempt_at)
+            SELECT c.workspace_id, c.id, w.kind, w.iid, CAST('epoch' AS timestamptz)
+            FROM gitlab.connected_project c
+            JOIN gitlab.project p ON p.provider_id = c.provider_id AND p.native_id = c.native_id
+            JOIN (SELECT i.project_id, 'ISSUE' AS kind, i.iid FROM gitlab.issue i
+                  WHERE i.deleted_at IS NULL AND NOT i.authored_text_erased AND (i.title IS NULL OR EXISTS (
+                      SELECT FROM gitlab.note n WHERE n.issue_id = i.id AND n.body IS NULL AND NOT n.authored_text_erased))
+                  UNION ALL
+                  SELECT m.project_id, 'MERGE_REQUEST', m.iid FROM gitlab.merge_request m
+                  WHERE m.deleted_at IS NULL AND NOT m.authored_text_erased AND (m.title IS NULL OR EXISTS (
+                      SELECT FROM gitlab.note n WHERE n.merge_request_id = m.id AND n.body IS NULL
+                          AND NOT n.authored_text_erased))) w ON w.project_id = p.id
+            WHERE c.workspace_id = :workspaceId AND c.id = :id
+            ON CONFLICT DO NOTHING
+            """)
+    void readIncompleteWorkFirst(@Param("workspaceId") long workspaceId, @Param("id") long id);
+
     boolean existsByWorkspaceIdAndConnectionIdAndNativeId(long workspaceId, long connectionId, long nativeId);
 
     Optional<ConnectedProject> findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(

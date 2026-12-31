@@ -89,8 +89,10 @@ If the webhook cannot read the combined result, the sync can read it even when t
 If the webhook cannot store the result, the inbox retries the event.
 
 After a page of issues or merge requests, a GitLab sync saves the cursor of the next page on the monitor.
-If it cannot store an item, it first saves its number in `gitlab_item_retry` and reports a warning.
+If it cannot store an item, it first saves its number in `gitlab.item_retry` and reports a warning.
 The next sync retries one page per project and kind, with the oldest attempt first.
+When a workspace connects a project, its stored work without a title or with an empty note also goes on this list.
+A sync by time does not find that work, because it did not change at GitLab.
 
 A GitLab merge request sync fills in the counts of each merge request that it reads.
 

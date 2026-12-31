@@ -61,6 +61,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequ
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjects;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectMemberSync;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore;
@@ -150,6 +151,9 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Autowired
     private ConnectedProjectRepository connectedProjects;
+
+    @Autowired
+    private ConnectedProjects toolProjects;
 
     @Autowired
     private WorkspaceLookup workspaceLookup;
@@ -333,8 +337,9 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     }
 
     /** The upgrade takes the words and the author from work that was never read whole, and leaves its number to read. */
-    @Test
-    void shouldListWorkAgainThatTheUpgradeLeftWithoutItsWords() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldListWorkAgainThatTheUpgradeLeftWithoutItsWords(boolean reconnected) {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         String shown = "SELECT f.kind, f.reference, f.visible, f.title, f.url, p.login FROM gitlab.item_facts f"
                 + " LEFT JOIN gitlab.item_people w ON w.source_id = f.source_id AND w.role = 'AUTHOR'"
@@ -350,9 +355,22 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
             owner.update("UPDATE gitlab." + table
                     + " SET author_id = NULL, title = NULL, description = NULL, web_url = NULL WHERE project_id = "
                     + first.getId());
-        var read = projectAdmission.capture(workspace.getId(), first).orElseThrow();
-        progress.retryLater(read, SyncCursorKind.ISSUE, 3);
-        progress.retryLater(read, SyncCursorKind.PULL_REQUEST, 7);
+        if (reconnected) {
+            // The upgrade can name the numbers only for a project that is connected at that time.
+            connectedProjects.delete(monitor(first));
+            assertThat(progress.waitingItems(workspace.getId())).isZero();
+            transactions.executeWithoutResult(status -> assertThat(toolProjects.add(
+                            workspace.getId(),
+                            WorkspaceTestFixtures.sourceId(workspace.getId()),
+                            first.getPathWithNamespace(),
+                            first.getNativeId()))
+                    .isPresent());
+        } else {
+            var read = projectAdmission.capture(workspace.getId(), first).orElseThrow();
+            progress.retryLater(read, SyncCursorKind.ISSUE, 3);
+            progress.retryLater(read, SyncCursorKind.PULL_REQUEST, 7);
+        }
+        assertThat(progress.waitingItems(workspace.getId())).isEqualTo(2);
         assertThat(owner.queryForList(shown))
                 .hasSize(2)
                 .allSatisfy(work -> assertThat(work).containsEntry("visible", false));
