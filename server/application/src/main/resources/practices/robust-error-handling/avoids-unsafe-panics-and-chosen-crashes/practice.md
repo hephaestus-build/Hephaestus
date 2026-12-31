@@ -11,47 +11,38 @@ reviewOn:
   state: {}
 about: AUTHOR
 reads:
+  extensions:
+    - ".c"
+    - ".cc"
+    - ".cjs"
+    - ".cpp"
+    - ".cs"
+    - ".cts"
+    - ".cxx"
+    - ".go"
+    - ".h"
+    - ".hpp"
+    - ".java"
+    - ".js"
+    - ".jsx"
+    - ".kt"
+    - ".kts"
+    - ".m"
+    - ".mjs"
+    - ".mm"
+    - ".mts"
+    - ".php"
+    - ".py"
+    - ".rb"
+    - ".rs"
+    - ".swift"
+    - ".ts"
+    - ".tsx"
   sources:
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.repository.tree
       need: OPTIONAL
-scan:
-  itemKind: scm.file
-  include:
-    - "**/*.swift"
-    - "**/*.kt"
-    - "**/*.kts"
-    - "**/*.java"
-    - "**/*.ts"
-    - "**/*.tsx"
-    - "**/*.mts"
-    - "**/*.cts"
-    - "**/*.js"
-    - "**/*.jsx"
-    - "**/*.mjs"
-    - "**/*.cjs"
-    - "**/*.cs"
-    - "**/*.go"
-    - "**/*.rs"
-    - "**/*.py"
-    - "**/*.rb"
-    - "**/*.php"
-    - "**/*.m"
-    - "**/*.mm"
-    - "**/*.c"
-    - "**/*.h"
-    - "**/*.cc"
-    - "**/*.cpp"
-    - "**/*.cxx"
-    - "**/*.hpp"
-  exclude: []
-  context:
-    - "**/*"
-  reads:
-    sources:
-      - source: scm.repository.tree
-        need: COMPLETE
 reviewedBy:
   by: HEPHAESTUS
   limits: []
@@ -62,13 +53,7 @@ guidance:
   goingWell: Missing values fall back instead of crashing
   visualAlt: When a user types “abc” as their age, code that calls panic(err) crashes the app for users. Code that calls showError(err) handles the failure, and the app keeps running.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
-
-## On a change
-Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
-
-## Sources
-For an ITEM, the captured diff bounds the change. For a SCAN, the assigned file and pinned tree establish present state. Shared context is limited to the declared capture.
+Review the selected code at its pinned commit. Judge only what the captured diff introduces or materially changes. Use the declared context to check the change. Before you report a problem, show what the change introduced, made worse or required for this event. Do not claim to have compiled or executed code.
 
 ---
 
@@ -78,10 +63,7 @@ REVIEW FOCUS: selected crash-shaped operators are safe under their captured prov
 Code degrades gracefully on ordinary, recoverable runtime failure rather than deliberately aborting. A chosen crash is an ADDED crash operator the author wrote — force-unwrapping or force-casting a value that can legitimately be absent, `try!` on a call that can throw, or a deliberate abort, panic, exit or fatal error — when its value rides an ordinary runtime path: user input, network, database, disk, a decoded payload, a fallible API's result. Judge two things: can a real input reach the operator and make it fail, and did the change crash on it anyway. Bad, for example: `try! decoder.decode(T.self, from: data)` on a server response; `Int(ageText)!` on text a user typed; `results.first!` on a fetched array; `fatalError` in the catch of a network call. Not a chosen crash, though each looks like one: a genuine programmer invariant that cannot fail unless surrounding code is already broken (an unreachable enum default, a force unwrap of a value just proven non-nil); a fail-fast at a CLI or startup entry point where aborting IS the contract; data the author ships — a literal, a constant, an Info.plist key the change commits, a resource bundled with the app, `URL(string: "https://api.example.com")!`; an operation total by language or platform contract (`String.data(using: .utf8)!`). Code that runs only in an Xcode `#Preview`, a preview-only sample or in tests is not an ordinary runtime path: `try! ModelContainer(…)` or `fatalError` in a preview is scaffolding. A `!` alone is not the defect; whether the operation can ACTUALLY return nil or throw on some real input is. Reason about provenance across languages as an experienced reviewer would, not from the spelling of a construct.
 
 ## Applicability
-This is a gate for a review of a change. It applies when the added lines contain a crash operator from the closed list in the standard. Record DOES_NOT_APPLY, name the fact, and stop when the added lines contain no such operator. While an added operator is present, never record DOES_NOT_APPLY: judge it. When the source settles where its value comes from, record MET or NOT_MET as the Judge section says. Record COULD_NOT_DETERMINE only for an operator whose value provenance the source does not settle. In a scan, the In a scan section decides.
-
-## In a scan
-Judge every explicit crash operator in this file. Preserve proved invariants, entry-point contracts, tests, and preview-only examples. A file with no such operator does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+This is a gate for a review of a change. It applies when the added lines contain a crash operator from the closed list in the standard. Record DOES_NOT_APPLY, name the fact, and stop when the added lines contain no such operator. While an added operator is present, never record DOES_NOT_APPLY: judge it. When the source settles where its value comes from, record MET or NOT_MET as the Judge section says. Record COULD_NOT_DETERMINE only for an operator whose value provenance the source does not settle.
 
 ## Sources
 1. The annotated diff: the added and modified lines with their new line numbers. It establishes the closed set of crash operators the change adds and, where the hunk shows it, where each crashed-on value came from. It never establishes anything about removed lines, unchanged code or code outside the diff, and it never establishes that anything compiled or ran.

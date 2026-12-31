@@ -117,6 +117,121 @@ Startup syncs can write even while access stays closed. New reviews, feedback de
    They save new instructions or a workflow, publish that version, then [resume the practice](/user/practices#stop-a-practice).
 5. If an MCP client needs to publish, ask a workspace admin to [approve its request for permission](./mcp-clients#what-the-client-may-do).
 
+## Transfer review history to object storage
+
+Use this procedure during a [stopped upgrade](#stopped-schema-upgrades).
+Keep the original rows and the backup until you have verified the transfer.
+For a rehearsal, use an isolated database and a separate versioned bucket.
+Use the same review payload retention period as the previous server.
+The retention period starts when the job ended.
+The work files and the review details can expire at different times.
+
+The transfer keeps the review details for 30 days after the job ended at the latest, also if your retention period is longer.
+
+1. Stop all roles. Resolve open model calls, including calls without a workspace.
+2. Run the target server image in [migration mode](./runtime-roles#database-migrations).
+   Give this process the evidence bucket, endpoint, region and credentials from the server's secret.
+   Add `--hephaestus.review-history-transfer=inspect`.
+   The process applies pending schema changes and reports the counts for each workspace.
+   It writes no evidence objects in this step.
+3. Check the counts of expired and erased copies and records that cannot transfer.
+   If a count is unexpected, keep the roles stopped and investigate before you continue.
+4. Run the same command with the digest from the inspection in place of `inspect`.
+   The process checks the inventory again before it copies evidence.
+   It compares the retained steps, outputs, captures and usage receipts with the originals.
+5. Check that the process reports a verified transfer for the expected number of workspaces.
+   If the process stops, keep the roles stopped. Resolve the cause and repeat the inspection.
+   The transfer checks existing copies and refuses conflicting content.
+
+## Convert stored workflows
+
+After you [transfer the review history](#transfer-review-history-to-object-storage), keep every role stopped.
+Use the runtime image of the target release for a separate Job.
+Use `node` as its entry point.
+
+Connect to PostgreSQL directly or through a session pool.
+A transaction pool can release the connection that holds the migration lock.
+Set `PGHOST`, `PGPORT`, `PGDATABASE` and `PGUSER` for the application role.
+Mount the PostgreSQL password file and set `PGPASSFILE` to its path.
+Give only the conversion Job these credentials.
+
+Check the shipped packages without a database connection.
+Then inspect all workspaces in one read-only transaction.
+
+```sh
+node /app/dist/converter/convert.mjs --check-release
+node /app/dist/converter/convert.mjs --inspect
+```
+
+Save the JSON report and check the counts before you continue.
+
+| Field | What it counts |
+|---|---|
+| `originals` | Stored workflow versions before conversion |
+| `successors` | New versions, including the default workflow where a practice needs it |
+| `pins` | Practice versions that select a workflow, including the drafts in `drafts` |
+| `refusals` | Read-only versions, refused selections and conflicts by reason |
+| `pending` | Workspaces that still need conversion |
+
+A refused version keeps its source. The converter does not run that source or substitute the default workflow.
+If the counts agree with the backup and the rehearsal, set `DIGEST` to the report's `digest`.
+Use the same image and database.
+
+```sh
+node /app/dist/converter/convert.mjs --apply "$DIGEST"
+```
+
+The Job locks the migration and the practice catalog.
+It checks the inspection again and commits one workspace at a time.
+It verifies the packages, selections and refusals of each completed workspace before it skips that workspace.
+Check that the final report has the same digest and zero pending workspaces.
+
+If conversion stops, keep every role stopped.
+Check database access, the schema and the locks. Run `--inspect` again.
+If the digest is unchanged, repeat `--apply` with that digest.
+If it changed, investigate the change before you accept another report.
+If a workspace has incomplete or inconsistent output, [restore the backup](#if-migration-fails) before you retry.
+
+## Transfer conversations to the runtime
+
+Use this procedure before phase 2 of the [stopped upgrade](#stopped-schema-upgrades).
+Take the final backup first. Keep all roles stopped until the transfer and the migration finish.
+Before you stop the previous release, let queued and running conversation turns finish.
+The converter refuses a source with an open turn.
+
+1. Use the same signed runtime image and database connection as in [Convert stored workflows](#convert-stored-workflows).
+   Give the converter the application role.
+   Keep the source database unchanged through the transfer.
+2. Run one engine beside the converter in the transfer Job.
+   Use the engine settings of the target chart, including the cluster bucket, key and state volume.
+   Give the engine a private loopback listener with `--socket-addr=h=127.0.0.1:8787`.
+   Use a separate bucket and key for a rehearsal.
+   Allow the engine to contact its storage only.
+   Wait for the lease check at `http://127.0.0.1:8791/ready` to succeed.
+3. Set `HEPHAESTUS_RUNTIME_URL` to `http://127.0.0.1:8787` for the converter.
+   Read `HEPHAESTUS_RUNTIME_TOKEN` from the same Secret as the engine.
+   Keep the token out of the command line.
+4. Run the transfer.
+
+   ```sh
+   node /app/dist/converter/convert.mjs --transfer-conversations
+   ```
+
+5. Compare `owners` with the number of distinct workspace and account pairs in `conversation`.
+   Compare `records` with the sum of the row counts in `conversation`, `conversation_entry` and `conversation_turn`.
+   The engine checks each record against the preceding digest.
+   The converter checks each receipt before it sends the next record.
+   It also checks the total record count against the source before it reports success.
+6. If either count differs, stop the upgrade.
+   Otherwise, stop the transfer engine and wait for it to release the bucket before phase 2.
+   After phase 3, check a thread, a vote and a read mark with their owner before you reopen access.
+
+If the transfer stops, keep the server stopped.
+Check permissions, the migration lock, the state bucket and the engine connection.
+Repeat the same command with the same database and bucket.
+A changed record stops the transfer.
+If the history differs, investigate the source and restore point before you continue.
+
 ## Validate the actual production data
 
 Run a restricted copy of production on the production host, so that the production data stays on that host.
@@ -129,7 +244,7 @@ Do these steps:
 
 1. Set an outage budget.
 2. Isolate the copy, as the [isolated restore drill](./backup-restore#isolated-restore-drill) describes, **before** you restore secrets or start application code.
-   Keep ingress and sandboxes off, and external egress denied, for the whole rehearsal.
+   Keep public ingress closed. Permit only the isolated storage and database paths for the rehearsal.
 3. Check the [upgrade path](./compatibility-policy#upgrade-path) before the candidate starts.
 4. If an intermediate release is required, rehearse that upgrade on the same copy first.
 5. Run Liquibase **update**, not only `validate` or SQL generation.
@@ -246,15 +361,15 @@ While the migration runs, the previous release starts no new work. Its running w
 [Work during a migration](./runtime-roles#work-during-a-migration) gives the details.
 
 The server uses a rolling update: its replacement is ready before the old Pod stops serving.
-An old server drains for up to `server.drainTimeoutSeconds`: 30 minutes by default, and 10 minutes in the `small` profile.
-Any ready server serves the sandbox calls of running reviews. A connection that is open can finish on the old server during the drain.
+The server Pod has a termination grace period of 45 seconds.
+The runtime uses a separate Deployment with one replica and the `Recreate` strategy.
+Work that needs the engine waits for the replacement to obtain the storage lease.
 
 Each release builds its PostgreSQL image again with the current security fixes of its distribution.
 Thus, the upgrade usually restarts the bundled PostgreSQL once. While it restarts, requests that need the database fail.
 Ready replacements accept new claims.
 
-The Helm `--timeout` must cover the drain, 2 minutes of shutdown and up to 10 minutes of start.
-After the timeout, Helm rolls the release back. If you set a longer drain, set a longer timeout.
+Allow time for the migration Job, server startup and runtime replacement in the Helm timeout.
 Start the next upgrade only after the old server is gone:
 `kubectl --namespace "$namespace" get pods -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=server"` shows no `Terminating` Pod.
 
@@ -264,10 +379,22 @@ To fix a failed upgrade, roll forward.
 ### Sandbox capacity during upgrade
 
 A rolling upgrade runs a draining server, its replacement, and the migration and stanza Jobs at the same time.
-A supplied `sandbox.budget` must hold this peak, as [Sandbox capacity budget](./helm-chart#sandbox-capacity-budget) describes.
-Let the review drain finish before the peak.
-Do not resume review work while the Jobs or the replacement server still use the budget.
-A drain timeout does not prove that the reviews ended: check the remaining runs before you continue.
+Reserve room for the [runtime containers](./sandboxes#sandbox-sizes) and for the [server rollout](./sizing#node-reserve).
+Check that the old Pods have stopped before you begin another upgrade.
+
+### Remove previous sandbox workloads
+
+This step applies to a release that used Kubernetes sandbox claims.
+Use the previous release's namespace and resource names.
+Check that the namespace belongs to this installation before you remove a resource.
+
+1. Let active turns finish. Stop all previous servers and wait for terminating Pods to disappear.
+2. Stop the previous warm pools. Remove the release's claims and wait for the controller to finish cleanup.
+3. Check that the release has no remaining sandbox Pod, Job or claim.
+   Verify removal of the writable copies, including any volume that held a checkout.
+   A deleted database row does not establish that the copy is gone.
+4. Do not start migration or the new runtime while an old copy remains.
+   Keep the controller available until it has completed cleanup.
 
 ## Stopped schema upgrades
 
@@ -287,7 +414,7 @@ Each phase is a separate `helm upgrade` with that phase's chart, profile and sit
 
 | Phase | Chart | `migration.enabled` | `server.stopped` | Before the next phase |
 | --- | --- | --- | --- | --- |
-| 1. Stop the server | Current release | `false` | `true` | Every old server Pod, including terminating Pods, and its sandbox Pods are gone. |
+| 1. Stop the server | Current release | `false` | `true` | All old server and runtime Pods have stopped. The previous sandbox workloads are gone. |
 | 2. Migrate | New release | `true` | `true` | The migration Job of this revision completed successfully. |
 | 3. Start the server | New release | `true` | `false` | Readiness, authenticated reads, a practice review and a conversation pass. |
 
@@ -295,13 +422,14 @@ Each phase is a separate `helm upgrade` with that phase's chart, profile and sit
    Use `--wait=watcher --wait-for-jobs --timeout 45m`, without automatic rollback.
    Do not stop PostgreSQL yourself in these phases.
    To check the new release before people and webhooks reach it, also [keep access closed](#keep-access-closed).
-   Use `server.stopped=true` to stop the server, not `server.replicas=0` or `sandbox.enabled=false`.
+   Use `server.stopped=true` to stop the server and runtime.
    `server.stopped` keeps `server.replicas`, which sizes PostgreSQL's connections, so the stop does not restart PostgreSQL.
 2. Do phase 1.
    A server can drain for up to its configured timeout. If phase 1 times out, keep `server.stopped=true` and wait for every old Pod to stop.
-3. Remove the remaining sandbox workloads, as step 4 of [Planned node maintenance](./maintenance#planned-node-maintenance) describes.
+3. If the previous release used sandbox claims, [remove its sandbox workloads](#remove-previous-sandbox-workloads).
 4. Take and verify the final restore point while the server is stopped.
    Without `postgresql.backup.enabled`, take a [logical restore point](#take-a-logical-restore-point-without-backups) from the host.
+   If the release requires a [conversation transfer](#transfer-conversations-to-the-runtime), complete it now.
 5. Do phase 2.
    Expect one PostgreSQL restart: each release builds its PostgreSQL image again with current security fixes.
    Read the new revision with `helm history "$release" --namespace "$namespace"`.
@@ -312,7 +440,7 @@ Each phase is a separate `helm upgrade` with that phase's chart, profile and sit
    If the Job fails or times out, do not do phase 3.
    Keep the server stopped. Save the log and the failed change set: the chart deletes the Job after 24 hours.
    Then follow [If migration fails](#if-migration-fails).
-8. Do phase 3.
+8. Complete the remaining transfers in the release migration guide before phase 3. Then do phase 3.
    Phase 3 runs another migration Job for the same release, which has no change to apply.
 9. Resume deployment automation only after its release and replica counts match the verified installation.
    On one host, keep it paused through the final installer run of [Upgrade the host](./k3s#upgrade-the-host).
@@ -514,7 +642,7 @@ Run the same `SHOW` and `SELECT` statements with `-v ON_ERROR_STOP=1`.
 
 Wait for each server Pod to disappear, including Pods that are terminating.
 Stop any other role that writes to this database.
-Remove remaining sandbox claims as in [Planned node maintenance](./maintenance#planned-node-maintenance).
+For a release with sandbox claims, [remove its sandbox workloads](#remove-previous-sandbox-workloads).
 Use your sandbox namespace in the cleanup commands.
 Confirm that no sandbox Pod or Job remains.
 
@@ -1260,7 +1388,7 @@ Run the first command again, and require its line.
 
 1. Pause deployment automation that can change the release.
 2. Do phase 1. The downtime starts here.
-   Remove the remaining sandbox workloads, as step 4 of [Planned node maintenance](./maintenance#planned-node-maintenance) describes.
+   If the previous release used sandbox claims, [remove its sandbox workloads](#remove-previous-sandbox-workloads).
 3. Take the final archive from PostgreSQL 18.
    Follow [Take a logical restore point without backups](#take-a-logical-restore-point-without-backups) to its end.
    Keep the restore directory `$work` on the host, outside the volume.

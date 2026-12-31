@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
@@ -63,6 +64,9 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     PracticeWorkspacePurgeContributor purge;
+
+    @Autowired
+    WorkspacePurgeAdmission admission;
 
     @Autowired
     OwnerScope owners;
@@ -179,7 +183,6 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 DEFINITION.reviewedBy(),
                 DEFINITION.criteria(),
                 DEFINITION.script(),
-                DEFINITION.scan(),
                 DEFINITION.lineNotes(),
                 DEFINITION.guidance());
         assertThatThrownBy(() -> versions.create(
@@ -338,14 +341,35 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldPurgeThePackagesOfOneWorkspaceUnderTheBindingOfAPerson() {
         long gone = workspace("gone");
         long kept = workspace("kept");
-        named(practice(gone, "names-issue"), packages.save(gone, "hand-off", files("Read once."), null), "names-issue");
-        packages.save(kept, "hand-off", files("Read once."), null);
+        long selected = packages.save(gone, "hand-off", files("Read once."), null);
+        named(practice(gone, "names-issue"), selected, "names-issue");
+        long other = packages.save(kept, "hand-off", files("Read once."), null);
+        assertThatThrownBy(() -> selectWorkflow(gone, other)).isInstanceOf(DataAccessException.class);
+        selectWorkflow(gone, selected);
+        selectWorkflow(kept, other);
         transactions.executeWithoutResult(ignored -> {
             owners.ofJob(987_654L);
+            admission.admitWorkspacePurge(gone);
             purge.deleteWorkspaceData(gone);
         });
         assertThat(versionsOf(gone)).isEmpty();
         assertThat(versionsOf(kept)).containsExactly(1);
+        assertThat(selectedWorkflows(gone)).isEmpty();
+        assertThat(selectedWorkflows(kept)).containsExactly(other);
+    }
+
+    private void selectWorkflow(long workspace, long version) {
+        bound(workspace, () -> jdbc.update("""
+                INSERT INTO workflow_head(workspace_id, workflow_key, active_version_id, setting_revision)
+                VALUES (?, 'hand-off', ?, 0)
+                """, workspace, version));
+    }
+
+    private List<Long> selectedWorkflows(long workspace) {
+        return bound(
+                workspace,
+                () -> jdbc.queryForList(
+                        "SELECT active_version_id FROM workflow_head WHERE workspace_id = ?", Long.class, workspace));
     }
 
     private List<Integer> versionsOf(long workspace) {

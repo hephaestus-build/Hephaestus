@@ -79,11 +79,6 @@ public class DocumentItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public Set<ItemKind> memberKinds() {
-        return Set.of();
-    }
-
-    @Override
     public ItemEvidence evidence() {
         // The document record holds its body.
         return ItemEvidence.record("contracts/items/docs.document.schema.json", DocumentContentSource.SOURCE);
@@ -104,7 +99,6 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         "State",
                         List.of(new ReviewStateValue("ACTIVE", "Active"), new ReviewStateValue("ARCHIVED", "Archived")),
                         Set.of("ACTIVE", "ARCHIVED"))),
-                Set.of(),
                 Set.of(),
                 Set.of());
     }

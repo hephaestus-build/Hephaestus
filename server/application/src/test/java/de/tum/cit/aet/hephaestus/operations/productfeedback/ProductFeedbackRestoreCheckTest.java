@@ -22,11 +22,11 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.actions.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.CheckResult;
+import de.tum.cit.aet.hephaestus.actions.action.IssueActions;
 import de.tum.cit.aet.hephaestus.actions.action.IssueActions.IssueAction;
 import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssueUpdates;
@@ -1458,7 +1458,7 @@ class ProductFeedbackRestoreCheckTest {
         return new ActionAttempt(
                 row.id(),
                 null,
-                ActionKind.FILE_ISSUE,
+                IssueActions.KIND,
                 row.key(),
                 row.key(),
                 FileIssueAdapter.payload(mapper, wish),
@@ -1475,7 +1475,7 @@ class ProductFeedbackRestoreCheckTest {
         return new ActionCheck(
                 row.id(),
                 null,
-                ActionKind.FILE_ISSUE,
+                IssueActions.KIND,
                 row.key(),
                 row.key(),
                 FileIssueAdapter.payload(mapper, wish),
@@ -1551,7 +1551,7 @@ class ProductFeedbackRestoreCheckTest {
         adapter.ended(new ActionEnded(
                 row.id(),
                 null,
-                ActionKind.FILE_ISSUE,
+                IssueActions.KIND,
                 row.key(),
                 ended.wanted(),
                 state,

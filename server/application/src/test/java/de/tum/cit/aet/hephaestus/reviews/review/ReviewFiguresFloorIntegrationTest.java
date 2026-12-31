@@ -368,12 +368,12 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     /** A completed review whose one run waited thirty seconds and then started. */
     private void timed(Scenario of, Instant at) {
         var result = review(of, ResultOutcome.MET, at);
-        var job = data.job(result, at.plusSeconds(30), 0);
-        jdbc.sql("UPDATE review_job SET started_at = :started, completed_at = :completed WHERE id = :id")
-                .param("started", Timestamp.from(at.plusSeconds(60)))
-                .param("completed", Timestamp.from(at.plusSeconds(600)))
-                .param("id", job)
-                .update();
+        data.run(
+                result.getWorkspaceId(),
+                result.getReviewId(),
+                at.plusSeconds(30),
+                at.plusSeconds(60),
+                at.plusSeconds(600));
     }
 
     private void timedWithComment(Scenario of, int secondsPastAcceptance) {
@@ -381,7 +381,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         var accepted = at.plusSeconds(150);
         var completed = accepted.plusSeconds(secondsPastAcceptance);
         var result = data.result(of, ResultOutcome.MET, at, accepted);
-        var job = data.job(result, at.plusSeconds(30), 0);
+        data.run(result.getWorkspaceId(), result.getReviewId(), at.plusSeconds(30), at.plusSeconds(60), completed);
         jdbc.sql("UPDATE review SET completed_at = :completed WHERE id = :id")
                 .param("completed", Timestamp.from(completed))
                 .param("id", result.getReviewId())
@@ -390,11 +390,6 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
                 .sql("UPDATE review SET work_feedback_at = :accepted WHERE id = :id")
                 .param("accepted", Timestamp.from(accepted))
                 .param("id", result.getReviewId())
-                .update();
-        jdbc.sql("UPDATE review_job SET started_at = :started, completed_at = :completed WHERE id = :id")
-                .param("started", Timestamp.from(at.plusSeconds(60)))
-                .param("completed", Timestamp.from(completed))
-                .param("id", job)
                 .update();
         var rows = new BoardReviewRows(jdbc);
         rows.postedCopy(result, rows.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true));

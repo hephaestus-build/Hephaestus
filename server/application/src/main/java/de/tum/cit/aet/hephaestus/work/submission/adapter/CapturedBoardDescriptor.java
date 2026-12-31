@@ -50,11 +50,6 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public Set<ItemKind> memberKinds() {
-        return Set.of();
-    }
-
-    @Override
     public ItemEvidence evidence() {
         return new ItemEvidence("contracts/items/design/board.schema.json", CapturedWorkSource.ELEMENTS, Set.of());
     }
@@ -69,7 +64,6 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
                         new ReviewLimitation(
                                 "AUTHORSHIP_NOT_OBSERVED", "The board does not show who made which part of it.")),
                 List.of(),
-                Set.of(),
                 Set.of(),
                 Set.of());
     }

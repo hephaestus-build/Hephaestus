@@ -1,6 +1,6 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { type WorkOption, WorkOptionsContext } from "@/lib/work-options";
+import { WorkOptionsContext } from "@/lib/work-options";
 
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -21,7 +21,6 @@ const meta = preview.meta({
 		chromatic: { viewports: [1440] },
 	},
 	args: {
-		workspaceSlug: "aet",
 		schedules: [],
 		recentBatches: [],
 		scheduleLoad: { status: "ready" },
@@ -81,11 +80,6 @@ export const Empty = meta.story({
 		await expectClosedSelectShows(canvas, /How often/u, "Every day");
 		await expect(canvas.getByRole("button", { name: "Start checking code changes" })).toBeVisible();
 		await expect(canvas.getByText(/not just the first/iu)).toBeVisible();
-		// The reviews a repository schedule starts are one link away.
-		await expect(canvas.getByRole("link", { name: "View repository reviews" })).toHaveAttribute(
-			"href",
-			"/w/aet/admin/practices/reviews?kind=SCAN",
-		);
 		await expectNoPageOverflow();
 	},
 });
@@ -96,32 +90,6 @@ export const WeeklyOffersAFullWeek = meta.story({
 		await userEvent.click(await screen.findByRole("option", { name: "Every week" }));
 
 		await expectClosedSelectShows(canvas, /How far back/u, "The last 7 days");
-	},
-});
-
-export const RepositoryScanNeedsABudget = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: /Kind of work/u }));
-		await userEvent.click(await screen.findByRole("option", { name: "Codebases" }));
-		await expect(canvas.queryByRole("combobox", { name: /How far back/u })).not.toBeInTheDocument();
-
-		const start = canvas.getByRole("button", { name: "Start checking codebases" });
-		await userEvent.click(start);
-		await expect(canvas.getByText(/Enter an amount in US dollars/u)).toBeVisible();
-		await expect(args.onCreate).not.toHaveBeenCalled();
-
-		await userEvent.type(
-			canvas.getByRole("textbox", { name: "Budget for all codebases (USD)" }),
-			"25",
-		);
-		await userEvent.click(start);
-		await expect(args.onCreate).toHaveBeenCalledWith({
-			itemKind: "scm.repository",
-			cadence: "DAILY",
-			lookbackDays: null,
-			budgetUsd: "25",
-			enabled: true,
-		});
 	},
 });
 
@@ -256,51 +224,8 @@ export const EditAndResume = meta.story({
 			itemKind: "scm.pull_request",
 			cadence: "DAILY",
 			lookbackDays: 2,
-			budgetUsd: null,
 			enabled: true,
 		});
-	},
-});
-
-const project = {
-	key: "gitlab.project",
-	statuses: [],
-	provider: "GITLAB",
-	kind: "scm.repository",
-	group: "Codebases",
-	name: { one: "project", many: "projects" },
-	part: { one: "file", many: "files" },
-	roles: [],
-	events: [],
-	peopleRoles: [],
-	onWork: [],
-} satisfies WorkOption;
-
-export const RepositoryReviews = meta.story({
-	decorators: [
-		(Story) => (
-			<WorkOptionsContext value={[project]}>
-				<Story />
-			</WorkOptionsContext>
-		),
-	],
-	args: {
-		schedules: [
-			schedule({
-				id: "44444444-4444-4444-4444-444444444444",
-				itemKind: "scm.repository",
-				cadence: "WEEKLY",
-				lookbackDays: null,
-				budgetUsd: "25",
-			}),
-		],
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText(
-				/every week, reviewing each project in the review scope, up to \$25 for all projects/iu,
-			),
-		).toBeVisible();
 	},
 });
 
@@ -313,12 +238,6 @@ export const EveryKindScheduled = meta.story({
 				itemKind: "scm.issue",
 				cadence: "WEEKLY",
 				lookbackDays: 7,
-			}),
-			schedule({
-				id: "44444444-4444-4444-4444-444444444444",
-				itemKind: "scm.repository",
-				lookbackDays: null,
-				budgetUsd: "25",
 			}),
 		],
 	},
@@ -354,30 +273,24 @@ export const Error = meta.story({
 	},
 });
 
-export const RunLimitReached = meta.story({
+export const SkippedWork = meta.story({
 	args: {
-		schedules: [schedule({ itemKind: "scm.repository", lookbackDays: null, budgetUsd: "1" })],
+		schedules: [schedule()],
 		recentBatches: [
 			batch({
 				origin: "SCHEDULE",
 				scheduleId: schedule().id,
-				itemKind: "scm.repository",
-				status: "BUDGET_EXHAUSTED",
+				status: "COMPLETED",
 				skippedCount: 2,
 				skipReasonCounts: [{ reason: "OUT_OF_REVIEW_SCOPE", count: 2 }],
-				from: null,
-				to: null,
-				budgetUsd: "1",
 				finishedAt: new Date("2026-08-09T02:18:00Z"),
 			}),
 		],
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Run limit reached")).toBeVisible();
 		await expect(
 			canvas.getByText("2 skipped. 2 — The work is outside the workspace’s review scope."),
 		).toBeVisible();
-		await expect(canvas.getByText(/Later scheduled checks can start new runs/u)).toBeVisible();
 		await expect(canvas.getByText("Schedule on")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /^Resume/u })).not.toBeInTheDocument();
 		await expectNoPageOverflow();

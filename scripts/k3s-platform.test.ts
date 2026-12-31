@@ -20,7 +20,6 @@ import { fileURLToPath } from "node:url";
 import { parse, parseAllDocuments } from "yaml";
 
 import { durationSeconds, gatewayCertificate } from "./kubernetes-cluster.ts";
-import { gvisorPin } from "./lib/gvisor-pin.ts";
 import { isRecord } from "./lib/json.ts";
 
 const PLATFORM = fileURLToPath(new URL("../deploy/platform/", import.meta.url));
@@ -101,24 +100,11 @@ const millicores = (value: unknown) => {
 };
 const mebibytes = (value: unknown) =>
 	Number(/^(?<count>\d+)Mi$/u.exec(String(value))?.groups?.count);
-await test("the single-node profile reserves the platform's own requests, as the sizing page names them", () => {
+await test("the sizing page names the platform requests", () => {
 	const traefik = named(documents(read("k3s-platform.yaml")), "HelmChart", "traefik");
 	assert.ok(traefik && isRecord(traefik.spec));
 	const traefikValues: unknown = parse(String(traefik.spec.valuesContent));
 	assert.ok(isRecord(traefikValues) && isRecord(traefikValues.resources));
-	const controller = named(
-		documents(read("k3s-agent-sandbox.yaml")),
-		"Deployment",
-		"agent-sandbox-controller",
-	);
-	const controllerSpec: unknown = isRecord(controller?.spec) ? controller.spec.template : undefined;
-	const container: unknown =
-		isRecord(controllerSpec) &&
-		isRecord(controllerSpec.spec) &&
-		Array.isArray(controllerSpec.spec.containers)
-			? controllerSpec.spec.containers[0]
-			: undefined;
-	assert.ok(isRecord(container) && isRecord(container.resources));
 	const sizing = readFileSync(new URL("../docs/admin/sizing.mdx", import.meta.url), "utf8");
 	const documented = (workload: string) => {
 		const row = new RegExp(
@@ -131,40 +117,12 @@ await test("the single-node profile reserves the platform's own requests, as the
 		);
 		return { cpu: millicores(row.cpu), memory: mebibytes(row.memory) };
 	};
-	const fromFile = (resources: Record<string, unknown>) => {
-		assert.ok(isRecord(resources.requests));
-		return {
-			cpu: millicores(resources.requests.cpu),
-			memory: mebibytes(resources.requests.memory),
-		};
-	};
-	const parts = [
-		{ name: "Traefik", requests: fromFile(traefikValues.resources) },
-		{ name: "The agent-sandbox controller", requests: fromFile(container.resources) },
-		// k3s's own manifest at the pinned version: the page states it, and nothing here can read it.
-		{ name: "CoreDNS", requests: documented("CoreDNS") },
-	];
-	for (const part of parts.slice(0, 2)) {
-		assert.deepEqual(documented(part.name), part.requests, part.name);
-	}
-	const small: unknown = parse(
-		readFileSync(
-			new URL("../deploy/chart/hephaestus/profiles/small.yaml", import.meta.url),
-			"utf8",
-		),
-	);
-	const outside =
-		isRecord(small) && isRecord(small.sandbox) && isRecord(small.sandbox.budget)
-			? small.sandbox.budget.outsideRelease
-			: undefined;
-	assert.ok(isRecord(outside));
-	assert.deepEqual(
-		{ cpu: millicores(outside.cpu), memory: mebibytes(outside.memory) },
-		{
-			cpu: parts.reduce((total, part) => total + part.requests.cpu, 0),
-			memory: parts.reduce((total, part) => total + part.requests.memory, 0),
-		},
-	);
+	const { requests } = traefikValues.resources;
+	assert.ok(isRecord(requests));
+	assert.deepEqual(documented("Traefik"), {
+		cpu: millicores(requests.cpu),
+		memory: mebibytes(requests.memory),
+	});
 });
 
 await test("a Go duration reads in seconds, and anything else is refused", () => {
@@ -182,7 +140,7 @@ function renderOneHost(extra: Record<string, unknown> = {}, siteValues?: unknown
 		const release = {
 			release: { version: "v0.95.0", commit: "c".repeat(40) },
 			images: {
-				agent: `ghcr.io/hephaestus-build/agent${digest("1")}`,
+				runtime: `ghcr.io/hephaestus-build/runtime${digest("1")}`,
 				alertmanager: `docker.io/prom/alertmanager${digest("6")}`,
 				server: `ghcr.io/hephaestus-build/server${digest("2")}`,
 				postgres: `ghcr.io/hephaestus-build/postgres${digest("4")}`,
@@ -232,7 +190,7 @@ const serverEgress = (resources: Record<string, unknown>[]) => {
 	return policy.spec.egress.filter(isRecord);
 };
 
-await test("the one-host values bind the release to the platform, with reviews on", () => {
+await test("the one-host values bind the release to the platform, with one private runtime", () => {
 	const { text, resources } = renderOneHost();
 	const route = named(resources, "HTTPRoute", "hephaestus-route");
 	assert.ok(route && isRecord(route.spec));
@@ -247,8 +205,8 @@ await test("the one-host values bind the release to the platform, with reviews o
 	assert.match(read("k3s-certificates.yaml"), /- hephaestus-postgresql\.hephaestus\.svc\n/u);
 	const server = named(resources, "Deployment", "hephaestus-server");
 	assert.ok(server, "the server runs");
-	assert.match(JSON.stringify(server), /"name":"AGENT_ENABLED","value":"true"/u);
-	assert.match(JSON.stringify(server), /"name":"GIT_CHECKOUT_ENABLED","value":"true"/u);
+	assert.ok(named(resources, "Deployment", "hephaestus-runtime"));
+	assert.ok(JSON.stringify(server).includes("http://hephaestus-runtime:8787"));
 	assert.ok(!JSON.stringify(serverEgress(resources)).includes('"traefik"'));
 });
 
@@ -276,24 +234,6 @@ await test("the platform add-ons run at a priority that the release's roles cann
 	const certManager = values("cert-manager");
 	assert.ok(isRecord(certManager.global));
 	assert.equal(certManager.global.priorityClassName, "system-cluster-critical");
-	// A preempted or evicted agent-sandbox controller creates no sandbox until it runs again.
-	const controller = named(
-		documents(read("k3s-agent-sandbox.yaml")),
-		"Deployment",
-		"agent-sandbox-controller",
-	);
-	assert.ok(controller && isRecord(controller.spec) && isRecord(controller.spec.template));
-	const pod = controller.spec.template.spec;
-	assert.ok(isRecord(pod) && Array.isArray(pod.containers));
-	assert.equal(pod.priorityClassName, "system-cluster-critical");
-	const [container] = pod.containers as unknown[];
-	assert.ok(isRecord(container) && isRecord(container.resources));
-	assert.ok(isRecord(container.resources.requests) && isRecord(container.resources.limits));
-	assert.equal(
-		typeof container.resources.limits.memory,
-		"string",
-		"the controller has no memory limit",
-	);
 });
 
 await test("the Gateway, its certificate, the installer and the smoke name one namespace", async () => {
@@ -1291,12 +1231,7 @@ await test(
 				"etc/sysctl.d/99-hephaestus-ptrace-scope.conf": read("k3s-sysctl.conf"),
 				"etc/rancher/k3s/config.yaml": read("k3s-config.yaml"),
 				"etc/rancher/k3s/kubelet.yaml": read("k3s-kubelet.yaml"),
-				"var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl": read(
-					"k3s-containerd.toml.tmpl",
-				),
-				[`${manifests}/k3s-runtimeclass.yaml`]: read("k3s-runtimeclass.yaml"),
 				[`${manifests}/k3s-platform.yaml`]: read("k3s-platform.yaml"),
-				[`${manifests}/k3s-agent-sandbox.yaml`]: read("k3s-agent-sandbox.yaml"),
 				[`${manifests}/hephaestus-certificates.yaml`]: certificates.stdout,
 			};
 			for (const [file, contents] of Object.entries(installed)) {
@@ -1397,42 +1332,19 @@ await test(
 				path.join(root, "etc/rancher/k3s/config.yaml"),
 				`${read("k3s-config.yaml")}node-name: edited\n`,
 			);
-			rmSync(path.join(root, manifests, "k3s-agent-sandbox.yaml"));
 			const edited = checkPlatform(root, "v1.0.0+k3s1", args);
 			assert.equal(edited.status, 1);
 			assert.match(edited.stderr, /\/etc\/rancher\/k3s\/config\.yaml differs from its source/u);
-			assert.match(edited.stderr, /manifests\/k3s-agent-sandbox\.yaml is missing/u);
 			assert.match(edited.stderr, /k3s is not the pinned v\S+: k3s version v1\.0\.0\+k3s1/u);
-			assert.equal(edited.stderr.match(/warning:/gu)?.length, 3, edited.stderr);
+			assert.equal(edited.stderr.match(/warning:/gu)?.length, 2, edited.stderr);
 			assert.match(edited.stderr, /the installed platform differs from /u);
 			assert.doesNotMatch(
 				edited.stderr,
 				/kubelet\.yaml|logind|journald|k3s-platform\.yaml|unexpected/u,
 			);
 
-			// The gVisor runtime: its containerd template and its RuntimeClass are platform files too.
-			const template = path.join(
-				root,
-				"var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl",
-			);
-			writeFileSync(template, `${read("k3s-containerd.toml.tmpl")}# edited\n`);
-			rmSync(path.join(root, manifests, "k3s-runtimeclass.yaml"));
-			const gvisor = checkPlatform(root, K3S_PIN, args);
-			assert.equal(gvisor.status, 1);
-			assert.match(gvisor.stderr, /containerd\/config-v3\.toml\.tmpl differs from its source/u);
-			assert.match(gvisor.stderr, /manifests\/k3s-runtimeclass\.yaml is missing/u);
-			writeFileSync(template, read("k3s-containerd.toml.tmpl"));
-			writeFileSync(
-				path.join(root, manifests, "k3s-runtimeclass.yaml"),
-				read("k3s-runtimeclass.yaml"),
-			);
-
 			// A service flag overrides config.yaml. The check names the flag and never its value.
 			writeFileSync(path.join(root, "etc/rancher/k3s/config.yaml"), read("k3s-config.yaml"));
-			writeFileSync(
-				path.join(root, manifests, "k3s-agent-sandbox.yaml"),
-				read("k3s-agent-sandbox.yaml"),
-			);
 			const flagged = checkPlatform(
 				root,
 				K3S_PIN,
@@ -1906,21 +1818,4 @@ await test("the installer waits for every cert-manager condition through the wai
 	const installer = read("k3s-install.sh");
 	assert.doesNotMatch(installer, /wait --for=condition=\S+ "?(?:crd|certificate|clusterissuer)\//u);
 	assert.match(installer, /for file in [^\n]*k3s-wait-condition\.sh/u);
-});
-
-await test("the one-host sandboxes run on gVisor from one pinned release, which containerd and the RuntimeClass name alike", () => {
-	const template = read("k3s-containerd.toml.tmpl");
-	gvisorPin(template);
-	// k3s renders its own configuration first; the file only adds a runtime.
-	assert.match(template, /^\{\{ template "base" \. \}\}$/mu);
-	const handler =
-		/containerd\.runtimes\.(?<name>[a-z]+)\]\n\s+runtime_type = "io\.containerd\.runsc\.v1"/u.exec(
-			template,
-		)?.groups?.name;
-	const [runtimeClass] = documents(read("k3s-runtimeclass.yaml"));
-	assert.ok(runtimeClass && isRecord(runtimeClass.metadata));
-	assert.equal(runtimeClass.handler, handler);
-	const values: unknown = parse(read("k3s-values.yaml"));
-	assert.ok(isRecord(values) && isRecord(values.sandbox) && isRecord(values.sandbox.templates));
-	assert.equal(values.sandbox.templates.runtimeClassName, runtimeClass.metadata.name);
 });

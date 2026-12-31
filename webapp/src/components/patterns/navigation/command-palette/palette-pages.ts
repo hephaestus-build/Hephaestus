@@ -1,4 +1,5 @@
 import { type LinkOptions, linkOptions } from "@tanstack/react-router";
+import type { ReactElement } from "react";
 import {
 	type DetailStackEntry,
 	detailSearch,
@@ -8,7 +9,12 @@ import type { Command } from "@/lib/commands/command-list";
 /**
  * The headings of the pages that workspace data names, in this order, after the command list's own.
  */
-export const DATA_PAGE_GROUPS = ["Practices", "Practice settings", "Members"] as const;
+export const DATA_PAGE_GROUPS = [
+	"My reviews",
+	"Practices",
+	"Practice settings",
+	"Members",
+] as const;
 
 export type DataPageGroup = (typeof DATA_PAGE_GROUPS)[number];
 
@@ -23,6 +29,7 @@ export interface DataPage {
 	id: string;
 	label: string;
 	group: DataPageGroup;
+	mark?: ReactElement;
 	keywords: readonly string[];
 	link: LinkOptions;
 }

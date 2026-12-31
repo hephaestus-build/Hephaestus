@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLlmConfig;
@@ -31,7 +30,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelErasure;
@@ -59,7 +57,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -111,9 +108,6 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
 
     @Autowired
     private ConversationTurnCompletion completion;
-
-    @Autowired
-    private ConversationContextPathBuilder paths;
 
     @Autowired
     private PersonDataService personData;
@@ -228,7 +222,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                         shown("call-1")));
         keepPostedReceipt(showing, feedback);
         ConversationTurn followUp = attempt(ConversationTurn.Surface.APP);
-        paths.forTurn(workspace.getId(), followUp.getId(), ZoneOffset.UTC);
+        claims.read(followUp);
         end(followUp, List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "So: " + WORDS)));
 
         erase();
@@ -297,7 +291,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                         shown("call-1")));
         keepPostedReceipt(showing, feedback);
         ConversationTurn followUp = attempt(ConversationTurn.Surface.APP);
-        paths.forTurn(workspace.getId(), followUp.getId(), ZoneOffset.UTC);
+        claims.read(followUp);
         end(followUp, List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "So: " + WORDS)));
 
         withdraw(withdrawal, source, sourceConnection);
@@ -769,7 +763,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                ConversationTurnStarter.admission(ADMITTED).toJson()));
+                ConversationTurnClaims.admission(ADMITTED)));
         return turn;
     }
 

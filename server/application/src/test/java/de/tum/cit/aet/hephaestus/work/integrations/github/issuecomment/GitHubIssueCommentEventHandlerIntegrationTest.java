@@ -343,10 +343,8 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
     private long importPullRequest(PullRequest pull) {
         long source = WorkspaceTestFixtures.sourceId(workspaceId);
         var repository = items.importRoot(
-                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, testRepository.getId(), null, null),
-                source);
-        items.upsert(
-                new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), repository.itemId(), null));
+                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, testRepository.getId(), null), source);
+        items.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), repository.itemId()));
         return source;
     }
 

@@ -33,16 +33,6 @@ class StoredRefusalDatabaseTest {
     private static final String CONVERSATION = "00000000-0000-0000-0000-000000978051";
     private static final String TURN = "00000000-0000-0000-0000-000000978053";
     private static final String RUN = "00000000-0000-0000-0000-000000978058";
-    private static final String SCAN = "00000000-0000-0000-0000-000000978111";
-
-    /** A scan of repository item 978110, which has the file item 978112. */
-    private static final String REPOSITORY_SCAN = """
-            INSERT INTO item(id,workspace_id,kind,source_id) VALUES(978110,978001,'scm.repository',4210);
-            INSERT INTO item(id,workspace_id,kind,parent_id,path) VALUES(978112,978001,'scm.file',978110,'a.ts');
-            INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,budget_usd,
-                version_kind,audience)
-            VALUES('%s',978001,978110,'scm.repository','SCAN','head','REQUEST','QUEUED',now(),1,'REPOSITORY_COMMIT','OPERATIONAL');
-            """.formatted(SCAN);
 
     private static final String MONITORED_REPOSITORY = """
             INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
@@ -157,14 +147,11 @@ class StoredRefusalDatabaseTest {
                     "INSERT INTO privacy_journal_prune_floor(id,pruned_before) VALUES(2,now())",
                     "ck_privacy_journal_prune_floor_singleton"),
             new Refusal(
-                    "a practice of a review at a level that is neither the item nor its members",
-                    REPOSITORY_SCAN,
-                    reviewPractice("FILE"),
-                    "ck_review_practice_level"),
-            new Refusal(
-                    "a file of the repository for a practice that reviews the repository itself",
-                    REPOSITORY_SCAN + reviewPractice("ITEM") + ';' + reviewItem(978110, "head"),
-                    reviewItem(978112, "file-a"),
+                    "an assignment to a different pull request in the same workspace",
+                    "INSERT INTO item(id,workspace_id,kind,source_id) VALUES(978110,978001,'scm.pull_request',4210)",
+                    """
+                    INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version)
+                    VALUES('%s',978001,978004,978110,'scm.pull_request','v1')""".formatted(REVIEW),
                     "outside review scope"),
             new Refusal(
                     "a repository that is visible to the workspace without a proof",
@@ -436,18 +423,6 @@ class StoredRefusalDatabaseTest {
             }
         }
         return accepted;
-    }
-
-    private static String reviewPractice(String level) {
-        return """
-            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
-            VALUES('%s',978001,978004,978005,'READY','%s')""".formatted(SCAN, level);
-    }
-
-    private static String reviewItem(long item, String version) {
-        return """
-            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version)
-            SELECT '%s',978001,978004,id,kind,path,'%s' FROM item WHERE workspace_id=978001 AND id=%d""".formatted(SCAN, version, item);
     }
 
     private static String permit(String band, String workspace) {

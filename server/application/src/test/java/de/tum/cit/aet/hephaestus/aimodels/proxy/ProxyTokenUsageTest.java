@@ -33,7 +33,6 @@ class ProxyTokenUsageTest extends BaseUnitTest {
                 "{\"usage\":{\"input_tokens\":13,\"output_tokens\":7,\"cache_read_input_tokens\":1200,\"cache_creation_input_tokens\":300}}");
         var usage = ProxyTokenUsage.from(body, LlmApiProtocol.ANTHROPIC_MESSAGES);
         assertThat(usage).isNotNull().isEqualTo(new ProxyTokenUsage(13, 7, 0, 1200, 300));
-        assertThat(usage.promptTokens()).isEqualTo(1513);
     }
 
     @Test

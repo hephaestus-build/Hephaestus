@@ -52,8 +52,7 @@ class PracticeReviewModuleBoundaryTest {
                 .doNotBelongToAnyOf(PublicRepositoryVisibility.class)
                 .should()
                 .dependOnClassesThat(resideInAnyPackage("jakarta.persistence..", "org.springframework..")
-                        // FrozenRoute copies the values published by personal admission, and a person's own call
-                        // carries the credential that it issued.
+                        // A person's own call carries the route and the credential of its admission.
                         .or(AGENT_INTERNALS
                                 .and(not(equivalentTo(PersonalRoute.class)))
                                 .and(not(equivalentTo(PersonalAttemptCredential.class)))))
@@ -64,8 +63,7 @@ class PracticeReviewModuleBoundaryTest {
     void shouldKeepAdmissionAndFeedbackTextIndependentOfAgentJobs() {
         noClasses()
                 .that()
-                .resideInAnyPackage(
-                        BASE_PACKAGE + ".reviews.review.admission..", BASE_PACKAGE + ".mentor.feedback.text..")
+                .resideInAnyPackage(BASE_PACKAGE + ".reviews.review.admission..", BASE_PACKAGE + ".actions.text..")
                 .should()
                 .dependOnClassesThat(AGENT_INTERNALS)
                 .because(

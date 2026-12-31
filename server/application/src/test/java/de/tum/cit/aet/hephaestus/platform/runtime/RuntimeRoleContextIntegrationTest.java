@@ -1,10 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.containsString;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.zaxxer.hikari.HikariDataSource;
@@ -20,12 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.contract.ElevatedAccess;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -50,11 +41,9 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.interactivity.SlackIn
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackPurgeContributor;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackRetentionPurger;
-import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceDeliveryAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -86,15 +75,12 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.api.Test;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.assertj.AssertableWebApplicationContext;
@@ -115,28 +101,12 @@ import org.springframework.util.ClassUtils;
 class RuntimeRoleContextIntegrationTest {
     private static final String SLACK_INTERACTIVITY = "/webhooks/slack/interactivity";
 
-    /** The processes a release runs: the server, with or without agent jobs. */
-    enum Deployment {
-        SERVER(false),
-        SERVER_WITH_AGENTS(true);
-
-        final boolean agents;
-
-        Deployment(boolean agents) {
-            this.agents = agents;
-        }
-    }
-
-    @ParameterizedTest
-    @EnumSource(Deployment.class)
-    void shouldResolveEveryApplicationBeanForEachDeployment(Deployment process) {
-        boolean agents = process.agents;
-        var database = PostgreSQLTestContainer.createApplicationDatabase(
-                "runtime_role_" + process.name().toLowerCase(Locale.ROOT));
+    @Test
+    void shouldResolveEveryApplicationBean() {
+        var database = PostgreSQLTestContainer.createApplicationDatabase("runtime_role_server");
         int maximum = 16;
-        var configuration = BootstrapUtils.resolveTestContextBootstrapper(
-                        agents ? AgentRuntimeWithoutCluster.class : getClass())
-                .buildMergedContextConfiguration();
+        var configuration =
+                BootstrapUtils.resolveTestContextBootstrapper(getClass()).buildMergedContextConfiguration();
         var runner = new WebApplicationContextRunner()
                 .withInitializer(application -> {
                     var conversion = new ApplicationConversionService();
@@ -167,14 +137,9 @@ class RuntimeRoleContextIntegrationTest {
                         "spring.datasource.url=" + database.jdbcUrl(),
                         "spring.datasource.username=" + database.username(),
                         "spring.datasource.password=" + database.password(),
-                        "hephaestus.agent.enabled=" + agents,
                         "hephaestus.integration.slack.enabled=true",
                         "hephaestus.integration.outline.enabled=true",
                         RuntimeRole.SERVER_PROPERTY + "=true");
-        if (agents) {
-            // Resolve the real agent runtime graph; this test has no cluster and starts no sandbox.
-            runner = runner.withPropertyValues("hephaestus.sandbox.kubernetes.namespace=role-test-sandboxes");
-        }
         var key = IntegrationKind.fromName("QUILLROOM");
         var document = "quillroom.document";
         runner.withUserConfiguration(QuillroomConnection.class, QuillroomWork.class)
@@ -207,8 +172,7 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(RuntimeRole.enabled(application.getEnvironment())).containsExactly(RuntimeRole.SERVER);
             assertPrivacyJobsStartAtZero(application.getBean(MeterRegistry.class));
             assertThat(application).hasSingleBean(ScmRepositoryItemLifecycle.class);
-            assertThat(application).hasSingleBean(AgentRunReaper.class);
-            assertThat(application).hasSingleBean(ReviewJobCompletionService.class);
+            assertThat(application).hasSingleBean(ReviewJobRetentionService.class);
             assertThat(application.getBeansWithAnnotation(WorkspaceScopedController.class))
                     .isNotEmpty();
             assertThat(application).hasSingleBean(AuditLog.class);
@@ -217,7 +181,6 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(application).hasSingleBean(ResearchParticipationQuery.class);
             assertThat(application).hasSingleBean(MonitoredRepositoryQuery.class);
             assertThat(application).hasSingleBean(PracticeReviewCoverageService.class);
-            assertThat(application).hasSingleBean(ResultAdmissionPolicy.class);
             assertThat(application).hasSingleBean(GitHubInstallationLifecycle.class);
             assertThat(application).hasSingleBean(InstalledAccounts.class);
             assertThat(application).hasSingleBean(GitHubInstallationReconciler.class);
@@ -225,18 +188,6 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(application).hasSingleBean(SlackRetentionPurger.class);
             assertThat(application).hasSingleBean(SlackDataEraser.class);
             assertThat(application).hasSingleBean(SlackPurgeContributor.class);
-            // Reviews and AI Models read these in every role, also where no gateway or sandbox runs.
-            assertThat(application).hasSingleBean(GatewayLimits.class);
-            assertThat(application).hasSingleBean(ReviewSandboxDefaults.class);
-            // The name of the health component that the operator's documentation shows.
-            assertThat(application).hasBean("practiceReviewHealthIndicator");
-            if (agents) {
-                assertThat(application).hasSingleBean(ResultAdmissionPolicy.class);
-                assertThat(application).hasSingleBean(SandboxDispatcher.class);
-                assertSandboxTokenCannotActAsAPerson(application);
-            } else {
-                assertThat(application).doesNotHaveBean(SandboxDispatcher.class);
-            }
             assertThat(application).hasSingleBean(ProviderEventReceiver.class);
             assertThat(application).hasSingleBean(ResultMarkService.class);
             assertThat(application).hasSingleBean(CitedSourceAccess.class);
@@ -252,6 +203,7 @@ class RuntimeRoleContextIntegrationTest {
     private static void assertPrivacyJobsStartAtZero(MeterRegistry meters) {
         var jobs = List.of(
                 "account_erasure",
+                "artifact_expiry",
                 "auth_event_retention",
                 "board_result_cleanup",
                 "captured_work_expiry",
@@ -274,47 +226,12 @@ class RuntimeRoleContextIntegrationTest {
         }
     }
 
-    /** The same server must recognize its sandbox credential and refuse it on both application routes. */
-    private static void assertSandboxTokenCannotActAsAPerson(AssertableWebApplicationContext application)
-            throws Exception {
-        UUID sandbox = UUID.randomUUID();
-        String token = application
-                .getBean(AttemptTokenIssuer.class)
-                .issueForSandbox(
-                        sandbox,
-                        1,
-                        "conversation:" + UUID.randomUUID(),
-                        Instant.now().plusSeconds(600));
-        assertThat(application
-                        .getBean(AttemptTokenVerifier.class)
-                        .verifySandbox(token)
-                        .sandboxId())
-                .isEqualTo(sandbox);
-
-        MockMvc mvc = MockMvcBuilders.webAppContextSetup(application)
-                .addFilter(application.getBean("springSecurityFilterChain", Filter.class))
-                .build();
-        String bearer = "Bearer " + token;
-        mvc.perform(get(ApiPath.of("/user")).header(HttpHeaders.AUTHORIZATION, bearer))
-                .andExpect(status().isUnauthorized())
-                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("invalid_token")));
-        mvc.perform(post(
-                                ApiPath.of("/workspaces/example/practices/reviews/feedback/{feedbackId}/retry"),
-                                UUID.randomUUID())
-                        .header(HttpHeaders.AUTHORIZATION, bearer))
-                .andExpect(status().isUnauthorized())
-                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("invalid_token")));
-    }
-
     /**
      * The components that keep one dedicated connection outside Hikari to {@code LISTEN}. Each opens it on first use, so
      * how many are connected at a given moment depends on timing.
      */
-    private static final List<String> LISTENERS = List.of(
-            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications",
-            "de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications",
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.LlmPoolNotifications",
-            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications");
+    private static final List<String> LISTENERS =
+            List.of("de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications");
 
     /**
      * While the server holds its entire configured pool, the pool's connections are all live and every other session

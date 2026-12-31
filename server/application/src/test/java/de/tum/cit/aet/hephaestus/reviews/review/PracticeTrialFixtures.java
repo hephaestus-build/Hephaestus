@@ -1,0 +1,57 @@
+package de.tum.cit.aet.hephaestus.reviews.review;
+
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+@Import(AgentRuntimeTestSupport.class)
+abstract class PracticeTrialFixtures extends AbstractWorkspaceIntegrationTest {
+
+    protected static final String OUTLINE = "https://wiki.example.com";
+
+    @DynamicPropertySource
+    static void outline(DynamicPropertyRegistry registry) {
+        registry.add("hephaestus.llm.egress.allow-loopback", () -> "true");
+        registry.add("hephaestus.integration.outline.enabled", () -> "true");
+        registry.add("hephaestus.integration.outline.allowed-origins", () -> OUTLINE);
+    }
+
+    @Autowired
+    protected JdbcTemplate jdbc;
+
+    @Autowired
+    protected AgentRuntimeTestSupport runtime;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @AfterEach
+    void clearContext() {
+        WorkspaceContextHolder.clearContext();
+    }
+
+    protected record TrialWorkspace(Workspace workspace, User admin) {}
+
+    protected TrialWorkspace trialWorkspace() {
+        var github = ensureGitHubProvider();
+        String slug = "practice-trial-" + System.nanoTime();
+        User admin = persistUser(slug + "-admin");
+        Workspace workspace = createWorkspace(slug, "Practice trial", slug + "-org", AccountType.ORG, admin);
+        workspace.getFeatures().setPracticesEnabled(true);
+        workspace = workspaces.saveAndFlush(workspace);
+        ensureMembership(workspace, admin, Membership.WorkspaceRole.ADMIN);
+        connectActivitySource(workspace, github);
+        runtime.bindReviewModel(workspace);
+        return new TrialWorkspace(workspace, admin);
+    }
+}

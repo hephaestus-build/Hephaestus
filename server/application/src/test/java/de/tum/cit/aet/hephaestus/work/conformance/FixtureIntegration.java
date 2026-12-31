@@ -102,11 +102,6 @@ final class FixtureIntegration {
             }
 
             @Override
-            public Set<ItemKind> memberKinds() {
-                return Set.of();
-            }
-
-            @Override
             public ItemEvidence evidence() {
                 return ItemEvidence.record("fixture/widget.schema.json", new SourceKind("fixture.widget.parts"));
             }
@@ -122,7 +117,6 @@ final class FixtureIntegration {
                         List.of(new ReviewLimitation(
                                 "FIXTURE_OBSERVES_NOTHING", "A fixture widget has no real work behind it.")),
                         List.of(),
-                        Set.of(),
                         Set.of(),
                         Set.of());
             }

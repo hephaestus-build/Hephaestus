@@ -14,6 +14,7 @@ import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
+import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.CheckResult;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.Kind;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentBlocks;
@@ -83,6 +85,8 @@ class SlackRestoreCheckTest extends BaseUnitTest {
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         var slack = beans.getBeanProvider(SlackMessageService.class);
         var content = new SlackMessageContent(
+                mock(AgentActions.class),
+                mock(FeedbackCopyLocations.class),
                 slack,
                 replies,
                 messages,
@@ -95,9 +99,9 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 beans.getBeanProvider(SlackOnboardingService.class),
                 mock(MessageTeams.class),
                 mock(SlackChannelActivation.class));
-        posts = content.adapter(ActionKind.SLACK_POST);
-        notices = content.adapter(ActionKind.SLACK_NOTICE);
-        consent = content.adapter(ActionKind.SLACK_CONSENT);
+        posts = content.adapter(SlackMessageAdapter.POST);
+        notices = content.adapter(SlackMessageAdapter.NOTICE);
+        consent = content.adapter(SlackMessageAdapter.CONSENT);
     }
 
     @AfterEach
@@ -197,7 +201,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
         history(DM, null).thenReturn(new SlackMessageService.Matches(List.of(), false));
 
         var edited = check(
-                ActionKind.SLACK_NOTICE,
+                SlackMessageAdapter.NOTICE,
                 "slack_notice:42:T1:D1:100.1:support",
                 NOTICE_KEY,
                 new SlackNotice(DM, null, "110.1", "Not available", false, SOURCE_TS),
@@ -304,14 +308,15 @@ class SlackRestoreCheckTest extends BaseUnitTest {
 
     private ActionCheck reply(ConversationSlackReplies.@Nullable ReplyRoute route) {
         var payload = new ConversationSlackReplies.Payload(QUESTION, UUID.randomUUID(), route, null, null);
-        var check = check(ActionKind.SLACK_POST, ConversationSlackReplies.replyKey(QUESTION), REPLY_KEY, payload, null);
+        var check =
+                check(SlackMessageAdapter.POST, ConversationSlackReplies.replyKey(QUESTION), REPLY_KEY, payload, null);
         when(replies.payload(check.payload())).thenReturn(payload);
         return check;
     }
 
     private ActionCheck notice(@Nullable String thread) {
         return check(
-                ActionKind.SLACK_NOTICE,
+                SlackMessageAdapter.NOTICE,
                 "slack_notice:42:T1:D1:100.1",
                 NOTICE_KEY,
                 new SlackNotice(DM, thread, SOURCE_TS, "Not available", false),
@@ -320,7 +325,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
 
     private ActionCheck consent() {
         return check(
-                ActionKind.SLACK_CONSENT,
+                SlackMessageAdapter.CONSENT,
                 SlackConsentAnnouncement.idempotencyKey(WORKSPACE, 5L),
                 CONSENT_KEY,
                 new SlackConsentAnnouncement(CHANNEL, TEAM, 11L, 5L, UUID.randomUUID(), SOURCE_TS, false, null),

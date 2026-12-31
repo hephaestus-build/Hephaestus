@@ -6,9 +6,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
@@ -39,6 +41,8 @@ public class SlackPersonErasureService {
     private final ConversationContextFence contextFence;
     private final ApplicationEventPublisher events;
     private final SlackConversationIdentityResolver identities;
+    private final SlackChannelConsentEventRepository consentEvents;
+    private final ToolDisconnects mentors;
 
     public SlackPersonErasureService(
             SlackMessageRepository messageRepository,
@@ -48,7 +52,9 @@ public class SlackPersonErasureService {
             GitProviderRegistry providers,
             ConversationContextFence contextFence,
             ApplicationEventPublisher events,
-            SlackConversationIdentityResolver identities) {
+            SlackConversationIdentityResolver identities,
+            SlackChannelConsentEventRepository consentEvents,
+            ToolDisconnects mentors) {
         this.messageRepository = messageRepository;
         this.threadRepository = threadRepository;
         this.conversationFeedbackErasure = conversationFeedbackErasure;
@@ -57,6 +63,8 @@ public class SlackPersonErasureService {
         this.contextFence = contextFence;
         this.events = events;
         this.identities = identities;
+        this.consentEvents = consentEvents;
+        this.mentors = mentors;
     }
 
     /**
@@ -122,6 +130,10 @@ public class SlackPersonErasureService {
         // The durable actions addressed to this Slack user, after every row that they serve.
         if (subject != null) actions.eraseRecipient(workspaceId, subject);
         int messages = messagesBySlackId + messagesByAccountId;
+        // Nothing says whose messages a look showed. So this ends what every session wrote after a look, and only when
+        // the person had messages here.
+        if (messages > 0)
+            consentEvents.findFirstActiveTime(workspaceId).ifPresent(since -> mentors.forgetLooks(workspaceId, since));
         log.info(
                 "Slack person erasure: workspace={} account={} slackUser={} → messages={} threadsPruned={}"
                         + " derivedRows={} derivedLater={}",

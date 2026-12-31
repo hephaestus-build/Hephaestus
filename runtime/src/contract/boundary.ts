@@ -1,0 +1,282 @@
+import type { Together } from "#src/together/contract.ts";
+import type { Readers } from "#src/together/forms.ts";
+import type { Edit, Finding, Saved, Steering, Trial } from "./calibration.ts";
+import type { RunEvent } from "./graph.ts";
+import type {
+	Assignment,
+	Cause,
+	Closure,
+	Detail,
+	Pin,
+	Query,
+	Question,
+	Read,
+	Reason,
+	Ref,
+	Result,
+} from "./review.ts";
+import type {
+	Delivery,
+	Envelope,
+	History,
+	Owner as Durable,
+	Profile,
+	ProfileChange,
+	SessionPage,
+	Subject,
+	SubjectNow,
+	Surface,
+} from "./session.ts";
+
+interface Run {
+	kind: "run";
+	id: string;
+}
+interface Session {
+	kind: "calibration";
+	id: string;
+}
+type Owner = Run | Durable | Session;
+type Status = "queued" | "running" | "waiting" | "finished" | "failed" | "canceled";
+/** One model call without tools, sources or a workspace. Only this start uses the scope `instance`. */
+interface TextStart {
+	mode: "text";
+	run: string;
+	system: string;
+	prompt: string;
+	deadline: string;
+}
+// What started a run: an event, a person or another look, and when.
+type ReviewStart = Assignment & {
+	review: string;
+	pin: Pin;
+	cause: Cause;
+	question?: Question;
+} & ({ mode: "official" } | { mode: "trial"; trial: Trial; session?: string });
+type Start = ReviewStart | TextStart;
+/** The one record of a text run. */
+type TextEnd = { run: string; position: 1; kind: "text" } & (
+	| { state: "finished"; text: string }
+	| { state: "failed"; reason: Reason }
+);
+type Event =
+	// What a durable session receives. A wake says only that its inbox holds something.
+	| Envelope
+	| ({ cause: Cause } & (
+			| {
+					to: Session;
+					event:
+						| { kind: "open"; workflow: string; caseId?: string; sourceRun?: string }
+						| { kind: "say"; text: string }
+						| { kind: "trial"; run: string; report: Ref }
+						| { kind: "stop" | "resume" };
+			  }
+			| { to: Run; event: { kind: "revision" | "reply" | "checks"; pin: Pin } }
+	  ));
+interface Attempt {
+	owner: Owner;
+	call: string;
+	attempt: number;
+	inputDigest: string;
+	// For a durable session: what started the turn. Java stores each call's tokens with it.
+	cause?: Cause;
+}
+interface Usage {
+	input: number;
+	output: number;
+	cached: number;
+	elapsedMs: number;
+}
+interface Tool {
+	connection: string;
+	provider: string;
+	capabilities: readonly ("connect" | "read" | "events" | "write")[];
+}
+interface Pair<I, O> {
+	request: I;
+	response: O;
+}
+type Frame = { position: number; conversation: string; turn: string; generation: number } & (
+	| { kind: "delta"; text: string }
+	| { kind: "retract"; reason: string }
+	| { kind: "message"; message: string; revision: string }
+);
+export interface Runtime {
+	start: Pair<Start, { state: Status }>;
+	event: Pair<Event, { position: number; steering?: Steering }>;
+	control: Pair<
+		| { owner: Durable; generation: 1; op: "absorb"; source: string }
+		| { owner: Durable; generation: 1; op: "close" | "open"; cursor?: string }
+		| {
+				owner: Owner;
+				generation: number;
+				op: "status" | "stop" | "revoke" | "erase" | "export";
+				cursor?: string;
+		  },
+		{ state: Status | "absent"; page?: Ref; cursor?: string; progress?: number }
+	>;
+	stream: Pair<{ owner: Durable | Session; conversation: string; after: number }, Detail<Frame>>;
+	inspect: Pair<
+		| {
+				owner: Durable;
+				query: History | { op: "journal" | "conversations" | "notes"; after: number };
+		  }
+		| { owner: Session; after: number },
+		{ position: number; page: SessionPage | Detail<Ref> }
+	>;
+}
+export type Executable = Ref & {
+	source: string;
+	nodes: readonly string[];
+	roles: readonly string[];
+};
+export interface Java {
+	resolve: Pair<
+		{ owner: Durable | Session; work: string; revision: string | null; audience: string },
+		Detail<Pin>
+	>;
+	read: Pair<{ owner: Owner; pin: Pin; query: Query; audience: string }, Read>;
+	context: Pair<
+		{
+			owner: Owner;
+			op:
+				| "workflow"
+				| "practice"
+				| "run"
+				| "step"
+				| "earlier"
+				| "diff"
+				| "case"
+				| "result"
+				| "plan"
+				| "goal";
+			id: string;
+			cursor?: string;
+		},
+		Detail<Ref | Executable | { text: string; cursor?: string }>
+	>;
+	// `continued` names the steps of the earlier run whose texts this run read before it wrote this one.
+	detail: Pair<
+		{
+			owner: Run;
+			part: number;
+			parts: number;
+			text: string;
+			continued?: readonly string[];
+		} & Ref,
+		Ref
+	>;
+	tools: Pair<{ owner: Owner }, { tools: readonly Tool[] }>;
+	// The practices that people of the workspace see.
+	practices: Pair<
+		{ owner: Durable },
+		{
+			workspace: string;
+			practices: readonly {
+				id: string;
+				title: string;
+				criteria: string;
+				whyItMatters?: string;
+				whatGoodLooksLike?: string;
+				guide?: string;
+			}[];
+		}
+	>;
+	// What the question of a turn is about, as it is when the turn starts.
+	about: Pair<{ owner: Durable; subject: Subject }, SubjectNow>;
+	// The person's own rows. They go with the person to every workspace.
+	profile: Pair<{ owner: Durable; key?: string; change?: ProfileChange }, Profile>;
+	// One operation of the database for sessions that work together, under the key that
+	// the session wrote before the call.
+	together: {
+		[K in keyof Together]: Pair<
+			{ owner: Durable; op: K; key: string; request: Together[K]["request"] },
+			Together[K]["response"]
+		>;
+	}[keyof Together];
+	// May every reader of the circle open what each of these allows? Not known is no.
+	opens: Pair<{ owner: Durable; circle: Readers; of: readonly Readers[] }, { open: boolean[] }>;
+	// The session holds a note about these people or tool accounts. Erasure finds it by this.
+	appears: Pair<{ owner: Durable; subjects: readonly string[] }, { recorded: true }>;
+	// The model that the session's role is bound to now, with the model's own sizes in tokens.
+	model: Pair<{ owner: Durable }, Ref & { context: number; maxOutput: number }>;
+	// What a session erases now, by age, and when it asks again: `messages` is the retention
+	// of conversations, `copies` the shorter one of what tools read. The setting, its margin
+	// and the weekly date are Java's.
+	retention: Pair<{ owner: Durable }, { messages: string; copies: string; next: string }>;
+	// A Mentor's answer in a direct message of a tool. It leaves through Actions.
+	reply: Pair<
+		{
+			owner: Durable;
+			key: string;
+			to: Extract<Surface, { kind: "tool" }>;
+			// The message that it answers, and the thread of the tool that this message is in.
+			answers: string;
+			replyTo?: string;
+			text: string;
+		},
+		Delivery
+	>;
+	// Another look: a review of one revision with a question. The work session never runs it.
+	// A refusal carries its reason in words for the model.
+	review: Pair<
+		{
+			owner: Durable;
+			key: string;
+			item: string;
+			revision?: string;
+			question: string;
+			cause: Cause;
+		},
+		{ review: string } | { refused: string }
+	>;
+	cancel: Pair<
+		{ owner: Session; input: { run: string }; key: string },
+		{ state: "stopped" | "ended" }
+	>;
+	trial: Pair<{ owner: Session; trial: Trial }, { review: string; run: string }>;
+	reserve: Pair<
+		Attempt & { version?: string; role: string; maxInput: number },
+		| { state: "granted"; lease: string; expires: string; binding: Ref; maxOutput: number }
+		| { state: "waiting"; retryAt: string }
+	>;
+	dispatch: Pair<Attempt & { lease: string }, { state: "send" | "reconcile" }>;
+	settle: Pair<
+		Attempt & { lease: string } & (
+				| { end: "usable"; usage: Usage; response: Ref }
+				| { end: "uncertain"; reason: string }
+				| { end: "failed"; reason: string; cooldownMs: number }
+				| { end: "refused" | "failed"; reason: string; usage?: Usage }
+			),
+		{ recorded: true }
+	>;
+	record: Pair<RunEvent | TextEnd, { position: number }>;
+	close: Pair<
+		Closure,
+		| { kind: "official"; closure: Exclude<Closure, { kind: "result" }> | Result }
+		| { kind: "trial"; report: Ref }
+	>;
+	edit: Pair<{ owner: Session; edit: Edit }, Saved>;
+	conclude: Pair<{ owner: Session; version: string; finding: Finding }, { report: Ref }>;
+}
+export interface Refusal {
+	ok: false;
+	reason:
+		| "denied"
+		| "stale"
+		| "conflict"
+		| "invalid"
+		| "gone"
+		| "unsupported"
+		| "budget"
+		| "wrongAudience"
+		| "trial"
+		| "unknown"
+		| "unbound"
+		| "outOfOrder";
+}
+export type Wire = Runtime & Java;
+export interface Exchange<K extends keyof Wire> {
+	request: { op: K; workspace: string; key: string; body: Wire[K]["request"] };
+	response: { ok: true; value: Wire[K]["response"] } | Refusal;
+}

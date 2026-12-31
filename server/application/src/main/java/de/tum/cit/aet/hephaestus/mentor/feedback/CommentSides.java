@@ -14,12 +14,4 @@ public final class CommentSides {
             case NEW -> CommentAnchor.Side.NEW;
         };
     }
-
-    public static @Nullable CitationSide forCitation(CommentAnchor.@Nullable Side side) {
-        return switch (side) {
-            case null -> null;
-            case OLD -> CitationSide.OLD;
-            case NEW -> CitationSide.NEW;
-        };
-    }
 }

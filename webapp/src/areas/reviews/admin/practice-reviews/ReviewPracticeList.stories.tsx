@@ -14,7 +14,6 @@ import {
 	reviewTraceOf,
 	withheldReview,
 } from "./fixtures";
-import { NO_RECORD_OF_ITS_RUN } from "./review-practices";
 import { ReviewPracticeList, type ReviewPracticeListProps } from "./ReviewPracticeList";
 
 const { createdAt } = reviewDetailCompleted;
@@ -258,28 +257,6 @@ export const MoreObservationsThanTheTraceHolds = meta.story({
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas, first.practiceName).getByText("Met")).toBeVisible();
 		await expect(canvas.getByText(/not described here\. Select an outcome/u)).toBeVisible();
-	},
-});
-
-/** The end of a scan marks an open practice as done, which must not read as a run without an observation. */
-export const LostInAScan = meta.story({
-	args: {
-		trace: undefined,
-		review: {
-			...withPractices({
-				practiceName: "Started, then lost",
-				status: "DONE",
-				level: "ITEM",
-				results: resultCounts([]),
-				itemCounts: { listed: 1, reviewed: 0, withheld: 0, notReviewed: 1 },
-			}),
-			kind: "SCAN",
-			status: "FAILED",
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText(NO_RECORD_OF_ITS_RUN)).toBeVisible();
-		await expect(canvas.queryByText("No observation")).toBeNull();
 	},
 });
 

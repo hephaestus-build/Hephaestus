@@ -34,10 +34,22 @@ class PersonalDataInventoryArchTest {
         String map = "| Store | Person export implementation | Person erasure implementation |\n"
                 + "|---|---|---|\n"
                 + "| `sample` | `Owner.java` | `Other.java` |\n";
-        assertThatThrownBy(() -> verifyCitations(map, Map.of("sample", "`Owner.java`")))
+        assertThatThrownBy(() -> verifyCitations(map, new Inventory(Map.of("sample", "`Owner.java`"), Map.of())))
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining("sample")
                 .hasMessageContaining(GUIDE);
+    }
+
+    @Test
+    void shouldRequireTheDependentTableInItsOwnersErasureColumn() {
+        String map = "| Store | Person export implementation | Person erasure implementation |\n"
+                + "|---|---|---|\n"
+                + "| `sample` | `Owner.java` mentions `copies` | `Owner.java` |\n";
+        var declarations = new Inventory(Map.of("sample", "`Owner.java`"), Map.of("copies", "sample"));
+        assertThatThrownBy(() -> verifyCitations(map, declarations))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("copies")
+                .hasMessageContaining("sample");
     }
 
     @Test
@@ -52,10 +64,10 @@ class PersonalDataInventoryArchTest {
 
     @Test
     void everyPersonalStoreHasImplementedExportAndErasureCitations() throws IOException {
-        verifyCitations(Files.readString(MAP), storeOwners());
+        verifyCitations(Files.readString(MAP), inventory());
     }
 
-    private static void verifyCitations(String map, Map<String, String> owners) {
+    private static void verifyCitations(String map, Inventory declarations) {
         List<String> inventory = implementationRows(map);
         Set<String> documented = new TreeSet<>();
         for (String row : inventory) {
@@ -67,7 +79,7 @@ class PersonalDataInventoryArchTest {
                 assertThat(documented.add(store))
                         .as("Keep one inventory row per store for %s. %s", store, GUIDE)
                         .isTrue();
-                String citation = owners.get(store);
+                String citation = declarations.owners().get(store);
                 assertThat(citation)
                         .as("Declare the owner of %s with @PersonDataStores. %s", store, GUIDE)
                         .isNotNull();
@@ -77,14 +89,23 @@ class PersonalDataInventoryArchTest {
                 assertThat(cells[3])
                         .as("Cite the erasure owner of %s. %s", store, GUIDE)
                         .contains(citation);
+                declarations.dependents().forEach((table, parent) -> {
+                    if (parent.equals(store))
+                        assertThat(cells[3])
+                                .as("Name %s in the erasure of %s. %s", table, store, GUIDE)
+                                .contains("`" + table + "`");
+                });
             }
         }
         assertThat(documented)
                 .as("List every declared store in the implementation inventory. %s", GUIDE)
-                .containsExactlyInAnyOrderElementsOf(owners.keySet());
+                .containsExactlyInAnyOrderElementsOf(declarations.owners().keySet());
     }
 
-    static Map<String, String> storeOwners() throws IOException {
+    record Inventory(Map<String, String> owners, Map<String, String> dependents) {}
+
+    static Inventory inventory() throws IOException {
+        Map<String, String> dependents = new TreeMap<>();
         Map<String, String> owners = new TreeMap<>();
         for (Path source : productionSources()) {
             if (!Files.readString(source).contains("@PersonDataStores")) continue;
@@ -102,8 +123,15 @@ class PersonalDataInventoryArchTest {
                         .as("Keep one contributor owner for %s. %s", store, GUIDE)
                         .isNull();
             }
+            for (var dependent : declaration.dependents()) {
+                assertThat(declaration.value()).contains(dependent.store());
+                assertThat(dependents.putIfAbsent(dependent.table(), dependent.store()))
+                        .as("Keep one erasure owner for %s. %s", dependent.table(), GUIDE)
+                        .isNull();
+            }
         }
-        return owners;
+        assertThat(dependents.keySet()).doesNotContainAnyElementsOf(owners.keySet());
+        return new Inventory(owners, dependents);
     }
 
     @Test

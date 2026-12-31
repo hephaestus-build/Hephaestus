@@ -40,6 +40,10 @@ import type {
 	AllowMyProductFeedbackPublicResponse,
 	AssignMemberRoleResponse,
 	BindPracticeGroupResponse,
+	CalibrationAdoptResponse,
+	CalibrationEditResponse,
+	CalibrationSettingResponse,
+	CalibrationWorkflowResponse,
 	CancelErasureResponse,
 	CancelReviewResponse,
 	CheckResearchRemovalsResponse,
@@ -101,6 +105,7 @@ import type {
 	GetMentoringPlanVersionResponse,
 	GetMyPersonResponse,
 	GetMyReviewCallResponse,
+	GetMyReviewResponse,
 	GetOpenWorkResponse,
 	GetOutlineDocumentResponse,
 	GetOutlineInsightsResponse,
@@ -136,7 +141,6 @@ import type {
 	GetReviewOverviewResponse,
 	GetReviewProblemResponse,
 	GetReviewQueueResponse,
-	GetReviewReportResponse,
 	GetReviewResponse,
 	GetReviewResultResponse,
 	GetReviewTimingResponse,
@@ -146,6 +150,7 @@ import type {
 	GetSourceActivitySummaryResponse,
 	GetWorkCountsResponse,
 	GetWorkDurationsResponse,
+	GetWorkflowTestReportResponse,
 	GetWorkItemResponse,
 	GetWorkspaceJoinLinkResponse,
 	GetWorkspaceMembershipResponse,
@@ -153,7 +158,6 @@ import type {
 	GrantSlackPersonalContextResponse,
 	IncludeConnectionCollectionsResponse,
 	IncludeConnectionRepositoriesResponse,
-	JudgedScanReportItem,
 	KeepMyProductFeedbackPrivateResponse,
 	ListConnectionCollectionsResponse,
 	ListConnectionProviderResourceCleanupsResponse,
@@ -161,7 +165,6 @@ import type {
 	ListConnectionSyncJobsResponse,
 	ListConnectionSyncResourcesResponse,
 	ListConversationEntriesResponse,
-	ListedScanReportItem,
 	ListFailedEventsResponse,
 	ListFeedbackDecisionsResponse,
 	ListGitHubInstallationsResponse,
@@ -181,6 +184,7 @@ import type {
 	ListMyProductFeedbackResponse,
 	ListMyReviewCallsResponse,
 	ListMyReviewsResponse,
+	ListMyRunEventsResponse,
 	ListOutlineDocumentsResponse,
 	ListOutlineReadableCollectionsResponse,
 	ListOwnGroupReviewsResponse,
@@ -204,16 +208,17 @@ import type {
 	ListReviewFeedbackResponse,
 	ListReviewItemsResponse,
 	ListReviewProblemsResponse,
-	ListReviewReportItemsResponse,
-	ListReviewReportProblemsResponse,
 	ListReviewResultsResponse,
 	ListReviewSchedulesResponse,
 	ListReviewsResponse,
+	ListRunEventsResponse,
+	ListRunsResponse,
 	ListSessionsResponse,
 	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelsResponse,
 	ListSlackOptOutsResponse,
 	ListStartedSetupsResponse,
+	ListTestCasesResponse,
 	ListWorkItemsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
 	ListWorkspaceGitLabProjectsResponse,
@@ -223,7 +228,6 @@ import type {
 	MarkConversationReadResponse,
 	MovePracticeResponse,
 	NoCopyCard,
-	NotReviewedScanReportItem,
 	PostedCard,
 	PostSlackReadersNoticeResponse,
 	PracticePageCopyOnly,
@@ -239,6 +243,7 @@ import type {
 	RemoveMentoringPlanContactResponse,
 	RemoveResultMarkResponse,
 	ReorderPracticeGroupsResponse,
+	RepeatMyCheckResponse,
 	ReplaceOwnFeedbackResponseResponse,
 	ReplaceWorkspaceJoinLinkResponse,
 	ReplayFailedEventResponse,
@@ -249,8 +254,10 @@ import type {
 	ResolveReviewContextResponse,
 	ResolveWorkAcrossWorkspacesResponse,
 	RetryFeedbackResponse,
+	RunWorkflowTestsResponse,
 	SaveMentoringPlanDraftResponse,
 	SavePracticeCaseResponse,
+	SaveTestCaseResponse,
 	ScheduleErasureResponse,
 	SetConversationVoteResponse,
 	SetGroupFeedbackModeResponse,
@@ -263,6 +270,7 @@ import type {
 	SetPracticeFeedbackModeResponse,
 	SetPracticeStateResponse,
 	SetReviewScheduleEnabledResponse,
+	SetTestCaseExpectationResponse,
 	StagedCard,
 	StartPracticeTrialResponse,
 	SubmitConversationTurnResponse,
@@ -288,7 +296,6 @@ import type {
 	UpdateStatusResponse,
 	WithdrawnCard,
 	WithheldCard,
-	WithheldScanReportItem,
 	WorkspaceCreateLlmConnectionResponse,
 	WorkspaceCreateLlmModelResponse,
 	WorkspaceListLlmConnectionsResponse,
@@ -1746,6 +1753,132 @@ export const getMentoringPlanVersionResponseTransformer = async (
 	data: any,
 ): Promise<GetMentoringPlanVersionResponse> => {
 	data = mentoringPlanVersionSchemaResponseTransformer(data);
+	return data;
+};
+
+const adoptionSchemaResponseTransformer = (data: any) => {
+	data.at = new Date(data.at);
+	return data;
+};
+
+const versionSchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	return data;
+};
+
+const workflowViewSchemaResponseTransformer = (data: any) => {
+	data.history = data.history.map((item: any) => adoptionSchemaResponseTransformer(item));
+	data.versions = data.versions.map((item: any) => versionSchemaResponseTransformer(item));
+	return data;
+};
+
+export const calibrationAdoptResponseTransformer = async (
+	data: any,
+): Promise<CalibrationAdoptResponse> => {
+	data = workflowViewSchemaResponseTransformer(data);
+	return data;
+};
+
+export const calibrationEditResponseTransformer = async (
+	data: any,
+): Promise<CalibrationEditResponse> => {
+	data = workflowViewSchemaResponseTransformer(data);
+	return data;
+};
+
+export const calibrationSettingResponseTransformer = async (
+	data: any,
+): Promise<CalibrationSettingResponse> => {
+	data = workflowViewSchemaResponseTransformer(data);
+	return data;
+};
+
+const expectationSchemaResponseTransformer = (data: any) => {
+	data.changedAt = new Date(data.changedAt);
+	return data;
+};
+
+const testCaseSchemaResponseTransformer = (data: any) => {
+	data.capturedAt = new Date(data.capturedAt);
+	data.expectations = data.expectations.map((item: any) =>
+		expectationSchemaResponseTransformer(item),
+	);
+	data.expiresAt = new Date(data.expiresAt);
+	return data;
+};
+
+const cursorPageDtoTestCaseSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => testCaseSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listTestCasesResponseTransformer = async (
+	data: any,
+): Promise<ListTestCasesResponse> => {
+	data = cursorPageDtoTestCaseSchemaResponseTransformer(data);
+	return data;
+};
+
+export const saveTestCaseResponseTransformer = async (data: any): Promise<SaveTestCaseResponse> => {
+	data = testCaseSchemaResponseTransformer(data);
+	return data;
+};
+
+const expectationSavedSchemaResponseTransformer = (data: any) => {
+	if (data.expectation) {
+		data.expectation = expectationSchemaResponseTransformer(data.expectation);
+	}
+	return data;
+};
+
+export const setTestCaseExpectationResponseTransformer = async (
+	data: any,
+): Promise<SetTestCaseExpectationResponse> => {
+	data = expectationSavedSchemaResponseTransformer(data);
+	return data;
+};
+
+const testSideSchemaResponseTransformer = (data: any) => {
+	data.startedAt = new Date(data.startedAt);
+	return data;
+};
+
+const testRowSchemaResponseTransformer = (data: any) => {
+	if (data.expectation) {
+		data.expectation = expectationSchemaResponseTransformer(data.expectation);
+	}
+	if (data.inUse) {
+		data.inUse = testSideSchemaResponseTransformer(data.inUse);
+	}
+	if (data.tested) {
+		data.tested = testSideSchemaResponseTransformer(data.tested);
+	}
+	return data;
+};
+
+const testReportSchemaResponseTransformer = (data: any) => {
+	data.rows = data.rows.map((item: any) => testRowSchemaResponseTransformer(item));
+	return data;
+};
+
+export const getWorkflowTestReportResponseTransformer = async (
+	data: any,
+): Promise<GetWorkflowTestReportResponse> => {
+	data = testReportSchemaResponseTransformer(data);
+	return data;
+};
+
+export const runWorkflowTestsResponseTransformer = async (
+	data: any,
+): Promise<RunWorkflowTestsResponse> => {
+	data = testReportSchemaResponseTransformer(data);
+	return data;
+};
+
+export const calibrationWorkflowResponseTransformer = async (
+	data: any,
+): Promise<CalibrationWorkflowResponse> => {
+	data = workflowViewSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -3505,6 +3638,32 @@ export const listMyReviewsResponseTransformer = async (
 	return data;
 };
 
+const runSummarySchemaResponseTransformer = (data: any) => {
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	data.lastProgressAt = new Date(data.lastProgressAt);
+	data.queuedAt = new Date(data.queuedAt);
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
+	return data;
+};
+
+const followedItemTraceSchemaResponseTransformer = (data: any) => {
+	data.events = data.events.map((item: any) => ownItemEventSchemaResponseTransformer(item));
+	data.item = itemRefSchemaResponseTransformer(data.item);
+	data.results = data.results.map((item: any) => resultListSchemaResponseTransformer(item));
+	data.review = reviewRefSchemaResponseTransformer(data.review);
+	data.runs = data.runs.map((item: any) => runSummarySchemaResponseTransformer(item));
+	return data;
+};
+
+export const getMyReviewResponseTransformer = async (data: any): Promise<GetMyReviewResponse> => {
+	data = followedItemTraceSchemaResponseTransformer(data);
+	return data;
+};
+
 const reviewCallSchemaResponseTransformer = (data: any) => {
 	data.askedAt = new Date(data.askedAt);
 	if (data.endedAt) {
@@ -3543,6 +3702,57 @@ export const getMyReviewCallResponseTransformer = async (
 	data: any,
 ): Promise<GetMyReviewCallResponse> => {
 	data = reviewCallDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+const runAttemptSchemaResponseTransformer = (data: any) => {
+	if (data.dispatchedAt) {
+		data.dispatchedAt = new Date(data.dispatchedAt);
+	}
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	data.startedAt = new Date(data.startedAt);
+	return data;
+};
+
+const runEventSchemaResponseTransformer = (data: any) => {
+	if (data.at) {
+		data.at = new Date(data.at);
+	}
+	data.attempts = data.attempts.map((item: any) => runAttemptSchemaResponseTransformer(item));
+	if (data.until) {
+		data.until = new Date(data.until);
+	}
+	return data;
+};
+
+const cursorPageDtoRunEventSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => runEventSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listMyRunEventsResponseTransformer = async (
+	data: any,
+): Promise<ListMyRunEventsResponse> => {
+	data = cursorPageDtoRunEventSchemaResponseTransformer(data);
+	return data;
+};
+
+const reviewRequestOutcomeSchemaResponseTransformer = (data: any) => {
+	if (data.reasonLabel) {
+		data.reasonLabel = labelSchemaResponseTransformer(data.reasonLabel);
+	}
+	if (data.statusLabel) {
+		data.statusLabel = labelSchemaResponseTransformer(data.statusLabel);
+	}
+	return data;
+};
+
+export const repeatMyCheckResponseTransformer = async (
+	data: any,
+): Promise<RepeatMyCheckResponse> => {
+	data = reviewRequestOutcomeSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -5115,14 +5325,6 @@ export const getItemFactsResponseTransformer = async (data: any): Promise<GetIte
 	return data;
 };
 
-const followedItemTraceSchemaResponseTransformer = (data: any) => {
-	data.events = data.events.map((item: any) => ownItemEventSchemaResponseTransformer(item));
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	data.results = data.results.map((item: any) => resultListSchemaResponseTransformer(item));
-	data.review = reviewRefSchemaResponseTransformer(data.review);
-	return data;
-};
-
 export const getOwnItemTraceResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnItemTraceResponse> => {
@@ -5237,9 +5439,6 @@ const resultDetailSchemaResponseTransformer = (data: any) => {
 	if (data.capturedAt) {
 		data.capturedAt = new Date(data.capturedAt);
 	}
-	if (data.endedAt) {
-		data.endedAt = new Date(data.endedAt);
-	}
 	if (data.evidence) {
 		data.evidence = resultEvidenceSchemaResponseTransformer(data.evidence);
 	}
@@ -5274,15 +5473,11 @@ const reviewBatchSchemaResponseTransformer = (data: any) => {
 	if (data.finishedAt) {
 		data.finishedAt = new Date(data.finishedAt);
 	}
-	if (data.from) {
-		data.from = new Date(data.from);
-	}
+	data.from = new Date(data.from);
 	if (data.startedAt) {
 		data.startedAt = new Date(data.startedAt);
 	}
-	if (data.to) {
-		data.to = new Date(data.to);
-	}
+	data.to = new Date(data.to);
 	return data;
 };
 
@@ -5316,16 +5511,6 @@ export const resolveReviewContextResponseTransformer = async (
 	data: any,
 ): Promise<ResolveReviewContextResponse> => {
 	data = reviewContextSchemaResponseTransformer(data);
-	return data;
-};
-
-const reviewRequestOutcomeSchemaResponseTransformer = (data: any) => {
-	if (data.reasonLabel) {
-		data.reasonLabel = labelSchemaResponseTransformer(data.reasonLabel);
-	}
-	if (data.statusLabel) {
-		data.statusLabel = labelSchemaResponseTransformer(data.statusLabel);
-	}
 	return data;
 };
 
@@ -5686,9 +5871,6 @@ const reviewResultDetailSchemaResponseTransformer = (data: any) => {
 	if (data.capturedAt) {
 		data.capturedAt = new Date(data.capturedAt);
 	}
-	if (data.endedAt) {
-		data.endedAt = new Date(data.endedAt);
-	}
 	if (data.evidence) {
 		data.evidence = resultEvidenceSchemaResponseTransformer(data.evidence);
 	}
@@ -5749,35 +5931,17 @@ export const getReviewTimingResponseTransformer = async (
 	return data;
 };
 
-const reviewJobSchemaResponseTransformer = (data: any) => {
-	data.availableAt = new Date(data.availableAt);
-	if (data.completedAt) {
-		data.completedAt = new Date(data.completedAt);
-	}
-	if (data.startedAt) {
-		data.startedAt = new Date(data.startedAt);
-	}
-	return data;
-};
-
-const reviewRuntimeSchemaResponseTransformer = (data: any) => {
-	if (data.firstStartedAt) {
-		data.firstStartedAt = new Date(data.firstStartedAt);
-	}
-	data.jobs = data.jobs.map((item: any) => reviewJobSchemaResponseTransformer(item));
-	return data;
-};
-
 const reviewDetailSchemaResponseTransformer = (data: any) => {
 	if (data.completedAt) {
 		data.completedAt = new Date(data.completedAt);
 	}
 	data.createdAt = new Date(data.createdAt);
+	if (data.firstStartedAt) {
+		data.firstStartedAt = new Date(data.firstStartedAt);
+	}
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	data.orderedAt = new Date(data.orderedAt);
-	if (data.runtime) {
-		data.runtime = reviewRuntimeSchemaResponseTransformer(data.runtime);
-	}
+	data.runs = data.runs.map((item: any) => runSummarySchemaResponseTransformer(item));
 	if (data.sealedAt) {
 		data.sealedAt = new Date(data.sealedAt);
 	}
@@ -5833,487 +5997,6 @@ export const listReviewFeedbackChecksResponseTransformer = async (
 	return data;
 };
 
-const scanAvailabilitySchemaResponseTransformer = (data: any) => {
-	if (data.rawRetentionEndsAt) {
-		data.rawRetentionEndsAt = new Date(data.rawRetentionEndsAt);
-	}
-	return data;
-};
-
-const scanReportSchemaResponseTransformer = (data: any) => {
-	data.availability = scanAvailabilitySchemaResponseTransformer(data.availability);
-	return data;
-};
-
-export const getReviewReportResponseTransformer = async (
-	data: any,
-): Promise<GetReviewReportResponse> => {
-	data = scanReportSchemaResponseTransformer(data);
-	return data;
-};
-
-const scanReportItemSchemaResponseTransformer = (data: any) => {
-	data = ((
-		value:
-			| JudgedScanReportItem
-			| WithheldScanReportItem
-			| ListedScanReportItem
-			| NotReviewedScanReportItem,
-	) => {
-		if (value.status === "JUDGED") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.recordedAt) {
-					value.recordedAt = new Date(value.recordedAt);
-				}
-			}
-		}
-		if (value.status === "WITHHELD") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-		}
-		if (value.status === "LISTED") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("acceptedAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.acceptedAt) {
-								value.lastResult.acceptedAt = new Date(value.lastResult.acceptedAt);
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("capturedAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.capturedAt) {
-								value.lastResult.capturedAt = new Date(value.lastResult.capturedAt);
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("item" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.item) {
-								if (value.lastResult.item.reference) {
-									if ("place" in value.lastResult.item.reference) {
-										if (value.lastResult.item.reference) {
-											if (value.lastResult.item.reference.place) {
-												if ("state" in value.lastResult.item.reference.place) {
-													if (value.lastResult.item.reference.place) {
-														if (value.lastResult.item.reference.place.state) {
-															if (value.lastResult.item.reference.place.state.observedAt) {
-																value.lastResult.item.reference.place.state.observedAt = new Date(
-																	value.lastResult.item.reference.place.state.observedAt,
-																);
-															}
-														}
-													}
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("item" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.item) {
-								if (value.lastResult.item.reference) {
-									if ("state" in value.lastResult.item.reference) {
-										if (value.lastResult.item.reference) {
-											if (value.lastResult.item.reference.state) {
-												if (value.lastResult.item.reference.state.observedAt) {
-													value.lastResult.item.reference.state.observedAt = new Date(
-														value.lastResult.item.reference.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("item" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.item) {
-								if (value.lastResult.item.removedAt) {
-									value.lastResult.item.removedAt = new Date(value.lastResult.item.removedAt);
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("markedIncorrectAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.markedIncorrectAt) {
-								value.lastResult.markedIncorrectAt = new Date(value.lastResult.markedIncorrectAt);
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("recordedAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.recordedAt) {
-								value.lastResult.recordedAt = new Date(value.lastResult.recordedAt);
-							}
-						}
-					}
-				}
-			}
-		}
-		if (value.status === "NOT_REVIEWED") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("acceptedAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.acceptedAt) {
-								value.lastResult.acceptedAt = new Date(value.lastResult.acceptedAt);
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("capturedAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.capturedAt) {
-								value.lastResult.capturedAt = new Date(value.lastResult.capturedAt);
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("item" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.item) {
-								if (value.lastResult.item.reference) {
-									if ("place" in value.lastResult.item.reference) {
-										if (value.lastResult.item.reference) {
-											if (value.lastResult.item.reference.place) {
-												if ("state" in value.lastResult.item.reference.place) {
-													if (value.lastResult.item.reference.place) {
-														if (value.lastResult.item.reference.place.state) {
-															if (value.lastResult.item.reference.place.state.observedAt) {
-																value.lastResult.item.reference.place.state.observedAt = new Date(
-																	value.lastResult.item.reference.place.state.observedAt,
-																);
-															}
-														}
-													}
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("item" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.item) {
-								if (value.lastResult.item.reference) {
-									if ("state" in value.lastResult.item.reference) {
-										if (value.lastResult.item.reference) {
-											if (value.lastResult.item.reference.state) {
-												if (value.lastResult.item.reference.state.observedAt) {
-													value.lastResult.item.reference.state.observedAt = new Date(
-														value.lastResult.item.reference.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("item" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.item) {
-								if (value.lastResult.item.removedAt) {
-									value.lastResult.item.removedAt = new Date(value.lastResult.item.removedAt);
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("markedIncorrectAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.markedIncorrectAt) {
-								value.lastResult.markedIncorrectAt = new Date(value.lastResult.markedIncorrectAt);
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("recordedAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.recordedAt) {
-								value.lastResult.recordedAt = new Date(value.lastResult.recordedAt);
-							}
-						}
-					}
-				}
-			}
-		}
-		return value;
-	})(data);
-	return data;
-};
-
-const cursorPageDtoScanReportItemSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => scanReportItemSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listReviewReportItemsResponseTransformer = async (
-	data: any,
-): Promise<ListReviewReportItemsResponse> => {
-	data = cursorPageDtoScanReportItemSchemaResponseTransformer(data);
-	return data;
-};
-
-const scanReportProblemSchemaResponseTransformer = (data: any) => {
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	data.problem = problemSchemaResponseTransformer(data.problem);
-	return data;
-};
-
-const cursorPageDtoScanReportProblemSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => scanReportProblemSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listReviewReportProblemsResponseTransformer = async (
-	data: any,
-): Promise<ListReviewReportProblemsResponse> => {
-	data = cursorPageDtoScanReportProblemSchemaResponseTransformer(data);
-	return data;
-};
-
 const reviewTraceCommentSchemaResponseTransformer = (data: any) => {
 	if (data.postedAt) {
 		data.postedAt = new Date(data.postedAt);
@@ -6358,9 +6041,6 @@ const reviewTraceContentSchemaResponseTransformer = (data: any) => {
 	data.feedback = reviewTraceFeedbackSchemaResponseTransformer(data.feedback);
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	data.results = reviewTraceResultsSchemaResponseTransformer(data.results);
-	if (data.runtime) {
-		data.runtime = reviewRuntimeSchemaResponseTransformer(data.runtime);
-	}
 	if (data.startedBy) {
 		data.startedBy = itemEventSchemaResponseTransformer(data.startedBy);
 	}
@@ -6498,6 +6178,23 @@ export const submitWorkspaceProductFeedbackResponseTransformer = async (
 	data: any,
 ): Promise<SubmitWorkspaceProductFeedbackResponse> => {
 	data = feedbackReceiptSchemaResponseTransformer(data);
+	return data;
+};
+
+const offsetPageDtoRunSummarySchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => runSummarySchemaResponseTransformer(item));
+	return data;
+};
+
+export const listRunsResponseTransformer = async (data: any): Promise<ListRunsResponse> => {
+	data = offsetPageDtoRunSummarySchemaResponseTransformer(data);
+	return data;
+};
+
+export const listRunEventsResponseTransformer = async (
+	data: any,
+): Promise<ListRunEventsResponse> => {
+	data = cursorPageDtoRunEventSchemaResponseTransformer(data);
 	return data;
 };
 

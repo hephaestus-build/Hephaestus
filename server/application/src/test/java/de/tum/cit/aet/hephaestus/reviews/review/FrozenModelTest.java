@@ -39,10 +39,6 @@ class FrozenModelTest extends BaseUnitTest {
                 "openai_completions",
                 "test-model",
                 null,
-                Map.of(
-                        "practiceOutputTokens",
-                        JsonNodeFactory.instance.numberNode(limit),
-                        "practiceModelCalls",
-                        JsonNodeFactory.instance.numberNode(36L)));
+                Map.of("practiceOutputTokens", JsonNodeFactory.instance.numberNode(limit)));
     }
 }

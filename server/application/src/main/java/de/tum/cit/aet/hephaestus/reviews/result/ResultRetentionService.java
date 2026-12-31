@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeTrialProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
@@ -25,7 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Erases what Hephaestus says about a person once {@link FeedbackRetentionProperties#feedbackRetention()} has passed,
  * the window that conversations use too: feedback counted from its delivery or, when it was never delivered, its
- * creation, then the raw proof of the scans that ended before, then every result that no remaining feedback cites and
+ * creation, then every result that no remaining feedback cites and
  * no running review reads, counted from when it was recorded. A result therefore stays as long as the latest delivery
  * that cites it. The versions of an edited feedback go together, counted from the newest (ADR 0184). It also clears the
  * report of each trial once {@link PracticeTrialProperties#retention()} has passed since the trial ended.
@@ -39,10 +39,10 @@ public class ResultRetentionService {
 
     private final ReviewRepository reviews;
     private final ResultRepository results;
+    private final ProblemRepository problems;
+    private final ItemIndexService items;
     private final FeedbackErasure erasure;
     private final PrivateFeedbackCalls privateCalls;
-    private final ScanReportService reports;
-    private final ScanReportRepository reportRows;
     private final FeedbackRetentionProperties retention;
     private final PracticeTrialProperties trials;
     private final PlatformTransactionManager transactions;
@@ -73,34 +73,37 @@ public class ResultRetentionService {
         var transaction = new TransactionTemplate(transactions);
         // Feedback first: a result stays while any feedback that cites it is kept.
         erasure.deleteExpired(workspaceId, cutoff);
-        transaction.executeWithoutResult(status -> {
-            for (var scan : reviews.expiredScanIds(workspaceId, cutoff)) reports.expire(workspaceId, scan);
-        });
         // Then results, in batches: the first run after an upgrade can find years of them.
         Integer erased;
         do {
             erased = transaction.execute(status -> {
                 var ids = results.expiredUnreferencedIds(workspaceId, cutoff, RESULT_BATCH);
                 if (ids.isEmpty()) return 0;
-                // Every review that the batch writes, before its results and in id order, as a workspace purge takes
-                // them: the reviews that recorded the results, and those that cite them, whose reports change below.
+                // Lock the reviews that recorded the results in ID order before the results.
                 var touched = new TreeSet<UUID>(Comparator.comparing(UUID::toString));
-                for (var result : results.findByWorkspaceIdAndIdIn(workspaceId, ids)) touched.add(result.getReviewId());
-                reportRows.affectedReviewCounts(workspaceId, ids.toArray(UUID[]::new)).stream()
-                        .map(ScanReportRepository.ReviewCount::getReviewId)
-                        .forEach(touched::add);
+                var worked = new TreeSet<Long>();
+                for (var result : results.findByWorkspaceIdAndIdIn(workspaceId, ids)) {
+                    touched.add(result.getReviewId());
+                    worked.add(result.getItemId());
+                }
                 for (var review : touched)
                     if (reviews.lockByIdAndWorkspaceId(review, workspaceId).isEmpty())
                         throw new IllegalStateException("The retained review is missing.");
-                // FOR UPDATE, in the id order of every deletion of results: unlike the JPA write lock (FOR NO KEY
+                // Then the items, as admission does: a result gives a problem a sighting only under its item's lock,
+                // so a problem that loses its last sighting below gets no new one before commit.
+                for (long item : worked) items.lock(workspaceId, item);
+                // FOR UPDATE, in the id order of every deletion of results: unlike the lock of a mark (FOR NO KEY
                 // UPDATE), it keeps a new feedback citation out until commit, so the set chosen below is the set
                 // deleted.
-                if (results.lockInIdOrder(workspaceId, ids.toArray(UUID[]::new)).size() != ids.size())
-                    throw new IllegalStateException("The retained result is missing.");
-                reports.eraseResultReferences(workspaceId, ids);
+                if (!results.lockInIdOrder(workspaceId, ids.toArray(UUID[]::new))
+                        .containsAll(ids)) throw new IllegalStateException("The retained result is missing.");
                 var deleted = results.withoutFeedbackBasis(workspaceId, ids.toArray(UUID[]::new));
+                var sighted = problems.findSightedIds(workspaceId, deleted.toArray(UUID[]::new));
                 privateCalls.clearEarlierResults(workspaceId, deleted);
-                return results.deleteWithoutFeedbackBasis(workspaceId, deleted.toArray(UUID[]::new));
+                results.keepReplaced(workspaceId, deleted.toArray(UUID[]::new));
+                int removed = results.deleteWithoutFeedbackBasis(workspaceId, deleted.toArray(UUID[]::new));
+                problems.deleteWithoutSighting(workspaceId, sighted.toArray(UUID[]::new));
+                return removed;
             });
         } while (erased != null && erased == RESULT_BATCH);
     }

@@ -43,6 +43,7 @@ import { formatDate } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
+import { ResultEvidence } from "@/areas/reviews/vocabulary/ResultEvidence";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import { ItemReference } from "@/integrations/items/ItemReference";
@@ -58,7 +59,6 @@ import {
 	SheetTechnical,
 } from "./RecordSheet";
 import { RESULT_WORDS_UNAVAILABLE } from "./result-words";
-import { ResultEvidence } from "./ResultEvidence";
 import { feedbackLevel, practiceLevel, problemLevel } from "./review-levels";
 import { ResultOutcome } from "./ReviewBadges";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
@@ -66,14 +66,6 @@ import { WorkflowFacts } from "./WorkflowFacts";
 
 const HIDDEN_EVIDENCE = "The evidence of this observation is hidden.";
 const WITHHELD_EVIDENCE = "The evidence of this observation was withheld.";
-
-const RESULT_END_SENTENCES: Record<NonNullable<ReviewResultDetail["endReason"]>, string> = {
-	REPLACED: "A later review of the same work replaced it.",
-	OUTRANKED: "A review ordered later already held the current observation, so this one is history.",
-	WORK_CHANGED: "The work changed after this observation.",
-	REPAIRED: "A later review found the work repaired.",
-	REMOVED: "The work it is about was removed.",
-};
 
 export interface ResultLevelProps {
 	workspaceSlug: string;
@@ -455,14 +447,6 @@ export function resultHistory(result: ReviewResultDetail): SheetEvent[] {
 				detail: hasText(mark.removalReason) ? `Reason: “${mark.removalReason}”` : undefined,
 			});
 		}
-	}
-	if (result.endedAt !== null && result.endReason !== null) {
-		events.push({
-			key: "ended",
-			at: result.endedAt,
-			title: "No longer current",
-			detail: RESULT_END_SENTENCES[result.endReason],
-		});
 	}
 	return events;
 }

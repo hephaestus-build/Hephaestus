@@ -102,8 +102,7 @@ public class MonitoredPullRequestData {
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 seed.workspace(), connectionId, repository.getNameWithOwner(), repository.getNativeId()));
         var parent = items.importRoot(
-                new ItemRegistration(
-                        seed.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                new ItemRegistration(seed.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
                 connectionId);
         return pullRequest(seed, repository, author, 1, parent.itemId());
     }
@@ -131,8 +130,8 @@ public class MonitoredPullRequestData {
         pull.setHeadRefName("topic");
         pull.setBaseRefName("main");
         pull = pulls.saveAndFlush(pull);
-        var item = items.upsert(new ItemRegistration(
-                seed.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parentId, null));
+        var item = items.upsert(
+                new ItemRegistration(seed.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parentId));
         return new ReviewIntegrationData.Scenario(
                 seed.workspace(),
                 seed.account(),

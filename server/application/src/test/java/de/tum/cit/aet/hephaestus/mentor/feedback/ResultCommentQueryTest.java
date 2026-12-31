@@ -1,12 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryPreview;
+import de.tum.cit.aet.hephaestus.reviews.result.QuotesInText;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +24,8 @@ class ResultCommentQueryTest {
     private final FeedbackVisibilityService visibility = mock();
     private final FeedbackBasisRead basis = mock();
     private final SummaryPreview writer = mock();
-    private final ResultCommentQuery query = new ResultCommentQuery(feedback, visibility, basis, writer);
+    private final FeedbackQuotes quotes = mock();
+    private final ResultCommentQuery query = new ResultCommentQuery(feedback, visibility, basis, writer, quotes);
     private final UUID review = UUID.randomUUID(),
             result = UUID.randomUUID(),
             id = UUID.randomUUID(),
@@ -54,6 +58,8 @@ class ResultCommentQueryTest {
         FeedbackBasisRead.Snapshot snapshot = mock();
         when(snapshot.readable()).thenReturn(true);
         when(basis.read(1, id)).thenReturn(snapshot);
+        when(quotes.of(eq(1L), eq(List.of(id)), any()))
+                .thenReturn(Map.of(id, new QuotesInText.Words(true, List.of(), List.of())));
         when(writer.render(new SummaryComment(copy, "Body", copy.toString(), null)))
                 .thenReturn("Escaped words");
         var preview = query.summary(1, 2, review, 3, result).orElseThrow();

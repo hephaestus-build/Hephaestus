@@ -83,27 +83,6 @@ capabilities:
     - ALL
 {{- end -}}
 
-{{/*
-The namespace of review and conversation sandboxes. The operator creates
-it with the Restricted Pod Security level and names it here; the chart writes into it and never
-creates it. The server receives the same string, and the runtime derives no name of its own.
-*/}}
-{{- define "hephaestus.sandboxNamespace" -}}
-{{- $namespace := required "sandbox.namespace is required: name the namespace that the operator created for sandboxes" .root.Values.sandbox.namespace -}}
-{{- if eq $namespace .root.Release.Namespace -}}
-{{- fail "sandbox.namespace must not be the release namespace: sandboxes need a namespace of their own" -}}
-{{- end -}}
-{{- $namespace -}}
-{{- end -}}
-
-{{/*
-The Sandbox Gateway port (SANDBOX_API_PORT, default 8081). The server setting, the container
-port and both gateway policies use this one value.
-*/}}
-{{- define "hephaestus.gatewayPort" -}}
-8081
-{{- end -}}
-
 {{- define "hephaestus.image" -}}
 {{- index .root.Values.images .name -}}
 {{- end -}}
@@ -337,12 +316,6 @@ container names this version, commit and environment.
   value: {{ printf "https://%s" .Values.host | quote }}
 - name: HEPHAESTUS_TRUSTED_PROXIES
   value: {{ .Values.trustedProxies | quote }}
-{{- /* Both agent image guards load in every role (ADR 0031): a reference the server cannot run
-fails every pod, so each role is owed the lock's digest. */}}
-- name: HEPHAESTUS_AGENT_IMAGE_REQUIRE_DIGEST
-  value: "true"
-- name: HEPHAESTUS_AGENT_IMAGE_REFERENCE
-  value: {{ include "hephaestus.image" (dict "root" . "name" "agent") | quote }}
 {{- /* Outline and Slack switches. */}}
 - name: OUTLINE_ENABLED
   value: {{ .Values.config.outline.enabled | quote }}
@@ -524,7 +497,22 @@ readinessProbe:
 
 {{/* Model endpoints and Git providers on a private network outside the cluster, which externalEgress leaves out. */}}
 {{- define "hephaestus.policy.modelEgress" -}}
-{{- range concat .Values.networkPolicy.modelEndpoints .Values.networkPolicy.scmEndpoints }}
+{{- include "hephaestus.policy.endpoints" .Values.networkPolicy.modelEndpoints }}
+{{- with .Values.networkPolicy.modelGatewayPorts }}
+# A model endpoint that this cluster's own Gateway serves: its public address translates to the
+# Gateway Pods, a private address that the external egress rule leaves out.
+- to:
+    {{- include "hephaestus.peer" $.Values.networkPolicy.gateway | nindent 8 }}
+  ports:
+    {{- range . }}
+    - port: {{ . }}
+      protocol: TCP
+    {{- end }}
+{{- end }}
+{{- end -}}
+
+{{- define "hephaestus.policy.endpoints" -}}
+{{- range . }}
 - to:
     - ipBlock:
         cidr: {{ .cidr }}
@@ -548,18 +536,6 @@ readinessProbe:
   ports:
     - port: 443
       protocol: TCP
-{{- end -}}
-
-{{/*
-The sandbox pods that may reach the servers' gateway, by their kind: review sandboxes and the sandboxes of
-every SandboxTemplate kind. A sandbox's credential, not this selector, binds it to its own subject. Tools
-Pods never match.
-*/}}
-{{- define "hephaestus.policy.gatewaySources" -}}
-matchExpressions:
-  - key: hephaestus.build/sandbox-kind
-    operator: In
-    values: ["review", "conversation"]
 {{- end -}}
 
 {{/* The scraper's way in, on the named port of the metrics: management for the roles, metrics for the exporter. */}}
@@ -691,9 +667,7 @@ lock-path=/tmp/pgbackrest
 
 {{/*
 The Pod of one backup Job: the pgBackRest client of the release's PostgreSQL image, with postgresql.backup.resources
-or the given resources. With sandboxes, it takes the lowest tier, which never preempts: when the node's requests are
-full, a backup waits for room, and a Pod of a higher tier preempts a running backup, which its Job runs again
-(docs/admin/sizing.mdx § Node reserve).
+or the given resources. A backup waits for room. Services can preempt it.
 */}}
 {{- define "hephaestus.backup.pod" -}}
 {{- $root := .root -}}
@@ -703,7 +677,7 @@ metadata:
 spec:
   restartPolicy: Never
   automountServiceAccountToken: false
-  priorityClassName: {{ include "hephaestus.priorityClass" (dict "root" .root "tier" (ternary "reviews" "roles" .root.Values.sandbox.enabled)) }}
+  priorityClassName: {{ include "hephaestus.priorityClass" (dict "root" .root "tier" "backups") }}
   enableServiceLinks: false
   securityContext:
     {{- include "hephaestus.podSecurityContext" (dict "user" 999 "group" 999) | nindent 4 }}
@@ -807,19 +781,6 @@ the source's backups.
 {{- and .Values.postgresql.bundled .Values.postgresql.backup.enabled (ne (include "hephaestus.backupReadOnly" .) "true") -}}
 {{- end -}}
 
-{{/* CPU quantities in millicores, for resident role reservations. */}}
-{{- define "hephaestus.cpuMillis" -}}
-{{- $cpu := toString . -}}
-{{- if not (regexMatch "^[0-9]+([.][0-9]+)?m?$" $cpu) -}}
-{{- fail "Automatic turn admission requires CPU requests in cores or millicores" -}}
-{{- end -}}
-{{- if hasSuffix "m" $cpu -}}
-{{- trimSuffix "m" $cpu | float64 | ceil | int -}}
-{{- else -}}
-{{- mulf (float64 $cpu) 1000 | ceil | int -}}
-{{- end -}}
-{{- end -}}
-
 {{/* A memory quantity in MiB. The chart's sizes are whole Mi or Gi, so any other unit is refused rather than guessed. */}}
 {{- define "hephaestus.memoryMi" -}}
 {{- $value := .value | toString -}}
@@ -830,39 +791,24 @@ the source's backups.
 {{- end -}}
 
 {{/*
-The most disk that one snapshot may use, in bytes: a checkout with its history for a review, a conversation's
-context load, or a scan. server.gitCache.snapshotLimit.
+The size limit of one snapshot in bytes. See server.gitCache.snapshotLimit.
 */}}
 {{- define "hephaestus.gitSnapshotBytes" -}}
 {{- mul (include "hephaestus.memoryMi" (dict "value" .Values.server.gitCache.snapshotLimit "name" "server.gitCache.snapshotLimit") | int64) 1048576 -}}
 {{- end -}}
 
-{{/*
-The application's eviction budget on the server's cache volume. Everything on the volume counts against it, so the
-chart keeps one snapshot out of it for each review that the server runs at once and for each conversation load that
-it prepares at once (TurnContextLoads.LOADS_AT_ONCE). Those snapshots cannot be evicted: a budget of the whole volume
-let them fill it, and the kubelet evicted the Pod. Fails when less than 1Gi remains for the Git mirrors.
-*/}}
+{{/* A repository snapshot in use is one that mirror eviction cannot remove. */}}
 {{- define "hephaestus.gitCacheBytes" -}}
 {{- $volume := mul (include "hephaestus.memoryMi" (dict "value" .Values.server.gitCache.sizeLimit "name" "server.gitCache.sizeLimit") | int64) 1048576 -}}
-{{- $reviews := 0 -}}
-{{- $loads := 0 -}}
-{{- if .Values.sandbox.enabled -}}
-{{- $reviews = int (include "hephaestus.serverReviews" .) -}}
-{{- if gt (int (include "hephaestus.conversationTurns" .)) 0 -}}{{- $loads = 2 -}}{{- end -}}
-{{- end -}}
 {{- $snapshot := include "hephaestus.gitSnapshotBytes" . | int64 -}}
-{{- $reserve := mul (add $reviews $loads) $snapshot -}}
-{{- $budget := sub $volume $reserve -}}
+{{- $budget := sub $volume $snapshot -}}
 {{- if lt $budget 1073741824 -}}
-{{- fail (printf "server.gitCache.sizeLimit (%s) leaves the Git mirrors less than 1Gi beside %d snapshots of server.gitCache.snapshotLimit (%s): %d reviews and %d conversation loads that a server runs at once. Set sizeLimit to at least %dMi and raise server.resources.limits.ephemeral-storage with it, or lower snapshotLimit." .Values.server.gitCache.sizeLimit (add $reviews $loads) .Values.server.gitCache.snapshotLimit $reviews $loads (add (div $reserve 1048576) 1024)) -}}
+{{- fail "server.gitCache.sizeLimit must leave at least 1Gi for Git mirrors beside server.gitCache.snapshotLimit" -}}
 {{- end -}}
 {{- $budget -}}
 {{- end -}}
 
-
-
-{{/* Schema-supported Kubernetes quantities, rounded up to the quota's MiB or millicore unit. */}}
+{{/* Convert a Kubernetes quantity to the requested unit. */}}
 {{- define "hephaestus.quantityUnits" -}}
 {{- $value := toString .value -}}
 {{- $amount := regexFind "^[0-9]+([.][0-9]+)?" $value -}}
@@ -870,187 +816,6 @@ let them fill it, and the kubelet evicted the Pod. Fails when less than 1Gi rema
 {{- $scales := dict "" 1 "m" 0.001 "k" 1000 "M" 1000000 "G" 1000000000 "T" 1000000000000 "P" 1000000000000000 "E" 1000000000000000000 "Ki" 1024 "Mi" 1048576 "Gi" 1073741824 "Ti" 1099511627776 "Pi" 1125899906842624 "Ei" 1152921504606846976 -}}
 {{- $units := divf (mulf $amount (get $scales $suffix)) .unit -}}
 {{- if .roundDown -}}{{- $units | floor | int64 -}}{{- else -}}{{- $units | ceil | int64 -}}{{- end -}}
-{{- end -}}
-
-{{/*
-What one template sandbox's Pod counts in a quota, as JSON: the requests of its SandboxTemplate, which the
-template Pod takes as they are, and the overhead of the templates' RuntimeClass.
-*/}}
-{{- define "hephaestus.templateSandbox" -}}
-{{- $templates := .root.Values.sandbox.templates -}}
-{{- $requests := (get $templates .kind).resources.requests -}}
-{{- dict
-  "memoryMi" (add (include "hephaestus.quantityUnits" (dict "value" (get $requests "memory") "unit" 1048576) | int) (int $templates.podOverhead.memoryMi))
-  "cpuMillis" (add (include "hephaestus.quantityUnits" (dict "value" (get $requests "cpu") "unit" 0.001) | int) (int $templates.podOverhead.cpuMillis))
-  "ephemeralStorageMi" (include "hephaestus.quantityUnits" (dict "value" (get $requests "ephemeral-storage") "unit" 1048576) | int)
-  | toJson -}}
-{{- end -}}
-
-{{/*
-The reviews that the sandbox nodes hold at once: the memory they give review sandboxes over what one review sandbox
-counts. A smaller request in the review template runs more reviews in the same memory.
-*/}}
-{{- define "hephaestus.clusterReviews" -}}
-{{- $memory := include "hephaestus.memoryMi" (dict "value" .Values.sandbox.reviewMemory "name" "sandbox.reviewMemory") | int -}}
-{{- $review := int (include "hephaestus.templateSandbox" (dict "root" . "kind" "review") | fromJson).memoryMi -}}
-{{- if lt $memory $review -}}
-{{- fail (printf "sandbox.reviewMemory holds no review: one review sandbox requests %dMi" $review) -}}
-{{- end -}}
-{{- div $memory $review -}}
-{{- end -}}
-
-{{/*
-The reviews that one server runs at once: the sandbox nodes' reviews.
-*/}}
-{{- define "hephaestus.serverReviews" -}}
-{{- include "hephaestus.clusterReviews" . -}}
-{{- end -}}
-
-{{/* The reviews that all servers run at once, which the reviews tier's quota holds. */}}
-{{- define "hephaestus.reviews" -}}
-{{- include "hephaestus.clusterReviews" . -}}
-{{- end -}}
-
-{{/* The review tier CPU requests, including RuntimeClass overhead for each review sandbox. */}}
-{{- define "hephaestus.reviewCpuMillis" -}}
-{{- $requests := include "hephaestus.templateSandbox" (dict "root" . "kind" "review") | fromJson -}}
-{{- mul (int (include "hephaestus.reviews" .)) (int $requests.cpuMillis) -}}
-{{- end -}}
-
-{{/* CPU and memory requests of a rendered Pod, including its largest init container. */}}
-{{- define "hephaestus.podCapacity" -}}
-{{- $result := dict "cpu" 0 "memory" 0 -}}
-{{- range $resource, $unit := dict "cpu" 0.001 "memory" 1048576 -}}
-{{- $running := 0 -}}
-{{- range $.containers -}}
-{{- $requests := (default dict .resources).requests | default dict -}}
-{{- $running = add $running (include "hephaestus.quantityUnits" (dict "value" (get $requests $resource | default "0") "unit" $unit) | int64) -}}
-{{- end -}}
-{{- $initializing := 0 -}}
-{{- range $.initContainers -}}
-{{- $requests := (default dict .resources).requests | default dict -}}
-{{- $initializing = max $initializing (include "hephaestus.quantityUnits" (dict "value" (get $requests $resource | default "0") "unit" $unit) | int64) -}}
-{{- end -}}
-{{- $_ := set $result $resource (max $running $initializing) -}}
-{{- end -}}
-{{- $result | toJson -}}
-{{- end -}}
-
-{{/*
-Fixed requests from the workload templates themselves. The measurement render disables turn admission,
-so the server's capacity environment cannot recursively ask for its own fixed requests. Resource inputs
-are unchanged. Steady includes one backup; upgrade includes the migration and stanza Jobs and rollout surge. With
-sandboxes, upgrade leaves a scheduled backup out: it fits in the headroom or waits (docs/admin/sizing.mdx § Node reserve).
-*/}}
-{{- define "hephaestus.fixedCapacity" -}}
-{{- $values := deepCopy .Values -}}
-{{- $_ := set $values.sandbox "conversationTurns" 0 -}}
-{{- $_ := set $values.sandbox "budget" dict -}}
-{{- /* This pass sums requests only. The real render checks the Git cache volume, with the conversation loads. */ -}}
-{{- $_ := set $values.server.gitCache "sizeLimit" "1048576Gi" -}}
-{{- $context := omit . "Values" -}}
-{{- $_ := set $context "Values" $values -}}
-{{- $totals := dict "steady" (dict "cpu" 0 "memory" 0) "upgrade" (dict "cpu" 0 "memory" 0) -}}
-{{- $backup := false -}}
-{{- range $file := list "server.yaml" "postgresql.yaml" "migration.yaml" "postgresql-backup.yaml" "postgresql-metrics.yaml" "observability-stack.yaml" "agent-sandbox-controller.yaml" "sandbox-templates.yaml" -}}
-{{- range $document := splitList "\n---" (include (print $.Template.BasePath "/" $file) $context) -}}
-{{- $object := fromYaml $document | default dict -}}
-{{- $kind := get $object "kind" | default "" -}}
-{{- if has $kind (list "Deployment" "StatefulSet" "DaemonSet" "Job" "CronJob") -}}
-{{- $spec := $object.spec -}}
-{{- $steady := 1 -}}
-{{- $upgrade := 1 -}}
-{{- if has $kind (list "Deployment" "StatefulSet") -}}
-{{- if hasKey $spec "replicas" -}}{{- $steady = int $spec.replicas -}}{{- end -}}
-{{- $upgrade = $steady -}}
-{{- $strategy := $spec.strategy | default dict -}}
-{{- if and (eq $kind "Deployment") (gt $steady 0) (ne (get $strategy "type") "Recreate") -}}
-{{- $rolling := $strategy.rollingUpdate | default dict -}}
-{{- $surge := "25%" -}}
-{{- if hasKey $rolling "maxSurge" -}}{{- $surge = toString $rolling.maxSurge -}}{{- end -}}
-{{- if hasSuffix "%" $surge -}}
-{{- $upgrade = add $upgrade (divf (mulf $steady (trimSuffix "%" $surge)) 100 | ceil | int) -}}
-{{- else -}}{{- $upgrade = add $upgrade (int $surge) -}}{{- end -}}
-{{- end -}}
-{{- if and (eq $file "server.yaml") (gt $steady 0) -}}
-{{- $upgrade = int (include "hephaestus.serverRolloutInstances" $) -}}
-{{- end -}}
-{{- else if eq $kind "Job" -}}
-{{- $steady = 0 -}}
-{{- else if eq $kind "CronJob" -}}
-{{- /* Full and differential backups share one pgBackRest stanza; only one backup runs at once. */ -}}
-{{- if or $backup ($spec.suspend | default false) -}}
-{{- $steady = 0 -}}{{- $upgrade = 0 -}}
-{{- else -}}{{- $backup = true -}}{{- if $.Values.sandbox.enabled -}}{{- $upgrade = 0 -}}{{- end -}}{{- end -}}
-{{- $spec = $spec.jobTemplate.spec -}}
-{{- end -}}
-{{- $pod := $spec.template.spec -}}
-{{- $requests := include "hephaestus.podCapacity" $pod | fromJson -}}
-{{- if and $pod.runtimeClassName (eq $pod.runtimeClassName $.Values.sandbox.templates.runtimeClassName) -}}
-{{- $_ := set $requests "cpu" (add $requests.cpu $.Values.sandbox.templates.podOverhead.cpuMillis) -}}
-{{- $_ := set $requests "memory" (add $requests.memory $.Values.sandbox.templates.podOverhead.memoryMi) -}}
-{{- end -}}
-{{- range $phase, $count := dict "steady" $steady "upgrade" $upgrade -}}
-{{- range $resource := list "cpu" "memory" -}}
-{{- $_ := set (get $totals $phase) $resource (add (get (get $totals $phase) $resource) (mul $count (get $requests $resource))) -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-{{- $totals | toJson -}}
-{{- end -}}
-
-{{/*
-The largest turn count within both steady and drained-upgrade budgets. The budget is the nodes' allocatable; the
-chart first keeps a reserve out of it: the requests of workloads outside the release on those nodes
-(sandbox.budget.outsideRelease) and 5 % headroom (docs/admin/sizing.mdx § Node reserve).
-*/}}
-{{- define "hephaestus.conversationTurns" -}}
-{{- $value := .Values.sandbox.conversationTurns -}}
-{{- $auto := eq (toString $value) "auto" -}}
-{{- $budget := .Values.sandbox.budget | default dict -}}
-{{- if or $auto (gt (len $budget) 0) -}}
-{{- $help := "Set sandbox.budget.cpu and sandbox.budget.memory to the allocatable budget of the sandbox node pool; see https://docs.hephaestus.build/admin/helm-chart#sandbox-capacity-budget" -}}
-{{- $cpu := required (printf "sandbox.budget.cpu is required for auto capacity or a declared budget. %s" $help) $budget.cpu -}}
-{{- $memory := required (printf "sandbox.budget.memory is required for auto capacity or a declared budget. %s" $help) $budget.memory -}}
-{{- $outside := $budget.outsideRelease | default dict -}}
-{{- $room := dict -}}
-{{- range $resource, $unit := dict "cpu" 0.001 "memory" 1048576 -}}
-{{- $allocatable := include "hephaestus.quantityUnits" (dict "value" (get $budget $resource) "unit" $unit "roundDown" true) | int64 -}}
-{{- $elsewhere := include "hephaestus.quantityUnits" (dict "value" (get $outside $resource | default "0") "unit" $unit) | int64 -}}
-{{- $_ := set $room $resource (sub (sub $allocatable (divf (mul $allocatable 5) 100 | ceil | int64)) $elsewhere) -}}
-{{- end -}}
-{{- $fixed := include "hephaestus.fixedCapacity" . | fromJson -}}
-{{- $review := include "hephaestus.templateSandbox" (dict "root" . "kind" "review") | fromJson -}}
-{{- $conversation := include "hephaestus.templateSandbox" (dict "root" . "kind" "conversation") | fromJson -}}
-{{- $reviews := 0 -}}
-{{- if .Values.sandbox.enabled -}}{{- $reviews = include "hephaestus.reviews" . | int -}}{{- end -}}
-{{- $maximum := 2147483647 -}}
-{{- range $phase := list "steady" "upgrade" -}}
-{{- range $resource, $field := dict "cpu" "cpuMillis" "memory" "memoryMi" -}}
-{{- $reserved := int64 (get (get $fixed $phase) $resource) -}}
-{{- /* Reviews finish before the drained-upgrade peak. Warm conversation sandboxes can remain. */ -}}
-{{- if eq $phase "steady" -}}{{- $reserved = add $reserved (mul $reviews (get $review $field)) -}}{{- end -}}
-{{- $available := sub (get $room $resource) $reserved -}}
-{{- if lt $available 0 -}}
-{{- fail (printf "sandbox.budget.%s cannot hold fixed %s requests: %d required, %d available. %s" $resource $phase $reserved (get $room $resource) $help) -}}
-{{- end -}}
-{{- $maximum = min $maximum (div $available (get $conversation $field | int64)) -}}
-{{- end -}}
-{{- end -}}
-{{- if not .Values.sandbox.enabled -}}0
-{{- else if $auto -}}
-{{- if lt $maximum 1 -}}{{- fail (printf "Automatic turn admission has no room for one conversation sandbox in the steady or drained-upgrade budget. %s" $help) -}}{{- end -}}
-{{- $maximum -}}
-{{- else -}}
-{{- $turns := int $value -}}
-{{- if gt $turns $maximum -}}
-{{- fail (printf "sandbox.conversationTurns=%d exceeds sandbox.budget at steady state or the drained-upgrade peak; at most %d turns fit. %s" $turns $maximum $help) -}}
-{{- end -}}
-{{- $turns -}}
-{{- end -}}
-{{- else -}}{{- ternary (int $value) 0 .Values.sandbox.enabled -}}{{- end -}}
 {{- end -}}
 
 {{/* A database role's replica count: its own, or 0 while a restore runs. */}}
@@ -1087,46 +852,24 @@ chart first keeps a reserve out of it: the requests of workloads outside the rel
 {{- end -}}
 
 {{/*
-The same inbox and review caps that the server reads size its pool. Review preparation can hold its
-capture lease, preparation ClusterLock and publication transaction together. A composition can also
-hold three connections while it records withholding. Long loads retain at most two capture/transaction pairs (TurnContextLoads),
-and LlmCallPermits has two maintenance threads. Model streaming itself holds no pooled connection.
-Boot has one pooled connection of its own. The reserve is eight connections for four syncs with two holders each and four for HTTP/control work.
-Hikari queues excess callers, then throws SQLException at connection-timeout (45000 ms in application.yml).
-Loaded qualification measures that reserve; the bounded holders already fit without it.
-The full overlap budget also reserves optional monitoring and backup sessions when disabled.
+Keep room for four syncs, four HTTP requests and startup. The automatic size
+reserves another 27 slots for capture and callbacks. An explicit profile size
+preserves the connection limit of its previous PostgreSQL cluster.
 */}}
 {{- define "hephaestus.databaseConnectionCapacity" -}}
-{{- $captures := 0 -}}
-{{- $loads := 0 -}}
-{{- $permits := 0 -}}
-{{- if .Values.sandbox.enabled -}}
-{{- $captures = int (include "hephaestus.serverReviews" .) -}}
-{{- $loads = 2 -}}
-{{- $permits = 2 -}}
-{{- end -}}
 {{- $inbox := int .Values.server.inboxClaimers -}}
-{{- $captureConnections := mul 3 $captures -}}
-{{- $loadConnections := mul 2 $loads -}}
-{{- $sync := mul 4 2 -}}
-{{- $http := 4 -}}
-{{- $boot := 1 -}}
-{{- $required := add $inbox $captureConnections $loadConnections $permits $boot $sync $http -}}
-{{- $holders := dict "inbox" $inbox "captures" $captureConnections "loads" $loadConnections "permits" $permits
-  "boot" $boot "sync" $sync "http" $http "required" $required -}}
+{{- $required := add $inbox 8 4 1 -}}
 {{- $servers := int (include "hephaestus.serverRolloutInstances" .) -}}
-{{- $pool := int $holders.required -}}
+{{- $pool := add $required 27 -}}
 {{- if ne (toString .Values.server.databasePool.maximumPoolSize) "auto" -}}
 {{- $pool = int .Values.server.databasePool.maximumPoolSize -}}
-{{- if lt $pool (int $holders.required) -}}
-{{- fail (printf "server.databasePool.maximumPoolSize=%d needs at least %d: inbox=%d, capture=%d, long loads=%d, permit maintenance=%d, boot=%d, sync reserve=%d, HTTP/control reserve=%d"
-  $pool (int $holders.required) (int $holders.inbox) (int $holders.captures) (int $holders.loads)
-  (int $holders.permits) (int $holders.boot) (int $holders.sync) (int $holders.http)) -}}
+{{- if lt $pool (int $required) -}}
+{{- fail (printf "server.databasePool.maximumPoolSize=%d needs at least %d for %d inbox handlers and the server reserve" $pool (int $required) $inbox) -}}
 {{- end -}}
 {{- end -}}
 {{- $pooled := mul $servers $pool -}}
-{{- /* Run wakeups, conversation ledger, evidence erasure and model pools each own one LISTEN connection.
-Two more slots stay free: a lower max_connections stops the WAL replay of a backup from an older chart. */ -}}
+{{- /* The conversation ledger and the evidence erasure each own one LISTEN connection.
+Four more slots stay free: a lower max_connections stops the WAL replay of a backup from an older chart. */ -}}
 {{- $listeners := mul 6 $servers -}}
 {{- $migration := int .Values.migration.databasePool.maximumPoolSize -}}
 {{- /* database-monitor.sql bounds the monitor role to two sessions across old and new exporters. */ -}}
@@ -1245,43 +988,6 @@ explicit limit below the derived size fails, with its parts, and so does a reque
 {{- end -}}
 
 {{/*
-The server's sandbox settings, with sandbox.enabled: the sandbox namespace, the gateway, the review capacity and the
-drain. docs/admin/kubernetes.mdx § Sandbox prerequisites.
-*/}}
-{{- define "hephaestus.env.sandbox" -}}
-{{- $sandbox := .Values.sandbox -}}
-{{- $runtime := $sandbox.runtime -}}
-{{- $port := include "hephaestus.gatewayPort" . -}}
-- name: SANDBOX_API_PORT
-  value: {{ $port | quote }}
-- name: SANDBOX_API_MAX_CONNECTIONS
-  value: {{ $sandbox.gateway.maxConnections | quote }}
-{{- $capacity := int (include "hephaestus.conversationTurns" .) }}
-{{- if .Values.sandbox.enabled }}
-# The installation's conversation turns. Each server's claim checks this cap across all servers.
-- name: HEPHAESTUS_CONVERSATION_TURN_CAPACITY
-  value: {{ $capacity | quote }}
-{{- end }}
-# Also the review capacity: a server claims no more reviews than it may run sandboxes.
-- name: SANDBOX_MAX_CONCURRENT
-  value: {{ include "hephaestus.serverReviews" . | quote }}
-- name: HEPHAESTUS_AGENT_DRAIN_TIMEOUT
-  value: {{ printf "%ds" (int .Values.server.drainTimeoutSeconds) | quote }}
-- name: HEPHAESTUS_AGENT_CAPACITY_MODEL_OUTAGE_WINDOW
-  value: {{ printf "%ds" (int .Values.server.modelOutageWindowSeconds) | quote }}
-- name: HEPHAESTUS_SANDBOX_KUBERNETES_NAMESPACE
-  value: {{ include "hephaestus.sandboxNamespace" (dict "root" .) | quote }}
-# A sandbox claim names its kind's warm pool (sandbox-templates.yaml) and the gateway Service, whose address the
-# server resolves for the sandbox: a sandbox has no DNS.
-{{- range $kind := list "review" "conversation" }}
-- name: {{ printf "HEPHAESTUS_AGENT_SANDBOX_WARM_POOLS_%s" (upper $kind) }}
-  value: {{ include "hephaestus.name" (dict "root" $ "component" (printf "sandbox-%s" $kind)) | quote }}
-{{- end }}
-- name: HEPHAESTUS_AGENT_SANDBOX_GATEWAY_URL
-  value: {{ printf "http://%s.%s.svc:%v" (include "hephaestus.name" (dict "root" . "component" "sandbox-gateway")) .Release.Namespace $port | quote }}
-{{- end -}}
-
-{{/*
 "true" when the server reads the backup CronJobs of the bundled PostgreSQL, for the backup staleness alert. It then
 needs the Kubernetes API, with only the Role of templates/postgresql-backup.yaml.
 */}}
@@ -1303,11 +1009,11 @@ PostgreSQL.
 {{- end -}}
 
 {{/*
-"true" when the server reaches the Kubernetes API: for the sandboxes, for the backup schedules, or, once the operator
+"true" when the server reaches the Kubernetes API: for the backup schedules, or, once the operator
 states the API endpoint, for the revision of its rollout (docs/admin/instance-admin.mdx § Update checks).
 */}}
 {{- define "hephaestus.kubernetesApiAccess" -}}
-{{- or .Values.sandbox.enabled (eq (include "hephaestus.backupsRead" .) "true") (ne (toString .Values.networkPolicy.kubernetesApi.cidr) "") -}}
+{{- or (eq (include "hephaestus.backupsRead" .) "true") (ne (toString .Values.networkPolicy.kubernetesApi.cidr) "") -}}
 {{- end -}}
 
 {{/*
@@ -1341,13 +1047,13 @@ another release's exporter cannot hide this one's, and the alert names the names
 {{- end -}}
 
 {{/*
-Refuses to render the sandboxes or the backups without the Kubernetes API endpoint that the network plugin sees: the
+Refuses to render the backups without the Kubernetes API endpoint that the network plugin sees: the
 server reaches the API for both.
 */}}
 {{- define "hephaestus.kubernetesApiCheck" -}}
 {{- $api := .Values.networkPolicy.kubernetesApi }}
-{{- $_ := required "networkPolicy.kubernetesApi.cidr is required for sandboxes or backups: state the API endpoint that the network plugin sees" $api.cidr }}
+{{- $_ := required "networkPolicy.kubernetesApi.cidr is required for backups: state the API endpoint that the network plugin sees" $api.cidr }}
 {{- if eq (int $api.port) 0 }}
-{{- fail "networkPolicy.kubernetesApi.port is required for sandboxes or backups: state the API endpoint port that the network plugin sees" }}
+{{- fail "networkPolicy.kubernetesApi.port is required for backups: state the API endpoint port that the network plugin sees" }}
 {{- end }}
 {{- end }}

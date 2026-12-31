@@ -9,15 +9,14 @@ import { output, run } from "./lib/process.ts";
 import { parseResolvedImages } from "./resolve-release-images.ts";
 
 const namespace = `memory-drill-${process.pid}`;
-const tiers = ["reviews", "conversations", "roles"];
+const tiers = ["backups", "roles"];
 /** The chart's default priority resources, needed before a concurrent install is ready. */
 export const priorityClassResources = tiers.map(
 	(tier) => `priorityclass/${NAMESPACE}-${RELEASE}-${tier}`,
 );
 export const pressureNodeTaint = "hephaestus.build/memory-drill";
 const allocations = new Map([
-	["reviews", 32],
-	["conversations", 64],
+	["backups", 32],
 	["roles", 96],
 ]);
 /** Each fixture's memory request and limit, in MiB. */
@@ -106,11 +105,11 @@ export async function memoryDrill(imagesFile: string, cluster = "hephaestus"): P
 	const context = await output("kubectl", ["config", "current-context"]);
 	assert.equal(context.trim(), `k3d-${cluster}`);
 	const resolved = await readFile(imagesFile, "utf8");
-	const image = parseResolvedImages(resolved).find((entry) => entry.image === "agent");
-	assert.ok(image, "the drill needs this run's agent image");
+	const image = parseResolvedImages(resolved).find((entry) => entry.image === "runtime");
+	assert.ok(image, "the drill needs this run's runtime image");
 	let failure: Error | undefined;
 	// A high soft threshold exercises the real eviction manager while the host still has spare memory.
-	// Its grace period lets all three fixtures start before eviction; production soft eviction stays off.
+	// Its grace period lets both fixtures start before eviction; production soft eviction stays off.
 	try {
 		// The roll job may still be installing. A multi-name wait aggregates NotFound errors,
 		// which kubectl cannot treat as a resource that is still being created.
@@ -254,11 +253,7 @@ export async function memoryDrill(imagesFile: string, cluster = "hephaestus"): P
 			]);
 		}
 		const events = parseJson(await kubectl(["-n", namespace, "get", "events", "-o", "json"]));
-		assert.deepEqual(
-			evictionOrder(events),
-			tiers,
-			"kubelet must evict reviews, conversations, then roles",
-		);
+		assert.deepEqual(evictionOrder(events), tiers, "kubelet must evict backups before roles");
 		const pods = asArray(
 			asRecord(parseJson(await kubectl(["-n", namespace, "get", "pods", "-o", "json"])), "Pods")
 				.items,
@@ -278,9 +273,7 @@ export async function memoryDrill(imagesFile: string, cluster = "hephaestus"): P
 				}
 			}
 		}
-		process.stdout.write(
-			"memory drill: kubelet evicted reviews before conversations before roles; no kernel OOM\n",
-		);
+		process.stdout.write("memory drill: kubelet evicted backups before roles; no kernel OOM\n");
 	} catch (error) {
 		failure = new Error("memory drill failed", { cause: error });
 	} finally {

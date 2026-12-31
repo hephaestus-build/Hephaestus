@@ -5,7 +5,7 @@ page_type: feature
 ---
 
 In the app, you can [ask Hephaestus](./ask-hephaestus#try-something-out) about a skill you want to develop or feedback on your work.
-You can choose one workspace where private answers use [your personal goal](./our-work#your-goal).
+In the app, its answers follow [your goals and preferences](./our-work) in each workspace.
 An AI model writes its answers, and it can use permitted recent work and practice feedback as context.
 [Practice feedback](./ai-code-review) explains how that feedback is prepared.
 
@@ -181,22 +181,38 @@ Use **Helpful** and **Not helpful** to rate an answer.
 
 ## Ask Hephaestus on other pages
 
-To ask about the page you are reading, open **Search** with Cmd+K on a Mac or Ctrl+K on Windows and Linux.
+To ask a question while you read another page, open **Search** with Cmd+K on a Mac or Ctrl+K on Windows and Linux.
 
-1. Select **Ask about this page**. The conversation opens beside the page.
+1. Select **Ask from this page**. The conversation opens beside the page.
 2. Enter your question.
 3. Press Enter to send it.
 
 You can also type a question in **Search** and select **Ask Hephaestus** with your question.
 This puts the question in your draft. You can edit it before you send it.
 
-Your message carries the page you opened the panel from, such as **From Practices: Yours**.
-Hephaestus uses that page to understand your question.
-To send a message without it, select **Do not send this page with your message**.
-The page comes back when you open another page.
-
 Press Escape to close a thread in the panel, and again to close the panel.
 Select **Open full page** to continue on the **Ask Hephaestus** page, with the open thread.
+
+## Ask about one piece of work
+
+When you have work open, such as a pull request or a document, your question is about that work.
+The message field names it, for example **About Save the last stop #482**.
+A reply in a thread stays about the thread.
+To ask about something else, select **Do not ask about this work**.
+
+To ask about one part, open that part and select **Ask Hephaestus**.
+A part is, for example, a file, a message, a section of a document or an observation.
+On a comment on a pull request or merge request, select **Ask Hephaestus** below the comment.
+
+Your message then shows a link to the work and the part.
+Hephaestus reads the work as it is now.
+If a pull request or merge request has new commits, or a document has a new version since you opened it, Hephaestus says so.
+It cannot tell that someone edited a comment or a message.
+
+In a conversation, Hephaestus reads the description, the comments and the checks of a pull request or merge request, but not the changed code.
+It also cannot read a FigJam board there. It says so when your question needs them.
+
+If you can no longer open the work, the message does not name it.
 
 ## Questions to try
 
@@ -348,7 +364,7 @@ Check the current status on GitHub or GitLab before you act on an answer.
 - **Recent feedback.** Feedback that reached you on your work or your Practices page. It does not see feedback that was rejected, withdrawn, withheld, or replaced.
 - **Recent observations.** A sample of practice review observations about your work from about the last 90 days.
 - **Code.** The repositories that your workspace monitors and that Hephaestus can confirm you may read, with their history. Hephaestus only reads its own copy, which can lag behind your latest push. It cannot run, build, test, or change your code.
-- **Other context.** Review requests and issues assigned to you, the page you asked from, and your workspace's practices. Also threads in monitored Slack channels that you wrote in. Also documents from selected Outline collections that Hephaestus can confirm your linked account can read.
+- **Other context.** Review requests and issues assigned to you, the work you ask about, and your workspace's practices. Also threads in monitored Slack channels that you wrote in. Also documents from selected Outline collections that Hephaestus can confirm your linked account can read.
 
 Review requests, issues that others assigned to you, and other people's work come only from repositories that Hephaestus can confirm you may read.
 [Whose access counts for your open work](./activity.mdx#whose-access-counts-for-your-open-work) explains how it confirms that.

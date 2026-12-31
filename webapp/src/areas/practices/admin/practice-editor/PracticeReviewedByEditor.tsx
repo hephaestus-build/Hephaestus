@@ -35,7 +35,7 @@ export interface PracticeReviewedByEditorProps {
 	onChange: (value: ReviewedByDraft) => void;
 	/**
 	 * What the practice keeps, unused, while people or nobody review it, as phrases such as "the
-	 * repository review settings". Choosing Hephaestus again uses each of them.
+	 * read sources". Choosing Hephaestus again uses each of them.
 	 */
 	kept: readonly string[];
 	error?: string;

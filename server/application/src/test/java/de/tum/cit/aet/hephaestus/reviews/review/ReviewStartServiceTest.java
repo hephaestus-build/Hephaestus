@@ -7,12 +7,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Clock;
 import java.time.Instant;
@@ -22,7 +19,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -106,52 +102,10 @@ class ReviewStartServiceTest extends BaseUnitTest {
         assertThat(review.getStatus()).isEqualTo(status);
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "RUNNING, QUEUED",
-        "QUEUED, QUEUED",
-        "COMPLETE, COMPLETE",
-        "PARTIAL, PARTIAL",
-        "FAILED, FAILED",
-        "CANCELLED, CANCELLED"
-    })
-    void shouldRequeueOnlyARunningReviewAndKeepItsFirstStart(ReviewStatus before, ReviewStatus after) {
-        var checks = JsonNodeFactory.instance
-                .objectNode()
-                .put("startedAt", NOW.minusSeconds(60).toString());
-        var review = Review.builder()
-                .id(REVIEW)
-                .workspaceId(WORKSPACE)
-                .status(before)
-                .checks(checks)
-                .build();
-        when(reviews.lockByIdAndWorkspaceId(REVIEW, WORKSPACE)).thenReturn(Optional.of(review));
-
-        starts().requeue(WORKSPACE, REVIEW);
-
-        assertThat(review.getStatus()).isEqualTo(after);
-        assertThat(review.getChecks()).isEqualTo(checks);
-    }
-
     @Test
     void shouldNotStartAReviewOutsideTheWorkspace() {
         when(reviews.lockByIdAndWorkspaceId(REVIEW, WORKSPACE)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> starts().start(WORKSPACE, REVIEW)).isInstanceOf(NoSuchElementException.class);
-    }
-
-    @Test
-    void shouldNameThePauseOfTheToolBeforeARefusalOfTheWork() {
-        var item = new ItemRef(WORKSPACE, 3, new ItemKind("scm.pull_request"), 5L, null, null);
-        assertThat(starts().sourceWait(WORKSPACE, 3)).as("no item").isNull();
-
-        when(items.find(WORKSPACE, 3)).thenReturn(Optional.of(item));
-        assertThat(starts().sourceWait(WORKSPACE, 3)).isNull();
-
-        when(items.refusedForNow(item)).thenReturn(true);
-        assertThat(starts().sourceWait(WORKSPACE, 3)).isEqualTo(SourceWait.REFUSED);
-
-        when(items.toolPaused(item)).thenReturn(true);
-        assertThat(starts().sourceWait(WORKSPACE, 3)).isEqualTo(SourceWait.PAUSED);
     }
 
     private ReviewStartService starts() {

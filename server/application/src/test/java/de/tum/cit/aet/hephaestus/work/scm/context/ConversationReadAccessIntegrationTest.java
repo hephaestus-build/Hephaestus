@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.UserContentSource;
-import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.WorkspaceContentSource;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -57,12 +55,6 @@ import tools.jackson.databind.node.ObjectNode;
  */
 class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final Duration EXPIRED = Duration.ofDays(3);
-
-    @Autowired
-    private WorkspaceContentSource workspaceContext;
-
-    @Autowired
-    private UserContentSource userContext;
 
     @Autowired
     private ActivityContentSource activity;
@@ -135,17 +127,8 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         readable.setParentIssue(in(assigned, "team/ended"));
         issues.save(readable);
 
-        JsonNode waiting = workspaceContext.buildPayload(workspace.getId(), accountId(developer));
-        JsonNode counts = userContext.buildPayload(workspace.getId(), accountId(developer));
         JsonNode done = activity.buildPayload(workspace.getId(), accountId(developer));
 
-        assertThat(named(waiting.path("assignedIssues"))).containsExactlyInAnyOrder("team/public", "team/listed");
-        assertThat(named(waiting.path("pendingReviewRequests")))
-                .containsExactlyInAnyOrder("team/public", "team/listed");
-        assertThat(waiting.path("coverage").asString()).contains("does not prove that nothing exists");
-        assertThat(counts.at("/openWork/openPullRequestsAwaitingYourReview").asInt())
-                .isEqualTo(2);
-        assertThat(counts.at("/recentPeriod/reviewsByYou").asInt()).isEqualTo(2);
         assertThat(done.path("reviewsGiven")
                         .valueStream()
                         .map(review ->
@@ -192,15 +175,6 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
 
         var visible = type == IdentityProviderType.GITLAB ? Set.of("team/public", "team/listed") : all.keySet();
         assertThat(ownWork()).allSatisfy(names -> assertThat(names).containsExactlyInAnyOrderElementsOf(visible));
-        JsonNode counts = userContext.buildPayload(workspace.getId(), accountId(developer));
-        assertThat(counts.at("/openWork/openAuthoredPullRequests").asInt()).isEqualTo(visible.size());
-        assertThat(counts.at("/openWork/openAuthoredIssues").asInt()).isEqualTo(visible.size());
-        assertThat(counts.at("/recentPeriod/reviewsOnYourPullRequests").asInt()).isEqualTo(visible.size());
-        assertThat(named(workspaceContext
-                        .buildPayload(workspace.getId(), accountId(developer))
-                        .path("assignedIssues")))
-                .as("assigned issues that the developer wrote")
-                .containsExactlyInAnyOrderElementsOf(visible);
         List<String> commentedOn = new ArrayList<>(visible);
         commentedOn.addAll(List.of("team/public", "team/listed"));
         JsonNode done = activity.buildPayload(workspace.getId(), accountId(developer));
@@ -311,10 +285,6 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         Workspace other = createWorkspace("other-team", "Other team", "other-team", AccountType.ORG, developer);
         connectActivitySource(other, provider);
 
-        JsonNode waiting = workspaceContext.buildPayload(other.getId(), accountId(developer));
-
-        assertThat(waiting.path("status").isMissingNode()).isTrue();
-        assertThat(waiting.path("assignedIssues")).isEmpty();
         assertThat(recentAuthoredWork
                         .buildPayload(other.getId(), accountId(developer))
                         .path("pullRequests"))
@@ -367,9 +337,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         pullRequest(repo, developer);
         issue(repo, developer);
         jdbc.update("UPDATE repository SET issues_access = 'DISABLED' WHERE id = ?", repo.getId());
-        var counts = userContext.buildPayload(workspace.getId(), accountId(developer));
-        assertThat(counts.at("/openWork/openAuthoredPullRequests").asInt()).isOne();
-        assertThat(counts.at("/openWork/openAuthoredIssues").asInt(-1)).isZero();
+        assertThat(ownWork()).containsExactly(List.of("team/public"), List.of("team/public"), List.of("team/public"));
         jdbc.update("UPDATE repository SET repository_access = 'DISABLED' WHERE id = ?", repo.getId());
         assertThat(ownWork()).containsExactly(List.of("team/public"), List.of("team/public"), List.of());
     }

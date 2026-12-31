@@ -24,12 +24,6 @@ public interface RunModelAdmission {
     /** The schema version that {@link #read} accepts, for a query that selects frozen models. */
     int schemaVersion();
 
-    /** A copy of {@code frozen} that holds the number of sessions a review runs at once in its call pool. */
-    JsonNode withSessionLimit(JsonNode frozen, int sessionLimit);
-
-    /** The session limit that {@link #withSessionLimit} stored, or 0 when there is none. */
-    int sessionLimit(JsonNode frozen);
-
     /** The model the route resolves to now. */
     ModelPin pin(ModelRoute route);
 

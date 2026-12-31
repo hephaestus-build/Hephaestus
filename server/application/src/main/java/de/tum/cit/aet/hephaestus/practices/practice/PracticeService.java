@@ -255,7 +255,7 @@ public class PracticeService {
     }
 
     /**
-     * A draft practice to try (ADR 0118 decision 7): no event, schedule, scan or request selects it. The package
+     * A draft practice to try (ADR 0118 decision 7): no event, schedule or request selects it. The package
      * checks the practice; null for none.
      */
     @Transactional

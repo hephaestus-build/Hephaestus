@@ -14,7 +14,7 @@ function isTransformer(value: unknown): value is (input: unknown) => unknown {
 	return typeof value === "function";
 }
 
-await test("generated scan alternatives convert nested dates and preserve nullable values", async () => {
+await test("generated evidence converts the date of its source state", async () => {
 	const directory = await mkdtemp(path.join(tmpdir(), "hephaestus-union-dates-"));
 	try {
 		await createClient({
@@ -37,16 +37,13 @@ await test("generated scan alternatives convert nested dates and preserve nullab
 		const generated: unknown = await import(
 			`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
 		);
+		const at = "2026-10-14T12:00:00Z";
+		assert.match(emitted, /['"]state['"] in value\.source/u);
 		assert.ok(
 			generated !== null &&
 				typeof generated === "object" &&
-				"listReviewReportItemsResponseTransformer" in generated,
+				"getOwnEvidenceResponseTransformer" in generated,
 		);
-		const { listReviewReportItemsResponseTransformer: transform } = generated;
-		assert.ok(isTransformer(transform));
-		const at = "2026-10-14T12:00:00Z";
-		assert.match(emitted, /['"]state['"] in value\.source/u);
-		assert.ok("getOwnEvidenceResponseTransformer" in generated);
 		const evidence = generated.getOwnEvidenceResponseTransformer;
 		assert.ok(isTransformer(evidence));
 		const turns = [{ message: { availability: "UNAVAILABLE" } }];
@@ -62,39 +59,6 @@ await test("generated scan alternatives convert nested dates and preserve nullab
 				turns: [{ message: { availability: "UNAVAILABLE" } }],
 			},
 		);
-		for (const status of ["JUDGED", "WITHHELD", "LISTED", "NOT_REVIEWED"]) {
-			for (const nullable of [false, true]) {
-				const value = {
-					content: [
-						{
-							status,
-							item: { id: "9007199254740993", removedAt: nullable ? null : at },
-							recordedAt: at,
-							lastResult: nullable ? null : { recordedAt: at, endedAt: null },
-						},
-					],
-					nextCursor: null,
-					hasNext: false,
-				};
-				const resultDate = status === "LISTED" || status === "NOT_REVIEWED" ? new Date(at) : at;
-				assert.deepEqual(
-					await transform(value),
-					{
-						content: [
-							{
-								status,
-								item: { id: "9007199254740993", removedAt: nullable ? null : new Date(at) },
-								recordedAt: status === "JUDGED" ? new Date(at) : at,
-								lastResult: nullable ? null : { recordedAt: resultDate, endedAt: null },
-							},
-						],
-						nextCursor: null,
-						hasNext: false,
-					},
-					`${status}, nullable=${nullable}`,
-				);
-			}
-		}
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
@@ -118,6 +82,7 @@ await test("generated card alternatives convert dates, also an alternative that 
 			],
 		});
 		const emitted = await readFile(path.join(directory, "transformers.gen.ts"), "utf8");
+		assert.doesNotMatch(emitted, /value: any/u);
 		const source = stripTypeScriptTypes(emitted);
 		const generated: unknown = await import(
 			`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`

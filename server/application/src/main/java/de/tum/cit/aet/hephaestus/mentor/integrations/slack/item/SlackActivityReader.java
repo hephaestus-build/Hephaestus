@@ -210,7 +210,6 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
                 ThreadEvents.THREAD,
                 first.getThreadId(),
                 null,
-                null,
                 connection,
                 IntegrationKind.SLACK.name());
         var origin = origin(connection);

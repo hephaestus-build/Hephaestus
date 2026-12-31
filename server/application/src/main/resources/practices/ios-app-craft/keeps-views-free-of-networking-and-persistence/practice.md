@@ -16,22 +16,13 @@ appliesWhen:
   otherwise: the change touches no Swift source file
 about: AUTHOR
 reads:
+  extensions:
+    - ".swift"
   sources:
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.repository.tree
       need: OPTIONAL
-scan:
-  itemKind: scm.file
-  include:
-    - "**/*.swift"
-  exclude: []
-  context:
-    - "**/*"
-  reads:
-    sources:
-      - source: scm.repository.tree
-        need: COMPLETE
 reviewedBy:
   by: HEPHAESTUS
   limits: []
@@ -42,13 +33,7 @@ guidance:
   goingWell: Views render the state they are handed and never fetch or persist
   visualAlt: When the view fetches and saves, URLSession and UserDefaults sit in SearchView, so it is hard to preview. When the model does, SearchView calls model.load() and model.save(), and both sit in SearchModel, so it is easy to preview.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
-
-## On a change
-Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
-
-## Sources
-For an ITEM, the captured diff bounds the change. For a SCAN, the assigned file and pinned tree establish present state. Shared context is limited to the declared capture.
+Review the selected code at its pinned commit. Judge only what the captured diff introduces or materially changes. Use the declared context to check the change. Before you report a problem, show what the change introduced, made worse or required for this event. Do not claim to have compiled or executed code.
 
 ---
 
@@ -58,10 +43,7 @@ REVIEW FOCUS: selected SwiftUI view code delegates I/O appropriately or uses the
 Judge one thing about the SwiftUI code the selected code adds: does a `View` type perform I/O itself? I/O in a view is a `URLSession` or `URLRequest` call, `JSONDecoder`/`JSONEncoder` use, `UserDefaults` or `FileManager` access, `Data(contentsOf:)`, a Core Data fetch request, or a `fetch`/`load`/`save` implemented inside a `struct … : View` — in `body`, a modifier closure (`.task`, `.onAppear`, a button action) or a method of the view. A view that calls a model's method (`store.load()`, `viewModel.save(item)`) or passes a `Binding` is not performing I/O, and the framework's own view-side storage — SwiftData's `@Query` and `modelContext.insert`/`delete` through `@Environment(\.modelContext)`, Core Data's `@FetchRequest`, and SwiftUI's `@AppStorage` and `@SceneStorage` — is the framework's designed use of a view, not I/O the view took on. The judgement is about where the work lives, never about the architecture's name.
 
 ## Applicability
-This is a gate for a review of a change. The Applies when gate already records DOES_NOT_APPLY when the change touches no Swift source file. Past that gate, the practice applies when the change adds or modifies code inside a SwiftUI `View` type. Record DOES_NOT_APPLY, name the fact, and stop when the added Swift lines hold no code inside a view type, such as a model, a store, a service or a test. Record COULD_NOT_DETERMINE only when the diff and the checkout do not show the enclosing type of an added call. Name the declaration that would settle it. In a scan, the In a scan section decides.
-
-## In a scan
-Judge all code inside SwiftUI view types in this file. Preserve model calls and framework-designed view storage. A file with no code inside a view type does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+This is a gate for a review of a change. The Applies when gate already records DOES_NOT_APPLY when the change touches no Swift source file. Past that gate, the practice applies when the change adds or modifies code inside a SwiftUI `View` type. Record DOES_NOT_APPLY, name the fact, and stop when the added Swift lines hold no code inside a view type, such as a model, a store, a service or a test. Record COULD_NOT_DETERMINE only when the diff and the checkout do not show the enclosing type of an added call. Name the declaration that would settle it.
 
 ## Sources
 1. The diff with markers: the added lines and the type each hunk lies in, read from the hunk header and the surrounding declaration. It establishes which added lines are inside a view type and which call I/O. It never establishes what unchanged code does.

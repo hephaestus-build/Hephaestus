@@ -307,45 +307,27 @@ await test("a release signs the extension package that its read-only job built",
 	);
 });
 
-await test("release evidence waits for the digest-bound sandbox checks", () => {
+await test("release evidence waits for the digest-bound runtime checks", () => {
 	const workflow: unknown = parseDocument(release).toJS();
 	const steps = asArray(
 		at(workflow, ["jobs", "tag-images", "steps"], "tag-images"),
 		"tag-images",
 	).map((value, index) => asRecord(value, `tag-images.steps[${index}]`));
 	const digests = steps.findIndex((step) => step.id === "retag");
-	const sandbox = steps.findIndex((step) => step.id === "sandbox-contract");
+	const qualification = steps.findIndex((step) => step.id === "runtime-qualification");
 	const security = steps.findIndex(
 		(step) => step.uses === "./.github/actions/setup-release-security-tools",
 	);
 	const database = steps.findIndex((step) => step.uses === "./.github/actions/download-trivy-db");
-	const join = steps.findIndex((step) => step.wait === "sandbox-contract");
-	const qualification = steps.findIndex((step) => step.id === "sandbox-security");
-	const qualificationJoin = steps.findIndex((step) => step.wait === "sandbox-security");
+	const join = steps.findIndex((step) => step.wait === "runtime-qualification");
 	const evidence = steps.findIndex((step) => step.name === "Generate and enforce release evidence");
-	assert.ok(digests !== -1 && sandbox > digests && security > sandbox && database > security);
-	assert.ok(join > database && evidence > join);
 	assert.ok(
-		qualification > sandbox && qualificationJoin > database && evidence > qualificationJoin,
+		digests !== -1 && qualification > digests && security > qualification && database > security,
 	);
-	const qualificationStep = steps[qualification];
-	assert.ok(qualificationStep);
-	assert.equal(qualificationStep.background, true);
-	assert.equal(
-		at(qualificationStep, ["env", "IMAGE"], "qualification image"),
-		at(steps[sandbox], ["env", "IMAGE"], "contract image"),
-	);
-	assert.match(
-		String(at(qualificationStep, ["env", "IMAGE"], "qualification image")),
-		/steps\.retag\.outputs\.agent-digest/u,
-	);
-	const sandboxStep = steps[sandbox];
-	assert.ok(sandboxStep);
-	assert.equal(sandboxStep.background, true);
-	assert.equal(typeof sandboxStep.run, "string");
+	assert.ok(join > database && evidence > join);
 	assert.deepEqual(
 		steps.filter((step) => step.background === true).map((step) => step.id),
-		["sandbox-contract", "sandbox-security"],
+		["runtime-qualification"],
 	);
 	for (const name of ["publish-release"]) {
 		const preparation = asArray(at(workflow, ["jobs", name, "steps"], name), name);

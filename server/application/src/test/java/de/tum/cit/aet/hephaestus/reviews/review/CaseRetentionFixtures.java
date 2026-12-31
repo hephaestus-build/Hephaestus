@@ -24,7 +24,7 @@ public final class CaseRetentionFixtures {
                 mock(CaseRows.class),
                 mock(CaseAccess.class),
                 Clock.systemUTC(),
-                new PracticeTrialProperties(Duration.ofDays(30), 1),
+                new PracticeTrialProperties(Duration.ofDays(30)),
                 mock(ReviewRequestTransactions.class));
     }
 }

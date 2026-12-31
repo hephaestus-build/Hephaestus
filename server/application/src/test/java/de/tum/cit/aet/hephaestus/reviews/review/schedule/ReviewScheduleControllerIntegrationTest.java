@@ -49,12 +49,12 @@ class ReviewScheduleControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void repositoryScheduleRejectsMissingBudget() {
+    void shouldRejectAScheduleForAnUnreviewableItemKind() {
         http.post()
                 .uri(root() + "/practices/review-schedules")
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("itemKind", "scm.repository", "cadence", "DAILY", "enabled", true))
+                .bodyValue(Map.of("itemKind", "scm.repository", "cadence", "DAILY", "enabled", true, "lookbackDays", 1))
                 .exchange()
                 .expectStatus()
                 .isBadRequest()

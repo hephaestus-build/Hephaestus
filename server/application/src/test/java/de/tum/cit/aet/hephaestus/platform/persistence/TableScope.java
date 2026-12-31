@@ -104,6 +104,8 @@ enum TableScope {
                         "workspace_slug_reservation");
             case WORKSPACE ->
                 Set.of(
+                        "artifact",
+                        "artifact_dependency",
                         "board_feedback",
                         "board_feedback_source",
                         "captured_work",
@@ -111,12 +113,25 @@ enum TableScope {
                         "activity_automation",
                         "activity_event",
                         "card_command",
+                        "case_expectation",
                         "connection",
                         "connection_activity",
                         "connection_audit",
                         "connection_webhook",
                         "connection_webhook_registration",
                         "provider_resource_operation_owner",
+                        "feedback_plan",
+                        "send_intent",
+                        "item_news",
+                        "feedback_plan_advice",
+                        "person_quiet",
+                        "send_pass",
+                        "session_item_read",
+                        "feedback_plan_ended_session",
+                        "item_news_head",
+                        "feedback_plan_problem",
+                        "session_person",
+                        "evidence",
                         "feedback",
                         "text_source",
                         "feedback_copied_identity",
@@ -150,7 +165,6 @@ enum TableScope {
                         "practice_version_publication",
                         "practice_version_use",
                         "problem",
-                        "problem_lineage",
                         "provider_credential_pause",
                         "repository_to_monitor",
                         "research_disclosure",
@@ -160,6 +174,7 @@ enum TableScope {
                         "result",
                         "result_mark",
                         "review",
+                        "review_assignment",
                         "review_attempt_input",
                         "review_batch",
                         "review_batch_target",
@@ -173,6 +188,10 @@ enum TableScope {
                         "review_schedule",
                         "review_scope_repository",
                         "review_step",
+                        "review_target",
+                        "sighting",
+                        "run_event",
+                        "session",
                         "slack_channel_consent_event",
                         "slack_message",
                         "slack_monitored_channel",
@@ -180,8 +199,12 @@ enum TableScope {
                         "slack_thread",
                         "stopped_repository",
                         "sync_job",
+                        "tool_action",
                         "work_copy_generation",
+                        "workflow_decision",
+                        "workflow_head",
                         "workflow_version",
+                        "workspace_action_setting",
                         "workspace_join_link",
                         "workspace_llm_connection",
                         "workspace_llm_model",
@@ -206,6 +229,7 @@ enum TableScope {
                         "account_public_activity_hidden_by_default",
                         "captured_version",
                         "calibration_capture",
+                        "calibration_session",
                         "calibration_file",
                         "client_session",
                         "client_sign_in_handoff",
@@ -220,19 +244,16 @@ enum TableScope {
                         "notification_subscription",
                         "passkey_credential",
                         "passkey_recovery_code",
+                        "learning_goal",
+                        "feedback_preference",
+                        "own_note",
                         "personal_goal",
                         "product_feedback_consent",
                         "slack_personal_context_grant");
             // A challenge for passkey sign-in starts before anyone is known. Each other challenge names its account.
             case INSTANCE_OR_PERSON -> Set.of("passkey_challenge");
             case INSTANCE_OR_WORKSPACE ->
-                Set.of(
-                        "agent_action",
-                        "agent_sandbox",
-                        "config_audit_event",
-                        "llm_budget",
-                        "product_feedback",
-                        "provider_event");
+                Set.of("agent_action", "config_audit_event", "llm_budget", "product_feedback", "provider_event");
             case INSTANCE_WORKSPACE_OR_PERSON -> Set.of("agent_run", "llm_usage_event");
         };
     }

@@ -73,22 +73,26 @@ class AdmittedSourceOperations implements SourceOperations {
             if (before.isEmpty()) return Optional.empty();
 
             var operation = read.operation();
+            if (operation.reader().prepare(access, pin)) {
+                before = resolve(access, work, asOf).flatMap(current -> authorize(access, current, exact));
+                if (before.isEmpty()) return Optional.empty();
+            }
             var sections = operation.admit(operation.reader().read(access, pin));
             if (sections.isEmpty()) return Optional.empty();
 
             // The adapter can do I/O. Re-read the workspace, item and all grants after that window.
             var after = resolve(access, work, asOf).flatMap(current -> authorize(access, current, exact));
-            if (after.isEmpty()
-                    || !before.get().dependencies().equals(after.get().dependencies())) return Optional.empty();
-            var grant = before.get();
-            var limit = after.get().expiresAt();
+            if (after.isEmpty() || !holds(after.get(), sealed(before.get().dependencies()))) return Optional.empty();
+            // The later proof also names what arrived while the adapter read, so an erasure of it reaches this copy.
+            var grant = after.get();
+            var limit = before.get().expiresAt();
             var expiry = grant.expiresAt().isBefore(limit) ? grant.expiresAt() : limit;
             if (!expiry.isAfter(clock.instant())) return Optional.empty();
             return Optional.of(new Snapshot(
                     exact,
                     asOf,
                     expiry,
-                    grant.dependencies(),
+                    sealed(grant.dependencies()),
                     grant.accounts(),
                     sections.get(),
                     UUID.randomUUID().toString()));
@@ -98,16 +102,77 @@ class AdmittedSourceOperations implements SourceOperations {
     }
 
     @Override
+    @Transactional(propagation = Propagation.NEVER)
+    public Optional<Files> files(Access access, String work, String revision, Tree tree) {
+        if (!validRevision(revision)) return Optional.empty();
+        return resolve(access, work, clock.instant())
+                .filter(read -> read.operation().outputs().containsKey(tree.kind()))
+                .flatMap(read -> read.operation().reader().files(access, read.item(), revision, tree));
+    }
+
+    @Override
     public boolean permits(Access access, String work, String revision, List<String> dependencies) {
         if (!validRevision(revision) || dependencies.isEmpty()) return false;
         try {
             return resolve(access, work, clock.instant())
                     .flatMap(read -> authorize(access, read, revision))
-                    .filter(grant -> grant.dependencies().equals(dependencies))
+                    .filter(grant -> holds(grant, dependencies))
                     .isPresent();
         } catch (ItemCaptureException | IllegalArgumentException unavailable) {
             return false;
         }
+    }
+
+    @Override
+    public boolean permitsReader(
+            Access original, long readerAccountId, String work, String revision, List<String> dependencies) {
+        if (readerAccountId <= 0 || !validRevision(revision) || dependencies.isEmpty()) return false;
+        if (readerAccountId == original.accountId()) return permits(original, work, revision, dependencies);
+        if (!Set.of("review", "run").contains(original.ownerKind())
+                || !Set.of("PERSONAL", "OPERATIONAL").contains(original.audience())) return false;
+        try {
+            var now = clock.instant();
+            var prior = resolve(original, work, now)
+                    .flatMap(read -> authorize(original, read, revision))
+                    .filter(grant -> holds(grant, dependencies))
+                    .orElse(null);
+            if (prior == null || prior.content() == null || prior.content().isBlank()) return false;
+            var reader = new Access(
+                    original.workspaceId(),
+                    readerAccountId,
+                    original.ownerKind(),
+                    original.ownerId(),
+                    original.generation(),
+                    original.audience());
+            return resolve(reader, work, now)
+                    .flatMap(read -> authorize(reader, read, revision))
+                    .filter(grant -> Objects.equals(prior.content(), grant.content())
+                            && prior.expiresAt().isAfter(clock.instant()))
+                    .isPresent();
+        } catch (ItemCaptureException | IllegalArgumentException unavailable) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether all that a stored copy depends on still holds. The work goes on after the copy: a new comment or a
+     * finished check adds keys and takes none away. A key that is gone is a withdrawn permission or an erasure.
+     * The last stored element seals the list, so a shorter list is not a copy.
+     */
+    private static boolean holds(Proof current, List<String> stored) {
+        if (stored.size() < 2) return false;
+        var keys = stored.subList(0, stored.size() - 1);
+        return stored.equals(sealed(keys))
+                && keys.contains(current.dependencies().getLast())
+                && new HashSet<>(current.dependencies()).containsAll(keys);
+    }
+
+    private static List<String> sealed(List<String> keys) {
+        var seal = new CanonicalDigest().add("seal").addInt(keys.size());
+        keys.forEach(seal::add);
+        var result = new ArrayList<>(keys);
+        result.add(seal.hex());
+        return result;
     }
 
     private static boolean validRevision(String value) {
@@ -139,7 +204,9 @@ class AdmittedSourceOperations implements SourceOperations {
             var declared = connections.tools().get(manifest.get().kind().path());
             if (declared == null || !declared.turnedOn()) return Optional.empty();
         }
-        var purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
+        var purpose = access.ownerKind().equals("mentor")
+                ? SourceUsePurpose.CONVERSATIONAL_MENTORING
+                : SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         var descriptor = descriptors.descriptorFor(item.kind());
         if (descriptor.isEmpty()) return Optional.empty();
         var operation =
@@ -186,19 +253,22 @@ class AdmittedSourceOperations implements SourceOperations {
     }
 
     private boolean mayServe(Access access, String audience, Instant requestedAt) {
+        boolean mentor = access.ownerKind().equals("mentor");
+        if (mentor && !audience.equals("PERSONAL")) return false;
         if (audience.equals("BOARD")
                 && !access.ownerKind().equals("review")
                 && !access.ownerKind().equals("run")) return false;
         Members.Audience request;
         if (access.accountId() == 0) {
-            if (audience.equals("BOARD") || access.ownerKind().equals("calibration")) return false;
+            if (audience.equals("BOARD") || mentor || access.ownerKind().equals("calibration")) return false;
             request = new Members.Nobody();
         } else if (audience.equals("BOARD")) {
             request = new Members.Board(access.accountId());
         } else {
             request = new Members.People(Set.of(access.accountId()));
         }
-        return members.mayServe(new Members.Work(access.workspaceId(), request, ServingUse.STARTED_REVIEW, requestedAt))
+        var use = mentor ? ServingUse.PERSONAL_QUESTION : ServingUse.STARTED_REVIEW;
+        return members.mayServe(new Members.Work(access.workspaceId(), request, use, requestedAt))
                 instanceof ServingAnswer.Go;
     }
 
@@ -218,8 +288,9 @@ class AdmittedSourceOperations implements SourceOperations {
         if (access.accountId() > 0) accounts.add(access.accountId());
         if (accounts.isEmpty() && access.audience().equals("PERSONAL")) return Optional.empty();
 
-        // Preserve the adapter keys for erasure. Bind the entire set to this item and reader independently
-        // of the invocation owner: a review pins it and its authenticated run reads it.
+        // Preserve the adapter keys for erasure. Bind them to this item and reader independently of the
+        // invocation owner: a review pins it and its authenticated run reads it. The keys and the people are not
+        // in the binding, because both grow while the work goes on.
         var item = read.item();
         var binding = new CanonicalDigest()
                 .add(catalog.catalogDigest())
@@ -231,7 +302,6 @@ class AdmittedSourceOperations implements SourceOperations {
                 .add(Objects.toString(item.connectionId()))
                 .add(Objects.toString(item.sourceId()))
                 .add(Objects.toString(item.parentId()))
-                .addNullable(item.path())
                 .add(revision)
                 .add(Long.toString(access.accountId()))
                 .add(Long.toString(access.generation()))
@@ -240,15 +310,12 @@ class AdmittedSourceOperations implements SourceOperations {
                         switch (access.ownerKind()) {
                             case "review", "run" -> "review";
                             default -> access.ownerKind();
-                        })
-                .addInt(accounts.size());
-        for (long account : accounts) binding.add(Long.toString(account));
+                        });
         var keys = new TreeSet<>(grant.dependencies());
         keys.addAll(read.dependencies());
-        keys.forEach(binding::add);
         var dependencies = new ArrayList<>(keys);
         dependencies.add(binding.hex());
-        return Optional.of(new Proof(grant.expiresAt(), dependencies, List.copyOf(accounts)));
+        return Optional.of(new Proof(grant.expiresAt(), dependencies, List.copyOf(accounts), grant.content()));
     }
 
     private record Read(ItemRef item, ItemSource source, SourceOperation operation, List<String> dependencies) {

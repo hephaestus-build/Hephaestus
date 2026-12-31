@@ -181,7 +181,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
         items.importRoot(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
                 monitor.getConnectionId());
 
         readSetup(workspace)

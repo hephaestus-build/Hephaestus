@@ -15,8 +15,6 @@ public record PracticeItemTypeOptionDTO(
         List<AboutRole> aboutRoles,
         List<ReadSourceOptionDTO> readSources,
         List<StateDimensionDTO> reviewOnStateDimensions,
-        boolean scanSupported,
-        List<String> scanItemKinds,
         List<ApplicabilityClauseKind> applicabilityClauses,
         List<ReadSourceOptionDTO> applicabilitySources,
 
@@ -31,7 +29,6 @@ public record PracticeItemTypeOptionDTO(
         aboutRoles = List.copyOf(aboutRoles);
         readSources = List.copyOf(readSources);
         reviewOnStateDimensions = List.copyOf(reviewOnStateDimensions);
-        scanItemKinds = List.copyOf(scanItemKinds);
         applicabilityClauses = List.copyOf(applicabilityClauses);
         applicabilitySources = List.copyOf(applicabilitySources);
     }

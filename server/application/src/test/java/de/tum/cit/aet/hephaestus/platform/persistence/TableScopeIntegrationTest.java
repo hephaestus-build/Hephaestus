@@ -113,13 +113,15 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
             "agent_run:id,workspace_id",
             "agent_run:id,account_id",
             "agent_run:workspace_id,concurrency_key",
-            "agent_sandbox:id,workspace_id",
-            "agent_sandbox:claim_name",
             "agent_action:idempotency_key",
             "agent_action:lane_key",
             "provider_event:scope_key",
             "product_feedback:account_id,submission_minute",
             "llm_usage_event:id,workspace_id",
+            // The assignment UUID identifies a run. Reassigning an account must not permit a second purchase.
+            "llm_usage_event:workspace_id,source_id,runtime_call,source_attempt",
+            // A call without a workspace pays from the instance. Its source UUID identifies the run.
+            "llm_usage_event:source_id,runtime_call,source_attempt",
             "llm_usage_event:run_id,lease_epoch");
 
     private void assertMixedKeys(String schema, String table, boolean privateRows) {
@@ -172,9 +174,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                     SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(?) AND contype = 'f'
                         AND confdeltype NOT IN ('c','n')
                     """, String.class, relation);
-            assertThat(blocking)
-                    .as("%s shared references", table)
-                    .isSubsetOf("sfk_agent_sandbox_workspace", "sfk_config_audit_event_workspace_id");
+            assertThat(blocking).as("%s shared references", table).isSubsetOf("sfk_config_audit_event_workspace_id");
             return;
         }
 

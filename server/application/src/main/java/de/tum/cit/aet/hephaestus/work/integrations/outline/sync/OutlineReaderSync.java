@@ -80,7 +80,7 @@ class OutlineReaderSync {
             if (!existing.contains(
                     new ItemIndexService.Source(DocumentEvents.DOCUMENT.value(), id, grant.connectionId())))
                 items.importRoot(
-                        new ItemRegistration(workspace, DocumentEvents.DOCUMENT, id, null, null), grant.connectionId());
+                        new ItemRegistration(workspace, DocumentEvents.DOCUMENT, id, null), grant.connectionId());
         }
         return Set.copyOf(stamped);
     }

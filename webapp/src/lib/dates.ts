@@ -252,6 +252,21 @@ export function durationText(seconds: number): string {
 	return hours === 0 ? `${days} d` : `${days} d ${hours} h`;
 }
 
+/**
+ * A duration to the second, for durations that a reader compares side by side, such as the steps
+ * of one run: "42 s", "2 min 5 s", "1 h 3 min 20 s". {@link durationText} rounds these to one unit.
+ */
+export function exactDurationText(seconds: number): string {
+	const whole = Math.max(0, Math.round(seconds));
+	const units: readonly (readonly [number, string])[] = [
+		[Math.floor(whole / HOUR), "h"],
+		[Math.floor((whole % HOUR) / MINUTE), "min"],
+		[whole % MINUTE, "s"],
+	];
+	const said = units.flatMap(([count, unit]) => (count === 0 ? [] : [`${count} ${unit}`]));
+	return said.length > 0 ? said.join(" ") : "0 s";
+}
+
 /** The time between two moments in {@link durationText}'s words, whichever comes first. */
 export function durationBetween(from: Date, to: Date): string {
 	return durationText(Math.abs(to.getTime() - from.getTime()) / 1000);

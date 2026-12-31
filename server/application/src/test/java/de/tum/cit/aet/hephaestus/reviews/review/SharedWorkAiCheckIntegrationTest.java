@@ -2,15 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -78,10 +75,9 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotAskTheRuleAboutPersonalOrOperationalReviews() {
         UUID personal = running(course).getId();
-        UUID operational = review(item("scm.repository"), "SCAN", "REPOSITORY_COMMIT", "OPERATIONAL");
-        UUID trial = review(item("scm.pull_request"), "ITEM", "ITEM_REVISION", "OPERATIONAL");
+        UUID operational = review(item("scm.pull_request"), "ITEM", "ITEM_REVISION", "OPERATIONAL");
 
-        for (UUID review : List.of(personal, operational, trial)) {
+        for (UUID review : List.of(personal, operational)) {
             assertThat(listing().permits(workspace, review)).isTrue();
         }
         assertThat(asked).isEmpty();
@@ -100,12 +96,9 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPassOnAFailureOfTheRuleInsteadOfAnswering() {
         UUID review = boardReview();
-        var check = new SharedWorkAiCheckService(
-                reviews,
-                id -> {
-                    throw new IllegalStateException("The rule cannot be read");
-                },
-                mock(Members.class));
+        var check = new SharedWorkAiCheckService(reviews, id -> {
+            throw new IllegalStateException("The rule cannot be read");
+        });
 
         assertThatThrownBy(() -> check.permits(workspace, review)).hasMessage("The rule cannot be read");
     }
@@ -122,7 +115,7 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
             asked.add(id);
             return List.of(permitted).contains(id);
         };
-        return new SharedWorkAiCheckService(reviews, rule, mock(Members.class));
+        return new SharedWorkAiCheckService(reviews, rule);
     }
 
     private void boardReviews(long workspaceId, boolean on) {
@@ -146,8 +139,8 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
-                        + " audience, budget_usd)"
-                        + " VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'v1', 'REQUEST', now(), ?, ?, ?)",
+                        + " audience)"
+                        + " VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'v1', 'REQUEST', now(), ?, ?)",
                 id,
                 workspace,
                 item,
@@ -155,9 +148,7 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 kind,
                 versionKind,
-                audience,
-                // The database requires a budget of every scan, and a workspace has one open scan at a time.
-                "SCAN".equals(kind) ? BigDecimal.TEN : null);
+                audience);
         return id;
     }
 }

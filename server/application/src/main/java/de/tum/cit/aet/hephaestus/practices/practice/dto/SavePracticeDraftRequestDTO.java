@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
@@ -60,4 +61,13 @@ public record SavePracticeDraftRequestDTO(
                         + " definition")
         @Size(max = UsePracticeVersionsRequestDTO.MAX_TARGETS)
         @Nullable
-        List<@NotNull @Valid SharedWorkflowTargetDTO> shared) {}
+        List<@NotNull @Valid SharedWorkflowTargetDTO> shared,
+
+        @Nullable @Valid WorkflowBaseDTO workflowBase) {
+    public record WorkflowBaseDTO(
+            @Nullable @Pattern(regexp = PracticeTargetDTO.ID)
+            String expectedVersion,
+
+            @NotNull @PositiveOrZero Long draftRevision,
+            @NotNull @Size(max = 512) Map<String, @NotNull @Pattern(regexp = PracticeTargetDTO.ID) String> practices) {}
+}

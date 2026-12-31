@@ -66,7 +66,7 @@ Then the action exists exactly when the change commits.
 
 | Field | Rule |
 | --- | --- |
-| `kind` | The `ActionKind`. Each kind has exactly one adapter. |
+| `kind` | The `ActionKind`: the constant that the adapter of the effect declares. Each kind has exactly one adapter. |
 | `workspaceId` | The workspace of the effect. It is null only for an instance-level kind, such as an email to an account. |
 | `laneKey` | Actions with the same key never run at the same time, and run in id order. Use one key for every write to one target, and enqueue them under the target's lock when their order matters. |
 | `idempotencyKey` | The natural key of the effect. A second enqueue with the same key returns the first action and changes nothing. |
@@ -290,7 +290,7 @@ Only `Absent` clears the fence of an earlier attempt.
 | `NotWritten` | The provider refused the one write of this attempt, such as with a rate limit, or the write never left. | `ADMITTED` after the wait. The attempt does not count. | The check stays pending. |
 | `Defer` | Not now: a pace, a workspace that is not active, or a write that can still arrive. Also when a first call went out and a later one was refused. | `ADMITTED` after the wait, or `EXECUTING` if the fence is set. The attempt does not count. An at-most-once kind with its fence set ends `UNCERTAIN`. | The check stays pending. It waits for the lease to end. |
 | `Reread` | The effect may exist, and the provider can be read back. | Still `EXECUTING`, with its fence. The lease ends after the wait, and the next attempt reads back first. At the last attempt, `UNCERTAIN`. | At the last attempt, the check is due now. Otherwise it waits for the lease to end. |
-| `Absent` | A complete read found no match. | A kind with `ActionKind.absenceProvable` can wait without the fence. A Slack reply permits one more post of an eligible answer or ends `UNCERTAIN`. Other kinds treat this as `Reread`. | The check stays pending. |
+| `Absent` | A complete read found no match. | A kind whose `absence()` is `PROVES_NO_WRITE` can wait without the fence. A kind whose `absence()` is `EFFECT_CAN_BE_DELETED`, such as a Slack reply, permits one more post of an eligible answer or ends `UNCERTAIN`. Other kinds treat this as `Reread`. | The check stays pending. |
 | `Uncertain` | The effect may exist. | `UNCERTAIN`. Nothing sends it again. | The check is due now. |
 | `Failed` | The provider refused it, or nobody can receive it. | `FAILED`. | The check is due now. |
 | `Cancelled` | Nothing should be written. | `CANCELLED`. | The check is due now. |
@@ -736,12 +736,77 @@ Add a migration note with the stop instruction when a change modifies either sto
 
 ## Add a kind
 
-1. Add the value to `ActionKind`. Set `atMostOnce` and `instanceLevel`. If the kind removes something at the provider, add it to `ActionKind.wanted()`.
-2. Add the value to `ck_agent_action_kind` in your branch's changelog. If the kind is at most once, add it to `guard_agent_action`. If it is instance-level, add it to `ck_agent_action_workspace`.
-3. Write the adapter in the module that owns the effect.
+A kind is a value, not a member of a closed list. The server knows the kinds that its adapters carry out at start.
+For an action that a session proposes in a tool, do not write an adapter: [declare the action](#declare-an-action-of-a-tool).
+
+1. Declare the kind as a constant in the class that owns the effect.
+   Use `ActionKind.readBack` for a provider that can find an earlier write, and `ActionKind.atMostOnce` for one that cannot.
+   The name is the string that each row stores. Never change it after a release.
+2. Add what the kind needs with the modifiers of `ActionKind`: `forInstance()`, `absenceProvesNoWrite()`, `effectCanBeDeleted()`, `wantedAgain()`, `removalRepeats()` and `withOperation()`.
+3. If the kind is at most once, add it to `guard_agent_action` in your branch's changelog. If it is instance-level, add it to `ck_agent_action_workspace`.
+   `ck_agent_action_kind` checks only the form of a name, so it needs no change.
+4. Write the adapter in the module that owns the effect.
    If the kind's restore treatment is `CHECK`, declare `check` in the adapter itself. `RestoreCheckCoverageArchTest` fails on an adapter that inherits it.
-4. Keep the domain lifecycle, such as a feedback's state, on the domain row. The outbox owns only the delivery of the effect. Move the domain row in `ended`.
-5. Delete the delivery code that the kind replaces, in the same pull request.
+5. Keep the domain lifecycle, such as a feedback's state, on the domain row. The outbox owns only the delivery of the effect. Move the domain row in `ended`.
+6. Delete the delivery code that the kind replaces, in the same pull request.
+
+The server does not start if two adapters carry out one kind.
+A row whose name no adapter carries out stays as it is and holds its lane: it is neither claimed nor ended.
+
+## Declare an action of a tool
+
+An integration declares what Hephaestus can do in its tool. No session, workflow or page names a tool or lists its actions.
+A session gets the actions that the tool, the account and the workspace's setting allow on one item now.
+
+Each tool has one `ToolActions` bean in its own package under `delivery/provider`. It returns one `ActionDeclaration` for each action.
+
+| Part | What it states |
+| --- | --- |
+| `name` | The stable name. Each row stores it, so never change it after a release. |
+| `nativeName`, `words` | What the tool calls the action, and what the action does, for a session and for the settings page. |
+| `on` | The kinds of work or place, the native part, and whether the target must be Hephaestus's own. |
+| `as` | The account that acts: the app, or the person with their own access. |
+| `asked` | `BySession` with the default of the workspace's setting and the `ActionPerformer`, or `ByServer` for an action that only a server rule starts. |
+| `inputs` | The named inputs. An `OWN` input takes the key of an earlier action of Hephaestus on the same item. |
+| `needs` | The permissions or scopes that the tool requires. |
+| `change` | The names of the actions that edit, remove or undo this one. |
+| `proof` | How Hephaestus finds out that the action happened: `Marker`, `NativeId`, `State` or `None`. |
+| `landsWithin` | The time after the last try after which the tool accepts the call no more. Declare `null` if the tool documents no such time. The timeout of our own call is no such time. |
+| `answeredBy` | The events of the tool that answer the action. |
+| `outcome` | How the result looks in the tool. |
+
+`DeclaredActionCatalog` checks the declarations at start. For example, the server does not start if a tool declares one name twice.
+The catalog gives each action of a performer one outbox kind with the declared name.
+A proof of `None` gives an at-most-once kind. Each other proof gives a kind that reads back.
+A proof of `State` that a complete read can refute also lets an absent effect wait without the fence.
+
+`DeclaredActions` is the one entry for a caller:
+
+- `offered` returns the actions of a tool for one item and one account. It asks the workspace's setting and the performer.
+- `propose` saves the intent as an outbox action and a `tool_action` row under the caller's key. A second proposal with the same key returns the first. It refuses a `TEXT` input that breaks `FeedbackTextPolicy`, so no proposer can miss that check. A link must be in a quote that the proposer gives.
+- `find` and `on` read the outcome: `PENDING`, `CONFIRMED`, `FAILED`, `UNCERTAIN`, `NOT_ATTEMPTED`, `REMOVED` or `UNDONE`.
+- `takeBack` removes or undoes an own action for the server, also when the workspace's setting is off.
+- `forget` deletes the rows of the given keys.
+
+The generic `DeclaredActionAdapter` carries out each proposed action. Before the one write, it asks the setting and the performer again.
+It also holds the connection of the target until the start of the write commits.
+Before these locks, it asks each `ActionGate` bean whether the action is still wanted. The owner of the sessions can lock the work there.
+If the setting, the performer, the gate or the connection refuses, the action ends `NOT_ATTEMPTED` and nothing leaves.
+After a write that may have arrived, it calls `find` of the performer.
+It writes again only for a `State` proof, when a complete read shows that the state was not reached.
+When the action ends, each `ActionReceipts` bean gets one receipt in the transaction of the end.
+
+A workspace switches an action on or off in `workspace_action_setting`. Without a row, the default of the declaration applies.
+A `tool_action` row holds no text of a session and names no person: it holds the key, the names, the item, the outcome, the reason and the native id.
+Thus an item key is an id of the tool, never a name or a path. For a repository it is the native id of the repository and the number of the work, such as `77#42`.
+A name that a later release does not declare stays readable by its key, and `forget` and the workspace purge delete it.
+
+`propose` refuses a connection that is not active in the workspace of the target.
+Only the performer knows its tool, so `allowed` checks that the connection is one of that tool and that the workspace follows the work.
+For a repository, `RepositoryActions` does both. It also posts the text of a session as untrusted text, with the AI disclosure.
+
+To add an action, add one declaration to the bean of its tool and write its performer. Nothing else changes.
+`DeclaredActionJourneyIntegrationTest` proves it with a test integration whose action no other code knows.
 
 ## Test it
 

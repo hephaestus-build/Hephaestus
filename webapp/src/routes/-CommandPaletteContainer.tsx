@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { type RegisteredRouter, linkOptions, useNavigate } from "@tanstack/react-router";
 
 import {
+	listMyReviewsOptions,
 	getOwnPracticeStandingsOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
+import { useDetailDestination } from "@/components/patterns/details/DetailBoundary";
 import { CommandPalette } from "@/components/patterns/navigation/command-palette/CommandPalette";
 import {
 	type DataPage,
@@ -18,9 +20,13 @@ import { practiceFormLevel } from "@/components/practice-vocabulary/practice-set
 import { useCommands } from "@/hooks/use-commands";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/sentence";
 import { useCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
 import type { Command } from "@/lib/commands/command-list";
 import { recordRecentPage, useRecentPageIds } from "@/lib/commands/recent-pages";
+import { formatDateTime } from "@/lib/dates";
+import { isAvailableReference } from "@/lib/item-reference";
 import { isPlainKeyShortcut } from "@/lib/keyboard-shortcuts";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
@@ -72,9 +78,19 @@ export default function CommandPaletteContainer({
 	// Read once the palette opens, through the same queries as the pages that list them, so a page
 	// already visited answers from its cache.
 	const path = { path: { workspaceSlug } };
+	const { detailLink } = useDetailDestination(workspaceSlug);
+	const showReviews =
+		open && chromeWorkspace !== undefined && role !== undefined && practicesEnabled;
+	const reviews = useQuery({
+		...listMyReviewsOptions({ ...path, query: { size: 20 } }),
+		enabled: showReviews,
+		gcTime: 0,
+		staleTime: 0,
+		retry: false,
+	});
 	const practices = useQuery({
 		...getOwnPracticeStandingsOptions(path),
-		enabled: open && chromeWorkspace !== undefined && role !== undefined && practicesEnabled,
+		enabled: showReviews,
 	});
 	const practiceSettings = useQuery({
 		...listPracticesOptions(path),
@@ -96,7 +112,31 @@ export default function CommandPaletteContainer({
 						level: practiceFormLevel(slug),
 					})),
 				});
+	const reviewLinks = new Map<string, ReturnType<typeof detailLink>>();
+	if (showReviews && reviews.isSuccess && !reviews.isFetching) {
+		for (const review of reviews.data.content) {
+			if (!isAvailableReference(review.reference)) {
+				continue;
+			}
+			const id = `review:${workspaceSlug}:${review.reviewId}`;
+			const link = linkOptions({
+				to: "/w/$workspaceSlug/reviews/$reviewId",
+				params: { workspaceSlug, reviewId: review.reviewId },
+			});
+			reviewLinks.set(id, detailLink(link));
+			named.push({
+				kind: "data-page",
+				group: "My reviews",
+				id,
+				label: `${refText(review.reference, "named")} · ${formatDateTime(review.createdAt)}`,
+				keywords: ["review", review.reviewId],
+				mark: <ItemReference to={review.reference} level="mark" interactive={false} />,
+				link,
+			});
+		}
+	}
 	const failed: DataPageGroup[] = [
+		...(reviews.isError ? (["My reviews"] as const) : []),
 		...(practices.isError ? (["Practices"] as const) : []),
 		...(practiceSettings.isError ? (["Practice settings"] as const) : []),
 	];
@@ -118,7 +158,12 @@ export default function CommandPaletteContainer({
 			recordRecentPage(accountId, entry.id);
 		}
 		if (entry.kind === "data-page") {
-			void navigate(entry.link);
+			const review = reviewLinks.get(entry.id);
+			if (review) {
+				void navigate<RegisteredRouter, string, string, string, string>(review);
+			} else {
+				void navigate(entry.link);
+			}
 		} else {
 			run(entry);
 		}
@@ -130,7 +175,7 @@ export default function CommandPaletteContainer({
 			onOpenChange={onOpenChange}
 			commands={commands}
 			dataPages={named}
-			dataPagesLoading={[practices, practiceSettings].some((query) => query.isLoading)}
+			dataPagesLoading={[reviews, practices, practiceSettings].some((query) => query.isLoading)}
 			dataPagesFailed={failed}
 			searchPages={workspaceAdmin ? (query) => [memberSearchPage(workspaceSlug, query)] : undefined}
 			recent={recent}

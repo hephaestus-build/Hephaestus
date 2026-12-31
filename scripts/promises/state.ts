@@ -11,6 +11,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { Client } from "pg";
 
 import type { Person } from "./server.ts";
+import { placesInSessions } from "./session-store.ts";
 
 /** The schemas with tables of the application: `public`, and one for each tool. An extension and the operator own the others. */
 const OWN_SCHEMAS = String.raw`(SELECT oid FROM pg_namespace WHERE nspname NOT LIKE 'pg\_%' AND nspname NOT IN ('information_schema', 'partman', 'monitoring', 'diagnosis', 'lifecycle_private'))`;
@@ -62,17 +63,18 @@ export async function accountOf(person: Person): Promise<string> {
 	return String(row.id);
 }
 
-/** How many runs of an agent the server has planned in the workspace. A run is what calls the model. */
-export async function runsIn(workspace: Pick<TeamWorkspace, "id">): Promise<number> {
-	const [row] = await query("SELECT count(*) AS runs FROM agent_run WHERE workspace_id = $1", [
-		workspace.id,
-	]);
-	return Number(row?.runs);
+/** How many calls of a model for a conversation the server has allowed in the workspace. */
+export async function callsIn(workspace: Pick<TeamWorkspace, "id">): Promise<number> {
+	const [row] = await query(
+		"SELECT count(*) AS calls FROM llm_usage_event WHERE workspace_id = $1 AND source_type = 'CONVERSATION_TURN'",
+		[workspace.id],
+	);
+	return Number(row?.calls);
 }
 
 /**
- * Where the texts stand in the database, as `name: schema.table.column`, each with its number of rows. It looks at every
- * column of every table. In text it takes capital and small letters as the same, and in bytes it finds the text only as
+ * Where the texts stand in what the server stores, as `name: schema.table.column`, each with its number of rows. It looks at every
+ * column of every table, and at every row of the durable sessions. In text it takes capital and small letters as the same, and in bytes it finds the text only as
  * it is written here. A text of digits is an ID, so it does not count as a part of a longer number. It does not find a
  * text that is encrypted or compressed.
  */
@@ -101,12 +103,13 @@ export async function places(
 		)
 		.join(" UNION ALL ");
 	const found = await query(`${search} ORDER BY 1, 2, 3`, [Object.keys(texts), patterns]);
-	return new Map(
-		found.map(({ place, key, name, rows }) => [
+	return new Map([
+		...found.map(({ place, key, name, rows }): [string, number] => [
 			`${String(name)}: ${String(place)}.${String(key)}`,
 			Number(rows),
 		]),
-	);
+		...placesInSessions(texts),
+	]);
 }
 
 /** The places of the texts, without the number of rows. */
@@ -481,26 +484,6 @@ async function endReview(
 	const resultId = randomUUID();
 	const problemId = randomUUID();
 	const quote = board?.text ?? "A comment on the change";
-	const citations = JSON.stringify([
-		{
-			sourceKind: source,
-			sourcePath: board ? "context/snapshot/main.txt" : "work/change/general_comments.json",
-			path: board ? "context/snapshot/main.txt" : null,
-			anchor: board && {
-				versionId: board.version,
-				snapshotKey: "main",
-				elementId: "1:2",
-				kind: "sticky",
-				labelAtCapture: board.text,
-			},
-			side: null,
-			commit: null,
-			startLine: 1,
-			endLine: 1,
-			quote,
-			verification: { status: "VERIFIED", itemSha256: sha256(quote), quoteSha256: sha256(quote) },
-		},
-	]);
 	await query(
 		`UPDATE agent_run SET state = 'ENDED', stop_reason = 'COMPLETED', started_at = now(), ended_at = now()
 		WHERE id IN (SELECT run_id FROM review_job WHERE review_id = $1)`,
@@ -512,30 +495,49 @@ async function endReview(
 		[reviewId],
 	);
 	await query("UPDATE review_practice SET status = 'DONE' WHERE review_id = $1", [reviewId]);
-	await query(
-		`UPDATE review SET status = 'COMPLETE', completed_at = now(),
-			sealed_at = CASE WHEN audience = 'BOARD' THEN now() END
-		WHERE id = $1`,
-		[reviewId],
-	);
+	await query("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = $1", [
+		reviewId,
+	]);
 	// One statement, because a result that is not met needs its problem when the transaction ends.
 	await query(
 		`WITH found AS (
-			INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, item_version,
-				person_account_id, outcome, summary, explanation, evidence, source_kinds,
-				recorded_at)
+			INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,
+				about_account_id, about_role, outcome, summary, explanation, source_kinds, recorded_at)
 			SELECT $1::uuid, r.workspace_id, r.id, p.practice_id, p.practice_version_id, r.item_id, r.item_kind, r.item_version,
-				$3::bigint, 'NOT_MET', $4::text, $4::text,
-				jsonb_build_object('citations', $5::jsonb, 'openQuestions', '[]'::jsonb),
+				$3::bigint, CASE WHEN $3::bigint IS NOT NULL THEN 'AUTHOR' END, 'NOT_MET', $4::text, $4::text,
 				ARRAY[$7::text], now()
 			FROM review r JOIN review_practice p ON p.review_id = r.id WHERE r.id = $2
-			RETURNING id, workspace_id
+			RETURNING id, workspace_id, item_id, practice_id, revision, about_account_id, about_role
+		), subject AS (
+			INSERT INTO problem (id, workspace_id, item_id, practice_id, about_account_id, about_role, key)
+			SELECT $6::uuid, workspace_id, item_id, practice_id, about_account_id, about_role, 'no-reason' FROM found
+		), seen AS (
+			INSERT INTO sighting (result_id, problem_id, workspace_id, seen, position, severity, statement, explanation, basis)
+			SELECT id, $6::uuid, workspace_id, true, 0, 'MAJOR', $4::text, $4::text,
+				'{"type":"duty","criterionQuote":"Explain why.","event":0,"explanation":"The change has no reason."}'::jsonb
+			FROM found
 		)
-		INSERT INTO problem (id, workspace_id, result_id, key, identity, position, severity, summary, explanation, citations, basis)
-		SELECT $6::uuid, workspace_id, id, 'no-reason', 'no-reason', 0, 'MAJOR', $4::text, $4::text, $5::jsonb,
-			'{"type":"duty","criterionQuote":"Explain why.","event":0,"explanation":"The change has no reason."}'::jsonb
-		FROM found`,
-		[resultId, reviewId, person, summary, citations, problemId, source],
+		INSERT INTO evidence (id, workspace_id, result_id, problem_id, ordinal, use, item_id, revision, source, source_path,
+			path, part_type, part_native_id, part_scope, part_label, from_pos, to_pos, quote, digest, source_digest)
+		SELECT gen_random_uuid(), workspace_id, id, CASE q WHEN 1 THEN $6::uuid END, q, 'CLAIM', item_id,
+			coalesce($9::text, revision), $7::text,
+			CASE WHEN $9::text IS NULL THEN 'work/change/general_comments.json' ELSE 'context/snapshot/main.txt' END,
+			CASE WHEN $9::text IS NOT NULL THEN 'context/snapshot/main.txt' END,
+			CASE WHEN $9::text IS NOT NULL THEN 'sticky' END, CASE WHEN $9::text IS NOT NULL THEN '1:2' END,
+			CASE WHEN $9::text IS NOT NULL THEN 'main' END, CASE WHEN $9::text IS NOT NULL THEN $5::text END,
+			1, 1, $5::text, $8::text, $8::text
+		FROM found, generate_series(0, 1) q`,
+		[
+			resultId,
+			reviewId,
+			person,
+			summary,
+			quote,
+			problemId,
+			source,
+			sha256(quote),
+			board?.version ?? null,
+		],
 	);
 	await query(
 		`UPDATE review_item SET state = 'JUDGED', attempted_at = now(),
@@ -566,7 +568,7 @@ export async function finishedWorkReview(
 	await query(
 		`INSERT INTO review SELECT later.* FROM review r, jsonb_populate_record(r, jsonb_build_object('id', $1::text,
 			'audience', 'OPERATIONAL', 'status', 'QUEUED', 'requested_by_id', NULL, 'request_key', NULL,
-			'request_digest', NULL, 'completed_at', NULL, 'sealed_at', NULL)) later WHERE r.id = $2`,
+			'request_digest', NULL, 'completed_at', NULL)) later WHERE r.id = $2`,
 		[id, reviewId],
 	);
 	await query(
@@ -584,6 +586,57 @@ export async function finishedWorkReview(
 		reviewId: id,
 		...(await endReview(id, { person: null, source, summary: "The plan has no owner." })),
 	};
+}
+
+/** A completed run and the source and account links that survive expiry of its evidence object. */
+export async function storedRun(result: string, marker: string) {
+	const run = randomUUID();
+	const target = randomUUID();
+	const detail = sha256(run);
+	await query(
+		`WITH subject AS (
+			SELECT id, workspace_id, review_id, practice_version_id, practice_id, item_id,
+				about_account_id AS person_account_id, about_role
+			FROM result WHERE id = $1
+		), run AS (
+			INSERT INTO review_assignment (workspace_id, review_id, run_id, workflow_version, dependencies,
+				queued_at, ended_at, last_position)
+			SELECT workspace_id, review_id, $7, $2::jsonb, '[]', now(), now(), 1 FROM subject
+			RETURNING workspace_id, review_id, run_id
+		), target AS (
+			INSERT INTO review_target (id, workspace_id, review_id, run_id, practice_version_id, practice_id,
+				item_id, person_account_id, role, closed_at, closure_digest, closure, result_id)
+			SELECT $8, workspace_id, review_id, run_id, practice_version_id, practice_id,
+				item_id, person_account_id, about_role, now(), $3, $4::jsonb, id
+			FROM subject JOIN run USING (workspace_id, review_id)
+		), event AS (
+			INSERT INTO run_event (workspace_id, run_id, position, digest, event)
+			SELECT workspace_id, run_id, 1, $3, $9::jsonb FROM run
+		), copy AS (
+			INSERT INTO artifact (workspace_id, id, review_id, request_key, state, created_at, expires_at, erased_at)
+			SELECT workspace_id, gen_random_uuid(), review_id, $5, 'expired', now() - interval '1 day', now(), now()
+			FROM subject WHERE person_account_id IS NOT NULL RETURNING workspace_id, id, review_id
+		)
+		INSERT INTO artifact_dependency (workspace_id, artifact_id, ordinal, account_id, source_key)
+		SELECT workspace_id, copy.id, -1, person_account_id, NULL FROM copy JOIN subject USING (workspace_id, review_id)
+		UNION ALL SELECT workspace_id, id, 1, NULL, $6::text FROM copy`,
+		[
+			result,
+			JSON.stringify({ id: "1", workflow: "default", digest: sha256("default") }),
+			sha256(marker),
+			JSON.stringify({ text: marker }),
+			randomUUID(),
+			marker,
+			run,
+			target,
+			JSON.stringify({
+				kind: "progress",
+				text: marker,
+				progress: { state: "succeeded", detail: { id: detail, digest: sha256(marker) } },
+			}),
+		],
+	);
+	return { run, target, detail };
 }
 
 /** A stored call of a review. A feedback call holds the result that the developer can read. */

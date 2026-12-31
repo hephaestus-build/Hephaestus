@@ -7,6 +7,7 @@ import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaFieldAccess;
 import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportRepository;
@@ -16,26 +17,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.mentor.adapter.MentorWorkspaceCleanup;
-import de.tum.cit.aet.hephaestus.mentor.runtime.BoardAttemptLease;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorBoardAttemptRepository;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorBoardAttempts;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewIntakePass;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSealedIntake;
-import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import jakarta.persistence.Table;
 import jakarta.persistence.criteria.CriteriaDelete;
 import jakarta.persistence.criteria.CriteriaUpdate;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -67,24 +55,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
             "\\b(?:insert into|update|merge into|delete from|truncate(?: table)?) (?:only )?"
                     + "(?:\"?public\"?\\s*\\.\\s*)?\"?(?:account_export|AccountExport)\"?(?![\\w$])",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern MENTOR_DML = Pattern.compile(
-            "\\b(?:insert into|update|merge into|delete from|truncate(?: table)?) (?:only )?"
-                    + "(?:\"?public\"?\\s*\\.\\s*)?\"?mentor_"
-                    + "(?:attempt|attempt_basis|attempt_basis_edge|effect|event|message|owner|place|request|source"
-                    + "|board_owner)"
-                    + "\"?(?![\\w$])",
-            Pattern.CASE_INSENSITIVE);
     private static final Path PRODUCTION_SOURCES = Path.of("src/main/java");
-    private static final String MENTOR_EVENT_REPOSITORY =
-            "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEventRepository";
-    private static final String MENTOR_REVIEW_REPOSITORY =
-            "de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository";
-    private static final String MENTOR_BASIS_REPOSITORY =
-            "de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRepository";
-    private static final String MENTOR_BOARD_OWNER_REPOSITORY =
-            "de.tum.cit.aet.hephaestus.mentor.runtime.MentorBoardOwnerRepository";
-    private static final String MENTOR_BASIS_RECORDER =
-            "de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRecorder";
     private static final String ERASURE_REPOSITORY = "de.tum.cit.aet.hephaestus.accounts.auth.AccountErasureRepository";
 
     @Test
@@ -98,7 +69,11 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .containsExactlyInAnyOrder(
                         EXPORT_TABLE,
                         PERSONAL_GOAL_TABLE,
+                        "learning_goal",
+                        "feedback_preference",
+                        "own_note",
                         "calibration_capture",
+                        "calibration_session",
                         "calibration_file",
                         "captured_version",
                         "mentor_check_in",
@@ -109,7 +84,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .flatMap(type -> Arrays.stream(
                                 type.getAnnotationOfType(PersonDataStores.class).value())))
                 .contains(EXPORT_TABLE)
-                .doesNotContain(PERSONAL_GOAL_TABLE);
+                .doesNotContain(PERSONAL_GOAL_TABLE, "learning_goal", "feedback_preference", "own_note");
     }
 
     @Test
@@ -128,8 +103,10 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .extracting(call -> call.getName())
                 .contains("fromPrincipal", "holdForCapture", "holdWorkspace");
         Map.of(
+                        "CaseSaving",
+                        List.of("save"),
                         "SavedCasesService",
-                        List.of("save", "editNote", "editExpected", "delete"),
+                        List.of("editNote", "editExpected", "delete"),
                         "TrialComparisonsService",
                         List.of("start", "cancelTrial"))
                 .forEach((type, writes) -> writes.forEach(write -> assertThat(
@@ -198,6 +175,27 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     }
 
     @Test
+    void shouldAdmitProfileWritesUnderTheAccountLifecycleFence() {
+        var profiles = classes.get("de.tum.cit.aet.hephaestus.mentor.memory.MentorProfiles");
+        holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(profiles.getMethod("lock", long.class)));
+        assertThat(profiles.getMethod("lockOwn").getMethodCallsFromSelf())
+                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
+                        && call.getName().equals("fromPrincipal"))
+                .anyMatch(call -> call.getName().equals("lock"));
+        var writers = profiles.getMethods().stream()
+                .filter(method -> method.getModifiers().contains(JavaModifier.PUBLIC))
+                .filter(method -> method.getName().matches("(save|remove|mentorSets|mentorRemoves).*"))
+                .toList();
+        assertThat(writers).hasSize(11);
+        for (var writer : writers) {
+            String fence = writer.getName().startsWith("mentor") ? "lock" : "lockOwn";
+            assertThat(writer.getMethodCallsFromSelf())
+                    .as(writer.getFullName())
+                    .anyMatch(call -> call.getName().equals(fence));
+        }
+    }
+
+    @Test
     void shouldLeaveOnlyGoalRemovalForStoredCheckIns() {
         var repository = classes.get("de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository");
         assertThat(repository.getMethods())
@@ -232,108 +230,6 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         holdsAccountFor(
                 Removals.AccountWrite.RECORD,
                 ownPlans.getMethods().stream().filter(method -> method.getName().equals("setMilestone")));
-    }
-
-    /** The sealed review and its board's work are written under the board binding. */
-    @Test
-    void shouldKeepMentorWritesBehindTheFencedIntakes() throws IOException {
-        var writers = Set.of(
-                Path.of("src/main/java", MENTOR_EVENT_REPOSITORY.replace('.', '/') + ".java"),
-                Path.of("src/main/java", MENTOR_REVIEW_REPOSITORY.replace('.', '/') + ".java"),
-                Path.of("src/main/java", MENTOR_BASIS_REPOSITORY.replace('.', '/') + ".java"),
-                Path.of(
-                        "src/main/java",
-                        MentorBoardAttemptRepository.class.getName().replace('.', '/') + ".java"),
-                Path.of("src/main/java", MENTOR_BOARD_OWNER_REPOSITORY.replace('.', '/') + ".java"));
-        try (var files = Files.walk(PRODUCTION_SOURCES)) {
-            for (Path file :
-                    files.filter(path -> path.toString().endsWith(".java")).toList()) {
-                var dml = SourceSql.statements(Files.readString(file)).stream()
-                        .filter(sql -> MENTOR_DML.matcher(sql).find())
-                        .toList();
-                assertThat(writers.contains(file) || dml.isEmpty())
-                        .as("Direct mentor DML in %s", file)
-                        .isTrue();
-            }
-        }
-        assertThat(classes.stream()
-                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                        .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_EVENT_REPOSITORY))
-                        .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorReviewSealedIntake.class))
-                        .map(call -> call.getDescription()))
-                .as("Write a sealed review's event through MentorReviewSealedIntake")
-                .isEmpty();
-        assertThat(classes.stream()
-                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                        .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_REVIEW_REPOSITORY))
-                        // The sealed board review read locks and writes nothing.
-                        .filter(call -> !call.getName().equals("sealedOfBoard"))
-                        .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorReviewIntakePass.class))
-                        .map(call -> call.getDescription()))
-                .as("Open a sealed review's request through MentorReviewIntakePass")
-                .isEmpty();
-        assertThat(classes.stream()
-                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                        .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_BASIS_REPOSITORY))
-                        .filter(call -> !call.getOriginOwner().isAssignableTo(MENTOR_BASIS_RECORDER))
-                        .map(call -> call.getDescription()))
-                .as("Record what an attempt read through the basis recorder")
-                .isEmpty();
-        assertThat(classes.stream()
-                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                        .filter(call -> call.getTargetOwner().isAssignableTo(MentorBoardAttemptRepository.class))
-                        .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorBoardAttempts.class))
-                        // The workspace purge calls the declared definer function for all its boards.
-                        .filter(call -> !(call.getOriginOwner().isEquivalentTo(MentorWorkspaceCleanup.class)
-                                && call.getTarget().getName().equals("eraseWorkspace")))
-                        .map(call -> call.getDescription()))
-                .as("Lease a board's attempts through MentorBoardAttempts")
-                .isEmpty();
-        assertThat(classes.stream()
-                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
-                        .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_BOARD_OWNER_REPOSITORY))
-                        .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorBoardAttempts.class)
-                                && !call.getOriginOwner().isEquivalentTo(MentorReviewIntakePass.class))
-                        .map(call -> call.getDescription()))
-                .as("Write and lock a board's ordering row through the board's intake and attempts")
-                .isEmpty();
-        boardBound(classes.get(MentorReviewIntakePass.class).getMethod("admit", ReviewScope.Board.class, int.class));
-        var boardAttempts = classes.get(MentorBoardAttempts.class);
-        boardBound(boardAttempts.getMethod("held", ReviewScope.Board.class));
-        boardBound(boardAttempts.getMethod("renew", BoardAttemptLease.class, Duration.class));
-        for (var method : List.of(
-                boardAttempts.getMethod("claim", ReviewScope.Board.class, WorkClass.class, int.class, Duration.class),
-                boardAttempts.getMethod("control", ReviewScope.Board.class, MentorRequest.Kind.class, int.class))) {
-            assertThat(method.getMethodCallsFromSelf())
-                    .as(method.getFullName())
-                    .anyMatch(call -> call.getTargetOwner().isEquivalentTo(MentorBoardAttempts.class)
-                            && call.getName().equals("held"));
-        }
-        // A board's prepare, commit and read bind the board under its workspace.
-        var enter = boardAttempts.getMethod("enter", ReviewScope.Board.class);
-        boardBound(enter);
-        for (var method : List.of(
-                boardAttempts.getMethod("prepare", BoardAttemptLease.class),
-                boardAttempts.getMethod("commit", BoardAttemptLease.class, Outcome.class),
-                // The read hold's body, which holdForRead and currentReview share.
-                boardAttempts.getMethod("hold", BoardAttemptLease.class, Collection.class))) {
-            assertThat(method.getMethodCallsFromSelf())
-                    .as(method.getFullName())
-                    .anyMatch(call -> call.getTargetOwner().isEquivalentTo(MentorBoardAttempts.class)
-                            && call.getName().equals("enter"));
-        }
-    }
-
-    /** A board's transaction holds its workspace before it binds the board, and it never binds an account. */
-    private static void boardBound(JavaMethod method) {
-        assertThat(method.getMethodCallsFromSelf())
-                .as(method.getFullName())
-                .anyMatch(call -> call.getTargetOwner().isAssignableTo(WorkspaceLocks.class)
-                        && call.getName().matches("holdActive|tryHold"))
-                .anyMatch(call -> call.getTargetOwner().isAssignableTo(OwnerScope.class)
-                        && call.getName().equals("ofBoardJob"))
-                .noneMatch(call -> call.getTargetOwner().isAssignableTo(OwnerScope.class)
-                        && call.getName().equals("ofJob"));
     }
 
     /** The methods hold the account, and {@code kind} is the only kind of write that they name. */
@@ -415,6 +311,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 case "saveAndFlush" -> create;
                 case "lockByIdAndAccountId" -> finish;
                 case "save" -> finish || fail;
+                case "lockSourceChange", "expireReadyForOwner" ->
+                    origin.equals(writer.getMethod("changed", long.class));
                 // Retention only expires existing rows and clears their payloads.
                 case "expireReadyBefore" -> true;
                 default -> NON_WRITING_REPOSITORY_METHODS.contains(operation);
@@ -445,16 +343,25 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     }
 
     @Test
-    void shouldReserveDirectExportDmlForErasure() throws IOException {
+    void shouldReserveDirectExportDmlForErasureAndSourceExpiry() throws IOException {
         var erasure = classes.get(ERASURE_REPOSITORY).getMethod("deleteExports", Long.class);
         assertThat(exportDml(SourceSql.annotationSql(erasure, false)))
                 .as("Account erasure may delete exports after locking their account")
                 .containsExactly(
                         "WITH locked AS MATERIALIZED ( SELECT id FROM account_export WHERE account_id = :accountId"
                                 + " ORDER BY id FOR UPDATE ) DELETE FROM account_export WHERE id IN (SELECT id FROM locked)");
+        var expiry = classes.get(AccountExportRepository.class).getMethod("expireReadyForOwner", long.class);
+        assertThat(SourceSql.annotationQueries(expiry, true))
+                .as("A source change may only expire the owner's ready exports and clear their payload")
+                .singleElement()
+                .asString()
+                .isEqualToNormalizingWhitespace(
+                        "WITH locked AS MATERIALIZED ( SELECT id FROM account_export WHERE account_id = :accountId"
+                                + " AND status = 'READY' ORDER BY id FOR UPDATE ) UPDATE account_export SET status = 'EXPIRED',"
+                                + " payload = NULL WHERE id IN (SELECT id FROM locked)");
         assertThat(exportQueryViolations(classes.stream()
                         .flatMap(type -> type.getMethods().stream())
-                        .filter(method -> !method.equals(erasure))))
+                        .filter(method -> !method.equals(erasure) && !method.equals(expiry))))
                 .as("Use AccountExportWriter for modifying queries on exports")
                 .isEmpty();
 

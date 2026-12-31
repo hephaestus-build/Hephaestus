@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ItemEventDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRuntimeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -45,9 +44,6 @@ public record ReviewTraceContentDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String model,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "The attempts to run the review") @Nullable
-        ReviewRuntimeDTO runtime,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewCostDTO cost,
 

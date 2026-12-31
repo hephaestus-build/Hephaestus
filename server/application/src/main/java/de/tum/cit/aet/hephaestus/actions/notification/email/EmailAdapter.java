@@ -52,7 +52,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The SMTP boundary, and the only adapter of {@link ActionKind#EMAIL}. Email has no readback, so each message is sent
+ * The SMTP boundary, and the only adapter of {@link #KIND}. Email has no readback, so each message is sent
  * at most once: a send whose outcome the relay left unclear ends {@link EmailDeliveryResult.Outcome#UNCONFIRMED} and
  * is never sent again. Its Message-ID derives from the action's idempotency key, so a recipient's client can tell one
  * message from another. Delivery policy lives in ADR 0044.
@@ -61,6 +61,12 @@ import tools.jackson.databind.ObjectMapper;
 @OutboundEgressGateway
 @ConditionalOnServerRole
 public class EmailAdapter implements ActionAdapter {
+    /**
+     * One email through the SMTP relay. Email has no readback, so it is sent at most once. It may belong to no
+     * workspace.
+     */
+    public static final ActionKind KIND =
+            ActionKind.atMostOnce("EMAIL", "email").forInstance();
 
     private static final Logger log = LoggerFactory.getLogger(EmailAdapter.class);
 
@@ -151,7 +157,7 @@ public class EmailAdapter implements ActionAdapter {
 
     @Override
     public ActionKind kind() {
-        return ActionKind.EMAIL;
+        return KIND;
     }
 
     /** The write passes its own check, which also knows the address of the composed email ({@link #stillFor}). */

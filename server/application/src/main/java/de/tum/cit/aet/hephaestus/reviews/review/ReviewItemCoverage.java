@@ -83,11 +83,6 @@ class ReviewItemCoverage {
         }
     }
 
-    /** Whether the review scope covers the repository, for a scan of it. */
-    boolean admitsRepository(ReviewWorkspace workspace, long itemId) {
-        return scopes.admitsRepositoryItem(workspace, itemId);
-    }
-
     /**
      * What {@link #of} reads, but every linked holder of a role counts, whatever they chose about AI. An answer to
      * somebody else must not change with that choice (ADR 0125 decision 1).

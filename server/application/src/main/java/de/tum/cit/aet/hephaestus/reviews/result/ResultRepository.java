@@ -4,8 +4,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
-import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -14,7 +12,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -48,7 +45,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           AND ((q.kind='ITEM' AND q.origin='REQUEST' AND q.requested_by_id=:account AND\s""" + BoardAudience.REVIEW_Q + """
             )
             OR EXISTS (SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id
-              AND r.item_id=:itemId AND r.person_account_id=:account AND\s""" + BoardAudience.RESULT + """
+              AND r.item_id=:itemId AND r.about_account_id=:account AND\s""" + BoardAudience.RESULT + """
             ))
         ORDER BY q.created_at DESC,q.id DESC LIMIT 1
         """, nativeQuery = true)
@@ -56,22 +53,13 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     @Query(value = """
         SELECT r.* FROM result r
-        WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.person_account_id=:account
+        WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.about_account_id=:account
         AND r.practice_id=ANY(CAST(:enabled AS bigint[]))
         AND r.review_id=:reviewId
         AND\s""" + BoardAudience.RESULT + """
         ORDER BY r.recorded_at,r.id
         """, nativeQuery = true)
     List<Result> ownItemAnswers(long workspaceId, UUID reviewId, long itemId, long account, Long[] enabled);
-
-    /** All of the reader's results of the latest completed item review per item, in one batch. */
-    @Query(value = """
-        SELECT ranked.id FROM (
-          SELECT r.id, dense_rank() OVER (PARTITION BY r.item_id ORDER BY v.ordered_at DESC, v.id DESC) AS position
-          FROM result r JOIN review v ON (v.workspace_id,v.id,v.item_id)=(r.workspace_id,r.review_id,r.item_id)
-          WHERE r.workspace_id=:workspaceId AND r.item_id IN (:items) AND r.person_account_id=:reader
-            AND v.kind='ITEM' AND v.status='COMPLETE' AND\s""" + BoardAudience.RESULT + ") ranked WHERE ranked.position=1", nativeQuery = true)
-    List<UUID> latestOwnActivityResults(long workspaceId, long reader, Collection<Long> items);
 
     /** Select a whole operational review, including any result whose subject is absent or different. */
     @Query(value = """
@@ -80,7 +68,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           WHERE v.workspace_id=:workspaceId AND v.item_id IN (:items)
             AND v.kind='ITEM' AND v.status='COMPLETE' AND v.audience='OPERATIONAL'
             AND EXISTS (SELECT 1 FROM result subject WHERE subject.workspace_id=:workspaceId
-              AND subject.review_id=v.id AND subject.item_id=v.item_id AND subject.person_account_id<>:reader)
+              AND subject.review_id=v.id AND subject.item_id=v.item_id AND subject.about_account_id<>:reader)
           ORDER BY v.item_id, v.ordered_at DESC, v.id DESC
         )
         SELECT r.* FROM result r JOIN latest v ON v.id=r.review_id AND v.item_id=r.item_id
@@ -89,7 +77,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     /** Whether the developer has a result in (after, through] that today's readers show. */
     @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=:workspaceId AND r.person_account_id=:developerId
+        SELECT EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=:workspaceId AND r.about_account_id=:developerId
           AND r.recorded_at>:after AND r.recorded_at<=:through AND\s""" + BoardAudience.RESULT + ")", nativeQuery = true)
     boolean existsShownOfDeveloperBetween(
             @Param("workspaceId") long workspaceId,
@@ -99,7 +87,10 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     // Partly delivered feedback counts: the developer saw the copy that appeared, as their own pages show it.
     @Query(value = """
-        SELECT DISTINCT ON (b.result_id) b.result_id AS resultId,f.body FROM text_source b JOIN feedback f
+        SELECT DISTINCT ON (b.result_id) b.result_id AS resultId,f.body,
+          (SELECT string_agg(DISTINCT s.result_id::text, ',') FROM text_source s
+             WHERE s.workspace_id=f.workspace_id AND s.feedback_id=f.id) AS basis
+        FROM text_source b JOIN feedback f
           ON f.id=b.feedback_id AND f.workspace_id=b.workspace_id
         WHERE b.workspace_id=:workspaceId AND b.result_id IN (:ids)
           AND (f.state='DELIVERED' OR (f.state IN ('FAILED','UNCONFIRMED') AND f.delivered_at IS NOT NULL))
@@ -113,20 +104,10 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         UUID getResultId();
 
         String getBody();
-    }
 
-    /**
-     * Results recorded before {@code cutoff} that no feedback cites and no running review reads, directly or through a
-     * problem that a running scan compares. A completed review's references go with the result.
-     */
-    @Query(value = """
-        SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.recorded_at<=:cutoff
-        AND NOT EXISTS(SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
-        AND NOT EXISTS(SELECT 1 FROM review_item i JOIN review v ON v.id=i.review_id AND v.workspace_id=i.workspace_id WHERE i.workspace_id=r.workspace_id AND i.review_id=r.review_id AND i.practice_id=r.practice_id AND i.item_id=r.item_id AND v.completed_at IS NULL)
-        AND NOT EXISTS(SELECT 1 FROM review_item member JOIN review scan ON scan.id=member.review_id AND scan.workspace_id=member.workspace_id CROSS JOIN LATERAL jsonb_array_elements(COALESCE(member.detail->'problemComparison','[]'::jsonb)) comparison JOIN problem prior ON (prior.id=(comparison->>'problemId')::uuid OR prior.id=(comparison->>'previousProblemId')::uuid) AND prior.workspace_id=member.workspace_id WHERE prior.result_id=r.id AND prior.workspace_id=r.workspace_id AND scan.kind='SCAN' AND scan.completed_at IS NULL)
-        ORDER BY r.id::text LIMIT :limit
-        """, nativeQuery = true)
-    List<UUID> expiredUnreferencedIds(long workspaceId, Instant cutoff, int limit);
+        /** The ids of all results that the feedback was written from, separated by commas. */
+        String getBasis();
+    }
 
     /** The results about these items, without those of migrated history. */
     @Query(
@@ -146,20 +127,63 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             nativeQuery = true)
     Set<UUID> findIdsWithWords(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
-    /** The ones among {@code ids} that ended. */
-    @Query("SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.id IN :ids AND r.endedAt IS NOT NULL")
-    List<UUID> findEndedIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
-
-    @Modifying
+    /**
+     * Results recorded before {@code cutoff} that no feedback cites and no running review reads.
+     */
     @Query(value = """
-        DELETE FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[])) AND NOT EXISTS(
-        SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
+        SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.recorded_at<=:cutoff
+        AND NOT EXISTS(SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
+        AND NOT EXISTS(SELECT 1 FROM review_item i JOIN review v ON v.id=i.review_id AND v.workspace_id=i.workspace_id WHERE i.workspace_id=r.workspace_id AND i.review_id=r.review_id AND i.practice_id=r.practice_id AND i.item_id=r.item_id AND v.completed_at IS NULL)
+        ORDER BY r.id::text LIMIT :limit
         """, nativeQuery = true)
-    int deleteWithoutFeedbackBasis(long workspaceId, UUID[] ids);
+    List<UUID> expiredUnreferencedIds(long workspaceId, Instant cutoff, int limit);
+
+    /** What the facts of a result leave out and a standing needs. */
+    interface StandingDetail {
+        UUID getId();
+
+        @Nullable
+        String getWorkflowKey();
+
+        boolean getMarkedIncorrect();
+
+        @Nullable
+        Instant getReplacedAt();
+
+        @Nullable
+        String getSeverity();
+    }
+
+    // Each read of results names its audience. The rows that reach this read passed the same fragment before.
+    @Query(
+            value = "SELECT r.id AS id, r.workflow_key AS \"workflowKey\", " + MARKED_INCORRECT
+                    + " AS \"markedIncorrect\", r.replaced_at AS \"replacedAt\", " + SEVERITY
+                    + " AS severity FROM result r"
+                    + " WHERE r.workspace_id = :workspaceId AND r.id = ANY(CAST(:ids AS uuid[])) AND "
+                    + BoardAudience.RESULT,
+            nativeQuery = true)
+    List<StandingDetail> findStandingDetails(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    /** The ones among {@code ids} that a newer result replaced. */
+    @Query(
+            value =
+                    "SELECT r.id FROM result r WHERE r.workspace_id = :workspaceId AND r.id = ANY(CAST(:ids AS uuid[])) AND "
+                            + REPLACED,
+            nativeQuery = true)
+    List<UUID> findReplacedIds(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    /** The ones among {@code ids} that a result recorded by {@code at} replaced. */
+    @Query(
+            value =
+                    "SELECT r.id FROM result r WHERE r.workspace_id = :workspaceId AND r.id = ANY(CAST(:ids AS uuid[])) AND "
+                            + REPLACED_BY_THEN,
+            nativeQuery = true)
+    List<UUID> findReplacedIdsAt(
+            @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("at") Instant at);
 
     /** The developer's newest result that today's routes show. */
     @Query(value = """
-        SELECT r.* FROM result r WHERE r.workspace_id=:workspaceId AND r.person_account_id=:developerId AND\s""" + BoardAudience.RESULT + """
+        SELECT r.* FROM result r WHERE r.workspace_id=:workspaceId AND r.about_account_id=:developerId AND\s""" + BoardAudience.RESULT + """
         ORDER BY r.recorded_at DESC, r.id DESC LIMIT 1
         """, nativeQuery = true)
     Optional<Result> findLatestShownOfDeveloper(
@@ -186,9 +210,9 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     /** Whom the review's Not met results are about. A result can name nobody. */
     @Query(value = """
-        SELECT r.person_account_id FROM result r
+        SELECT r.about_account_id FROM result r
         WHERE r.workspace_id = :workspaceId AND r.review_id = :reviewId AND r.outcome = 'NOT_MET'
-          AND r.person_account_id IS NOT NULL
+          AND r.about_account_id IS NOT NULL
         """, nativeQuery = true)
     List<Long> findPeopleOfNotMet(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
@@ -199,14 +223,47 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         """, nativeQuery = true)
     List<Result> findOfItemForStaff(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
-    List<Result> findByWorkspaceIdAndItemIdAndEndedAtIsNull(long workspaceId, long itemId);
+    /**
+     * What holds now for one item, practice and subject: the newest result of each workflow. A result that is marked
+     * incorrect or of migrated history says nothing about now.
+     */
+    @Query(
+            value = """
+        SELECT r.* FROM result r
+        WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.practice_id=:practiceId
+          AND r.about_account_id IS NOT DISTINCT FROM :aboutAccountId
+          AND r.about_role IS NOT DISTINCT FROM CAST(:aboutRole AS varchar)
+          AND r.evidence_version <>\s""" + EvidenceVersion.MIGRATED + " AND NOT " + MARKED_INCORRECT + " AND NOT " + REPLACED
+                    + " ORDER BY r.recorded_at DESC, r.id",
+            nativeQuery = true)
+    List<Result> findHolding(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("practiceId") long practiceId,
+            @Param("aboutAccountId") @Nullable Long aboutAccountId,
+            @Param("aboutRole") @Nullable String aboutRole);
 
-    /** The current results without a person of {@code itemIds}: none of a board review. */
+    /** The ones among {@code ids} that carry an active Incorrect mark. */
+    @Query(
+            value =
+                    "SELECT r.id FROM result r WHERE r.workspace_id = :workspaceId AND r.id = ANY(CAST(:ids AS uuid[])) AND "
+                            + MARKED_INCORRECT,
+            nativeQuery = true)
+    List<UUID> findMarkedIncorrectIds(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    /** The results of the item that no newer result replaced. */
+    @Query(
+            value = "SELECT r.* FROM result r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND NOT "
+                    + REPLACED,
+            nativeQuery = true)
+    List<Result> findNewestOfItem(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+
+    /** The newest results about the work itself of {@code itemIds}: none of a board review. */
     @Query(value = """
         SELECT r.* FROM result r
-        WHERE r.workspace_id=:workspaceId AND r.item_id IN (:itemIds) AND r.ended_at IS NULL
-          AND r.person_account_id IS NULL AND\s""" + BoardAudience.RESULT, nativeQuery = true)
-    List<Result> findCurrentWithoutPerson(
+        WHERE r.workspace_id=:workspaceId AND r.item_id IN (:itemIds) AND NOT\s""" + REPLACED + """
+          AND r.about_account_id IS NULL AND\s""" + BoardAudience.RESULT, nativeQuery = true)
+    List<Result> findNewestAboutWork(
             @Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
 
     List<Result> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
@@ -224,7 +281,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     List<Result> findBasisOfFeedback(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
     /**
-     * The later results that can close feedback on these practices: live, not migrated
+     * The later results that can close feedback on these practices: not replaced by a newer one, not migrated
      * history, and from a review that the work itself occasioned. {@code OpportunityBundler.opportunities} drops every other result, and checking one
      * reads the work behind it, so the query leaves them out.
      */
@@ -232,9 +289,10 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     @Query(
             value = """
         SELECT r.* FROM result r JOIN review v ON v.workspace_id = r.workspace_id AND v.id = r.review_id
-        WHERE r.workspace_id = :workspaceId AND r.person_account_id = ANY(:developerIds)
+        WHERE r.workspace_id = :workspaceId AND r.about_account_id = ANY(:developerIds)
            AND r.practice_id = ANY(:practiceIds) AND r.recorded_at > :from AND r.recorded_at < :to
-           AND r.ended_at IS NULL AND v.origin NOT IN ('REQUEST','BACKFILL') AND\s""" + BoardAudience.REVIEW_V + """
+           AND NOT\s""" + REPLACED + """
+           AND v.origin NOT IN ('REQUEST','BACKFILL') AND\s""" + BoardAudience.REVIEW_V + """
            AND r.evidence_version <>""" + " " + EvidenceVersion.MIGRATED
                     + " ORDER BY r.recorded_at, r.id",
             nativeQuery = true)
@@ -250,7 +308,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         SELECT r.* FROM result r
           JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
         WHERE r.workspace_id = :workspaceId AND r.item_id = :itemId AND r.review_id = :reviewId
-          AND r.person_account_id IS NULL AND v.audience = 'BOARD' AND v.feedback_producer = 'BOARD' AND v.kind = 'ITEM'
+          AND r.about_account_id IS NULL AND v.audience = 'BOARD' AND v.feedback_producer = 'BOARD' AND v.kind = 'ITEM'
         ORDER BY r.recorded_at, r.id
         """, nativeQuery = true)
     List<Result> findOfBoardReview(
@@ -259,51 +317,95 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     String MARKED_INCORRECT = "EXISTS (SELECT 1 FROM result_mark m WHERE m.workspace_id = r.workspace_id"
             + " AND m.result_id = r.id AND m.kind = 'INCORRECT' AND m.removed_at IS NULL)";
 
+    /** The rank of the worst problem that result {@code r} saw, from 0 for critical; null when it saw none. */
+    String SEVERITY_RANK = "(SELECT min(CASE worst.severity WHEN 'CRITICAL' THEN 0 WHEN 'MAJOR' THEN 1"
+            + " WHEN 'MINOR' THEN 2 WHEN 'TRIVIAL' THEN 3 END) FROM sighting worst"
+            + " WHERE worst.workspace_id = r.workspace_id AND worst.result_id = r.id AND worst.seen)";
+
+    /** The severity of result {@code r}: that of the worst problem that it saw. Nothing stores it. */
+    String SEVERITY = "(CASE " + SEVERITY_RANK
+            + " WHEN 0 THEN 'CRITICAL' WHEN 1 THEN 'MAJOR' WHEN 2 THEN 'MINOR' WHEN 3 THEN 'TRIVIAL' END)";
+
+    /** The results {@code n} that replace result {@code r}: the rule of {@link #REPLACED}, for each of its reads. */
+    String REPLACERS = " FROM result n"
+            + " JOIN review nv ON nv.id = n.review_id AND nv.workspace_id = n.workspace_id"
+            + " JOIN review ov ON ov.id = r.review_id AND ov.workspace_id = r.workspace_id"
+            + " WHERE n.workspace_id = r.workspace_id AND n.item_id = r.item_id AND n.practice_id = r.practice_id"
+            + " AND n.about_account_id IS NOT DISTINCT FROM r.about_account_id"
+            + " AND n.about_role IS NOT DISTINCT FROM r.about_role"
+            + " AND (n.workflow_key IS NOT DISTINCT FROM r.workflow_key OR n.workflow_key IS NULL"
+            + " OR r.workflow_key IS NULL)"
+            + " AND n.id <> r.id"
+            + " AND NOT EXISTS (SELECT 1 FROM result_mark nm WHERE nm.workspace_id = n.workspace_id"
+            + " AND nm.result_id = n.id AND nm.kind = 'INCORRECT' AND nm.removed_at IS NULL)"
+            + " AND (nv.ordered_at, n.recorded_at, nv.id::text, n.id::text)"
+            + " > (ov.ordered_at, r.recorded_at, ov.id::text, r.id::text)";
+
     /**
-     * The latest review of the board whose feedback the mentor writes and that sealed before {@code reviewId}. A review
-     * without such feedback in between is skipped.
+     * Result {@code r} no longer says what holds, because a newer result of its item, practice and subject does: one of
+     * the same workflow, or any when one of the two names no workflow, as each result of a release before the runs.
+     * The order is that of {@code ReviewOrder}, and then of the ids: one review can hold two results about one person
+     * after an account claim. A result that is marked incorrect replaces nothing, so removing a mark
+     * changes every read at once. When the newer result is deleted, {@link #keepReplaced} stores that it replaced this
+     * one, so an old statement does not come back.
      */
+    String REPLACED = "(r.replaced_at IS NOT NULL OR EXISTS (SELECT 1" + REPLACERS + "))";
+
+    /** As {@link #REPLACED}, by a result that was recorded by {@code :at}: what was true at that time. */
+    String REPLACED_BY_THEN =
+            "(COALESCE(r.replaced_at <= :at, false) OR EXISTS (SELECT 1" + REPLACERS + " AND n.recorded_at <= :at))";
+
+    /**
+     * When result {@code r} stopped to say what holds: when the first result that replaces it was recorded, or when
+     * {@code r} itself was, if that was later. Null while nothing replaces it.
+     */
+    String REPLACED_AT = "LEAST(r.replaced_at, (SELECT min(GREATEST(r.recorded_at, n.recorded_at))" + REPLACERS + "))";
+
+    /** Writes when the review recorded its first result, once. */
+    @Modifying
     @Query(value = """
-        SELECT v.id AS id, v.sealed_at AS sealedAt FROM review c
-          JOIN review v ON v.workspace_id = c.workspace_id AND v.item_id = c.item_id AND v.id <> c.id
-        WHERE c.workspace_id = :workspaceId AND c.item_id = :itemId AND c.id = :reviewId AND c.sealed_at IS NOT NULL
-          AND v.audience = 'BOARD' AND v.feedback_producer = 'BOARD' AND v.kind = 'ITEM'
-          AND v.sealed_at < c.sealed_at
-        ORDER BY v.sealed_at DESC, v.id DESC
-        LIMIT 1
+        UPDATE review SET sealed_at = :at
+        WHERE workspace_id = :workspaceId AND id = :reviewId AND sealed_at IS NULL
         """, nativeQuery = true)
-    Optional<SealedReview> findPreviousBoardReview(
-            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
+    int recordFirstSeal(
+            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("at") Instant at);
 
-    /** When the board review sealed; empty when it did not, or when the mentor writes no feedback for it. */
-    @Query(value = """
-        SELECT v.sealed_at FROM review v
-        WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId AND v.id = :reviewId AND v.sealed_at IS NOT NULL
-          AND v.audience = 'BOARD' AND v.feedback_producer = 'BOARD' AND v.kind = 'ITEM'
-        """, nativeQuery = true)
-    Optional<Instant> findBoardReviewSeal(
-            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
-
-    interface SealedReview {
-        UUID getId();
-
-        Instant getSealedAt();
-    }
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT r FROM Result r WHERE r.id = :id AND r.workspaceId = :workspaceId")
+    /** A result never changes, so Hibernate refuses a lock mode for it. The statement takes the lock. */
+    @Query(
+            value = "SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId FOR NO KEY UPDATE",
+            nativeQuery = true)
     Optional<Result> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /** Locks the results in id order, the order every deletion of results takes them in. */
+    /** The items and practices of the results {@code ids}, where the results that they replaced are. */
+    String WORK_OF_IDS = "(SELECT g.item_id, g.practice_id FROM result g WHERE g.workspace_id=:workspaceId"
+            + " AND g.id=ANY(CAST(:ids AS uuid[])))";
+
+    /**
+     * Locks the results in id order, the order every deletion of results takes them in, with the other results of
+     * their items and practices: {@link #keepReplaced} can write those.
+     */
     @Query(
-            value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"
-                    + " ORDER BY r.id FOR UPDATE",
+            value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND (r.item_id, r.practice_id) IN "
+                    + WORK_OF_IDS + " ORDER BY r.id FOR UPDATE",
             nativeQuery = true)
     List<UUID> lockInIdOrder(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
     /**
-     * Share-locks the results in id order, until the transaction ends. An end and a mark take {@code FOR NO KEY UPDATE},
-     * which waits for this lock and not for {@code FOR KEY SHARE}.
+     * Stores on each result that one of {@code ids} replaced when it was replaced. Every deletion of results calls it
+     * first, after {@link #lockInIdOrder}: without it, a result would hold again once its newer result is gone.
+     */
+    @Modifying
+    @Query(
+            value = "UPDATE result r SET replaced_at=" + REPLACED_AT + " WHERE r.workspace_id=:workspaceId"
+                    + " AND r.replaced_at IS NULL AND r.id<>ALL(CAST(:ids AS uuid[]))"
+                    + " AND (r.item_id, r.practice_id) IN " + WORK_OF_IDS + " AND EXISTS (SELECT 1" + REPLACERS
+                    + " AND n.id=ANY(CAST(:ids AS uuid[])))",
+            nativeQuery = true)
+    int keepReplaced(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    /**
+     * Share-locks the results in id order, until the transaction ends. A mark takes {@code FOR NO KEY UPDATE}, which
+     * waits for this lock and not for {@code FOR KEY SHARE}.
      */
     @Query(
             value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"
@@ -311,17 +413,21 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             nativeQuery = true)
     List<UUID> shareInIdOrder(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
-    /** A migrated result {@code r} that holds no text any more, in the only shape that {@code guard_result_facts} admits. */
+    /** A migrated result {@code r} that holds no text any more: neither its own words nor the text of a quote. */
     String EMPTIED = "r.evidence_version = " + EvidenceVersion.MIGRATED
             + " AND coalesce(r.summary, '" + EvidenceVersion.CLEARED_SUMMARY + "') = '"
             + EvidenceVersion.CLEARED_SUMMARY + "'"
-            + " AND r.explanation IS NULL AND r.example IS NULL AND r.facts IS NULL"
-            + " AND r.evidence IS NOT DISTINCT FROM (CASE WHEN r.source_kinds IS NULL THEN "
-            + EvidenceVersion.CLEARED_EVIDENCE + " END)";
+            + " AND r.explanation IS NULL AND r.example_note IS NULL AND r.facts IS NULL AND r.warrants IS NULL"
+            + " AND NOT EXISTS (SELECT 1 FROM evidence e WHERE e.workspace_id = r.workspace_id AND e.result_id = r.id"
+            + " AND e.quote IS NOT NULL)"
+            + " AND NOT EXISTS (SELECT 1 FROM sighting s WHERE s.workspace_id = r.workspace_id AND s.result_id = r.id"
+            + " AND s.statement IS NOT NULL)";
 
     /** What decides whether each result stands, read after the caller locked it, past the loaded entities. */
     @Query(value = """
-        SELECT r.id AS "id", r.end_reason AS "endReason",
+        SELECT r.id AS "id",
+          (""" + REPLACED + """
+          ) AS "replaced",
           (""" + MARKED_INCORRECT + """
           ) AS "markedIncorrect",
           (""" + EMPTIED + """
@@ -333,41 +439,18 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     interface HeldState {
         UUID getId();
 
-        @Nullable
-        String getEndReason();
+        boolean getReplaced();
 
         boolean getMarkedIncorrect();
 
         boolean getEmptied();
     }
 
-    /**
-     * Locks the open results of the items in id order, before a writer that holds the items ends some of them. The order in
-     * which an update meets its rows is not the id order in which a text's writer shares them.
-     */
-    @Query(
-            value =
-                    "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.item_id=ANY(CAST(:itemIds AS bigint[]))"
-                            + " AND r.ended_at IS NULL ORDER BY r.id FOR NO KEY UPDATE",
-            nativeQuery = true)
-    List<UUID> lockOpenInIdOrder(@Param("workspaceId") long workspaceId, @Param("itemIds") Long... itemIds);
-
-    /**
-     * Locks every result of the item in id order, before an item review writes a newer one. That can give an identity to
-     * a problem of an ended result ({@link ProblemLineageWriter}), and {@code touch_problem_parent} then changes the
-     * result.
-     */
-    @Query(
-            value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId"
-                    + " ORDER BY r.id FOR NO KEY UPDATE",
-            nativeQuery = true)
-    List<UUID> lockOfItemInIdOrder(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
-
-    /** Share-locks the results, and those of the problems, in id order, until the transaction ends. */
+    /** Share-locks the results, and those that sighted the problems, in id order, until the transaction ends. */
     @Query(
             value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND (r.id=ANY(CAST(:ids AS uuid[]))"
-                    + " OR r.id IN (SELECT p.result_id FROM problem p WHERE p.workspace_id=:workspaceId"
-                    + " AND p.id=ANY(CAST(:problemIds AS uuid[]))))"
+                    + " OR r.id IN (SELECT s.result_id FROM sighting s WHERE s.workspace_id=:workspaceId"
+                    + " AND s.problem_id=ANY(CAST(:problemIds AS uuid[]))))"
                     + " ORDER BY r.id FOR SHARE",
             nativeQuery = true)
     List<UUID> shareWithProblemsInIdOrder(
@@ -381,93 +464,10 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             nativeQuery = true)
     List<UUID> withoutFeedbackBasis(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
-    /** The open result of the pair. */
-    @Query("""
-        SELECT r FROM Result r
-        WHERE r.workspaceId = :workspaceId AND r.practiceId = :practiceId
-          AND r.itemId = :itemId AND r.endedAt IS NULL
-          AND (r.developerId = :developerId OR (r.developerId IS NULL AND :developerId IS NULL))
-        """)
-    Optional<Result> findCurrentClaim(
-            @Param("workspaceId") long workspaceId,
-            @Param("practiceId") long practiceId,
-            @Param("itemId") long itemId,
-            @Param("developerId") @Nullable Long developerId);
-
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-        UPDATE Result r SET r.endedAt = CASE WHEN r.recordedAt > :at THEN r.recordedAt ELSE :at END,
-            r.endReason = :reason
-        WHERE r.workspaceId = :workspaceId AND r.itemId = :itemId AND r.endedAt IS NULL
-          AND EXISTS (SELECT 1 FROM Review source WHERE source.id = r.reviewId
-              AND source.workspaceId = r.workspaceId AND source.orderedAt <= :at)
-        """)
-    int endCurrent(
-            @Param("workspaceId") long workspaceId,
-            @Param("itemId") long itemId,
-            @Param("reason") ResultEndReason reason,
-            @Param("at") Instant at);
-
-    /** Paths to look up before admission. A later citation at an unselected path cannot prove absence. */
+    @Modifying
     @Query(value = """
-        SELECT DISTINCT citation->>'path'
-        FROM result r JOIN problem p ON p.result_id=r.id AND p.workspace_id=r.workspace_id
-        CROSS JOIN LATERAL jsonb_array_elements(p.citations) citation
-        WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.practice_id=:practiceId
-          AND citation->>'path' IS NOT NULL
+        DELETE FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[])) AND NOT EXISTS(
+        SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
         """, nativeQuery = true)
-    Set<String> earlierProblemPaths(long workspaceId, long itemId, long practiceId);
-
-    /**
-     * The earlier results that result {@code :resultId} can compare its problems with: of the same practice, item,
-     * and developer, and of a version that expects the same ({@code alikeVersionIds}, from {@code MeaningKeys}).
-     * It needs no currentness: a push ends the earlier claim, and the comparison is about that version. A result that a
-     * newer one outranked was never the previous decision, and a result with an active incorrect mark is no basis.
-     */
-    String EARLIER_COMPARABLE = """
-        SELECT r.* FROM result r
-        JOIN result n ON n.id = :resultId AND n.workspace_id = r.workspace_id
-        JOIN review_practice prior_method ON prior_method.review_id = r.review_id
-          AND prior_method.practice_id = r.practice_id AND prior_method.workspace_id = r.workspace_id
-        JOIN review_practice requested_method ON requested_method.review_id = n.review_id
-          AND requested_method.practice_id = r.practice_id AND requested_method.workspace_id = r.workspace_id
-        JOIN review prior_review ON prior_review.id=r.review_id AND prior_review.workspace_id=r.workspace_id
-        JOIN review requested_review ON requested_review.id=n.review_id AND requested_review.workspace_id=r.workspace_id
-        WHERE r.workspace_id = :workspaceId AND r.practice_id = n.practice_id AND r.item_id = n.item_id
-          AND r.practice_version_id IN (:alikeVersionIds) AND r.id <> n.id
-          AND r.person_account_id IS NOT DISTINCT FROM n.person_account_id
-          AND prior_review.kind = 'ITEM'
-          AND r.end_reason IS DISTINCT FROM 'OUTRANKED'
-          AND (prior_review.ordered_at < requested_review.ordered_at
-            OR (prior_review.ordered_at = requested_review.ordered_at AND r.recorded_at < n.recorded_at))
-          AND prior_method.method IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM result_mark m WHERE m.result_id = r.id
-            AND m.workspace_id = r.workspace_id AND m.kind = 'INCORRECT' AND m.removed_at IS NULL)
-        """;
-
-    String NEWEST_COMPARABLE = " ORDER BY prior_review.ordered_at DESC, r.recorded_at DESC, r.id DESC LIMIT 1";
-
-    /** The result that the seal compares a new result with: the newest earlier one, whatever model or engine measured it. */
-    @Query(value = EARLIER_COMPARABLE + NEWEST_COMPARABLE, nativeQuery = true)
-    Optional<Result> findPreviousComparable(
-            @Param("workspaceId") long workspaceId,
-            @Param("resultId") UUID resultId,
-            @Param("alikeVersionIds") Collection<Long> alikeVersionIds);
-
-    /**
-     * The newest earlier result that a stored result can be read as compared with. Between two model methods only a
-     * lineage row says that the seal compared them. Without one, nobody knows if their problems match, so they do not read as compared.
-     */
-    @Query(value = EARLIER_COMPARABLE + """
-          AND ((prior_method.method->>'modelDigest' = requested_method.method->>'modelDigest'
-              AND prior_method.method->>'epoch' = requested_method.method->>'epoch')
-            OR EXISTS (SELECT 1 FROM problem_lineage l WHERE l.workspace_id = r.workspace_id
-              AND l.result_id = n.id AND l.prior_result_id = r.id))
-        """ + NEWEST_COMPARABLE, nativeQuery = true)
-    Optional<Result> findRecordedComparable(
-            @Param("workspaceId") long workspaceId,
-            @Param("resultId") UUID resultId,
-            @Param("alikeVersionIds") Collection<Long> alikeVersionIds);
-
-    List<Result> findByWorkspaceIdAndReviewIdAndItemIdIn(long workspaceId, UUID reviewId, Collection<Long> itemIds);
+    int deleteWithoutFeedbackBasis(long workspaceId, UUID[] ids);
 }

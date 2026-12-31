@@ -17,9 +17,9 @@ import {
 const DIGEST = `sha256:${"a".repeat(64)}`;
 const OTHER = `sha256:${"b".repeat(64)}`;
 const subject = {
-	image: "agent",
-	reference: "ghcr.io/hephaestus-build/agent:run-1-1",
-	repository: "ghcr.io/hephaestus-build/agent",
+	image: "runtime",
+	reference: "ghcr.io/hephaestus-build/runtime:run-1-1",
+	repository: "ghcr.io/hephaestus-build/runtime",
 };
 const noSleep = async (): Promise<void> => {
 	throw new Error("the resolver must not sleep on a first-attempt success");
@@ -32,7 +32,7 @@ void describe("resolveReleaseImages", () => {
 			sleep: noSleep,
 		});
 		assert.deepEqual(images, [
-			{ image: "agent", indexDigest: DIGEST, repository: "ghcr.io/hephaestus-build/agent" },
+			{ image: "runtime", indexDigest: DIGEST, repository: "ghcr.io/hephaestus-build/runtime" },
 		]);
 	});
 
@@ -71,7 +71,7 @@ void describe("resolveReleaseImages", () => {
 		assert.deepEqual(looked, [subject.reference]);
 		assert.deepEqual(images, [
 			{ image: "server", indexDigest: OTHER, repository: server.repository },
-			{ image: "agent", indexDigest: DIGEST, repository: subject.repository },
+			{ image: "runtime", indexDigest: DIGEST, repository: subject.repository },
 		]);
 	});
 
@@ -118,12 +118,12 @@ void describe("selectSubjects", () => {
 			}
 			return DIGEST;
 		};
-		const images = await resolveReleaseImages(selectSubjects(inventory, ["agent"]), {
+		const images = await resolveReleaseImages(selectSubjects(inventory, ["runtime"]), {
 			inspect,
 			sleep: noSleep,
 		});
 		assert.deepEqual(images, [
-			{ image: "agent", indexDigest: DIGEST, repository: "ghcr.io/hephaestus-build/agent" },
+			{ image: "runtime", indexDigest: DIGEST, repository: "ghcr.io/hephaestus-build/runtime" },
 		]);
 		// The whole inventory still refuses the missing image, as a release must.
 		await assert.rejects(
@@ -134,7 +134,7 @@ void describe("selectSubjects", () => {
 
 	void test("refuses a name that is not in the inventory", () => {
 		assert.throws(
-			() => selectSubjects(inventory, ["agent", "webhook"]),
+			() => selectSubjects(inventory, ["runtime", "webhook"]),
 			/not a release image: webhook/u,
 		);
 	});
@@ -142,7 +142,7 @@ void describe("selectSubjects", () => {
 
 void describe("the resolver's hand-off to the evidence generator", () => {
 	const images = [
-		{ image: "agent", indexDigest: DIGEST, repository: "ghcr.io/hephaestus-build/agent" },
+		{ image: "runtime", indexDigest: DIGEST, repository: "ghcr.io/hephaestus-build/runtime" },
 		{ image: "postgres", indexDigest: OTHER, repository: "ghcr.io/hephaestus-build/postgres" },
 	];
 
@@ -152,31 +152,31 @@ void describe("the resolver's hand-off to the evidence generator", () => {
 
 	void test("rejects a line the generator would otherwise read as a subject", () => {
 		for (const line of [
-			"agent\tghcr.io/hephaestus-build/agent\n",
-			`agent\t\t${DIGEST}\n`,
-			"agent\tghcr.io/hephaestus-build/agent\tlatest\n",
-			`agent\tghcr.io/hephaestus-build/agent\t${DIGEST.toUpperCase()}\n`,
+			"runtime\tghcr.io/hephaestus-build/runtime\n",
+			`runtime\t\t${DIGEST}\n`,
+			"runtime\tghcr.io/hephaestus-build/runtime\tlatest\n",
+			`runtime\tghcr.io/hephaestus-build/runtime\t${DIGEST.toUpperCase()}\n`,
 		]) {
 			assert.throws(() => parseResolvedImages(line), /malformed resolved release image/u);
 		}
 	});
 
 	void test("names a step output for every image, not only the ones a job reads today", () => {
-		assert.equal(digestOutputs(images), `agent-digest=${DIGEST}\npostgres-digest=${OTHER}\n`);
+		assert.equal(digestOutputs(images), `runtime-digest=${DIGEST}\npostgres-digest=${OTHER}\n`);
 	});
 });
 
 void test("captured release images retain the exact inventory and digests without a tag lookup", () => {
-	assert.deepEqual(capturedReleaseImages([subject], JSON.stringify({ agent: OTHER })), [
-		{ image: "agent", repository: subject.repository, indexDigest: OTHER },
+	assert.deepEqual(capturedReleaseImages([subject], JSON.stringify({ runtime: OTHER })), [
+		{ image: "runtime", repository: subject.repository, indexDigest: OTHER },
 	]);
 	for (const input of [
 		"{}",
 		"null",
 		"[]",
-		'{"agent":""}',
-		'{"agent":"latest"}',
-		JSON.stringify({ agent: DIGEST, unexpected: OTHER }),
+		'{"runtime":""}',
+		'{"runtime":"latest"}',
+		JSON.stringify({ runtime: DIGEST, unexpected: OTHER }),
 		"invalid",
 	]) {
 		assert.throws(() => capturedReleaseImages([subject], input));
@@ -187,7 +187,7 @@ void test("the captured-image CLI writes only complete producer digests without 
 	const directory = await mkdtemp(path.join(tmpdir(), "captured-release-images-"));
 	context.after(async () => rm(directory, { recursive: true, force: true }));
 	const output = path.join(directory, "images.tsv");
-	const images = ["server", "agent", "postgres"];
+	const images = ["server", "runtime", "postgres"];
 	const digests = Object.fromEntries(images.map((image) => [image, DIGEST]));
 	const run = (input: string) =>
 		spawnSync(process.execPath, ["scripts/resolve-captured-release-images.ts", output], {

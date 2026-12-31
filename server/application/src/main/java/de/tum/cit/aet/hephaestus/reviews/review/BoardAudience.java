@@ -65,13 +65,6 @@ public final class BoardAudience {
      */
     public static final String FEEDBACK_READABLE = "f.destination IN ('ON_WORK','PRACTICE_PAGE')";
 
-    private static final String JPQL_BOARD = "de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience.BOARD";
-
-    /** JPQL on {@code ReviewJob j}: it is not a run of a board review. */
-    public static final String JPQL_JOB = "NOT EXISTS (SELECT 1 FROM Review board_review"
-            + " WHERE board_review.id = j.reviewId AND board_review.workspaceId = j.workspaceId"
-            + " AND board_review.audience = " + JPQL_BOARD + ")";
-
     private BoardAudience() {}
 
     /** For a reader that holds the review: whether today's routes show its content. */

@@ -30,7 +30,7 @@ INSERT INTO workspace_model_assignment (id, workspace_id, purpose, instance_mode
 VALUES (2, 1, 'CONVERSATION', 2, true, 300, now(), now())
 ON CONFLICT (id) DO NOTHING;
 
--- Model 3 is the only declared conversation model in the packaged suite.
+-- Model 3 is the only declared conversation model in the packaged suite. `scripts/e2e-runtime.ts` stands in for it.
 INSERT INTO llm_model (id, connection_id, slug, display_name, upstream_model_id, context_window, max_output_tokens, visibility, enabled, operated_by, created_at)
 VALUES (3, 1, 'in-house-model', 'In-house model', 'in-house-model', 128000, 32000, 'PUBLIC', true, 'OWN_ORGANISATION', now())
 ON CONFLICT (id) DO NOTHING;
@@ -63,8 +63,8 @@ ON CONFLICT DO NOTHING;
 UPDATE account SET ai_choice = 'IN_HOUSE_ONLY', ai_choice_at = now()
 WHERE primary_email = 'e2e@dev.invalid' AND ai_choice IS NULL;
 
--- The person whose questions wait in `conversation.spec.ts`. A waiting question shows a loading
--- placeholder for as long as it waits, and `accessibility.spec.ts` scans the e2e developer's conversation only when
+-- The person who asks in `conversation.spec.ts`. An open question shows a loading
+-- placeholder for as long as it is open, and `accessibility.spec.ts` scans the e2e developer's conversation only when
 -- nothing on the page loads.
 -- Dev-login finds the account by its address.
 INSERT INTO account (display_name, primary_email, status, ai_choice, ai_choice_at, created_at, updated_at)
@@ -84,37 +84,6 @@ SELECT a.id, p.id, '900002', now(), 'SIGN_IN'
 FROM account a
 JOIN identity_provider p ON p.type = 'GITHUB' AND p.server_url = 'https://github.com'
 WHERE a.primary_email = 'e2e-asker@dev.invalid'
-ON CONFLICT DO NOTHING;
-
--- One answered exchange in the e2e developer's conversation: `conversation.spec.ts` votes on the answer. The
--- question is older than anything a test asks, so every test's own messages are the newest.
-INSERT INTO conversation (id, workspace_id, account_id, created_at, last_activity_at)
-SELECT 'e2e0c0a0-0000-4000-8000-000000000001', 1, id, now() - interval '1 day', now() - interval '1 day'
-FROM account WHERE primary_email = 'e2e@dev.invalid'
-ON CONFLICT DO NOTHING;
--- A turn runs on an agent run; a finished turn's run has ended.
-INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch, start_within_seconds,
-                       stop_reason, created_at, started_at, ended_at)
-VALUES ('e2e0c0a0-0000-4000-8000-000000000006', 1, 'TURN', 'INTERACTIVE',
-        'conversation:e2e0c0a0-0000-4000-8000-000000000001', 'ENDED', 0, 1, 180, 'COMPLETED', now() - interval '1 day',
-        now() - interval '1 day', now() - interval '1 day')
-ON CONFLICT DO NOTHING;
-INSERT INTO conversation_turn (id, workspace_id, conversation_id, account_id, request_id, status, surface, run_id,
-                               created_at, started_at, finished_at)
-VALUES ('e2e0c0a0-0000-4000-8000-000000000004', 1, 'e2e0c0a0-0000-4000-8000-000000000001',
-        (SELECT account_id FROM conversation WHERE id = 'e2e0c0a0-0000-4000-8000-000000000001'),
-        'e2e0c0a0-0000-4000-8000-000000000005', 'DONE', 'APP', 'e2e0c0a0-0000-4000-8000-000000000006',
-        now() - interval '1 day', now() - interval '1 day', now() - interval '1 day')
-ON CONFLICT DO NOTHING;
-INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text, turn_id,
-                                created_at)
-VALUES ('e2e0c0a0-0000-4000-8000-000000000002', 1, 'e2e0c0a0-0000-4000-8000-000000000001',
-        (SELECT account_id FROM conversation WHERE id = 'e2e0c0a0-0000-4000-8000-000000000001'), 1, 'USER', 'APP',
-        'How do I keep my pull requests small?', 'e2e0c0a0-0000-4000-8000-000000000004', now() - interval '1 day'),
-       ('e2e0c0a0-0000-4000-8000-000000000003', 1, 'e2e0c0a0-0000-4000-8000-000000000001',
-        (SELECT account_id FROM conversation WHERE id = 'e2e0c0a0-0000-4000-8000-000000000001'), 2, 'ANSWER', 'APP',
-        'Split the work by behaviour: one pull request per change a reviewer can judge on its own.',
-        'e2e0c0a0-0000-4000-8000-000000000004', now() - interval '1 day')
 ON CONFLICT DO NOTHING;
 
 SELECT setval(pg_get_serial_sequence('llm_connection', 'id'), 10, true);

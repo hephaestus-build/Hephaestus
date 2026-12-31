@@ -1,16 +1,17 @@
 ---
 title: System design
-description: How the server, PostgreSQL and the sandboxes work together, from connected work to practice feedback and answers.
+description: How the server, PostgreSQL and the workflow runtime work together, from connected work to practice feedback and answers.
 page_type: explanation
 ---
 
-Hephaestus is one server that runs as several replicas, with PostgreSQL as its only truth.
-The server receives provider events, syncs the work, and runs practice reviews and conversation turns in sandboxes.
-A sandbox runs the agent's code. It holds no application secret, only a token for its own subject, and it reaches only the server's gateway.
+Hephaestus is a server that runs as several replicas, and one workflow runtime.
+PostgreSQL holds the work, the reviews, the results and the feedback.
+
+The server receives provider events, syncs the work and decides what a review covers. The runtime runs the workflows and calls the models.
+The runtime has no credential for a provider or for PostgreSQL. It reaches the data of a workspace only through the server.
 The server delivers feedback, Hephaestus's Slack answers, email, and product feedback issues through one outbox.
 
-The container view also shows one decided change that `main` does not have yet. The text below it names it.
-[Runtime roles](/admin/runtime-roles) describes what runs today.
+[Runtime roles](/admin/runtime-roles) describes the roles of the server.
 
 ## Containers and trust boundaries
 
@@ -18,13 +19,12 @@ This logical view shows the parts of Hephaestus that run on their own, and what 
 Each arrow points from the side that opens the connection. Its label names what crosses it and the credential.
 A connection with no protocol in its label uses HTTPS.
 
-`«upstream»` marks a part that a release deploys but does not build: the agent-sandbox controller.
-Look at the sandbox. It is marked `«untrusted»` because it runs the agent's code. It holds a token for one subject, and it reaches only the server's sandbox gateway, on port 8081.
+Look at the workflow runtime. It and the server each call the other with one shared service token, on private ports.
+The runtime calls the model provider itself. It keeps the state of its runs in its own bucket.
 
-The server and the agent-sandbox controller never connect to each other. Both use the Kubernetes API server: the server writes a `SandboxClaim`, and the controller watches the claims and creates the Pods.
-[Helm chart reference § Where each part runs on a managed cluster](/admin/helm-chart#where-each-part-runs-on-a-managed-cluster) shows where each part runs, and who deploys and runs it.
+[Helm chart reference § Where each part runs on a managed cluster](/admin/helm-chart#where-each-part-runs-on-a-managed-cluster) shows where each part runs, and who deploys it.
 
-<SystemDiagram name="containers" title="Container view: Hephaestus and its trust boundaries" alt="Container diagram: the web app, extension, server, PostgreSQL, the untrusted sandbox, the controller and the services they reach, with each credential.">
+<SystemDiagram name="containers" title="Container view: Hephaestus and its trust boundaries" alt="Container diagram: the web app, extension, server, PostgreSQL, the workflow runtime and the services they reach, with each credential.">
 
 | From | To | What crosses, and the credential |
 | --- | --- | --- |
@@ -32,13 +32,15 @@ The server and the agent-sandbox controller never connect to each other. Both us
 | Browser extension | Server | HTTPS: the API, with a bearer token |
 | GitHub, GitLab, Slack, Outline | Server | HTTPS: webhooks, each verified as the next table shows |
 | Server | GitHub, GitLab, Slack, Outline | HTTPS: reads and writes, with a provider token |
-| Server | Model provider | HTTPS: model calls, with an API key |
+| Server | Model provider | HTTPS: checks of a connection and its models, with an API key |
 | Server | Email server | SMTP, with the SMTP login |
-| Server | Kubernetes API server | HTTPS: `SandboxClaim` writes and sandbox Pod status reads, with the server's ServiceAccount |
-| agent-sandbox controller | Kubernetes API server | HTTPS: watches the claims and creates the Pods, with the controller's ServiceAccount |
-| agent-sandbox controller | Sandbox | Creates it, through the Kubernetes API server |
+| Server | Kubernetes API server | HTTPS: reads of the rollout and the backup schedules, with the server's ServiceAccount |
+| Server | Object storage | HTTPS: evidence of reviews, with an access key |
 | Server | PostgreSQL | TCP 5432, with the database login |
-| Sandbox | Server | HTTP on port 8081, with the sandbox token |
+| Server | Workflow runtime | HTTP on port 8787, with the service token |
+| Workflow runtime | Server | HTTP on port 8098, with the service token |
+| Workflow runtime | Model provider | HTTPS: model calls, with an API key |
+| Workflow runtime | Object storage | HTTPS: state of the runs, with an access key |
 
 </SystemDiagram>
 
@@ -48,10 +50,9 @@ The server serves the SPA ([ADR 0100](https://github.com/hephaestus-build/Hephae
 | --- | --- | --- | --- |
 | Web app | React, TypeScript | The React SPA. The server serves it, and it runs in the browser. It calls the server through the generated OpenAPI client, with the `__Host-HEPHAESTUS_AT` cookie ([ADR 0100](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0100-the-server-serves-the-web-app.md)). | `webapp/` |
 | Browser extension | WXT, React, TypeScript, Chrome Manifest V3 | The Chrome extension. It signs in with PKCE and sends a bearer token ([ADR 0048](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0048-installed-clients-sign-in-with-a-pkce-handoff.md)). | `extension/` |
-| Server | Spring Boot, Java | One JAR in one runtime role, as several replicas. It serves the SPA and owns the API, provider events, reviews, conversations, agent control, the sandbox gateway and the outbox. | `server/application/` |
-| PostgreSQL | PostgreSQL | The only truth. A server process or a sandbox is a cache. | `server/application/src/main/resources/db/changelog/` |
-| Sandbox | Node.js, the Pi coding agent | One agent-sandbox `Sandbox` for each subject, with one container: the driver, the tools and the workspace. | `docker/agents/pi/`, `agentruns.sandbox` |
-| agent-sandbox controller | Go, Kubernetes controller | The upstream controller. It turns a `SandboxClaim` into a `Sandbox` and its Pod. | platform manifest |
+| Server | Spring Boot, Java | One JAR in one runtime role, as several replicas. It serves the SPA and owns the API, provider events, reviews, conversations and the outbox. | `server/application/` |
+| PostgreSQL | PostgreSQL | The store of the server. A server process keeps only a cache. | `server/application/src/main/resources/db/changelog/` |
+| Workflow runtime | workerd, TypeScript | The engine keeps the runs and calls the models. A second `workerd` process runs the workflow code without credentials. | `runtime/` |
 
 Each provider verifies its webhooks in its own way. Only some of them sign the body:
 
@@ -62,10 +63,10 @@ Each provider verifies its webhooks in its own way. Only some of them sign the b
 | Slack | The `X-Slack-Signature` HMAC of the timestamp and the body, with the signing secret |
 | Outline | The `Outline-Signature` HMAC of the timestamp and the body, with the webhook secret |
 
-The server holds the application secrets: the provider tokens, the model API keys and the SMTP login.
-The agent-sandbox controller holds only its own ServiceAccount. A sandbox holds only its token for one subject.
-The agent proposes and the server acts. A sandbox cannot write to a provider or send a message.
-The sandbox gateway accepts a sandbox token only for the token's own subject, and only on port 8081 ([ADR 0079](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md)).
+The server holds the provider tokens, the SMTP login and the database login. The runtime holds the model API keys and the key of its own bucket.
+The code of a workflow gets none of them, and it has no network access.
+The runtime proposes and the server acts. The runtime cannot write to a provider or send a message.
+The server checks the authority of each request from the runtime ([Practice review runtime](./practice-review-runtime.mdx#authority)).
 
 Tenancy has no box of its own, because SQL enforces it.
 Every workspace-owned table carries `workspace_id`, and every workspace endpoint is a `@WorkspaceScopedController`.
@@ -84,18 +85,17 @@ A small square on the frame is a port. It passes a request from outside to the p
 
 Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `work.spi` and `actions.spi`, in `connections.integrations`, and in the types of Connections with the mark `spi`. The interfaces of `connections.contract` belong to it too. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
 
-<SystemDiagram name="system-components" title="Component view: the server of Hephaestus" alt="Component diagram of the server: eight parts wired by their interfaces, with the ports /api, /webhooks, /internal/agent and /internal/llm.">
+<SystemDiagram name="system-components" title="Component view: the server of Hephaestus" alt="Component diagram of the server: seven parts wired by their interfaces, with the ports /api, /webhooks and /internal/runtime.">
 
 | Part | Requires | From |
 | --- | --- | --- |
 | Web API, through the port `/api` | `ConversationService`, `ReviewService` | Conversation, review pipeline |
 | Provider events, through the port `/webhooks` | `EventHandler` | Integration adapters |
 | Integration adapters | `ConversationService`, `ItemEventRecorded` (an event that sync publishes). Provider APIs, through a port. | Conversation, review pipeline |
-| Review pipeline | The provider SPI (`ItemSource`, `SummaryCommentWriter`, `InlineCommentWriter`), `AgentActions`, `AgentRuns` | Integration adapters, action outbox, agent control |
-| Conversation | `AgentActions`, `AgentRuns` | Action outbox, agent control |
+| Review pipeline | The provider SPI (`ItemSource`, `SummaryCommentWriter`, `InlineCommentWriter`), `AgentActions`, `RuntimeClient` | Integration adapters, action outbox, runtime connection |
+| Conversation | `AgentActions`, `RuntimeClient` | Action outbox, runtime connection |
 | Action outbox | `ActionAdapter` | Review pipeline (feedback copies), integration adapters (Slack posts) |
-| Sandbox gateway, through the ports `/internal/agent` and `/internal/llm` | `AgentRuns`, `SandboxRunKind`. The model API, through a port. | Agent control, review pipeline, conversation |
-| Agent control | The Kubernetes API, through a port | — |
+| Runtime connection, through the port `/internal/runtime` | `SessionCallbacks`. The runtime API, through a port. | Conversation |
 
 </SystemDiagram>
 
@@ -105,18 +105,15 @@ Each interface carries the name of its Java type or route. "Provider SPI" is the
 | Provider events | The `/webhooks/**` endpoints, the `provider_event` inbox, and the event consumer that leases the oldest open event of each scope ([ADR 0080](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0080-provider-events-go-to-a-postgresql-inbox.md)). | `connections.webhook`, `connections.inbox` |
 | Integration adapters | One for each provider: GitHub, GitLab, Slack and Outline. Each owns sync and implements the provider SPI: the capture reads behind `ItemSource`, and the feedback writes behind `SummaryCommentWriter` and `InlineCommentWriter`. Slack posts its answers behind `ActionAdapter`. Sync records item events and publishes `ItemEventRecorded`. | The provider folders of `connections`, `work`, `delivery`, `mentor`, `reviews` and `workspaces` |
 | Review pipeline | Selection, capture, admission, feedback and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemSource`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `practices`, `reviews`, `mentor.feedback` |
-| Conversation | The conversation of each account, its turns and its digests ([Conversation runtime](./unified-pi-runtime)). | `mentor.conversation` |
-| Agent control | The run queue behind `AgentRuns`, the sandbox of each subject and the reapers ([Agent runs](./agent-runs.mdx)). It writes the `SandboxClaim` to the Kubernetes API. | `agentruns.run`, `agentruns.sandbox` |
-| Sandbox gateway | Port 8081, for sandbox tokens only. `/internal/agent` serves the next run, its context, the lease, the proposals and the answer deltas. Each run kind plugs in as a `SandboxRunKind`. `/internal/llm` serves the LLM proxy, which holds the model API keys and the call permits, and the save and end requests of reviews. | `agentruns.gateway`, `aimodels.proxy` |
+| Conversation | The sessions in the runtime: what goes to them, what they ask of the server, and the live streams. It also owns the profile of each person ([Conversation runtime](./unified-pi-runtime)). | `mentor.runtime`, `mentor.conversation.web`, `mentor.memory` |
+| Runtime connection | `RuntimeClient` sends commands to the runtime. `/internal/runtime` on port 8098 takes its requests: `RuntimeController` checks each one and passes it to the reviews or to a `SessionCallbacks` ([Practice review runtime](./practice-review-runtime.mdx#authority)). | `aimodels.runtime`, `reviews.runtime` |
 | Action outbox | The `agent_action` table behind `AgentActions`, and its executor: every effect on the outside world ([The outbox](./outbox.mdx)). The view leaves out the `ActionAdapter` for email (`EmailAdapter`) and those for product feedback. | `actions.action`, `actions.notification.email` |
 
 Every part stores its state in PostgreSQL, so the view leaves that connection out.
-The view also leaves out `AgentRunHandler`: through it, the reaper moves a review or a turn together with its run ([Agent runs](./agent-runs.mdx)).
 
 One JAR boots in the server role, which also receives provider webhooks.
-Only a server with `AGENT_ENABLED` runs the agent runtime: it writes sandbox claims and serves the gateway and the LLM proxy. The chart sets it from `sandbox.enabled`.
-Without it, no review and no conversation turn runs.
-Each conversation sandbox uses the same driver, run lease and gateway as review sandboxes.
+The workflow runtime runs in a Pod of its own. `HEPHAESTUS_RUNTIME_URL` gives the server its address, and the chart sets it.
+Without it, the server starts no review and has no conversation routes.
 
 Instead of booting, the JAR can run the database migration and exit ([Runtime roles](/admin/runtime-roles), ADR 0005).
 The web app reaches the server only through its generated client.
@@ -185,7 +182,7 @@ instance.
 Additional login providers do not create additional GitLab sync instances.
 [Provider resource cleanup](./provider-resource-cleanup.mdx) owns removal dispatch and adoption fencing across these adapters.
 
-Agent Runs owns the run queue, the sandboxes and the gateway. AI Models owns the LLM proxy.
+AI Models owns the connection to the runtime, the model catalog and the usage. Agent Runs owns the run rows of a conversation and of an earlier release.
 Practices owns the definitions. Reviews owns durable reviews, assignments, results and problems. The Mentor owns the feedback.
 
 Each module owns the provider adapters that implement its contracts.
@@ -254,8 +251,8 @@ void shouldBeLateAfterADay(Instant due, Instant now, boolean late) {
 
 [ADR 0138](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md) proposed three domain modules for mentoring.
 [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) replaced them with one closed module, the Mentor.
-The `mentor` module owns the conversation, the feedback, the check-ins, the personal goal and the rules for contact.
-It hosts its own runs and owns their gateway routes and tools.
+The `mentor` module owns the conversation, the feedback, the check-ins, the profile of the person and the rules for contact.
+It owns the door to the Mentor sessions on the workflow runtime (`mentor.runtime`).
 
 Only Operations may depend on the Mentor.
 `ModulithVerificationTest` checks every module's declaration.
@@ -279,7 +276,6 @@ These tests apply the module rules:
 | An architecture rule names only packages that exist, and no rule passes on an empty match. | `ArchitectureRuleNamesTest` |
 | No new class calls an insert query for `mentor_event` or `mentor_request`. Keep provider names out of `mentor`. | `MentorCoreArchTest` |
 | No new table sets its own lease expiry. Use `agent_run`, the outbox or `provider_event`. | `RunModelArchTest` |
-| Only `ReviewJobService` creates a review job. The save request admits the results of one practice. | `PipelineArchTest` |
 | The core cannot depend directly on a provider adapter or its SDK. | `ExternalVendorImportAllowlistTest` |
 | Each new entity table needs a constructor call, a factory call or an SQL insert in production code or a migration. | `DeadStoreArchTest` |
 | Mentoring code uses the injected `Clock`. Only classes in `mentoring-database-clock.txt` can still read the database clock. | `SystemClockArchTest` |
@@ -450,8 +446,8 @@ The Delivery module uses `ProductFeedbackNotificationQuery` to check the report 
 | Module | Responsibility | Relationship | Decision |
 | --- | --- | --- | --- |
 | `accounts` | Sign-in, linked identities, profile, audit of configuration changes, account erasure and export | Customer/Supplier: it supplies the audit and privacy contracts. Connections implements the provider lookup for sign-in. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
-| `agentruns` | Agent runs, their attempts and their sandboxes | Customer/Supplier: it runs the work that Reviews and the Mentor request. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `aimodels` | Permission and metering of model calls | Customer/Supplier: Reviews and the Mentor call models through Agent Runs. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `agentruns` | The run rows of conversations and of an earlier release | Customer/Supplier: the Mentor. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `aimodels` | The connection to the runtime, and permission and metering of model calls | Customer/Supplier: Reviews, Calibration and the Mentor use its runtime client. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `calibration` | Trials of practice versions on real work | Customer/Supplier: practice definitions and review results | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `connections` | Installations, credential generations, the inbox for provider events, verified senders and the available scope | Customer/Supplier: adapters implement its provider contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `actions` | Authorized effects, account notifications, their receipts and silent mode | Customer/Supplier: modules that request an effect or a notification. It answers silent mode in `platform.egress`. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
@@ -459,7 +455,7 @@ The Delivery module uses `ProductFeedbackNotificationQuery` to check the report 
 | `operations` | The public usage page, release information, feature flags, research disclosures and product reports | Customer/Supplier: for the research export it asks Reviews, the Mentor, Practices, Work and Workspaces. For the public figures it asks Reviews and the Mentor. AI Models runs report drafts. SCM files the issue. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `platform` | The technical base: one package for each mechanism, such as `platform.security`, `platform.locks` and `platform.metrics` | Shared Kernel: it knows no owner | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `practices` | Definitions and versions of practices | Customer/Supplier: Reviews and Calibration read the definitions. The research export of Instance asks for practices, versions and the shipped definitions. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `reviews` | Admission, results and trial results of reviews | Customer/Supplier: Practices supplies definitions, Work supplies evidence and Agent Runs runs the review. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `reviews` | Admission, results and trial results of reviews | Customer/Supplier: Practices supplies definitions, Work supplies evidence and AI Models supplies the runtime client. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `work` | Item identity, the shared SCM mirror, captured revisions, evidence and activity | Customer/Supplier: adapters publish items through its contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `workspaces` | Tenant lifecycle, membership and workspace policies | Customer/Supplier: product modules and the provider lifecycle | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 
@@ -536,27 +532,24 @@ Slack and Outline are link-only identity providers.
 ## Practice reviews
 
 Provider events wait in the PostgreSQL inbox. A server leases each event, syncs the work and records item events.
-An eligible review becomes a `REVIEW` run in the run queue ([Agent runs](./agent-runs.mdx)).
+The server freezes the captured work of an eligible review and starts one run for each workflow on the runtime.
+The workflow reads the captured work and asks the models through the runtime.
 
-A server with `AGENT_ENABLED` starts the review's sandbox.
-The sandbox pulls the `REVIEW` run through the gateway. This run checks the practices and writes their feedback.
+The runtime sends each judgment to the server.
 Admission checks every result before feedback and delivery, and missing required capture produces no result.
-[Agent runs § A review in its sandbox](./agent-runs.mdx#a-review-in-its-sandbox) gives the execution and retry boundaries.
+[Practice review runtime](./practice-review-runtime.mdx) gives the boundary between the server and the runtime.
 
 No feedback waits for an approval.
 Delivery checks the feedback mode and silent mode again before it posts.
 Workspace review history gives no access to a member's Practice profile or conversation ([ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md)).
 
 The [review pipeline](./practice-review-pipeline) describes selection, capture, admission, feedback and delivery.
-The [workspace ABI](./agent/agent-workspace-abi.mdx) describes the job folder, the capture manifest and the output contract.
 
 ## Conversation
 
 This sequence diagram shows one successful conversation turn, from a question in the app or in Slack to the answer.
-Look at the two streams. The model's tokens go from the model provider through the sandbox gateway to the sandbox. The answer deltas go from the sandbox to the server, and only these reach the app.
+Look at the session. It stores the question, asks the server for the rows that it needs now, and calls the model itself.
 Slack gets only the finished answer, through the outbox.
-
-The sequence starts with a live sandbox. A conversation with no live sandbox gets one in the same way as a review ([One review from event to feedback](./practice-review-pipeline.mdx#one-review-from-event-to-feedback)).
 
 ```mermaid
 ---
@@ -570,15 +563,14 @@ config:
 ---
 sequenceDiagram
     accTitle: One conversation turn
-    accDescr: The app subscribes to the conversation stream. A question arrives from the app, or from Slack through the inbox, which the server then leases. The server stores it and queues a TURN run. The sandbox leases the run. It calls the model through the sandbox gateway, which opens a usage row, forwards the call and closes the row. The sandbox sends answer deltas. The server stores no row for them: it sends each one as notification frames through PostgreSQL to every server, and the live hub that holds the app's stream sends the partial answer to the app while the app is open. At the end, in one transaction, the server stores the entries, ends the run and, for Slack, queues the post in the outbox. The outbox then posts the whole answer to Slack.
+    accDescr: The app subscribes to the conversation stream of the server. A question arrives from the app, or from Slack through the inbox. The server checks access and sends the question to the session, which stores it and queues a turn. For a question from the app, the session then asks the server for the profile and the inbox. Until the model decides, the session reserves each model call at the server, calls the model provider itself, settles the usage, and calls the tool that the model chose. The session stores the answer. For the app, the server reads the change from the session and sends it to the stream. For Slack, the server queues the post in the outbox, posts it, and returns the receipt to the session.
     autonumber
     participant A as App
     participant L as Slack
     participant S as Server
     participant DB as PostgreSQL
-    participant X as Conversation sandbox
+    participant X as Session in the runtime
     participant M as Model provider
-    A->>S: Subscribe (SSE)
     alt App
         A->>S: Question
     else Slack
@@ -587,80 +579,60 @@ sequenceDiagram
         S-->>L: 202
         S->>DB: Lease the event
     end
-    S->>DB: Queue TURN run
-    X->>S: Next run
-    S->>DB: Lease, epoch + 1
-    S-->>X: TURN run
-    loop Until done
-        X->>S: Model call
+    S->>DB: Check access, session row
+    S->>X: Question, with its key
+    X->>X: Store it, queue the turn
+    X-->>S: Position
+    loop Until the model decides
+        opt App
+            X->>S: Profile and inbox
+            S->>DB: Read
+            S-->>X: Rows of now
+        end
+        X->>S: Reserve the call
         S->>DB: Open usage row
-        S->>M: Model call
-        M-->>S: Tokens
-        S-->>X: Tokens
+        X->>M: Model call
+        M-->>X: Whole answer
+        X->>S: Settle the usage
         S->>DB: Close usage row
-        X->>S: Answer delta
-        S-)DB: Notify frames, no row
-        opt App open
-            DB--)S: Frames to every server
-            S-->>A: Partial answer
+        opt A tool
+            X->>S: Read or act, with its key
         end
     end
-    X->>S: End of turn
-    critical One transaction
-        S->>DB: Entries, end run
-        opt Slack
-            S->>DB: Queue Slack post
-        end
-    end
-    opt Slack
+    alt App
+        X->>X: Store the answer
+        S->>X: What changed? (each second)
+        X-->>S: Turn and answer
+        S-->>A: Events
+    else Slack
+        X->>S: Answer, with its key
+        S->>DB: Queue Slack post
         S->>L: Post the whole answer
+        S->>X: Receipt
     end
 ```
 
 These are the parts of the turn that the arrows alone do not explain:
 
-- **Durability.** A Slack event is a row in the `provider_event` inbox before Slack gets its `202` ([Ingest durability](./ingest-durability.mdx)). A question from the app is a row before the server answers. A server can stop at any step, and the next one starts again from PostgreSQL.
-- **The fence.** The lease raises the run's epoch. The gateway accepts a call on a run (`…/runs/{runId}/…`) only with the current epoch. A sandbox that lost its lease cannot write.
-- **Two streams.** The LLM proxy forwards the model's tokens to the sandbox and accounts for them in the usage row. The answer that a person sees is a separate stream of deltas that the sandbox sends.
-- **Any replica.** The server writes no row for a delta. It sends the delta to every server as PostgreSQL notification frames. Each server keeps the partial answer in memory (`ConversationTurnProgress`). The live hub of the server that holds the app's stream sends it on. The sandbox and the app can therefore use different server replicas.
-- **Only the end is stored.** The entries are stored once, when the turn ends. A server that misses a frame shows the partial answer again at the next whole snapshot. A whole snapshot comes at least every two seconds.
+- **Durability.** A Slack event is a row in the `provider_event` inbox before Slack gets its `202` ([Ingest durability](./ingest-durability.mdx)). A question from the app is in the store of the session before the server answers. The server and the runtime can stop at any step.
+- **Keys.** Each question and each act has a key. A repeat with the same key gives the first answer again.
+- **Access.** The server checks the membership and the AI choices at each call of the session. The session keeps no copy of the rows that it reads for a request.
+- **Any replica.** No server holds state of a conversation. A stream asks the session for what changed after its last position, so the app can connect to another server.
+- **Whole answers.** The session reads the answer of the model to its end and settles the usage before it goes on. The app shows what the turn does meanwhile.
 - **Slack delivery.** The answer for Slack is an `agent_action` row that the outbox executes ([The outbox](./outbox.mdx)). The executor confirms the post with the message timestamp that Slack returns.
 - **Out of scope.** This success path leaves out a stopped turn and a retry. [Conversation runtime](./unified-pi-runtime) owns them.
 
-Each turn is a `TURN` run in band `INTERACTIVE`, keyed to its conversation.
-A sandbox that receives a turn context serves no later run.
-The next turn can have different permissions, and a process can keep data outside the context folder.
-When the run ends below the sandbox cap, the server requests a new sandbox at once.
-If it still deletes an earlier sandbox of the conversation, the dispatch of the next turn requests the new one.
-At the cap, the next turn waits for a slot ([ADR 0079, update of 2026-12-16](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md#update--2026-12-16-a-conversation-sandbox-serves-one-context)).
-
-The reaper deletes an idle sandbox after `conversation-sandbox-idle` (15 minutes).
-
-PostgreSQL holds the whole conversation in three workspace-scoped tables.
-The server role owns the HTTP API, the live stream, Slack ingress and posts, and submission.
-A server with `AGENT_ENABLED` owns run admission, sandbox claims and the turn gateway endpoints.
-No conversation state lives in a process, so any such server serves any call of any turn.
-[Conversation runtime](./unified-pi-runtime) owns the turn lifecycle, its runner and the context of a turn.
+The runtime stores the messages in its bucket. PostgreSQL has one `session` row for each store and the profile of each person.
+The same class runs the work session of an item, which decides what Hephaestus says on the item.
 
 [Conversation core](./conversation-core.mdx) gives the designed rules for who reads an answer and how a copy on the work is delivered.
-
-The app renders the stored messages and the partial answer from the generated client.
 
 Each account has one [Conversation](./practice-feedback-language.mdx#conversation) per workspace, with one level of threads.
 The app shows the whole conversation. Slack shows what was asked there.
 
-Hephaestus is available to workspace members only, within their account-wide AI choice. It uses permitted
-recent work, review requests, assigned issues, the conversation itself, practices, and connected
-context. [Conversation runtime](./unified-pi-runtime#delivery-of-shown-feedback) owns how a turn delivers feedback.
+Hephaestus is available to workspace members only, within their account-wide AI choice.
+[Conversation runtime](./unified-pi-runtime#delivery-of-shown-feedback) owns how a turn tells feedback.
 [Ask Hephaestus](/user/ask-hephaestus) owns the member-facing behavior.
-
-## Repository scans
-
-A scan is a `SCAN` review, so it runs as `REVIEW` runs. A workspace runs one scan at a time.
-It pins the default branch of a monitored repository and records which practices and files it covered.
-Its report keeps the problems that it recorded and, separately, the count of problems that are still open.
-After the feedback retention period, the raw proof and its exports go, and the aggregate report stays.
-The [repository review guide](/user/repository-reviews) describes how to run one and export its report.
 
 ## Diagram map
 
@@ -679,7 +651,6 @@ A structural view has a legend, or the text before it explains the lines. [Docum
 | Where can a review stop, and why? | Review stages | [Practice review pipeline](./practice-review-pipeline.mdx) |
 | Who calls whom during one review? | Review sequence | [Practice review pipeline](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) |
 | How does one answer reach the app or Slack? | Turn sequence | [Conversation](#conversation) |
-| How does a run move between states? | `agent_run` lifecycle | [Agent runs](./agent-runs.mdx#states) |
 | How do the review records relate? | Core data model | [Practice review glossary](./practice-review-glossary.mdx#the-core-data-model) |
 | Where can private text go in the conversation core? | Two zones, one wall, one bridge | [Conversation core](./conversation-core.mdx#two-zones-one-wall-one-bridge) |
 | Who works with Hephaestus on their work? | System context, developer view | [Conversation core](./conversation-core.mdx#who-works-with-the-conversation-core) |

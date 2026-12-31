@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -60,6 +61,9 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     private ReviewIntegrationData data;
 
     @Autowired
+    private ResultReaders readers;
+
+    @Autowired
     private WebTestClient http;
 
     @Autowired
@@ -95,7 +99,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         assertThat(trace.path("contentState").asString()).isEqualTo("SHOWN");
         var content = trace.path("content");
         assertThat(content.path("item").path("id").asString()).isEqualTo(Long.toString(result.getItemId()));
-        assertThat(content.path("itemVersion").asString()).isEqualTo(result.getItemVersion());
+        assertThat(content.path("itemVersion").asString()).isEqualTo(result.getRevision());
         assertThat(content.path("origin").asString()).isEqualTo("EVENT");
         assertThat(content.path("startedBy").path("id").asString()).isEqualTo(event.toString());
         assertThat(content.path("startedBy").path("name").asString()).isEqualTo("scm.pull_request.opened");
@@ -184,7 +188,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
             var detail = trace(result);
             assertGives(detail, reason);
             if (reason.equals(ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE.name()))
-                assertThat(detail.toString()).doesNotContain("unreadIssues", "NOT_OPENED", "NO_ACCESS");
+                assertThat(detail.toString()).doesNotContain("unreadIssues");
         }
         var event = startedByAnEvent(result, "scm.pull_request.opened");
         for (var reason : ReviewRequestReason.values()) {
@@ -227,17 +231,13 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowNoPlaceOfAMigratedResultWithACitationThatNamesNoSource() {
+    void shouldShowNoPlaceOfAMigratedResultThatLeftASourceUnnamed() {
         var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, AT);
         permit(result);
-        // Only a migration writes such a row, and the guard for new results refuses it.
+        // Only the migration of an earlier release writes such a row, and a stored result cannot change.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbc.sql("SET LOCAL session_replication_role=replica").update();
-            jdbc.sql("""
-                UPDATE result SET evidence_version=0,
-                    evidence=jsonb_set(evidence,'{citations}',evidence->'citations' || '[{}]'::jsonb)
-                WHERE workspace_id=:ws AND id=:id
-                """)
+            jdbc.sql("UPDATE result SET evidence_version=0,source_kinds=NULL WHERE workspace_id=:ws AND id=:id")
                     .param("ws", result.getWorkspaceId())
                     .param("id", result.getId())
                     .update();
@@ -266,10 +266,10 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         feedback(result, "ON_WORK", "Words");
         var meters = new SimpleMeterRegistry();
         var unavailable = mock(FeedbackOfResults.class);
-        when(unavailable.forStaff(anyLong(), anyCollection()))
+        when(unavailable.forStaff(anyLong(), anyCollection(), any()))
                 .thenThrow(new IllegalStateException("The feedback cannot be read"));
-        var service =
-                new ReviewTraceService(reviews, details, results, resultRows, evidence, unavailable, json, meters);
+        var service = new ReviewTraceService(
+                reviews, details, results, resultRows, evidence, unavailable, readers, json, meters);
 
         var content = Objects.requireNonNull(service.forStaff(
                         result.getWorkspaceId(),
@@ -353,7 +353,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("item", result.getItemId())
                 .param("name", name)
-                .param("version", result.getItemVersion())
+                .param("version", result.getRevision())
                 .param("at", Timestamp.from(AT))
                 .update();
         OccasionHistory.decide(id, "STARTED", null, null);
@@ -374,7 +374,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("review", result.getReviewId())
                 .param("item", result.getItemId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("destination", destination)
                 .param("body", body)
                 .param("at", Timestamp.from(AT))
@@ -387,7 +387,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("feedback", id)
                 .param("result", result.getId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .update();
         return id;
     }

@@ -15,8 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
@@ -30,16 +28,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Duration;
@@ -57,7 +51,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 /** A disconnect is never refused because a review runs, and the review stores no result after it. */
 class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionIntegrationTest {
@@ -68,16 +61,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
     private ReviewAdmissionData admissions;
 
     @Autowired
-    private ResultStore store;
-
-    @Autowired
-    private ReviewJobRepository jobRows;
-
-    @Autowired
-    private AgentRuns agentRuns;
-
-    @Autowired
-    private ReviewRuntimeRepository runtimeRows;
+    private RunStatistics statistics;
 
     @Autowired
     private ConnectionLifecycle lifecycle;
@@ -114,14 +98,8 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         when(custody.find(anyLong(), anyList()))
                 .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
         // The runtime answers from the rows, as in production.
-        var rows = new ReviewRuntimeQueryAdapter(
-                jobRows, runtimeRows, agentRuns, mock(RunModelUsage.class), mock(ReviewTimingFactsQuery.class));
-        when(runtime.runtime(anyLong(), any()))
-                .thenAnswer(call -> rows.runtime(call.getArgument(0), call.getArgument(1)));
         when(runtime.activeJobIds(anyLong(), any()))
-                .thenAnswer(call -> rows.activeJobIds(call.getArgument(0), call.getArgument(1)));
-        when(runtime.unsettledJobIds(anyLong(), any()))
-                .thenAnswer(call -> rows.unsettledJobIds(call.getArgument(0), call.getArgument(1)));
+                .thenAnswer(call -> statistics.activeRunsOf(call.getArgument(0), call.getArgument(1)));
     }
 
     @ParameterizedTest
@@ -140,7 +118,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         assertThat(connection().getEraseAfter()).isNull();
         assertThat(state(early)).isEqualTo(tuple("RUNNING", true));
         assertThat(state(late)).isEqualTo(tuple("RUNNING", true));
-        assertThatThrownBy(() -> storeResult(late)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> storeResult(late)).isInstanceOf(IllegalArgumentException.class);
         assertThat(results(early)).isZero();
         assertThat(results(late)).isZero();
         assertGoesOn(other);
@@ -170,7 +148,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         assertThat(connection().getEraseAfter()).as("the erasure waits").isNotNull();
         var refusal = catchThrowable(() -> storeResult(late));
         assertThat(results(late)).as("results stored after the access ended").isZero();
-        assertThat(refusal).isInstanceOf(ResponseStatusException.class);
+        assertThat(refusal).isInstanceOf(IllegalArgumentException.class);
         assertGoesOn(other);
     }
 
@@ -195,7 +173,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         sql.sql("UPDATE workspace SET status='ACTIVE',closing_at=NULL WHERE id=:id")
                 .param("id", workspace)
                 .update();
-        assertThatThrownBy(() -> storeResult(late)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> storeResult(late)).isInstanceOf(IllegalArgumentException.class);
         assertThat(results(late)).isZero();
         assertGoesOn(other);
     }
@@ -311,14 +289,9 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         return pending;
     }
 
-    /** Stores a result as the review's attempt does. */
+    /** Stores a result as the run of the review does. */
     private void storeResult(ReviewAdmissionData.Pending pending) {
-        store.admit(
-                workspace,
-                pending.review().getId(),
-                pending.jobId(),
-                1,
-                List.of(admissions.candidate(pending, ResultOutcome.NOT_MET)));
+        admissions.admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET));
     }
 
     private int results(ReviewAdmissionData.Pending pending) {

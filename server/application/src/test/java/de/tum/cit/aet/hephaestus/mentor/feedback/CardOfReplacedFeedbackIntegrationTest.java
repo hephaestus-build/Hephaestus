@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
-import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -36,10 +35,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -74,9 +71,6 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
 
     @Autowired
     FeedbackSupersession supersession;
-
-    @Autowired
-    AnsweredProblems answeredProblems;
 
     // The mocks of FeedbackPreparationReceiptIntegrationTest, so that both share one reviewed context.
     @MockitoBean
@@ -449,26 +443,14 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         var unread = unreadWithAPostedCopy();
         if (replaced) replaceUnanswered(unread, otherWork());
         else narrowTheMode();
-        var problem = problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
-                        workspace.getId(), List.of(supportingResult.getId()))
-                .getFirst()
-                .getId();
-        jdbc.update("UPDATE problem SET identity = 'cover-failure' WHERE id = ?", problem);
-        assertThat(answeredForALaterReview(problem)).isEmpty();
 
         disagree(disagreeWith(unread)).isOk();
         run();
 
         assertThat(provider.physical).isEmpty();
-        assertThat(answeredForALaterReview(problem)).containsExactly(problem);
         assertThat(onThePage(unread).isMissingNode()).isTrue();
         assertThat(feedback.findById(unread).orElseThrow().getDeliveredAt()).isNull();
         assertThat(responses.findCurrent(workspace.getId(), unread)).isEmpty();
-    }
-
-    private Set<UUID> answeredForALaterReview(UUID problem) {
-        return answeredProblems.answered(
-                workspace.getId(), developerId, List.of(problem), Instant.now().plusSeconds(60), UUID.randomUUID());
     }
 
     @Test

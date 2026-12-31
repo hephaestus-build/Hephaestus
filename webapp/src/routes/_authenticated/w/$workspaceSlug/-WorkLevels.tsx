@@ -1,6 +1,7 @@
-import { Link, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactNode, Suspense, useState } from "react";
 
+import { chooseSubject, subjectOf } from "@/areas/mentor/lib/question-subject";
 import type { ActivityPeriod } from "@/areas/work/activity/activity-period";
 import {
 	arrivalOf,
@@ -9,6 +10,7 @@ import {
 } from "@/areas/work/activity/activity-search";
 import type { LevelStep } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import { DrawerBody } from "@/components/ui/drawer";
+import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import type { Arrival } from "@/integrations/items/ArrivalTarget";
 import { partLabel } from "@/integrations/items/item-part";
 import { refText } from "@/integrations/items/ladder";
@@ -164,6 +166,14 @@ function ItemLevel({
 	/** The part's name, where the level is a part. */
 	current?: string;
 }) {
+	const navigate = useNavigate();
+	const canAsk = useConversationAnswers();
+	const askAbout = () => {
+		// The open work names itself when its answer is here.
+		const subject = subjectOf(workspaceSlug);
+		chooseSubject(workspaceSlug, subject?.about.itemId === itemId ? subject : undefined);
+		void navigate({ to: "/w/$workspaceSlug/conversation", params: { workspaceSlug } });
+	};
 	return (
 		<>
 			<LevelBar
@@ -174,6 +184,7 @@ function ItemLevel({
 				step={step}
 				actions={
 					<LevelActions
+						onAsk={canAsk ? askAbout : undefined}
 						page={
 							<Link
 								to="/w/$workspaceSlug/work/items/$itemId"

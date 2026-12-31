@@ -21,7 +21,6 @@ import tools.jackson.databind.node.ObjectNode;
 @Tag("database")
 class PracticeDefinitionCompleteDatabaseTest {
     private static final String MERGE_GATED = "merged-past-unresolved-review-threads";
-    private static final String SCANNED = "keeps-functions-small-and-single-purpose";
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private static TestDatabase database;
@@ -47,14 +46,20 @@ class PracticeDefinitionCompleteDatabaseTest {
                 .isFalse();
     }
 
-    /** The scan stays unused, so that choosing Hephaestus as the reviewer again restores it. */
     @Test
-    void shouldKeepTheScanOfAPracticeThatNobodyReviews() {
-        var definition = definition(SCANNED);
-        assertThat(definition.path("scan").isObject()).isTrue();
-        ((ObjectNode) definition.path("reviewedBy")).put("by", "NOBODY");
+    void shouldRefuseARepositoryScanDeclarationEvenWhenEmpty() {
+        var definition = definition(MERGE_GATED);
+        definition.putNull("scan");
+        assertThat(complete(definition)).isFalse();
+    }
 
-        assertThat(complete(definition)).isTrue();
+    @Test
+    void shouldCompleteOnlyFileExtensionsThatADefinitionCanDeclare() {
+        assertThat(complete(withExtensions("[\".ts\",\".tsx\"]"))).isTrue();
+        assertThat(complete(withExtensions("[]"))).isFalse();
+        assertThat(complete(withExtensions("null"))).isFalse();
+        assertThat(complete(withExtensions("[\".ts\",\".ts\"]"))).isFalse();
+        assertThat(complete(withExtensions("[\"ts\"]"))).isFalse();
     }
 
     private static ObjectNode definition(String slug) {
@@ -66,6 +71,12 @@ class PracticeDefinitionCompleteDatabaseTest {
     private static ObjectNode withClause(String clause) {
         var definition = definition(MERGE_GATED);
         ((ObjectNode) definition.path("appliesWhen")).putArray("anyOf").add(MAPPER.readTree(clause));
+        return definition;
+    }
+
+    private static ObjectNode withExtensions(String extensions) {
+        var definition = definition(MERGE_GATED);
+        ((ObjectNode) definition.path("reads")).set("extensions", MAPPER.readTree(extensions));
         return definition;
     }
 

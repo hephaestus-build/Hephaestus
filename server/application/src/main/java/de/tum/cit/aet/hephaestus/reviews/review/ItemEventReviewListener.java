@@ -4,70 +4,55 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.api.ItemSourceObserved;
 import java.time.Clock;
-import java.util.UUID;
+import java.time.Instant;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.events.ApplicationModuleListener;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionalEventListener;
 
-/** Preserve both publication addresses across upgrades. The worker reads the source only after commit. */
+/** Preserve the publication address across upgrades. The worker reads the source only after commit. */
 @Component
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 public class ItemEventReviewListener {
-    private final OwnerScope owners;
     private final ReviewOccasions decisions;
     private final ItemIndexService items;
-    private final ReviewOccasionRepository occasions;
-    private final ApplicationEventPublisher publisher;
+    private final ReviewRequestTransactions transactions;
+    private final ReviewDue due;
+    private final ReviewStarts starts;
+    private final ReviewOccasionAttempts attempts;
     private final Clock clock;
 
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ItemEventRecorded recorded) {
-        recover(recorded);
+        if (!store(recorded)) return;
+        try {
+            claim(recorded);
+        } catch (RuntimeException failure) {
+            // The stored occasion stays due, and ReviewOccasionPass claims it again. The publication has done its work.
+            attempts.failed(recorded.workspaceId(), recorded.eventId(), failure);
+        }
     }
 
     void recover(ItemEventRecorded recorded) {
-        if (items.lockIfPresent(recorded.workspaceId(), recorded.itemId()).isPresent() && decisions.record(recorded))
-            enqueue(recorded);
+        if (store(recorded)) claim(recorded);
     }
 
-    /** The sweep already stored a retry time. If this offer is lost, the next sweep will try again. */
-    @Async
-    @TransactionalEventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void onOffered(ItemEventOffered offered) {
-        offer(new ItemEventRecorded(offered.workspaceId(), offered.eventId(), offered.itemId()));
+    private boolean store(ItemEventRecorded recorded) {
+        return transactions.write(() ->
+                items.lockIfPresent(recorded.workspaceId(), recorded.itemId()).isPresent()
+                        && decisions.record(recorded));
     }
 
-    void offer(ItemEventRecorded recorded) {
-        long workspace = recorded.workspaceId();
-        if (items.lockIfPresent(workspace, recorded.itemId()).isEmpty()) return;
-        enqueue(recorded);
-    }
-
-    private void enqueue(ItemEventRecorded recorded) {
-        long workspace = recorded.workspaceId();
-        owners.ofWorkspaceJob(workspace);
-        var wake = UUID.randomUUID();
-        if (occasions.offer(workspace, recorded.itemId(), recorded.eventId(), wake, clock.instant()) == 1)
-            publisher.publishEvent(new ReviewWakeEvent(workspace, recorded.itemId(), recorded.eventId(), wake));
-    }
-
-    @ApplicationModuleListener
-    public void on(ItemSourceObserved observed) {
-        long workspace = observed.workspaceId();
-        if (items.lockIfPresent(workspace, observed.itemId()).isEmpty()) return;
-        owners.ofWorkspaceJob(workspace);
-        var wake = UUID.randomUUID();
-        if (occasions.observe(workspace, observed.itemId(), wake, clock.instant()) == 1)
-            publisher.publishEvent(new ReviewWakeEvent(workspace, observed.itemId(), null, wake));
+    private void claim(ItemEventRecorded recorded) {
+        due.run(
+                recorded.workspaceId(),
+                recorded.itemId(),
+                recorded.eventId(),
+                clock.instant(),
+                starts.enabled(),
+                Instant.EPOCH);
     }
 }

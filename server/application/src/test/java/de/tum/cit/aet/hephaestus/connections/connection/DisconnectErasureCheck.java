@@ -70,7 +70,8 @@ public class DisconnectErasureCheck {
                 Set.of(
                         "result",
                         "problem",
-                        "problem_lineage",
+                        "sighting",
+                        "evidence",
                         "result_mark",
                         "review_item",
                         "review_item_copied_identity"));

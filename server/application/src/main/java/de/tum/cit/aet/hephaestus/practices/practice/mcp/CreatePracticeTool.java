@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeCatalogController;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeDraftService;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -88,6 +89,7 @@ class CreatePracticeTool implements McpTool {
 
     private static String kinds(ItemDescriptorRegistry items) {
         return items.all().stream()
+                .filter(ItemDescriptor::reviewable)
                 .map(item -> item.kind().value() + " (" + item.words().displayName() + ")")
                 .sorted()
                 .collect(Collectors.joining(", "));

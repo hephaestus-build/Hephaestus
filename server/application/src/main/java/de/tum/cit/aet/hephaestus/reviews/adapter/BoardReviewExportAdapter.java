@@ -38,7 +38,7 @@ public class BoardReviewExportAdapter {
         var names = practiceNames(rows);
         var problems = reviews.findProblems(accountId).stream()
                 .collect(Collectors.groupingBy(
-                        ProblemRow::resultId, Collectors.mapping(ProblemRow::summary, Collectors.toList())));
+                        ProblemRow::resultId, Collectors.mapping(ProblemRow::statement, Collectors.toList())));
         return rows.stream()
                 .map(row -> new Observation(
                         // A result goes with its workspace, so every one that was read has its workspace.

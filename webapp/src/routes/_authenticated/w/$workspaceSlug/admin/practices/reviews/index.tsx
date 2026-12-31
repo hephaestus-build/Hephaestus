@@ -1,14 +1,13 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { listReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
-import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import {
 	parsePracticeReviewLevels,
 	practiceReviewsHead,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/review-runs";
 import {
 	ACTIVE_REVIEW_POLL_MS,
 	REVIEW_PAGE_SIZE,
@@ -16,13 +15,10 @@ import {
 	reviewsQuery,
 	reviewsSearchSchema,
 } from "@/areas/reviews/admin/practice-reviews/review-search";
-import { ReviewRepositoryDialog } from "@/areas/reviews/admin/practice-reviews/ReviewRepositoryDialog";
 import { ReviewsPage } from "@/areas/reviews/admin/practice-reviews/ReviewsPage";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
-import { useReviewRepository } from "@/areas/reviews/hooks/use-review-repository";
 import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
-import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
@@ -66,52 +62,32 @@ function ReviewsRoute() {
 	const reviews = pagedListState(reviewsResult, (row) => row.id, pausedNextPage);
 
 	const review = useRequestPracticeReview(workspaceSlug, { showsInline: () => true });
-	const repositoryReview = useReviewRepository(workspaceSlug);
 	const record = useScopeRecordFilter(workspaceSlug, search);
 	const front = parsePracticeReviewLevels(search.detail).at(-1);
 
 	return (
-		<>
-			<ReviewsPage
-				workspaceSlug={workspaceSlug}
-				search={search}
-				onSearchChange={updateSearch}
-				reviews={reviews}
-				requestReview={{
-					canRequest: (item) => REVIEWABLE_ON_DEMAND.has(item.kind),
-					onRequest: (itemId) => {
-						repositoryReview.forget();
-						review.ask(itemId);
-					},
-					isRequesting: (itemId) => review.asking === itemId,
-				}}
-				// Any row may have asked; the new review may sit outside the filters or finish before a read.
-				requestOutcome={
-					repositoryReview.startedReviewId === undefined ? (
-						<RequestOutcome
-							workspaceSlug={workspaceSlug}
-							refusal={review.refusal?.outcome}
-							accepted={review.accepted}
-						/>
-					) : (
-						<ReviewRequestedNotice
-							review={
-								<ReviewLink
-									workspaceSlug={workspaceSlug}
-									reviewId={repositoryReview.startedReviewId}
-									view="workspace"
-								/>
-							}
-						/>
-					)
-				}
-				onReviewRepository={repositoryReview.onOpen}
-				groups={groups}
-				practices={practices}
-				record={record}
-				openReviewId={front?.kind === "review" ? front.id : undefined}
-			/>
-			<ReviewRepositoryDialog workspaceSlug={workspaceSlug} {...repositoryReview.dialog} />
-		</>
+		<ReviewsPage
+			workspaceSlug={workspaceSlug}
+			search={search}
+			onSearchChange={updateSearch}
+			reviews={reviews}
+			requestReview={{
+				canRequest: (item) => REVIEWABLE_ON_DEMAND.has(item.kind),
+				onRequest: review.ask,
+				isRequesting: (itemId) => review.asking === itemId,
+			}}
+			// Any row may have asked; the new review may sit outside the filters or finish before a read.
+			requestOutcome={
+				<RequestOutcome
+					workspaceSlug={workspaceSlug}
+					refusal={review.refusal?.outcome}
+					accepted={review.accepted}
+				/>
+			}
+			groups={groups}
+			practices={practices}
+			record={record}
+			openReviewId={front?.kind === "review" ? front.id : undefined}
+		/>
 	);
 }

@@ -12,7 +12,6 @@ import org.springframework.modulith.NamedInterface;
  * @param leaseEpoch the epoch of the run's latest claim
  * @param spentAttempts the attempts that spent a retry; a requeue that its holder did not charge spent none
  * @param availableAt when the run is next offered to a claim, or was last
- * @param hold why the run waits beyond a retry's backoff; only a queued run has one
  * @param startedAt when the run was first claimed; null before that
  */
 @NamedInterface(name = "runs", propagate = false)
@@ -25,7 +24,6 @@ public record AgentRunFacts(
         int leaseEpoch,
         int spentAttempts,
         Instant availableAt,
-        @Nullable AgentRunHold hold,
         @Nullable Instant deadline,
         Instant createdAt,
         @Nullable Instant startedAt) {

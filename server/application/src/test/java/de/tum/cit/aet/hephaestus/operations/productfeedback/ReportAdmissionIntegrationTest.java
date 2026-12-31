@@ -15,18 +15,16 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.aimodels.productfeedback.DraftCallFixture;
+import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDraftCalls;
+import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDraftCalls.Admission;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDrafts;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.DraftCallFixture;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls.Admission;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.TextCallbacks;
 import de.tum.cit.aet.hephaestus.aimodels.usage.BudgetFixtures;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ProductfeedbackPersonDataCatalog;
@@ -47,7 +45,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -99,7 +96,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     private ProductFeedbackDraftCalls drafts;
 
     @Autowired
-    private AgentRuns runs;
+    private TextCallbacks runs;
 
     @Autowired
     private LlmConnectionRepository connections;
@@ -409,9 +406,9 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     void shouldTakeTurnsWithAPurgeAndAChangeOfTheDestinationsWhenADraftIsAdmitted() {
         long model = draftingModel();
         Workspace workspace = workspaceOfAuthor();
-        UUID purged = draftCall(send(workspace, false), model).open();
+        UUID purged = draftCall(send(workspace, false)).open();
         sentAMinuteAgo();
-        var call = draftCall(send(null, false), model);
+        var call = draftCall(send(null, false));
 
         var met = meetings.meet(
                 Tx.stopping(() -> purge(workspace), PURGE_DELETED_THE_REPORT),
@@ -428,9 +425,9 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
     @Test
     void shouldSettleTheCallThatOpenedJustBeforeAccountErasure() {
-        long model = draftingModel();
+        draftingModel();
         UUID report = send(null, false);
-        var draft = draftCall(report, model);
+        var draft = draftCall(report);
 
         var met = meetings.meet(Tx.stopping(draft::open, HOLDS_THE_FILING), Tx.running(this::accountStep));
 
@@ -441,13 +438,12 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
     @Test
     void shouldSettleAnOpenDraftBeforeDeletingItsPersonalSpace() {
-        long model = draftingModel();
+        draftingModel();
         long space = PersonalSpaceFixtures.insert(jdbc, author);
         UUID report = send(workspaces.findById(space).orElseThrow(), false);
-        UUID call = draftCall(report, model).open();
+        UUID call = draftCall(report).open();
         var opened = usage(call);
         assertThat(opened).containsEntry("call_state", "OPEN").containsEntry("source_id", report);
-        assertThat(opened.get("run_id")).isNotNull();
 
         transactions.executeWithoutResult(status -> lifecycle.erasePersonalSpace(author));
 
@@ -457,10 +453,10 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
     @Test
     void shouldRefuseTheCallThatWaitedForWorkspacePurge() {
-        long model = draftingModel();
+        draftingModel();
         Workspace workspace = workspaceOfAuthor();
         UUID report = send(workspace, false);
-        var draft = draftCall(report, model);
+        var draft = draftCall(report);
 
         var met = meetings.meet(
                 Tx.stopping(() -> purge(workspace), REMOVAL_HOLDS_THE_FILINGS), Tx.running(draft::openIfCurrent));
@@ -473,10 +469,11 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldKeepTheMeasuredCostWithoutTheReportInEitherOrder(boolean deleteFirst) {
-        long model = draftingModel();
+        draftingModel();
         UUID report = send(null, false);
-        var draft = draftCall(report, model);
+        var draft = draftCall(report);
         UUID call = draft.open();
+        draft.send(call);
         Supplier<Boolean> finish = () -> {
             draft.complete(call);
             return true;
@@ -503,16 +500,12 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
     @Test
     void shouldRemoveEveryGenerationButKeepOtherWorkspacesAndOtherKindsOfCall() {
-        long model = draftingModel();
+        draftingModel();
         Workspace removed = workspaceOfAuthor();
         Workspace retained = workspaceOfAuthor();
         UUID report = send(removed, false);
-        UUID call = draftCall(report, model).open();
+        UUID call = draftCall(report).open();
         var bound = usage(call).get("cost_bound_usd");
-        jdbc.update("""
-                INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, deadline)
-                VALUES (gen_random_uuid(), NULL, 'DRAFT_REPORT', 'BACKGROUND', ?, now() + interval '1 hour')
-                """, new ProductFeedbackDrafts.Subject(report, 2).key());
         UUID settled = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO llm_usage_event(id, workspace_id, job_type, source_type, source_id, source_attempt, model_kind,
@@ -531,7 +524,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         var originalProbe = usage(probe);
         sentAMinuteAgo();
         UUID other = send(retained, false);
-        UUID otherCall = draftCall(other, model).open();
+        UUID otherCall = draftCall(other).open();
         var originalCall = usage(otherCall);
 
         purge(removed);
@@ -554,9 +547,9 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
     @Test
     void shouldRollBackDraftCleanupWithTheReportAndThenRetry() {
-        long model = draftingModel();
+        draftingModel();
         UUID report = send(null, false);
-        UUID call = draftCall(report, model).open();
+        UUID call = draftCall(report).open();
         var before = usage(call);
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
@@ -569,21 +562,17 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
         assertThat(usage(call)).isEqualTo(before);
         assertThat(left()).containsEntry("reports", 1L).containsEntry("filings", 1L);
-        assertThat(jdbc.queryForObject(
-                        "SELECT id FROM agent_run WHERE workspace_id IS NULL AND id = ?",
-                        UUID.class,
-                        before.get("run_id")))
-                .isEqualTo(before.get("run_id"));
         accountStep();
         assertSettled(report, call);
     }
 
     @Test
     void shouldMeasureADetachedCallWhileErasureSettlesAnotherDraftWithoutFilings() {
-        long model = draftingModel();
+        draftingModel();
         UUID first = send(null, false);
-        var draft = draftCall(first, model);
+        var draft = draftCall(first);
         UUID call = draft.open();
+        draft.send(call);
         sentAMinuteAgo();
         UUID second = send(null, false);
         var scope = new PersonScope(author, List.of(), List.of());
@@ -594,9 +583,8 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         transactions.executeWithoutResult(status -> ledger.erase(ledger.select(scope), scope));
         var detached = usage(call);
         assertThat(detached).containsEntry("call_state", "SETTLED").doesNotContainEntry("source_id", first);
-        assertThat(detached.get("run_id")).isNotNull();
 
-        UUID other = draftCall(second, model).open();
+        UUID other = draftCall(second).open();
         var stores = beans.getBean(ProductfeedbackPersonDataCatalog.class).contributors();
         var filings = stores.stream()
                 .filter(store -> store.store().equals("product_feedback_filing"))
@@ -618,7 +606,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
                     return callState(call);
                 }));
 
-        assertThat(met.secondWaited()).isTrue();
+        // The first call lost its report already, so the erasure of the second one does not hold it.
         assertThat(met.first()).isEqualTo(2L);
         assertThat(met.second()).isEqualTo("ENDED");
         assertThat(usage(call)).containsEntry("run_id", null).containsEntry("source_id", detached.get("source_id"));
@@ -632,9 +620,9 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
     @Test
     void shouldEraseOnlyFrozenReportsAndCountEachOnceEvenAfterTheFilingStep() {
-        long model = draftingModel();
+        draftingModel();
         UUID report = send(null, false);
-        UUID call = draftCall(report, model).open();
+        UUID call = draftCall(report).open();
         var scope = new PersonScope(author, List.of(), List.of());
         var stores = beans.getBean(ProductfeedbackPersonDataCatalog.class).contributors();
         var frozen = stores.stream()
@@ -649,7 +637,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         transactions.executeWithoutResult(status -> filings.erase(filings.select(scope), scope));
         sentAMinuteAgo();
         UUID later = send(null, false);
-        UUID unrelated = draftCall(later, model).open();
+        UUID unrelated = draftCall(later).open();
         var untouched = usage(unrelated);
 
         var count = transactions.execute(status -> frozen.erase(selection, scope));
@@ -672,9 +660,9 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
                 Objects.requireNonNull(provider.getId()), UUID.randomUUID().toString(), null);
         var people = beans.getBean(PeopleRegistryService.class);
         long source = people.ensureHuman(identity, "Roster member").requireAccountId();
-        long model = draftingModel();
+        draftingModel();
         UUID report = send(null, false);
-        UUID call = draftCall(report, model).open();
+        UUID call = draftCall(report).open();
         // An unclaimed account cannot submit a new report. Reproduce an existing row before the merge.
         jdbc.update("UPDATE product_feedback SET account_id = ? WHERE id = ?", source, report);
 
@@ -708,11 +696,6 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     private void assertGone(UUID report) {
         assertThat(jdbc.queryForList("SELECT id FROM product_feedback WHERE id = ?", UUID.class, report))
                 .isEmpty();
-        assertThat(jdbc.queryForList(
-                        "SELECT id FROM agent_run WHERE workspace_id IS NULL AND kind = 'DRAFT_REPORT' AND split_part(concurrency_key, ':', 2) = ?",
-                        UUID.class,
-                        report.toString()))
-                .isEmpty();
     }
 
     private @Nullable String callState(UUID call) {
@@ -720,14 +703,9 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
                 "SELECT call_state FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?", String.class, call);
     }
 
-    /** The first model call of the report's draft. A sandbox already holds the run. */
-    private DraftCallFixture draftCall(UUID report, long model) {
-        var draft = new ProductFeedbackDrafts.Subject(report, 1);
-        var claim = Objects.requireNonNull(transactions.execute(status -> runs.claimSubject(
-                                AgentRunRef.INSTANCE_SCOPE, draft.key(), Set.of(AgentRunKind.DRAFT_REPORT))
-                        .orElseThrow()))
-                .fence();
-        return new DraftCallFixture(beans, draft, claim, model);
+    /** The first model call of the report's draft. */
+    private DraftCallFixture draftCall(UUID report) {
+        return new DraftCallFixture(runs, new ProductFeedbackDrafts.Subject(report, 1));
     }
 
     /** A person can send one report a minute. */

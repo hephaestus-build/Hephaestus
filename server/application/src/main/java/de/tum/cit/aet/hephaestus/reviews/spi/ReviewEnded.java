@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
 public interface ReviewEnded {
     /**
      * The transaction ends the review and holds it. This is its last call: an implementation may take a person's write
-     * fence after the item's lock. No scan and no trial is told, because neither gives anybody feedback.
+     * fence after the item's lock. A trial gives nobody feedback.
      */
     void reviewEnded(End end);
 

@@ -18,18 +18,18 @@ class PracticeStandingResultDTOTest extends BaseUnitTest {
     void wireUsesCanonicalItemIdentityAndOrigin() {
         var item = new ItemRefDTO(
                 "9223372036854775807",
-                "scm.file",
+                "scm.pull_request",
                 "1",
                 null,
                 new ProviderReference.Visible(
                         "AVAILABLE",
                         "9223372036854775807",
-                        "scm.file",
+                        "scm.pull_request",
                         ProviderReference.Origin.connection(1L, IntegrationKind.GITHUB, null),
                         new ProviderReference.Noun("work", "work"),
-                        "src/Main.java",
+                        "#42",
                         null,
-                        "src/Main.java",
+                        "#42",
                         null,
                         null,
                         null,

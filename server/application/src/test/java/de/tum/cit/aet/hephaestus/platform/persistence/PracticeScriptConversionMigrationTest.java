@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
+import de.tum.cit.aet.hephaestus.practices.files.ShippedPractices;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Tag("database")
 @ExtendWith(OutputCaptureExtension.class)
@@ -204,14 +206,25 @@ class PracticeScriptConversionMigrationTest {
         assertThat(column(db, OBJECTS)).containsExactlyInAnyOrderElementsOf(objects);
     }
 
+    /**
+     * The migration stores the packages of the engine before the runtime, and the catalog offers their successors.
+     * {@code conversion.test.ts} in {@code runtime/src/converter} converts each of these packages to its successor.
+     */
     @Test
-    void shouldLeaveACopyOfEachShippedPracticeAsAFreshCopy() throws Exception {
+    void shouldLeaveACopyOfEachShippedPracticeAsAFreshCopyWithItsStoredPackage() throws Exception {
         var db = TestDatabaseCleanup.createDatabase("script_conversion_shipped");
         PracticeMigrationFixture.upgradeBefore(db, "prod", CHANGELOG);
         var json = JsonMapper.builder().build();
         var offers = json.createObjectNode();
-        for (var offer : ShippedCatalogFixture.LOADER.catalog().practices())
-            offers.set(offer.slug(), json.valueToTree(offer.definition()));
+        var stored = ShippedPractices.workflows();
+        for (var offer : ShippedCatalogFixture.LOADER.catalog().practices()) {
+            ObjectNode document = json.valueToTree(offer.definition());
+            // The converted release has no file extensions in a practice.
+            ((ObjectNode) document.path("definition").path("reads")).remove("extensions");
+            if (offer.definition().workflow() != null)
+                ((ObjectNode) document.path("workflow")).set("files", json.valueToTree(stored.get(offer.slug())));
+            offers.set(offer.slug(), document);
+        }
         execute(db, WORKSPACES + """
                 CREATE TABLE offer AS SELECT * FROM jsonb_each($doc$%s$doc$::jsonb) WITH ORDINALITY AS o(slug, doc, id);
                 WITH pinned AS (
@@ -220,9 +233,7 @@ class PracticeScriptConversionMigrationTest {
                 )
                 INSERT INTO practice(id, workspace_id, slug, kind, current_version_id, state, catalog_slug, catalog_base)
                 SELECT id, 901, slug, doc->>'kind', 1000 + id, 'ACTIVE', slug,
-                    jsonb_set(CASE WHEN doc #> '{definition,scan}' = 'null' THEN doc
-                                   ELSE jsonb_set(doc, '{definition,scan,reads,contract}', '"3.0.0"') END,
-                              '{definition,script}', '"export default {};"') FROM pinned;
+                    jsonb_set(jsonb_set(doc, '{definition,scan}', 'null'), '{definition,script}', '"export default {};"') FROM pinned;
                 INSERT INTO practice_version(id, workspace_id, practice_id, number, definition, meaning_key)
                 SELECT 1000 + id, workspace_id, id, 1, catalog_base->'definition', 1000 + id FROM practice;
                 """.formatted(json.writeValueAsString(offers)));

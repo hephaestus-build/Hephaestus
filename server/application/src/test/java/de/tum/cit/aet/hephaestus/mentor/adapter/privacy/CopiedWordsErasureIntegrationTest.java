@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -16,20 +17,25 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPeoplePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -70,6 +76,8 @@ import tools.jackson.databind.JsonNode;
 class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private static final String SUBJECT = "4242";
     private static final long PRACTICE_VERSION_ID = 271_828;
+    private static final long PROVIDER_ID = 31_415;
+    private static final long WRITER_ACCOUNT = 161_803;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -93,16 +101,28 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private FeedbackCopiedIdentities copies;
 
     @Autowired
-    private ResultAdmissionPolicy admission;
+    private HistoryCustodyQuery receipts;
 
     @Autowired
     private ResultSourceAuthorization authorization;
 
     @Autowired
-    private ReviewRepository reviews;
+    private EvidenceFolderPersonDataCatalog evidence;
 
     @Autowired
-    private EvidenceFolderPersonDataCatalog evidence;
+    private ReviewPeoplePersonDataCatalog quotes;
+
+    @Autowired
+    private EvidenceRepository storedQuotes;
+
+    @Autowired
+    private SightingRepository sightings;
+
+    @Autowired
+    private ProblemRepository storedProblems;
+
+    @Autowired
+    private OwnerScope owners;
 
     private Scenario scenario;
     private IdentityProvider provider;
@@ -240,21 +260,14 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(resultIsKept()).isTrue();
     }
 
-    /** The admission policy gives copy authority only to a job whose receipt names everyone whose words it copied. */
+    /** A job vouches for its results only when its receipt names everyone whose words it copied. */
     @ParameterizedTest
     @ValueSource(strings = {"COMPLETE", "UNKNOWN"})
-    void shouldGiveCopyAuthorityOnlyToAJobWhoseReceiptVouches(String dependencies) {
+    void shouldLetOnlyAJobWithACompleteReceiptVouchForItsResults(String dependencies) {
         receipt(dependencies, SUBJECT);
-        var review = reviews.findByIdAndWorkspaceId(result.getReviewId(), result.getWorkspaceId())
-                .orElseThrow();
 
-        var assessment = Objects.requireNonNull(
-                transactions.execute(status -> admission.assess(result.getWorkspaceId(), review, job)));
-
-        boolean vouches = dependencies.equals("COMPLETE");
-        assertThat(assessment.copyAuthority().complete()).isEqualTo(vouches);
-        assertThat(assessment.authorityUnavailable()).isEqualTo(!vouches);
-        if (!vouches) assertThat(assessment.reason(result.getDeveloperId())).isEqualTo("COPY_AUTHORITY_UNAVAILABLE");
+        assertThat(receipts.find(result.getWorkspaceId(), List.of(job)).complete())
+                .isEqualTo(dependencies.equals("COMPLETE"));
     }
 
     @Test
@@ -362,7 +375,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 result.getWorkspaceId(),
                 result.getWorkspaceId(),
                 feedback.toString(),
-                result.getDeveloperId());
+                result.getAboutAccountId());
         return id;
     }
 
@@ -429,11 +442,12 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 outside("no place", "merger-login"),
                 outside("the tool of the item", "tool"),
                 outside("the kind of the item", "pull_request"),
-                outside("a column of the result", "evidence"),
-                outside("a column of the problem", "citations"),
+                outside("a column of the result", "example_note"),
+                outside("a column of the sighting", "next_step"),
                 outside("a column of the feedback", "composition"),
                 outside("a column of the copy", "chat_state"),
-                outside("a key in the evidence", "quote"),
+                outside("a column of the quote", "source_path"),
+                outside("a key in the basis", "head"),
                 outside("a key in the answer", "arguments"),
                 outside("the outcome", "not_met"),
                 outside("a source kind", "pull-request"),
@@ -472,16 +486,21 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         return Stream.of(
                 new Words("result", "summary", null, "Ask merger-login."),
                 new Words("result", "explanation", null, "The change is merger-logins work."),
-                new Words("result", "evidence", "{citations,0,quote}", "\"Reviewed by\\nmerger-login\""),
-                new Words("result", "evidence", "{citations,0,anchor}", "{\"elementId\":\"merger-login\"}"),
-                new Words("result", "example", "{note}", "\"_merger-login_\""),
+                new Words("result", "warrants", "{openQuestions}", "[{\"openQuestion\":\"Did merger-login see it?\"}]"),
+                new Words("result", "example_note", null, "_merger-login_"),
                 new Words("result", "facts", "{read}", "[{\"source\":\"thread\",\"missed\":[\"merger-login\"]}]"),
-                new Words("problem", "key", null, "ask-merger-login"),
-                new Words("problem", "summary", null, "Ask merger-login."),
-                new Words("problem", "explanation", null, "Ask\nErika\r\nMuster."),
-                new Words("problem", "citations", "{0,quote}", "\"Reviewed-by: MERGER-LOGIN\""),
-                new Words("problem", "basis", "{explanation}", "\"The change is Erika Musters work.\""),
-                new Words("problem", "next_step", null, "Ask _merger-login_."),
+                new Words("problem", "key", null, "key:ask-merger-login"),
+                new Words("sighting", "statement", null, "Ask merger-login."),
+                new Words("sighting", "explanation", null, "Ask\nErika\r\nMuster."),
+                new Words("sighting", "basis", "{explanation}", "\"The change is Erika Musters work.\""),
+                new Words("sighting", "next_step", null, "Ask _merger-login_."),
+                new Words("evidence", "quote", null, "Reviewed-by:\nMERGER-LOGIN"),
+                new Words("evidence", "source_path", null, "inputs/merger-login/diff.patch"),
+                new Words("evidence", "path", null, "docs/merger-login.md"),
+                new Words("evidence", "part_native_id", null, "merger-login"),
+                new Words("evidence", "part_scope", null, "board of merger-login"),
+                new Words("evidence", "part_label", null, "Ask Erika Muster"),
+                new Words("evidence", "call", null, "read-merger-login"),
                 new Words("feedback", "body", null, "Ask Erika Muster before you merge."),
                 new Words(
                         "feedback",
@@ -519,7 +538,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         fileNote(feedback, "Ask the maintainer before you merge.");
         UUID answer = answer(UUID.randomUUID());
         shownIn(answer, feedback);
-        boolean ofResult = Set.of("result", "problem").contains(words.table());
+        boolean ofResult = Set.of("result", "problem", "sighting", "evidence").contains(words.table());
         asOwnerOfHistory(() -> assertThat(jdbc.update(
                         "UPDATE " + words.table() + " SET " + words.column() + "="
                                 + (words.path() == null
@@ -528,13 +547,15 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                                                 + "',CAST(? AS jsonb))")
                                 + " WHERE "
                                 + switch (words.table()) {
-                                    case "problem" -> "result_id=?";
+                                    case "problem" -> "id=(SELECT problem_id FROM sighting WHERE result_id=?)";
+                                    case "sighting" -> "result_id=?";
+                                    case "evidence" -> "ordinal=0 AND result_id=?";
                                     case "feedback_copy" -> "kind='FILE_NOTE' AND feedback_id=?";
                                     default -> "id=?";
                                 },
                         words.value(),
                         switch (words.table()) {
-                            case "result", "problem" -> result.getId();
+                            case "result", "problem", "sighting", "evidence" -> result.getId();
                             case "conversation_entry" -> answer;
                             default -> feedback;
                         }))
@@ -577,33 +598,22 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheFileIdentitySeparateFromTheWordsOfTheResult() {
+    void shouldKeepTheItemKindSeparateFromTheWordsOfTheResult() {
         recorded("{\"complete\":true,\"sourceJobIds\":[]}");
         named(result);
         var other = anotherDevelopersResult();
         named(other);
-        // Model the item columns of two file results in this fixture of stored history.
-        asOwnerOfHistory(() -> {
-            for (var row : List.of(result, other)) {
-                jdbc.update(
-                        "UPDATE result SET item_kind='scm.file', item_path='docs/guide.md' WHERE id=?", row.getId());
-                jdbc.update(
-                        "UPDATE review_item SET item_kind='scm.file', item_path='docs/guide.md' WHERE (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
-                        row.getId());
-            }
-            jdbc.update("UPDATE result SET summary='Read the guide before merging.' WHERE id=?", other.getId());
-        });
+        asOwnerOfHistory(() ->
+                jdbc.update("UPDATE result SET summary='Ask pull_request before merging.' WHERE id=?", other.getId()));
         var own = export(account());
         for (String store : List.of("result", "review_item")) {
             assertThat(own.get(store))
                     .filteredOn(row -> row.has("item_kind"))
                     .singleElement()
-                    .satisfies(row -> {
-                        assertThat(row.path("item_kind").asString()).isEqualTo("scm.file");
-                        assertThat(row.path("item_path").asString()).isEqualTo("docs/guide.md");
-                    });
+                    .satisfies(
+                            row -> assertThat(row.path("item_kind").asString()).isEqualTo("scm.pull_request"));
         }
-        var person = mirrored("guide", "Erika Muster");
+        var person = mirrored("pull_request", "Erika Muster");
         assertThat(export(person).get("result")).singleElement().satisfies(row -> {
             assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id");
             assertThat(row.path("id").asString()).isEqualTo(other.getId().toString());
@@ -615,28 +625,147 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNameOnlyTheWriterThatIsThePersonInTheirExport() {
-        long own = Objects.requireNonNull(result.getDeveloperId());
-        asOwnerOfHistory(() -> {
-            jdbc.update(
-                    "UPDATE result SET evidence=jsonb_set(evidence,'{citations,0,by}','\"987654321\"') WHERE id=?",
-                    result.getId());
-            jdbc.update(
-                    "UPDATE problem SET citations=jsonb_set(citations,'{0,by}',to_jsonb(?::text)) WHERE result_id=?",
-                    Long.toString(own),
-                    result.getId());
-        });
+    void shouldNameNoWriterOfAQuoteInTheExportOfAResult() {
+        wrote(result, "result_id=?", List.of("another-person"), 987_654_321L);
 
-        var exported = export(account());
-
-        assertThat(exported.get("result")).singleElement().satisfies(row -> {
-            assertThat(row.at("/evidence/citations/0/quote").isString()).isTrue();
-            assertThat(row.at("/evidence/citations/0/by").isMissingNode()).isTrue();
-        });
-        assertThat(exported.get("problem"))
+        assertThat(export(account()).get("result"))
                 .singleElement()
-                .satisfies(
-                        row -> assertThat(row.at("/citations/0/by").asString()).isEqualTo(Long.toString(own)));
+                .satisfies(row -> assertThat(row.path("evidence"))
+                        .hasSizeGreaterThan(1)
+                        .allSatisfy(quote -> {
+                            assertThat(quote.path("quote").isString()).isTrue();
+                            assertThat(quote.propertyNames()).doesNotContain("writer_keys", "writer_account_ids");
+                        }));
+    }
+
+    @Test
+    void shouldExportWhenAndWhyAnEarlierReleaseEndedTheResult() {
+        asOwnerOfHistory(() -> jdbc.update(
+                "UPDATE result SET ended_at=recorded_at, end_reason='WORK_CHANGED' WHERE id=?", result.getId()));
+
+        assertThat(export(account()).get("result")).singleElement().satisfies(row -> {
+            assertThat(row.path("end_reason").asString()).isEqualTo("WORK_CHANGED");
+            assertThat(row.path("ended_at")).isEqualTo(row.path("recorded_at"));
+        });
+    }
+
+    /** The erasure deletes the newer result, because it copied the person. The older one is about somebody else. */
+    @Test
+    void shouldKeepAResultReplacedWhenTheErasureDeletesTheNewerOne() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        var newer = data.result(scenario, ResultOutcome.MET, Instant.now());
+        record(newer, data.job(newer), "{\"complete\":true,\"sourceJobIds\":[]}");
+        copied(newer, SUBJECT);
+        String replaced = "SELECT count(*) FROM result r WHERE r.id=? AND " + ResultRepository.REPLACED;
+        assertThat(count(replaced, result.getId())).isOne();
+
+        erase(person());
+
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", newer.getId()))
+                .isZero();
+        assertThat(count(replaced, result.getId())).isOne();
+    }
+
+    static Stream<Named<PersonScope>> writersOfAQuote() {
+        // The key finds a person without an account. The account finds a person who unlinked the tool.
+        return Stream.of(
+                Named.of("by their key", writer(null, SUBJECT)),
+                Named.of("by their account", writer(WRITER_ACCOUNT, "another-subject")));
+    }
+
+    /** The quote also has the words of a second person. A person's erasure binds no workspace and reaches each of them. */
+    @ParameterizedTest
+    @MethodSource("writersOfAQuote")
+    void shouldEndAQuoteThatThePersonWroteWithSomebodyElseInAResultAboutAnotherDeveloper(PersonScope person) {
+        var elsewhere = data.result(
+                data.inAnotherWorkspace(scenario),
+                ResultOutcome.NOT_MET,
+                Instant.now().minus(Duration.ofHours(1)));
+        for (var each : List.of(result, elsewhere)) {
+            wrote(each, "problem_id IS NOT NULL AND result_id=?", List.of("another-person", SUBJECT), WRITER_ACCOUNT);
+            wrote(each, "problem_id IS NULL AND result_id=?", List.of("another-person"), 987_654_321L);
+        }
+        var store = quotes.contributors().stream()
+                .filter(each -> each.store().equals("evidence_author"))
+                .findFirst()
+                .orElseThrow();
+
+        var selected = store.select(person);
+        assertThat(PersonDataBundles.records(store, selected, person))
+                .hasSize(2)
+                .allSatisfy(row -> {
+                    assertThat(row.path("quote").isString()).isTrue();
+                    assertThat(row.propertyNames()).doesNotContain("writer_keys", "writer_account_ids");
+                });
+        Long erased = transactions.execute(status -> store.erase(selected, person));
+        assertThat(erased).isEqualTo(2);
+
+        assertThat(count(
+                        "SELECT count(*) FROM evidence WHERE problem_id IS NOT NULL AND result_id=? AND digest IS NOT NULL"
+                                + " AND num_nonnulls(quote,writer_keys,writer_account_ids)=0",
+                        result.getId()))
+                .as("the row and its digest stay without the words and the writers")
+                .isOne();
+        assertThat(count(
+                        "SELECT count(*) FROM evidence WHERE problem_id IS NULL AND result_id=? AND quote IS NOT NULL",
+                        result.getId()))
+                .as("the quote of somebody else stays")
+                .isOne();
+        assertThat(store.select(person).rows()).isEmpty();
+    }
+
+    /** The row security of these tables limits a bound workspace. Without one, each read names the workspace itself. */
+    @Test
+    void shouldReadTheQuotesAndProblemsOfAResultOnlyInItsWorkspace() {
+        var elsewhere = data.result(data.inAnotherWorkspace(scenario), ResultOutcome.NOT_MET, Instant.now());
+        var ids = List.of(result.getId(), elsewhere.getId());
+        var problems = jdbc.query(
+                "SELECT problem_id FROM sighting WHERE result_id IN (?,?)",
+                (row, number) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
+                ids.toArray());
+        long workspace = Objects.requireNonNull(scenario.workspace().getId());
+
+        assertThat(sightings.findByWorkspaceIdAndResultIdIn(workspace, ids))
+                .isNotEmpty()
+                .allSatisfy(sighting -> assertThat(sighting.getResultId()).isEqualTo(result.getId()));
+        assertThat(storedQuotes.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(workspace, ids))
+                .isNotEmpty()
+                .allSatisfy(quote -> assertThat(quote.getResultId()).isEqualTo(result.getId()));
+        assertThat(storedProblems.findByWorkspaceIdAndIdIn(workspace, problems))
+                .isNotEmpty()
+                .allSatisfy(problem -> assertThat(problem.getWorkspaceId()).isEqualTo(workspace));
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspace);
+            for (String table : List.of("problem", "sighting", "evidence"))
+                assertThat(jdbc.queryForList("SELECT DISTINCT workspace_id FROM " + table, Long.class))
+                        .as(table)
+                        .containsExactly(workspace);
+            assertThat(jdbc.update("UPDATE evidence SET quote=NULL WHERE result_id=?", elsewhere.getId()))
+                    .as("a write in another workspace")
+                    .isZero();
+        });
+    }
+
+    private void wrote(Result of, String quotesOfResult, List<String> subjects, long account) {
+        asOwnerOfHistory(() -> jdbc.update(
+                "UPDATE evidence SET writer_keys=string_to_array(?,','), writer_account_ids=ARRAY[?::bigint] WHERE "
+                        + quotesOfResult,
+                subjects.stream()
+                        .map(subject -> SourceDependencies.writer(new PersonIdentity(PROVIDER_ID, subject, null)))
+                        .collect(Collectors.joining(",")),
+                account,
+                of.getId()));
+    }
+
+    private static PersonScope writer(@Nullable Long account, String subject) {
+        return new PersonScope(
+                account,
+                List.of(new PersonIdentity(PROVIDER_ID, subject, null)),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of());
     }
 
     @Test
@@ -668,14 +797,14 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         named(other);
         asOwnerOfHistory(() -> {
             jdbc.update("UPDATE result SET summary=? WHERE id=?", text, result.getId());
-            jdbc.update("UPDATE problem SET explanation=? WHERE result_id=?", text, other.getId());
+            jdbc.update("UPDATE sighting SET explanation=? WHERE result_id=?", text, other.getId());
         });
 
         erase(mirrored("merger-login", "Erika \"Eri\" Muster (she)"));
 
         assertThat(resultIsKept()).isFalse();
         assertThat(count("SELECT count(*) FROM result WHERE id=?", other.getId()))
-                .as("the result whose problem repeats the name")
+                .as("the result whose words about a problem repeat the name")
                 .isZero();
         assertThat(count("SELECT count(*) FROM review_item WHERE review_id=?", result.getReviewId())
                         + count("SELECT count(*) FROM review_item WHERE review_id=?", other.getReviewId()))
@@ -699,7 +828,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     void shouldDeleteOnlyTheFeedbackThatRepeatsTheNameOfAPersonWhomItOnlyNames() {
         recorded("{\"complete\":true,\"sourceJobIds\":[]}");
         named(result);
-        UUID repeating = feedback(result, result.getDeveloperId(), "Ask Erika Muster before you merge.");
+        UUID repeating = feedback(result, result.getAboutAccountId(), "Ask Erika Muster before you merge.");
         record(repeating, List.of(identity().named()), List.of(result.getId()));
         UUID other = feedback();
         record(other, List.of(identity().named()), List.of(result.getId()));
@@ -762,7 +891,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 id,
                 result.getWorkspaceId(),
                 UUID.randomUUID(),
-                result.getDeveloperId(),
+                result.getAboutAccountId(),
                 turn,
                 """
                 {"type":"message","id":"a1b2c3d4","parentId":null,"timestamp":"2026-01-02T03:04:05.000Z","message":{
@@ -808,7 +937,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE \"user\" SET login='erased:'||id,name=NULL WHERE id=?",
                 person.userIds().getFirst());
-        UUID repeating = feedback(result, result.getDeveloperId(), "Ask merger-login before you merge.");
+        UUID repeating = feedback(result, result.getAboutAccountId(), "Ask merger-login before you merge.");
         record(repeating, List.of(identity().named()), List.of(result.getId()));
         UUID other = feedback();
         record(other, List.of(identity().named()), List.of(result.getId()));
@@ -976,7 +1105,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 result.getWorkspaceId(),
                 piece,
                 result.getId(),
-                result.getDeveloperId());
+                result.getAboutAccountId());
 
         record(later, piece, null, List.of(later.getId(), result.getId()));
 
@@ -1000,11 +1129,11 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         recorded("{\"complete\":true,\"sourceJobIds\":[]}");
         copied(SUBJECT);
         var other = anotherDevelopersResult();
-        UUID incomplete = feedback(other, other.getDeveloperId(), "Quote the words of the reviewer.");
+        UUID incomplete = feedback(other, other.getAboutAccountId(), "Quote the words of the reviewer.");
         record(other, incomplete, null, List.of(other.getId()));
-        UUID complete = feedback(other, other.getDeveloperId(), "Answer the reviewer's question.");
+        UUID complete = feedback(other, other.getAboutAccountId(), "Answer the reviewer's question.");
         record(other, complete, List.of(identity()), List.of(other.getId()));
-        UUID own = feedback(result, result.getDeveloperId(), "Keep the cause of the failure.");
+        UUID own = feedback(result, result.getAboutAccountId(), "Keep the cause of the failure.");
         record(result, own, List.of(), List.of(result.getId()));
         assertThat(copies.recorded(result.getWorkspaceId(), List.of(incomplete)).get(incomplete))
                 .as("the record that is not complete names everyone whom a result of the workspace copied")
@@ -1059,9 +1188,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                         row -> row.path("id").asString().equals(result.getId().toString()))
                 .singleElement()
                 .satisfies(row -> assertThat(row.has("summary")).isTrue());
-        assertThat(exported.get("problem"))
-                .noneMatch(row ->
-                        row.path("result_id").asString().equals(other.getId().toString()));
         assertThat(exported.get("review_item"))
                 .filteredOn(row -> row.path("review_id")
                         .asString()
@@ -1089,7 +1215,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         var copied = Objects.requireNonNull(transactions.execute(status -> copies.privateCall(
                 later.getWorkspaceId(),
                 later.getReviewId(),
-                Objects.requireNonNull(later.getDeveloperId()),
+                Objects.requireNonNull(later.getAboutAccountId()),
                 read,
                 Set.of())));
 
@@ -1115,7 +1241,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertEarlierTextUnavailable(PrivateSources read, UUID cited) {
-        long developer = Objects.requireNonNull(result.getDeveloperId());
+        long developer = Objects.requireNonNull(result.getAboutAccountId());
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> copies.privateCall(
                         result.getWorkspaceId(), result.getReviewId(), developer, read, Set.of(cited))))
@@ -1177,7 +1303,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     /** The person as the resolver finds them with their account: the developer of {@link #result}. */
     private PersonScope account() {
         return new PersonScope(
-                result.getDeveloperId(),
+                result.getAboutAccountId(),
                 List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), SUBJECT, null)),
                 List.of(),
                 List.of(),
@@ -1415,7 +1541,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     /** Feedback of the result's review for its developer that cites the result. */
     private UUID feedback(Result of) {
-        return feedback(of, of.getDeveloperId(), "Keep the cause.");
+        return feedback(of, of.getAboutAccountId(), "Keep the cause.");
     }
 
     private UUID feedback(Result of, @Nullable Long developer, String body) {

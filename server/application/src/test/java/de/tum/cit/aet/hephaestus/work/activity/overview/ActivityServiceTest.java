@@ -73,12 +73,7 @@ class ActivityServiceTest extends BaseUnitTest {
         var links = mock(ScmLinkedWork.class);
         var outcomes = mock(ActivityOutcomes.class);
         var assembler = new ActivityWorkAssembler(
-                items,
-                mock(ActivityScmFacts.class),
-                references,
-                links,
-                outcomes,
-                new ScmLinks(ScmLabelFixtures.manifests()));
+                items, mock(ActivityScmFacts.class), references, links, new ScmLinks(ScmLabelFixtures.manifests()));
         var service = new ActivityService(
                 queries,
                 references,
@@ -86,6 +81,8 @@ class ActivityServiceTest extends BaseUnitTest {
                 assembler,
                 people,
                 mock(ActivityPeopleQueryRepository.class),
+                outcomes,
+                new ActivityService.Snapshot(),
                 Clock.systemUTC());
 
         var selected = new ActivityScope(
@@ -135,7 +132,8 @@ class ActivityServiceTest extends BaseUnitTest {
                 .isNull();
         verifyNoInteractions(outcomes);
 
-        var own = new ActivityOutcomes.ActivityOutcomeDTO(UUID.randomUUID(), Instant.EPOCH, List.of(), Map.of(), null);
+        var own = new ActivityOutcomes.ActivityOutcomeDTO(
+                UUID.randomUUID(), Instant.EPOCH, List.of(), List.of(), Map.of(), null);
         when(outcomes.forReader(1L, 5L, List.of(6L))).thenReturn(Map.of(6L, own));
         assertThat(service.personWork(1L, 11L, range, null, Set.of(), page)
                         .content()

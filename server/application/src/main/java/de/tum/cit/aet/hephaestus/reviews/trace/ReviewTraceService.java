@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.EvidenceCitationDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
@@ -57,6 +58,7 @@ public class ReviewTraceService {
     private final ResultRepository resultRows;
     private final ResultEvidenceQuery evidence;
     private final FeedbackOfResults feedback;
+    private final ResultReaders readers;
     private final JsonMapper json;
     private final Counter feedbackFailures;
 
@@ -67,6 +69,7 @@ public class ReviewTraceService {
             ResultRepository resultRows,
             ResultEvidenceQuery evidence,
             FeedbackOfResults feedback,
+            ResultReaders readers,
             JsonMapper json,
             MeterRegistry meters) {
         this.reviews = reviews;
@@ -75,6 +78,7 @@ public class ReviewTraceService {
         this.resultRows = resultRows;
         this.evidence = evidence;
         this.feedback = feedback;
+        this.readers = readers;
         this.json = json;
         this.feedbackFailures = meters.counter(PracticeMetrics.WORK_LOOKUP_FAILURES, "part", "feedback");
     }
@@ -86,7 +90,7 @@ public class ReviewTraceService {
         if (review.getAudience() != ReviewAudience.OPERATIONAL)
             return trace(review, review.getStatus(), ReviewContentState.HIDDEN, null);
         var recorded = results(workspaceId, reviewId);
-        var given = feedback(workspaceId, reviewId, recorded);
+        var given = feedback(workspaceId, reviewId, readerAccountId, recorded);
         var detail = details.detailForRequester(workspaceId, reviewId, readerAccountId);
         return trace(
                 review,
@@ -118,7 +122,6 @@ public class ReviewTraceService {
                 detail.stopReason(),
                 detail.practices(),
                 detail.model(),
-                detail.runtime(),
                 detail.cost(),
                 detail.usage(),
                 results,
@@ -135,7 +138,10 @@ public class ReviewTraceService {
                 .map(ReviewResultDTO::id)
                 .toList();
         List<Result> cited = open.isEmpty() ? List.of() : resultRows.findByWorkspaceIdAndIdIn(workspaceId, open);
-        Map<UUID, List<JsonNode>> citations = evidence.citations(workspaceId, cited);
+        // A result of migrated history can leave a source unnamed. Then ResultPresentation withholds its evidence.
+        Map<UUID, List<JsonNode>> citations = evidence.citations(
+                workspaceId,
+                cited.stream().filter(row -> row.sourceKinds() != null).toList());
         return new ReviewTraceResultsDTO(
                 page.getContent().stream()
                         .map(result -> result(result, citations.getOrDefault(result.id(), List.of())))
@@ -157,9 +163,7 @@ public class ReviewTraceService {
                 places(citations));
     }
 
-    /** None when a citation names no source kind: then ResultPresentation withholds the evidence of a migrated result. */
     private List<EvidencePlaceDTO> places(List<JsonNode> citations) {
-        if (!citations.stream().allMatch(citation -> citation.path("sourceKind").isString())) return List.of();
         return citations.stream()
                 .map(citation -> json.convertValue(citation, EvidenceCitationDTO.class))
                 .map(citation -> new EvidencePlaceDTO(
@@ -172,12 +176,12 @@ public class ReviewTraceService {
                 .toList();
     }
 
-    private ReviewTraceFeedbackDTO feedback(long workspaceId, UUID reviewId, ReviewTraceResultsDTO results) {
+    private ReviewTraceFeedbackDTO feedback(
+            long workspaceId, UUID reviewId, long reader, ReviewTraceResultsDTO results) {
+        var shown = results.shown().stream().map(ReviewTraceResultDTO::id).toList();
         List<FeedbackOfResults.Piece> pieces;
         try {
-            pieces = feedback.forStaff(
-                    workspaceId,
-                    results.shown().stream().map(ReviewTraceResultDTO::id).toList());
+            pieces = readers.withQuotes(workspaceId, reader, access -> feedback.forStaff(workspaceId, shown, access));
         } catch (RuntimeException failure) {
             feedbackFailures.increment();
             log.atWarn()

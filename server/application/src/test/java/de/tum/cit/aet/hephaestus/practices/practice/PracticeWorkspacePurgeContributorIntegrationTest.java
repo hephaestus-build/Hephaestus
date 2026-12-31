@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -27,6 +28,9 @@ class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspace
 
     @Autowired
     PracticeWorkspacePurgeContributor purge;
+
+    @Autowired
+    WorkspacePurgeAdmission admission;
 
     @Autowired
     PracticeVersionService versions;
@@ -54,7 +58,12 @@ class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspace
         var before = counts(other);
         assertThat(counts(mine)).allMatch(count -> count > 0);
 
-        transactions.executeWithoutResult(status -> purge.deleteWorkspaceData(mine));
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> purge.deleteWorkspaceData(mine)))
+                .hasStackTraceContaining("lifecycle admission required");
+        transactions.executeWithoutResult(status -> {
+            admission.admitWorkspacePurge(mine);
+            purge.deleteWorkspaceData(mine);
+        });
 
         assertThat(counts(mine)).containsOnly(0L);
         assertThat(counts(other)).isEqualTo(before);
@@ -66,6 +75,7 @@ class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspace
         var otherBefore = counts(other);
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                    admission.admitWorkspacePurge(mine);
                     purge.deleteWorkspaceData(mine);
                     assertThat(counts(mine)).containsOnly(0L);
                     throw new IllegalStateException("a later purge step failed");

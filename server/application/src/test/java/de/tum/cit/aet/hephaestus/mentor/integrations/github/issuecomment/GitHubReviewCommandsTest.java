@@ -74,8 +74,8 @@ class GitHubReviewCommandsTest extends BaseUnitTest {
 
     private void workspaceItem() {
         when(items.find(1L, 8L, 77L))
-                .thenReturn(Optional.of(
-                        new ItemRef(1L, 88L, new ItemKind("scm.pull_request"), 77L, null, null, 8L, "GITHUB")));
+                .thenReturn(
+                        Optional.of(new ItemRef(1L, 88L, new ItemKind("scm.pull_request"), 77L, null, 8L, "GITHUB")));
     }
 
     private static ReviewCommandStored stored(IntegrationKind tool) {

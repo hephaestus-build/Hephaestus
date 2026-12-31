@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import java.time.Duration;
@@ -54,7 +53,7 @@ public class PracticePageSupportReader {
         var prior = previous.find(workspaceId, developerId, practice.id(), practice.stoppedAt(), now, answerAsOf);
         var window = now.minus(LOOKBACK);
         var since = prior.map(card -> card.nextEvidenceSince(window)).orElse(window);
-        var found = queries.findPageSupport(workspaceId, developerId, practiceId, since, ResultMarkKind.INCORRECT);
+        var found = queries.findPageSupport(workspaceId, developerId, practiceId, since);
         return new Selection(prior, context.readAsContext(workspaceId, reviewId, found));
     }
 

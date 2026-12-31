@@ -76,11 +76,11 @@ mentor.integrations.slack.thread	Work
 operations	Instance
 platform	platform
 practices	Practices
+practices.version.RuntimePackages	Practices	published
 reviews	Reviews
 reviews.adapter.ConversationFeedbackErasureAdapter	Mentor
 reviews.events	Mentor
 reviews.feedback	Mentor
-reviews.handler.BoardReviewSeal	Reviews
 reviews.result.FeedbackViews	Mentor
 reviews.result.FeedbackViewsService	Mentor
 reviews.result.ResultCommunicationRepository	Mentor
@@ -102,7 +102,6 @@ reviews.spi.FeedbackResolution	Mentor
 reviews.spi.FeedbackState	Mentor
 reviews.spi.FeedbackUsefulness	Mentor
 reviews.spi.ReviewFeedbackSort	Mentor
-reviews.spi.SealedBoardReviewHandoff	Reviews
 reviews.spi.BoardFeedbackPort	Reviews
 work	Work
 workspaces	Workspaces

@@ -18,9 +18,4 @@ class ScmItemDescriptorTest extends BaseUnitTest {
         assertThat(new PullRequestItemDescriptor().events())
                 .noneSatisfy(e -> assertThat(e.name().value()).contains("reviewed"));
     }
-
-    @Test
-    void shouldDeclareFilesAsRepositoryMembers() {
-        assertThat(new RepositoryItemDescriptor().memberKinds()).contains(ScmItemEvents.FILE);
-    }
 }
