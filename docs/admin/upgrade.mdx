@@ -85,6 +85,36 @@ Restart the unchanged release. Report only this line.
 Do not change the stored text.
 After the maintainers supply a repair, rehearse again on a fresh copy.
 
+List the practices that the migration stops, for each workspace.
+Define `with_tunnel` as in [Open the database tunnel](#open-the-database-tunnel) and `app_sql` as in [Check for erasure requests](#check-for-erasure-requests).
+Then run this query on the current release:
+
+```bash
+with_tunnel app_sql <<'SQL'
+WITH script AS (
+  SELECT p.id, p.workspace_id, p.slug, p.catalog_slug,
+    btrim(regexp_replace(v.definition->>'script', E'\r\n?', E'\n', 'g'), E' \t\n') AS now,
+    btrim(regexp_replace(p.catalog_base#>>'{definition,script}', E'\r\n?', E'\n', 'g'), E' \t\n') AS copied
+  FROM practice p JOIN practice_version v ON v.workspace_id = p.workspace_id AND v.id = p.current_version_id
+  WHERE p.state = 'ACTIVE' AND v.definition->>'script' IS NOT NULL
+), entry AS (
+  SELECT slug,
+    btrim(regexp_replace(definition#>>'{definition,script}', E'\r\n?', E'\n', 'g'), E' \t\n') AS now,
+    btrim(regexp_replace(base#>>'{definition,script}', E'\r\n?', E'\n', 'g'), E' \t\n') AS shipped
+  FROM catalog_entry WHERE entry_type = 'PRACTICE'
+)
+SELECT w.id AS workspace_id, w.slug AS workspace, s.slug AS practice
+FROM script s JOIN workspace w ON w.id = s.workspace_id
+WHERE s.now IS DISTINCT FROM s.copied OR EXISTS (SELECT FROM entry e WHERE e.slug = s.catalog_slug
+  AND e.now IS DISTINCT FROM e.shipped AND s.now IS DISTINCT FROM e.shipped)
+ORDER BY w.id, s.slug;
+SQL
+```
+
+Tell the admins of these workspaces before the upgrade. After it, each of these practices reviews nothing until an admin [saves new instructions or a workflow](#after-the-switch).
+A row does not stop the upgrade.
+The query cannot know which practices the new release ships. Thus, also list the practices with the state `STOPPED` after the rehearsal, and compare the two lists.
+
 Let queued and running reviews finish if you need their results.
 
 The update deletes the stored script runs and the stored calls of earlier reviews, with their timings, errors and call counts. A practice that only repeated the results of an earlier review now says so. The results stay with the earlier review.
@@ -536,6 +566,8 @@ The upgrade that removes the `agent_run` table also removes the old review jobs.
 An open erasure can withhold a review only because it selected such a job, and not the review itself.
 Then the migration stops and names the request.
 You must then restore the backup and finish the erasure on the previous release.
+If the previous release was killed during an erasure, the erasure can wait for up to 30 minutes before it continues.
+
 Thus, finish each erasure before this upgrade.
 The check below is stricter than the migration: it refuses each open erasure.
 

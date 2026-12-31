@@ -2,7 +2,7 @@
 "hephaestus": minor
 ---
 
-Our work no longer offers weekly check-ins. The upgrade deletes the check-ins that you saved. Earlier weekly digests stay in your conversation as messages with their dates. The list of feedback in each digest is gone. A recap that Hephaestus wrote stays in the conversation. Hephaestus does not use the digest date line in later answers.
+Our work no longer offers weekly check-ins. The upgrade deletes the check-ins that you saved. The earlier weekly digests go too, with the conversation that they are in.
 
 If you prepared a download that contains a weekly digest, request a new download after the upgrade.
 

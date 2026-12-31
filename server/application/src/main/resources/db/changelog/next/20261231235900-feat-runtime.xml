@@ -4174,4 +4174,19 @@ DELETE FROM public.shedlock WHERE name IN ('practice-job-completion', 'agent-job
 ]]></sql>
         <rollback><stop>Restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
+    <changeSet id="1798604671463-26" author="hephaestus">
+        <comment>A call of a session with the Mentor or of a calibration names its person. The digest in its source already named the person to a reader who computed it for each account, but no export and no erasure could find the call.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.llm_usage_event ADD COLUMN session_account_id bigint
+    CONSTRAINT sfk_llm_usage_event_session_account REFERENCES public.account(id) ON DELETE SET NULL,
+    ADD CONSTRAINT ck_llm_usage_event_session_account
+        CHECK (session_account_id IS NULL OR (job_type = 'RUNTIME_SESSION' AND source_type = 'CONVERSATION_TURN'));
+CREATE INDEX idx_llm_usage_session_account ON public.llm_usage_event (session_account_id, workspace_id)
+    WHERE session_account_id IS NOT NULL;
+]]></sql>
+        <rollback>
+            <sql>ALTER TABLE public.llm_usage_event DROP COLUMN session_account_id</sql>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

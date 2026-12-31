@@ -203,6 +203,13 @@ class RuntimeControllerTest {
                 .isNotEqualTo(purchase.run());
         assertThat(SessionOperations.attempt(first, body.deepCopy().put("attempt", 2)))
                 .isNotEqualTo(purchase);
+        assertThat(purchase.sessionAccount())
+                .as("the ledger names the person, so their erasure finds it")
+                .isEqualTo(4L);
+        assertThat(SessionOperations.attempt(new Binding(7, "session:work:5", 0, 1, "OPERATIONAL"), body)
+                        .sessionAccount())
+                .as("a work session has no person")
+                .isNull();
     }
 
     @Test

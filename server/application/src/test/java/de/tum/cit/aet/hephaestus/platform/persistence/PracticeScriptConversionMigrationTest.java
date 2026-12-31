@@ -10,6 +10,9 @@ import de.tum.cit.aet.hephaestus.practices.files.ShippedPractices;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.DriverManager;
 import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
@@ -104,6 +107,13 @@ class PracticeScriptConversionMigrationTest {
             UNION ALL SELECT 'function ' || proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace
             """;
 
+    /** The query of docs/admin/upgrade.mdx § Before the switch. */
+    private static String queryOfTheGuide() throws IOException {
+        String guide = Files.readString(Path.of("../../docs/admin/upgrade.mdx"));
+        int start = guide.indexOf("WITH script AS (");
+        return guide.substring(start, guide.indexOf(";\nSQL\n", start));
+    }
+
     @Test
     void shouldGiveOnlyAnUnchangedCopyANewVersionAndChangeNothingAgain() throws Exception {
         var db = TestDatabaseCleanup.createDatabase("script_conversion");
@@ -114,9 +124,15 @@ class PracticeScriptConversionMigrationTest {
         var objects = column(db, OBJECTS);
         String instanceBases = "SELECT catalog_base::text FROM practice WHERE id IN (915, 916) ORDER BY id";
         var before = column(db, instanceBases);
+        var announced =
+                column(db, "SELECT workspace_id || ':' || practice FROM (" + queryOfTheGuide() + ") listed ORDER BY 1");
 
         migrate(db);
 
+        assertThat(announced)
+                .as("the upgrade guide lists each practice that stops, and no other")
+                .containsExactlyElementsOf(column(
+                        db, "SELECT workspace_id || ':' || slug FROM practice WHERE state = 'STOPPED' ORDER BY 1"));
         assertThat(column(db, OBJECTS)).containsExactlyInAnyOrderElementsOf(objects);
         assertThat(column(db, VERSIONS)).isEqualTo(versions);
         assertThat(column(db, """

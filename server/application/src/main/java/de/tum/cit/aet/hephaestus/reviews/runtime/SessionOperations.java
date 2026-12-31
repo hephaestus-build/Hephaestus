@@ -119,6 +119,13 @@ class SessionOperations {
                 .add(call)
                 .hex();
         var id = new UUID(Long.parseUnsignedLong(key, 0, 16, 16), Long.parseUnsignedLong(key, 16, 32, 16));
-        return new RuntimePayments.Attempt(binding.workspace(), null, id, call, positive(body, "attempt"), input);
+        return new RuntimePayments.Attempt(
+                binding.workspace(),
+                null,
+                id,
+                call,
+                positive(body, "attempt"),
+                input,
+                binding.account() > 0 ? binding.account() : null);
     }
 }

@@ -46,16 +46,17 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         "llm_usage_event",
                         "llm_usage_event",
                         // Only the payer's call-id path reaches a personal call. Drafts supply their own
-                        // keys, including sources with no call yet. A call of a session names no person.
+                        // keys, including sources with no call yet. The calls of the person's sessions are selected by
+                        // their account.
                         """
                         t.source_type <> 'PERSONAL_CONVERSATION' AND (
                             t.review_id = ANY(:reviews)
                             OR (t.source_type='PRODUCT_FEEDBACK_DRAFT' AND t.workspace_id IS NULL
                                 AND t.source_id = ANY(:drafts)))
                         """,
-                        "id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,lease_epoch,action_id,settle_after,call_state,model_kind,practice_id,review_step_id,payer_account_id,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,search_units,total_calls,unreported_calls,cost_usd,pricing_state,funding_source,applied_price_id,applied_workspace_model_id,applied_per_1m_input_usd,applied_per_1m_output_usd,applied_per_1m_cache_read_usd,applied_per_1m_cache_write_usd,started_at,ended_at,occurred_at,usage_provenance",
+                        "id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,lease_epoch,action_id,settle_after,call_state,model_kind,practice_id,review_step_id,payer_account_id,session_account_id,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,search_units,total_calls,unreported_calls,cost_usd,pricing_state,funding_source,applied_price_id,applied_workspace_model_id,applied_per_1m_input_usd,applied_per_1m_output_usd,applied_per_1m_cache_read_usd,applied_per_1m_cache_write_usd,started_at,ended_at,occurred_at,usage_provenance",
                         "source_id,workspace_id",
-                        "review_id=NULL, review_step_id=NULL, payer_account_id=NULL"),
+                        "review_id=NULL, review_step_id=NULL, payer_account_id=NULL, session_account_id=NULL"),
                 // Another admin can change the settings while the erasure runs, and then they name that admin.
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
@@ -82,11 +83,20 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         /** The key of a selected personal call: the row's id, because its source names the person's attempt. */
         private static final String PERSONAL_CALL = "personal_call_id";
         /**
+         * The key of the calls of the person's sessions in one workspace. It holds the account and no call, so the erasure
+         * also reaches a call that opened after the selection.
+         */
+        private static final String SESSION_ACCOUNT = "session_account_id";
+        /**
          * The open calls that settle at their bound with the detach. The call of a review's run may not stay open
          * without its review, and its run finds it no more. A turn's call ends on its own.
          */
         private static final String SETTLES =
                 "e.call_state='OPEN'" + " AND (e.source_type='PRODUCT_FEEDBACK_DRAFT' OR e.job_type='RUNTIME_REVIEW')";
+
+        private static final String SESSION_CALLS = " FROM llm_usage_event t"
+                + " JOIN jsonb_to_recordset(CAST(:keys AS jsonb)) AS s(session_account_id bigint, workspace_id bigint)"
+                + " ON s.session_account_id = t.session_account_id AND s.workspace_id = t.workspace_id";
 
         private final String predicate;
         /**
@@ -99,7 +109,8 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
             super(jdbc, mapper, store, table, predicate, columns, keys, redaction);
             this.predicate = predicate;
             this.call = Arrays.stream(columns.split(","))
-                    .filter(column -> !column.equals("payer_account_id"))
+                    .filter(column ->
+                            !Set.of("payer_account_id", SESSION_ACCOUNT).contains(column))
                     .map(column -> "'" + column + "',t." + column)
                     .collect(Collectors.joining(",", "jsonb_build_object(", ")"));
         }
@@ -138,12 +149,19 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                     Map.of("account", account),
                     (rs, row) -> new PersonDataSelection.RowKey(
                             Map.of(PERSONAL_CALL, Objects.requireNonNull(rs.getString(1))))));
+            rows.addAll(jdbc.query(
+                    "SELECT DISTINCT t.workspace_id FROM llm_usage_event t WHERE t.session_account_id = :account"
+                            + " ORDER BY t.workspace_id",
+                    Map.of("account", account),
+                    (rs, row) -> new PersonDataSelection.RowKey(
+                            Map.of(SESSION_ACCOUNT, account.toString(), "workspace_id", rs.getString(1)))));
             return new PersonDataSelection(rows);
         }
 
         /**
          * One entry for each selected source, with the rows of its calls, also when it has none yet, and one entry for
-         * each personal call with its month, model, cost and state only: no id links it to the attempt.
+         * each personal call with its month, model, cost and state only: no id links it to the attempt. The calls of the
+         * person's sessions have one entry for each workspace.
          */
         @Override
         public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
@@ -160,6 +178,15 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         ORDER BY t.occurred_at, t.id
                         """,
                         Map.of("calls", new SqlArrayValue("uuid", calls.toArray())),
+                        (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1)))));
+            }
+            var sessions = sessionKeys(selection);
+            if (!sessions.isEmpty()) {
+                exported.addAll(jdbc.query(
+                        "SELECT jsonb_build_object('workspace_id', t.workspace_id, 'session_calls', jsonb_agg(" + call
+                                + " || jsonb_build_object('session', t.runtime_attempt->>'role') ORDER BY t.started_at, t.id))::text"
+                                + SESSION_CALLS + " GROUP BY t.workspace_id ORDER BY t.workspace_id",
+                        Map.of("keys", mapper.writeValueAsString(sessions)),
                         (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1)))));
             }
             return exported;
@@ -181,7 +208,14 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
 
         private List<PersonDataSelection.RowKey> sourceKeys(PersonDataSelection selection) {
             return selection.rows().stream()
-                    .filter(row -> !row.columns().containsKey(PERSONAL_CALL))
+                    .filter(row -> row.columns().containsKey("source_id"))
+                    .toList();
+        }
+
+        private static List<Map<String, String>> sessionKeys(PersonDataSelection selection) {
+            return selection.rows().stream()
+                    .map(PersonDataSelection.RowKey::columns)
+                    .filter(columns -> columns.containsKey(SESSION_ACCOUNT))
                     .toList();
         }
 
@@ -201,7 +235,9 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
 
         /**
          * The unit is the selected source or personal call, so the receipt counts what the preview counted. A personal
-         * call loses its payer and its source, and an open one settles at its bound, so the purse keeps counting it.
+         * call loses its payer and its source, and an open one settles at its bound, so the purse keeps counting it. A
+         * call of a session loses its person, what started its turn and its source: the source is a digest that names the
+         * session to a reader who knows the account. Its attempts keep one new source together.
          */
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
@@ -249,6 +285,25 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                             unreported_calls = CASE WHEN e.call_state='OPEN' THEN 1 ELSE e.unreported_calls END
                         WHERE e.id = ANY(:calls) AND e.source_type = 'PERSONAL_CONVERSATION'
                         """, Map.of("calls", new SqlArrayValue("uuid", calls.toArray())));
+            }
+            var sessions = sessionKeys(selection);
+            if (!sessions.isEmpty()) {
+                jdbc.update("""
+                        WITH held AS MATERIALIZED (
+                            SELECT t.id, t.workspace_id, t.source_id%s ORDER BY t.id FOR UPDATE OF t
+                        ), detached AS MATERIALIZED (
+                            SELECT workspace_id, source_id, gen_random_uuid() AS detached FROM held GROUP BY 1, 2)
+                        UPDATE llm_usage_event e SET source_id = d.detached, session_account_id = NULL,
+                            runtime_attempt = e.runtime_attempt - 'cause',
+                            call_state = CASE WHEN e.call_state='OPEN' THEN 'SETTLED' ELSE e.call_state END,
+                            measurement_verification = CASE WHEN e.call_state='OPEN'
+                                                            THEN 'UNVERIFIABLE' ELSE e.measurement_verification END,
+                            pricing_state = CASE WHEN e.call_state='OPEN' THEN 'UNPRICED' ELSE e.pricing_state END,
+                            cost_usd = CASE WHEN e.call_state='OPEN' THEN NULL ELSE e.cost_usd END,
+                            unreported_calls = CASE WHEN e.call_state='OPEN' THEN 1 ELSE e.unreported_calls END
+                        FROM held h JOIN detached d USING (workspace_id, source_id)
+                        WHERE e.id = h.id
+                        """.formatted(SESSION_CALLS), Map.of("keys", mapper.writeValueAsString(sessions)));
             }
             return selection.rows().size();
         }

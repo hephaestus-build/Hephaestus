@@ -341,6 +341,12 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         """, nativeQuery = true)
     int settleCallsOfReviews(@Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
 
+    /** The calls of the sessions of an unclaimed account belong to the account that claimed it. */
+    @WorkspaceAgnostic("A claim joins two accounts of one person, in every workspace of their sessions")
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE LlmUsageEvent e SET e.sessionAccountId = :claimed WHERE e.sessionAccountId = :unclaimed")
+    int absorbSessionAccount(@Param("claimed") long claimedAccountId, @Param("unclaimed") long unclaimedAccountId);
+
     /** The call a measurement replaces, held until the measurement commits. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query(
