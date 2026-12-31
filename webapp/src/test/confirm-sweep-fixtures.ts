@@ -16,6 +16,7 @@ import type {
 	SlackUserPreferences,
 	ConnectionDetail,
 	ConnectionChannel,
+	ConnectionRepositoryList,
 	ConnectionSyncStatus,
 	ConnectionCollection,
 	FeedbackModeRollup,
@@ -915,9 +916,6 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", ({ params }) =>
 			HttpResponse.json(gitLab(params.workspaceSlug) ? gitLabIntegrations : integrations),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/repositories", () =>
-			HttpResponse.json({ chosenInGitHub: true, repositories: [] }),
-		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/projects/available", () =>
 			HttpResponse.json({ content: [] }),
 		),
@@ -968,6 +966,12 @@ export function workspaceHandlers() {
 		),
 		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
 			HttpResponse.json({ missingScopes: [] }),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/repositories", () =>
+			HttpResponse.json({
+				chosenInGitHub: false,
+				repositories: [],
+			} satisfies Wire<ConnectionRepositoryList>),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/channels", () =>
 			HttpResponse.json({ channels: slackChannels }),

@@ -31,7 +31,12 @@ interface Target {
 
 /** Several connections can read one repository. Only one of them writes the reviews. */
 function readerNote({ acting, alsoReadBy, reason }: ConnectionRepository) {
-	if (reason !== undefined || acting || !alsoReadBy?.length) {
+	if (
+		reason !== undefined ||
+		acting !== false ||
+		alsoReadBy === undefined ||
+		alsoReadBy.length === 0
+	) {
 		return reason;
 	}
 	return "Another connection reviews the work in this repository.";
@@ -94,7 +99,10 @@ export function useConnectionRepositories({
 	const [endingId, setEndingId] = useState<string>();
 	if (
 		endingId !== undefined &&
-		!(enabled && listed.some(({ nativeId, can }) => nativeId === endingId && can?.includes("end")))
+		!(
+			enabled &&
+			listed.some(({ nativeId, can }) => nativeId === endingId && can?.includes("end") === true)
+		)
 	) {
 		setEndingId(undefined);
 	}
