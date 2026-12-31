@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureContex
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCapture;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
@@ -26,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -86,7 +84,6 @@ public class LinkedWorkItemContentSource {
     private final GitRepositoryManager gitRepositoryManager;
     private final ReviewRepositoryPreparer repositoryPreparer;
     private final ScmCaptureConsent consent;
-    private final RepositoryMonitorQuery monitors;
 
     public LinkedWorkItemContentSource(
             ObjectMapper objectMapper,
@@ -94,9 +91,7 @@ public class LinkedWorkItemContentSource {
             IssueRepository issueRepository,
             GitRepositoryManager gitRepositoryManager,
             ReviewRepositoryPreparer repositoryPreparer,
-            ScmCaptureConsent consent,
-            RepositoryMonitorQuery monitors) {
-        this.monitors = monitors;
+            ScmCaptureConsent consent) {
         this.objectMapper = objectMapper;
         this.pullRequestRepository = pullRequestRepository;
         this.issueRepository = issueRepository;
@@ -218,26 +213,14 @@ public class LinkedWorkItemContentSource {
             unresolved.forEach(unresolvedRefs::add);
             root.put("truncated", false);
             references.recordOccurrences(root);
-            var unread = references.record(
-                    root,
-                    monitors,
-                    capture.workspaceId(),
-                    Objects.requireNonNull(capture.pinned().integration()).connectionId());
+            boolean otherRepositories = references.recordOtherRepositories(root);
 
             files.put(OUTPUT_FILE, objectMapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(root));
             List<String> missing = new ArrayList<>(List.of(NOT_PROVEN_COMPLETE));
             if (wordsLeftOut) missing.add(LeftOutWords.LIMITATION);
             log.debug("Linked work items: wrote {} item(s), unresolved={}", items.size(), unresolved.size());
-            var content = items.isEmpty() && unread.isEmpty() ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY;
-            Map<SourceKind, SourceCaptureState> states = unread.isEmpty()
-                    ? Map.of()
-                    : Map.of(
-                            KIND,
-                            new SourceCaptureState.Available(
-                                    content,
-                                    SourceCompleteness.PARTIAL,
-                                    new SourceCaptureFacts(capture.capturedAt(), null, null, null, unread),
-                                    missing));
+            var content =
+                    items.isEmpty() && !otherRepositories ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY;
             return new CaptureContribution(
                     files,
                     Map.of(KIND, SourceCompleteness.PARTIAL),
@@ -245,7 +228,7 @@ public class LinkedWorkItemContentSource {
                     Map.of(),
                     Map.of(),
                     Map.of(KIND, content),
-                    states,
+                    Map.of(),
                     Map.of(),
                     null,
                     Map.of(KIND, missing),

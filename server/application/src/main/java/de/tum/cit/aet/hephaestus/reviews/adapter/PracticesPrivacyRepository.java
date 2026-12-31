@@ -60,24 +60,6 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
         String getStatus();
     }
 
-    /** The reviews among {@code reviews} with a job that is active or not settled, in id order. */
-    @Query(value = """
-        SELECT DISTINCT j.review_id FROM review_job j
-         WHERE j.workspace_id=:ws AND j.review_id=ANY(CAST(:reviews AS uuid[]))
-           AND (j.status IN ('QUEUED','RUNNING') OR j.processing_status IN ('NONE','PENDING'))
-         ORDER BY j.review_id
-        """, nativeQuery = true)
-    List<UUID> reviewsWithOpenJob(long ws, UUID[] reviews);
-
-    /** Every review of the workspace with a job that is active or not settled, in id order. */
-    @Query(value = """
-        SELECT DISTINCT j.review_id FROM review_job j
-         WHERE j.workspace_id=:ws
-           AND (j.status IN ('QUEUED','RUNNING') OR j.processing_status IN ('NONE','PENDING'))
-         ORDER BY j.review_id
-        """, nativeQuery = true)
-    List<UUID> reviewsWithOpenJob(long ws);
-
     @Query(
             value = "SELECT r.id FROM result r WHERE r.workspace_id=:ws AND r.item_kind LIKE :kinds"
                     + " AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))"
@@ -107,22 +89,6 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
         WHERE e.workspace_id=:ws AND e.item_id=ANY(CAST(:itemIds AS bigint[])) AND e.quote IS NOT NULL
         """, nativeQuery = true)
     int endQuotesOf(long ws, Long[] itemIds);
-
-    @Modifying
-    @Query(value = """
-        DELETE FROM review_attempt_input i WHERE i.workspace_id=:ws AND EXISTS(SELECT 1 FROM review_item m
-         WHERE m.job_id=i.job_id AND m.workspace_id=i.workspace_id AND m.item_id=ANY(CAST(:itemIds AS bigint[])))
-        """, nativeQuery = true)
-    int deleteCapturedWork(long ws, Long[] itemIds);
-
-    /** Deletes the contents of the steps of the open jobs of these items, and returns the steps cleared. */
-    @Query(value = """
-        SELECT public.clear_review_steps(:ws, ARRAY(SELECT DISTINCT j.id FROM review_job j
-          JOIN review_item m ON m.job_id=j.id AND m.workspace_id=j.workspace_id
-          WHERE j.workspace_id=:ws AND m.item_id=ANY(CAST(:itemIds AS bigint[]))
-            AND j.status IN ('QUEUED','RUNNING') AND j.admission_digest IS NULL), CAST(NULL AS uuid))
-        """, nativeQuery = true)
-    long clearStepsOfOpenJobs(long ws, Long[] itemIds);
 
     @Modifying
     @Query(value = "DELETE FROM result WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))", nativeQuery = true)
