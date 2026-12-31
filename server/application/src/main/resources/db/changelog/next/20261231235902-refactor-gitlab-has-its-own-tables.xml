@@ -1,0 +1,1545 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798684058000-1" author="hephaestus">
+        <comment>GitLab gets tables of its own in the schema gitlab. The old tables keep the rows of GitHub.</comment>
+        <sql splitStatements="false"><![CDATA[
+-- GitLab gets tables of its own. The old tables keep GitHub's rows. It runs after the item part, in one change set.
+-- It does not wait longer than this for a lock, thus a waiting upgrade cannot stop the server that runs.
+SET LOCAL lock_timeout = '5s';
+-- 0 Before the first change: every row belongs to one of the two tools, or the upgrade stops.
+DO $$
+DECLARE strange bigint;
+BEGIN
+    SELECT count(*) INTO strange FROM repository r JOIN identity_provider p ON p.id = r.provider_id
+    WHERE p.type NOT IN ('GITHUB', 'GITLAB');
+    IF strange > 0 THEN RAISE EXCEPTION '% repositories belong to no known tool. Restore the backup first, and report this.', strange; END IF;
+    SELECT count(*) INTO strange FROM issue i JOIN repository r ON r.id = i.repository_id WHERE r.provider_id <> i.provider_id;
+    IF strange > 0 THEN RAISE EXCEPTION '% issues and their repository name two servers. Restore the backup first, and report this.', strange; END IF;
+    SELECT count(*) INTO strange FROM issue WHERE repository_id IS NULL;
+    IF strange > 0 THEN RAISE EXCEPTION '% issues have no repository. Restore the backup first, and report this.', strange; END IF;
+END $$;
+
+-- Nobody reads the record of activity any more: each tool tells it from its own tables. It goes first, because it names rows that get another id or go here.
+DROP TABLE public.activity_event;
+
+CREATE SCHEMA github;
+CREATE SCHEMA gitlab;
+
+-- One sequence for the ids of both tools: an item and a result name a row of a tool by its kind and id.
+-- It starts above every id that was ever given out, also of a row that is gone: an ended item and an old review still name it.
+CREATE SEQUENCE public.tool_row_id_seq;
+DO $$ DECLARE highest bigint; one bigint; k record; BEGIN
+    SELECT coalesce(max(source_id), 1) INTO highest FROM item;
+    FOR k IN SELECT c.oid::regclass AS t, a.attname, pg_get_serial_sequence(c.oid::regclass::text, a.attname) AS seq FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
+             WHERE a.attidentity <> '' AND c.oid IN ('issue'::regclass, 'issue_comment'::regclass, 'pull_request_review'::regclass, 'pull_request_review_comment'::regclass,
+                 'pull_request_review_thread'::regclass, 'repository'::regclass, 'organization'::regclass, 'team'::regclass, 'label'::regclass, 'milestone'::regclass,
+                 'repository_to_monitor'::regclass, 'stopped_repository'::regclass)
+    LOOP
+        EXECUTE format('SELECT greatest((SELECT last_value FROM %s), (SELECT max(%I) FROM %s))', k.seq, k.attname, k.t) INTO one;
+        highest := greatest(highest, one);
+        EXECUTE format('ALTER TABLE %s ALTER COLUMN %I DROP IDENTITY, ALTER COLUMN %2$I SET DEFAULT nextval(''public.tool_row_id_seq'')', k.t, k.attname);
+    END LOOP;
+    PERFORM setval('public.tool_row_id_seq', highest);
+END $$;
+
+-- 1 public: what git knows. Commits belong to a Git repository, for the whole installation and in both tools.
+CREATE TABLE public.git_repository (
+    id bigint PRIMARY KEY DEFAULT nextval('public.tool_row_id_seq'),
+    provider_id bigint NOT NULL CONSTRAINT sfk_git_repository_provider REFERENCES public.identity_provider,
+    native_id bigint NOT NULL,
+    CONSTRAINT uq_git_repository UNIQUE (provider_id, native_id),
+    CONSTRAINT uq_git_repository_identity UNIQUE (id, provider_id, native_id)
+);
+INSERT INTO public.git_repository (id, provider_id, native_id) SELECT id, provider_id, native_id FROM public.repository;
+ALTER TABLE public.repository ADD CONSTRAINT sfk_repository_git_repository FOREIGN KEY (id, provider_id, native_id) REFERENCES public.git_repository (id, provider_id, native_id) ON DELETE CASCADE;
+-- A connected repository that was not read yet has no row, but a person can have chosen it for reviews. Its row takes this id when it comes.
+INSERT INTO public.git_repository (provider_id, native_id) SELECT DISTINCT m.provider_id, m.native_id FROM review_scope_repository s JOIN repository_to_monitor m ON m.id = s.repository_monitor_id
+ON CONFLICT DO NOTHING;
+-- First of all: commits hang on the Git repository. Otherwise the delete of a GitLab row takes its commits along.
+DO $$ DECLARE k record; BEGIN
+    FOR k IN SELECT conrelid::regclass AS t, conname FROM pg_constraint WHERE contype = 'f' AND confrelid = 'public.repository'::regclass
+             AND conrelid IN ('public.git_commit'::regclass, 'public.commit_identity_resolution'::regclass)
+    LOOP EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', k.t, k.conname);
+         EXECUTE format('ALTER TABLE %s ADD CONSTRAINT %I FOREIGN KEY (repository_id) REFERENCES public.git_repository ON DELETE CASCADE', k.t, k.conname);
+    END LOOP; END $$;
+-- A new row of a tool takes the id of its Git repository, and makes that row if there is none. So no writer has to know it.
+CREATE FUNCTION public.git_repository_gives_its_id() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    INSERT INTO public.git_repository (id, provider_id, native_id) VALUES (NEW.id, NEW.provider_id, NEW.native_id) ON CONFLICT (provider_id, native_id) DO NOTHING;
+    SELECT g.id INTO STRICT NEW.id FROM public.git_repository g WHERE g.provider_id = NEW.provider_id AND g.native_id = NEW.native_id;
+    RETURN NEW;
+END $$;
+-- Both ways: the row of the tool goes with its Git repository (foreign key), and the Git repository with its commits goes with the row of the tool.
+CREATE FUNCTION public.git_repository_goes_with_its_tool() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN DELETE FROM public.git_repository WHERE id = OLD.id; RETURN NULL; END $$;
+
+-- 2 GitLab: its own shape. Ids stay, except where two old tables become one (notes, groups).
+CREATE TABLE gitlab."group" (
+    id bigint PRIMARY KEY DEFAULT nextval('public.tool_row_id_seq'),
+    provider_id bigint NOT NULL REFERENCES public.identity_provider,
+    native_id bigint NOT NULL,
+    parent_group_id bigint REFERENCES gitlab."group",
+    full_path varchar(512) NOT NULL,
+    name varchar(255), description text, web_url text, avatar_url varchar(255), visibility varchar(16),
+    created_at timestamptz, updated_at timestamptz, last_sync_at timestamptz,
+    CONSTRAINT uq_group UNIQUE (provider_id, native_id)
+);
+CREATE INDEX idx_group_parent ON gitlab."group" (parent_group_id);
+
+CREATE TABLE gitlab.group_member (
+    group_id bigint NOT NULL REFERENCES gitlab."group" ON DELETE CASCADE,
+    user_id bigint NOT NULL REFERENCES public."user",
+    origin varchar(16) NOT NULL CHECK (origin IN ('DIRECT', 'INHERITED', 'INVITED', 'UNKNOWN')),
+    access_level varchar(32),
+    from_group_native_id bigint,
+    expires_at timestamptz,
+    PRIMARY KEY (group_id, user_id, origin)
+);
+CREATE INDEX idx_group_member_user ON gitlab.group_member (user_id);
+
+CREATE TABLE gitlab.project (
+    id bigint PRIMARY KEY DEFAULT nextval('public.tool_row_id_seq'),
+    provider_id bigint NOT NULL REFERENCES public.identity_provider,
+    native_id bigint NOT NULL,
+    group_id bigint REFERENCES gitlab."group",
+    path_with_namespace varchar(512) NOT NULL,
+    name varchar(255), description text, web_url text, default_branch varchar(255),
+    visibility varchar(16) CHECK (visibility IN ('PUBLIC', 'INTERNAL', 'PRIVATE', 'UNKNOWN')),
+    archived boolean NOT NULL,
+    issues_access varchar(16) CHECK (issues_access IN ('DISABLED', 'ENABLED', 'PRIVATE')),
+    merge_requests_access varchar(16) CHECK (merge_requests_access IN ('DISABLED', 'ENABLED', 'PRIVATE')),
+    repository_access varchar(16) CHECK (repository_access IN ('DISABLED', 'ENABLED', 'PRIVATE')),
+    feature_access_read_at timestamptz, metadata_observed_at timestamptz,
+    readers_listed_at timestamptz, readers_generation bigint NOT NULL DEFAULT 0,
+    created_at timestamptz, updated_at timestamptz, last_sync_at timestamptz,
+    CONSTRAINT fk_project_git_repository FOREIGN KEY (id, provider_id, native_id) REFERENCES public.git_repository (id, provider_id, native_id) ON DELETE CASCADE,
+    CONSTRAINT uq_project UNIQUE (provider_id, native_id),
+    CONSTRAINT uq_project_path UNIQUE (provider_id, path_with_namespace)
+);
+CREATE INDEX idx_project_group ON gitlab.project (group_id);
+
+CREATE TABLE gitlab.project_member (
+    project_id bigint NOT NULL REFERENCES gitlab.project ON DELETE CASCADE,
+    user_id bigint NOT NULL REFERENCES public."user",
+    origin varchar(16) NOT NULL CHECK (origin IN ('DIRECT', 'INHERITED', 'INVITED', 'UNKNOWN')),
+    access_level varchar(32),
+    from_group_native_id bigint,
+    expires_at timestamptz,
+    PRIMARY KEY (project_id, user_id, origin)
+);
+CREATE INDEX idx_project_member_user ON gitlab.project_member (user_id);
+
+CREATE TABLE gitlab.label (
+    id bigint PRIMARY KEY DEFAULT nextval('public.tool_row_id_seq'),
+    provider_id bigint NOT NULL REFERENCES public.identity_provider,
+    native_id bigint,  -- empty until the sync reads it: today every id of a GitLab label is made from its title
+    project_id bigint REFERENCES gitlab.project ON DELETE CASCADE,
+    group_id bigint REFERENCES gitlab."group" ON DELETE CASCADE,
+    name varchar(255) NOT NULL, color varchar(255), description text,
+    created_at timestamptz, updated_at timestamptz, last_sync_at timestamptz,
+    CONSTRAINT uq_label UNIQUE (provider_id, native_id),
+    CONSTRAINT ck_label_owner CHECK (num_nonnulls(project_id, group_id) <= 1)  -- none: a group above the connected one, which GitLab does not name
+);
+CREATE UNIQUE INDEX uq_label_project_name ON gitlab.label (project_id, name);
+CREATE UNIQUE INDEX uq_label_group_name ON gitlab.label (group_id, name);
+
+CREATE TABLE gitlab.milestone (
+    id bigint PRIMARY KEY DEFAULT nextval('public.tool_row_id_seq'),
+    provider_id bigint NOT NULL REFERENCES public.identity_provider,
+    native_id bigint,
+    project_id bigint REFERENCES gitlab.project ON DELETE CASCADE,
+    group_id bigint REFERENCES gitlab."group" ON DELETE CASCADE,
+    iid integer, title varchar(255), description text, state varchar(16) CHECK (state IN ('active', 'closed')),
+    due_on timestamptz, web_url text, creator_id bigint REFERENCES public."user",
+    authored_text_erased boolean NOT NULL DEFAULT false,
+    created_at timestamptz, updated_at timestamptz, last_sync_at timestamptz,
+    CONSTRAINT uq_milestone UNIQUE (provider_id, native_id),
+    CONSTRAINT ck_milestone_owner CHECK (num_nonnulls(project_id, group_id) <= 1)  -- none: a group above the connected one, which has no row
+);
+CREATE UNIQUE INDEX uq_milestone_project_iid ON gitlab.milestone (project_id, iid);
+CREATE UNIQUE INDEX uq_milestone_group_iid ON gitlab.milestone (group_id, iid);
+CREATE INDEX idx_milestone_creator ON gitlab.milestone (creator_id);
+
+CREATE TABLE gitlab.issue (
+    id bigint PRIMARY KEY DEFAULT nextval('public.tool_row_id_seq'),
+    provider_id bigint NOT NULL REFERENCES public.identity_provider,
+    native_id bigint NOT NULL,
+    project_id bigint NOT NULL REFERENCES gitlab.project ON DELETE CASCADE,
+    iid integer NOT NULL,
+    type varchar(128),
+    title varchar(1024), description text, web_url text,
+    state varchar(16) CHECK (state IN ('opened', 'closed', 'locked')), state_observed_at timestamptz, closed_as_duplicate boolean NOT NULL DEFAULT false,
+    confidential boolean NOT NULL DEFAULT false,
+    author_id bigint REFERENCES public."user", closed_by_id bigint REFERENCES public."user",
+    parent_issue_id bigint REFERENCES gitlab.issue, milestone_id bigint REFERENCES gitlab.milestone ON DELETE SET NULL,
+    user_notes_count integer, child_items_total integer, child_items_closed integer,
+    discussions_read_whole boolean, discussions_unstored_notes varchar(16)
+        CHECK (discussions_unstored_notes IN ('NONE', 'INTERNAL', 'REFUSED')), discussions_observed_at timestamptz,
+    authored_text_erased boolean NOT NULL DEFAULT false,
+    created_at timestamptz, updated_at timestamptz, closed_at timestamptz, read_whole_at timestamptz,
+    last_sync_at timestamptz, deleted_at timestamptz,
+    CONSTRAINT uq_issue UNIQUE (provider_id, native_id)
+);
+CREATE UNIQUE INDEX uq_issue_iid ON gitlab.issue (project_id, iid) WHERE deleted_at IS NULL;
+CREATE INDEX idx_issue_author ON gitlab.issue (author_id);
+CREATE INDEX idx_issue_closed_by ON gitlab.issue (closed_by_id);
+CREATE INDEX idx_issue_parent ON gitlab.issue (parent_issue_id);
+CREATE INDEX idx_issue_milestone ON gitlab.issue (milestone_id);
+
+CREATE TABLE gitlab.merge_request (
+    id bigint PRIMARY KEY DEFAULT nextval('public.tool_row_id_seq'),
+    provider_id bigint NOT NULL REFERENCES public.identity_provider,
+    native_id bigint NOT NULL,
+    project_id bigint NOT NULL REFERENCES gitlab.project ON DELETE CASCADE,
+    iid integer NOT NULL,
+    title varchar(1024), description text, web_url text,
+    state varchar(16) CHECK (state IN ('opened', 'closed', 'locked', 'merged')), state_observed_at timestamptz,
+    draft boolean NOT NULL DEFAULT false,
+    approved boolean,  -- GitLab's answer whether the required approvals are there; empty when GitLab did not say it
+    detailed_merge_status varchar(48),  -- GitLab's own word, lower case; empty when GitLab did not say it
+    source_branch varchar(255), target_branch varchar(255),
+    head_sha varchar(64), base_sha varchar(64), start_sha varchar(64), merge_commit_sha varchar(64),
+    author_id bigint REFERENCES public."user", merge_user_id bigint REFERENCES public."user",
+    closed_by_id bigint REFERENCES public."user", milestone_id bigint REFERENCES gitlab.milestone ON DELETE SET NULL,
+    additions integer, deletions integer, changed_files integer, commits integer, user_notes_count integer,
+    head_pipeline_sha varchar(64), head_pipeline_status varchar(32), head_pipeline jsonb
+        CHECK (jsonb_typeof(head_pipeline) = 'object'), head_pipeline_observed_at timestamptz,
+    reviewers_observed_at timestamptz, discussions_observed_at timestamptz, discussions_read_whole boolean,
+    discussions_unstored_notes varchar(16) CHECK (discussions_unstored_notes IN ('NONE', 'INTERNAL', 'REFUSED')),
+    commits_read_head varchar(64), commits_unlisted_head varchar(64),
+    authored_text_erased boolean NOT NULL DEFAULT false,
+    created_at timestamptz, updated_at timestamptz, merged_at timestamptz, closed_at timestamptz,
+    read_whole_at timestamptz, last_sync_at timestamptz, deleted_at timestamptz,
+    CONSTRAINT uq_merge_request UNIQUE (provider_id, native_id)
+);
+CREATE UNIQUE INDEX uq_merge_request_iid ON gitlab.merge_request (project_id, iid) WHERE deleted_at IS NULL;
+CREATE INDEX idx_merge_request_author ON gitlab.merge_request (author_id);
+CREATE INDEX idx_merge_request_merge_user ON gitlab.merge_request (merge_user_id);
+CREATE INDEX idx_merge_request_closed_by ON gitlab.merge_request (closed_by_id);
+CREATE INDEX idx_merge_request_milestone ON gitlab.merge_request (milestone_id);
+
+CREATE TABLE gitlab.issue_assignee (issue_id bigint NOT NULL REFERENCES gitlab.issue ON DELETE CASCADE,
+    user_id bigint NOT NULL REFERENCES public."user", PRIMARY KEY (issue_id, user_id));
+CREATE INDEX idx_issue_assignee_user ON gitlab.issue_assignee (user_id);
+CREATE TABLE gitlab.merge_request_assignee (merge_request_id bigint NOT NULL REFERENCES gitlab.merge_request ON DELETE CASCADE,
+    user_id bigint NOT NULL REFERENCES public."user", PRIMARY KEY (merge_request_id, user_id));
+CREATE INDEX idx_merge_request_assignee_user ON gitlab.merge_request_assignee (user_id);
+CREATE TABLE gitlab.issue_label (issue_id bigint NOT NULL REFERENCES gitlab.issue ON DELETE CASCADE,
+    label_id bigint NOT NULL REFERENCES gitlab.label ON DELETE CASCADE, PRIMARY KEY (issue_id, label_id));
+CREATE INDEX idx_issue_label_label ON gitlab.issue_label (label_id);
+CREATE TABLE gitlab.merge_request_label (merge_request_id bigint NOT NULL REFERENCES gitlab.merge_request ON DELETE CASCADE,
+    label_id bigint NOT NULL REFERENCES gitlab.label ON DELETE CASCADE, PRIMARY KEY (merge_request_id, label_id));
+CREATE INDEX idx_merge_request_label_label ON gitlab.merge_request_label (label_id);
+CREATE TABLE gitlab.issue_blocking (blocked_issue_id bigint NOT NULL REFERENCES gitlab.issue ON DELETE CASCADE,
+    blocking_issue_id bigint NOT NULL REFERENCES gitlab.issue ON DELETE CASCADE, PRIMARY KEY (blocked_issue_id, blocking_issue_id));
+CREATE INDEX idx_issue_blocking_blocking ON gitlab.issue_blocking (blocking_issue_id);
+CREATE TABLE gitlab.merge_request_closing_issue (merge_request_id bigint NOT NULL REFERENCES gitlab.merge_request ON DELETE CASCADE,
+    issue_id bigint NOT NULL REFERENCES gitlab.issue ON DELETE CASCADE, PRIMARY KEY (merge_request_id, issue_id));
+CREATE INDEX idx_merge_request_closing_issue_issue ON gitlab.merge_request_closing_issue (issue_id);
+CREATE TABLE gitlab.merge_request_commit (merge_request_id bigint NOT NULL REFERENCES gitlab.merge_request ON DELETE CASCADE,
+    commit_id bigint NOT NULL REFERENCES public.git_commit ON DELETE CASCADE, PRIMARY KEY (merge_request_id, commit_id));
+CREATE INDEX idx_merge_request_commit_commit ON gitlab.merge_request_commit (commit_id);
+CREATE TABLE gitlab.reviewer (
+    merge_request_id bigint NOT NULL REFERENCES gitlab.merge_request ON DELETE CASCADE,
+    user_id bigint NOT NULL REFERENCES public."user",
+    state varchar(32) CHECK (state IN ('APPROVED', 'REQUESTED_CHANGES', 'REVIEWED', 'REVIEW_STARTED', 'UNAPPROVED', 'UNREVIEWED')),
+    state_changed_at timestamptz, requested_at timestamptz, requested_by_id bigint REFERENCES public."user",
+    PRIMARY KEY (merge_request_id, user_id));
+CREATE INDEX idx_reviewer_user ON gitlab.reviewer (user_id);
+CREATE INDEX idx_reviewer_requested_by ON gitlab.reviewer (requested_by_id);
+CREATE TABLE gitlab.approval (
+    id bigint PRIMARY KEY DEFAULT nextval('public.tool_row_id_seq'),
+    merge_request_id bigint NOT NULL REFERENCES gitlab.merge_request ON DELETE CASCADE,
+    user_id bigint NOT NULL REFERENCES public."user",
+    approved_at timestamptz, withdrawn_at timestamptz,
+    CONSTRAINT uq_approval UNIQUE (merge_request_id, user_id));
+CREATE INDEX idx_approval_user ON gitlab.approval (user_id);
+
+CREATE TABLE gitlab.discussion (
+    id bigint PRIMARY KEY DEFAULT nextval('public.tool_row_id_seq'),
+    provider_id bigint NOT NULL REFERENCES public.identity_provider,
+    native_id varchar(128),  -- GitLab's text id; empty until the sync reads it
+    merge_request_id bigint REFERENCES gitlab.merge_request ON DELETE CASCADE,
+    issue_id bigint REFERENCES gitlab.issue ON DELETE CASCADE,
+    resolved boolean, resolved_by_id bigint REFERENCES public."user" ON DELETE SET NULL,
+    resolved_at timestamptz, resolution_changed_at timestamptz,
+    created_at timestamptz, updated_at timestamptz,
+    CONSTRAINT ck_discussion_work CHECK (num_nonnulls(merge_request_id, issue_id) = 1));
+CREATE UNIQUE INDEX uq_discussion ON gitlab.discussion (merge_request_id, issue_id, native_id) NULLS NOT DISTINCT WHERE native_id IS NOT NULL;
+CREATE INDEX idx_discussion_merge_request ON gitlab.discussion (merge_request_id);
+CREATE INDEX idx_discussion_issue ON gitlab.discussion (issue_id);
+CREATE INDEX idx_discussion_resolved_by ON gitlab.discussion (resolved_by_id);
+
+CREATE TABLE gitlab.note (
+    id bigint PRIMARY KEY DEFAULT nextval('public.tool_row_id_seq'),
+    provider_id bigint NOT NULL REFERENCES public.identity_provider,
+    native_id bigint NOT NULL,
+    merge_request_id bigint REFERENCES gitlab.merge_request ON DELETE CASCADE,
+    issue_id bigint REFERENCES gitlab.issue ON DELETE CASCADE,
+    discussion_id bigint REFERENCES gitlab.discussion ON DELETE CASCADE,  -- empty until the sync reads it
+    author_id bigint REFERENCES public."user", body text, web_url text,
+    commit_sha varchar(64), old_path text, new_path text, old_line integer, new_line integer, line_range jsonb,
+    authored_text_erased boolean NOT NULL DEFAULT false,
+    created_at timestamptz, updated_at timestamptz,
+    CONSTRAINT uq_note UNIQUE (provider_id, native_id),
+    CONSTRAINT ck_note_work CHECK (num_nonnulls(merge_request_id, issue_id) = 1));
+CREATE INDEX idx_note_merge_request ON gitlab.note (merge_request_id);
+CREATE INDEX idx_note_issue ON gitlab.note (issue_id);
+CREATE INDEX idx_note_discussion ON gitlab.note (discussion_id);
+CREATE INDEX idx_note_author ON gitlab.note (author_id);
+
+-- The texts that contain an address, as the old tables had them.
+CREATE INDEX idx_issue_address_marks ON gitlab.issue USING gin (public.address_marks(description)) WHERE strpos(description, '://') > 0;
+CREATE INDEX idx_merge_request_address_marks ON gitlab.merge_request USING gin (public.address_marks(description)) WHERE strpos(description, '://') > 0;
+CREATE INDEX idx_note_address_marks ON gitlab.note USING gin (public.address_marks(body)) WHERE strpos(body, '://') > 0;
+-- The paths at which a project of a group was seen, so that an old address still finds it. A path of two projects finds neither.
+-- No path of a personal project is kept.
+CREATE TABLE gitlab.project_path (
+    project_id bigint NOT NULL REFERENCES gitlab.project ON DELETE CASCADE,
+    path varchar(512) NOT NULL,
+    ambiguous boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (project_id, path)
+);
+CREATE INDEX idx_project_path_lower ON gitlab.project_path (lower(path));
+CREATE TABLE gitlab.deleted_item (project_id bigint NOT NULL REFERENCES gitlab.project ON DELETE CASCADE,
+    kind varchar(16) NOT NULL CHECK (kind IN ('ISSUE', 'MERGE_REQUEST', 'NOTE')), native_id bigint NOT NULL,
+    PRIMARY KEY (project_id, kind, native_id));
+
+-- What a workspace takes from GitLab.
+CREATE TABLE gitlab.connected_project (LIKE public.repository_to_monitor INCLUDING DEFAULTS INCLUDING CONSTRAINTS);
+ALTER TABLE gitlab.connected_project DROP COLUMN backfill_repair_provider_count;
+ALTER TABLE gitlab.connected_project RENAME COLUMN name_with_owner TO path_with_namespace;
+ALTER TABLE gitlab.connected_project ALTER COLUMN path_with_namespace TYPE varchar(512);  -- as long as in gitlab.project
+ALTER TABLE gitlab.connected_project RENAME COLUMN pull_request_sync_cursor TO merge_request_sync_cursor;
+ALTER TABLE gitlab.connected_project RENAME COLUMN pull_request_backfill_high_water_mark TO merge_request_backfill_high_water_mark;
+ALTER TABLE gitlab.connected_project RENAME COLUMN pull_request_backfill_checkpoint TO merge_request_backfill_checkpoint;
+ALTER TABLE gitlab.connected_project RENAME COLUMN pull_requests_synced_at TO merge_requests_synced_at;
+ALTER TABLE gitlab.connected_project RENAME COLUMN pull_request_recent_cursor TO merge_request_recent_cursor;
+ALTER TABLE gitlab.connected_project RENAME COLUMN pull_request_recent_window_start TO merge_request_recent_window_start;
+ALTER TABLE gitlab.connected_project ALTER COLUMN id SET DEFAULT nextval('public.tool_row_id_seq'), ADD PRIMARY KEY (id),
+    ADD CONSTRAINT uk_connected_project_workspace UNIQUE (workspace_id, id),
+    ADD CONSTRAINT uk_connected_project_native UNIQUE (workspace_id, connection_id, native_id),
+    ADD FOREIGN KEY (workspace_id) REFERENCES public.workspace, ADD FOREIGN KEY (provider_id) REFERENCES public.identity_provider,
+    ADD FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection (id, workspace_id);
+CREATE UNIQUE INDEX uk_connected_project_path ON gitlab.connected_project (workspace_id, connection_id, lower(path_with_namespace));
+CREATE UNIQUE INDEX uk_connected_project_chosen ON gitlab.connected_project (workspace_id, provider_id, native_id) WHERE chosen_to_act;
+CREATE INDEX idx_connected_project_native ON gitlab.connected_project (provider_id, native_id, id);
+
+CREATE TABLE gitlab.stopped_project (LIKE public.stopped_repository INCLUDING DEFAULTS INCLUDING CONSTRAINTS);
+ALTER TABLE gitlab.stopped_project ALTER COLUMN id SET DEFAULT nextval('public.tool_row_id_seq'), ADD PRIMARY KEY (id),
+    ADD FOREIGN KEY (workspace_id) REFERENCES public.workspace ON DELETE CASCADE,
+    ADD FOREIGN KEY (provider_id) REFERENCES public.identity_provider ON DELETE CASCADE,
+    ADD FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection (id, workspace_id),
+    ADD CONSTRAINT uk_stopped_project UNIQUE NULLS NOT DISTINCT (workspace_id, connection_id, provider_id, native_id);
+CREATE INDEX idx_stopped_project_provider ON gitlab.stopped_project (provider_id);
+ALTER TABLE gitlab.stopped_project ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE gitlab.project_access (  -- who can open a project
+    connected_project_id bigint NOT NULL, workspace_id bigint NOT NULL, provider_id bigint NOT NULL REFERENCES public.identity_provider ON DELETE CASCADE,
+    reader_native_id bigint NOT NULL,
+    PRIMARY KEY (connected_project_id, reader_native_id),
+    FOREIGN KEY (workspace_id, connected_project_id) REFERENCES gitlab.connected_project (workspace_id, id) ON DELETE CASCADE);
+ALTER TABLE gitlab.project_access ENABLE ROW LEVEL SECURITY;
+CREATE INDEX idx_project_access_reader ON gitlab.project_access (provider_id, reader_native_id);
+
+-- Which workspace holds a root group: at most one, and a connection has one. Every workspace may read that, so that a second claim is refused.
+CREATE TABLE gitlab.workspace_group (group_id bigint PRIMARY KEY REFERENCES gitlab."group", workspace_id bigint NOT NULL REFERENCES public.workspace ON DELETE CASCADE,
+    connection_id bigint, CONSTRAINT uk_workspace_group_connection UNIQUE NULLS NOT DISTINCT (workspace_id, connection_id),
+    FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection (id, workspace_id));
+ALTER TABLE gitlab.workspace_group ENABLE ROW LEVEL SECURITY;
+-- What a workspace set for any of its groups. Only that workspace reads it.
+CREATE TABLE gitlab.workspace_group_settings (workspace_id bigint NOT NULL REFERENCES public.workspace ON DELETE CASCADE,
+    group_id bigint NOT NULL REFERENCES gitlab."group" ON DELETE CASCADE, hidden boolean NOT NULL DEFAULT false, PRIMARY KEY (workspace_id, group_id));
+ALTER TABLE gitlab.workspace_group_settings ENABLE ROW LEVEL SECURITY;
+CREATE INDEX idx_workspace_group_settings_group ON gitlab.workspace_group_settings (group_id);
+
+-- The erasure rules of the new tables, before their first row. Each has its twin at GitHub.
+DO $$ DECLARE t text; BEGIN
+    FOREACH t IN ARRAY ARRAY['group_member', 'project_member', 'issue_assignee', 'merge_request_assignee', 'reviewer', 'approval'] LOOP
+        EXECUTE format('CREATE TRIGGER trg_%1$s_skips_erased_user BEFORE INSERT OR UPDATE OF user_id ON gitlab.%1$I FOR EACH ROW EXECUTE FUNCTION public.roster_skips_erased_user()', t);
+        EXECUTE format('ALTER TABLE gitlab.%1$I ENABLE ALWAYS TRIGGER trg_%1$s_skips_erased_user', t);
+    END LOOP; END $$;
+CREATE FUNCTION gitlab.work_keeps_authored_text_erased() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased; END IF;
+    IF NEW.authored_text_erased OR (NEW.author_id IS NOT NULL AND public.scm_user_erased(NEW.author_id)) THEN
+        NEW.author_id := NULL; NEW.title := 'Erased work'; NEW.description := NULL; NEW.web_url := NULL; NEW.authored_text_erased := true;
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE FUNCTION gitlab.note_keeps_authored_text_erased() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased; END IF;
+    IF NEW.authored_text_erased OR (NEW.author_id IS NOT NULL AND public.scm_user_erased(NEW.author_id)) THEN
+        NEW.author_id := NULL; NEW.body := NULL; NEW.authored_text_erased := true;
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE FUNCTION gitlab.merge_request_keeps_authored_text_erased() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN  -- runs after the rule that all work shares: the name decides the order
+    IF NEW.authored_text_erased THEN NEW.head_pipeline := NULL; END IF; RETURN NEW;
+END $$;
+CREATE TRIGGER trg_merge_request_keeps_pipeline_erased BEFORE INSERT OR UPDATE ON gitlab.merge_request FOR EACH ROW EXECUTE FUNCTION gitlab.merge_request_keeps_authored_text_erased();
+CREATE TRIGGER trg_issue_keeps_authored_text_erased BEFORE INSERT OR UPDATE ON gitlab.issue FOR EACH ROW EXECUTE FUNCTION gitlab.work_keeps_authored_text_erased();
+CREATE TRIGGER trg_merge_request_keeps_authored_text_erased BEFORE INSERT OR UPDATE ON gitlab.merge_request FOR EACH ROW EXECUTE FUNCTION gitlab.work_keeps_authored_text_erased();
+CREATE TRIGGER trg_note_keeps_authored_text_erased BEFORE INSERT OR UPDATE ON gitlab.note FOR EACH ROW EXECUTE FUNCTION gitlab.note_keeps_authored_text_erased();
+CREATE FUNCTION gitlab.milestone_keeps_authored_text_erased() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased; END IF;
+    IF NEW.authored_text_erased OR (NEW.creator_id IS NOT NULL AND public.scm_user_erased(NEW.creator_id)) THEN
+        NEW.creator_id := NULL; NEW.title := 'Erased work'; NEW.description := NULL; NEW.web_url := NULL; NEW.authored_text_erased := true;
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER trg_milestone_keeps_authored_text_erased BEFORE INSERT OR UPDATE ON gitlab.milestone FOR EACH ROW EXECUTE FUNCTION gitlab.milestone_keeps_authored_text_erased();
+CREATE TRIGGER trg_issue_closer_skips_erased_user BEFORE INSERT OR UPDATE OF closed_by_id ON gitlab.issue FOR EACH ROW EXECUTE FUNCTION public.issue_closer_skips_erased_user();
+CREATE TRIGGER trg_merge_request_closer_skips_erased_user BEFORE INSERT OR UPDATE OF closed_by_id ON gitlab.merge_request FOR EACH ROW EXECUTE FUNCTION public.issue_closer_skips_erased_user();
+CREATE TRIGGER trg_reviewer_requester_skips_erased_user BEFORE INSERT OR UPDATE OF requested_by_id ON gitlab.reviewer FOR EACH ROW EXECUTE FUNCTION public.review_requester_skips_erased_user();
+CREATE TRIGGER trg_discussion_resolver_skips_erased_user BEFORE INSERT OR UPDATE OF resolved_by_id ON gitlab.discussion FOR EACH ROW EXECUTE FUNCTION public.review_thread_resolver_skips_erased_user();
+CREATE FUNCTION gitlab.merge_user_skips_erased_user() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN IF NEW.merge_user_id IS NOT NULL AND public.scm_user_erased(NEW.merge_user_id) THEN NEW.merge_user_id := NULL; END IF; RETURN NEW; END $$;
+CREATE TRIGGER trg_merge_request_merge_user_skips_erased_user BEFORE INSERT OR UPDATE OF merge_user_id ON gitlab.merge_request FOR EACH ROW EXECUTE FUNCTION gitlab.merge_user_skips_erased_user();
+DO $$ DECLARE k record; BEGIN FOR k IN SELECT tgrelid::regclass AS t, tgname FROM pg_trigger WHERE NOT tgisinternal AND tgenabled = 'O'
+    AND tgrelid IN (SELECT oid FROM pg_class WHERE relnamespace = 'gitlab'::regnamespace)
+    LOOP EXECUTE format('ALTER TABLE %s ENABLE ALWAYS TRIGGER %I', k.t, k.tgname); END LOOP; END $$;
+
+-- 3 Access to a project, and what a list shows. Each function has its twin for GitHub. The rights are at the end.
+CREATE VIEW gitlab.project_proof WITH (security_invoker = true) AS 
+ SELECT m.id AS monitor_id,
+    m.workspace_id,
+    source.connection_id,
+    source.repository_access_generation AS access_generation,
+    k.is_current,
+        CASE
+            WHEN k.is_current THEN m.repository_visibility_confirmed_at
+            ELSE NULL::timestamp with time zone
+        END AS repository_visibility_confirmed_at,
+        CASE
+            WHEN k.is_current THEN m.public_observation_at
+            ELSE NULL::timestamp with time zone
+        END AS public_observation_at,
+    shown.visibility_class,
+    shown.proof_state,
+    shown.proof_reason,
+    m.readers_synced_at,
+        CASE
+            WHEN (((shown.visibility_class)::text = (m.visibility_class)::text) AND ((shown.proof_state)::text = (m.proof_state)::text)) THEN m.proof_changed_at
+            ELSE GREATEST(m.proof_changed_at, source.repository_access_changed_at)
+        END AS proof_changed_at
+   FROM ((((gitlab.connected_project m
+     LEFT JOIN public.workspace_source_provider source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.provider_id = m.provider_id))))
+     CROSS JOIN LATERAL ( SELECT COALESCE(((source.connection_id = m.proof_connection_id) AND (source.repository_access_generation = m.proof_access_generation) AND (source.sync_problem IS NULL)), false) AS is_current) k)
+     CROSS JOIN LATERAL ( SELECT (k.is_current OR ((source.sync_problem IS NULL) AND (m.unavailable_since IS NULL) AND ((m.visibility_class)::text = 'UNPROVEN'::text) AND ((m.proof_reason)::text <> ALL (ARRAY[('CREDENTIAL_REVOKED'::character varying)::text, ('PROVIDER_SUSPENDED'::character varying)::text])))) AS as_stored) s)
+     CROSS JOIN LATERAL ( SELECT
+                CASE
+                    WHEN k.is_current THEN m.visibility_class
+                    ELSE 'UNPROVEN'::character varying
+                END AS visibility_class,
+                CASE
+                    WHEN s.as_stored THEN m.proof_state
+                    WHEN ((source.sync_problem IS NOT NULL) OR (m.unavailable_since IS NOT NULL)) THEN 'FAILED'::character varying
+                    ELSE 'PENDING'::character varying
+                END AS proof_state,
+                CASE
+                    WHEN s.as_stored THEN m.proof_reason
+                    WHEN (source.sync_problem IS NOT NULL) THEN (source.sync_problem)::character varying
+                    WHEN (m.unavailable_since IS NOT NULL) THEN 'RESOURCE_UNAVAILABLE'::character varying
+                    ELSE 'AWAITING_READERS'::character varying
+                END AS proof_reason) shown);
+
+CREATE FUNCTION gitlab.end_listings_of_deleted_project()
+ RETURNS trigger
+ LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM gitlab.connected_project m
+    WHERE m.provider_id = OLD.provider_id AND m.native_id = OLD.native_id
+    ORDER BY m.id FOR UPDATE OF m;
+    UPDATE gitlab.connected_project m
+    SET proof_generation = m.proof_generation + 1,
+        repository_visibility_confirmed_at = NULL, public_observation_at = NULL,
+        visibility_class = 'UNPROVEN',
+        proof_state = CASE WHEN m.visibility_class = 'UNPROVEN' THEN m.proof_state ELSE 'PENDING' END,
+        proof_reason = CASE WHEN m.visibility_class = 'UNPROVEN' THEN m.proof_reason ELSE 'AWAITING_READERS' END
+    WHERE m.provider_id = OLD.provider_id AND m.native_id = OLD.native_id;
+    RETURN NULL;
+END
+$$;
+
+CREATE FUNCTION gitlab.end_proof_of_replaced_project()
+ RETURNS trigger
+ LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE gitlab.connected_project
+    SET repository_visibility_confirmed_at = NULL, public_observation_at = NULL,
+        proof_generation = GREATEST(proof_generation, OLD.proof_generation + 1),
+        visibility_class = 'UNPROVEN', proof_state = 'PENDING', proof_reason = 'AWAITING_READERS'
+    WHERE id = NEW.id AND workspace_id = NEW.workspace_id;
+    RETURN NULL;
+END
+$$;
+
+CREATE FUNCTION gitlab.end_project_listings(p_provider bigint, p_native bigint)
+ RETURNS integer
+ LANGUAGE plpgsql AS $$
+DECLARE
+    ended integer;
+BEGIN
+    PERFORM 1 FROM gitlab.connected_project AS m
+    WHERE m.provider_id = p_provider AND m.native_id = p_native
+    ORDER BY m.id FOR UPDATE OF m;
+    UPDATE gitlab.connected_project AS m
+    SET proof_generation = m.proof_generation + 1,
+        visibility_class = CASE WHEN m.visibility_class = 'RESTRICTED' THEN 'UNPROVEN' ELSE m.visibility_class END,
+        proof_state = CASE WHEN m.visibility_class = 'RESTRICTED' THEN 'PENDING' ELSE m.proof_state END,
+        proof_reason = CASE WHEN m.visibility_class = 'RESTRICTED' THEN 'AWAITING_READERS' ELSE m.proof_reason END
+    WHERE m.provider_id = p_provider AND m.native_id = p_native;
+    GET DIAGNOSTICS ended = ROW_COUNT;
+    RETURN ended;
+END
+$$;
+
+CREATE FUNCTION gitlab.project_reader_keys(identities jsonb)
+ RETURNS TABLE(workspace_id bigint, connected_project_id bigint, provider_id bigint, reader_native_id bigint)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+    SELECT r.workspace_id, r.connected_project_id, r.provider_id, r.reader_native_id
+    FROM gitlab.project_access r
+    WHERE EXISTS (SELECT 1 FROM jsonb_to_recordset(identities) i("providerId" bigint, subject text)
+                  WHERE i."providerId" = r.provider_id AND i.subject = r.reader_native_id::text)
+$$;
+
+CREATE FUNCTION gitlab.erase_project_readers(identities jsonb)
+ RETURNS bigint
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+    WITH erased AS (
+        DELETE FROM gitlab.project_access r USING gitlab.project_reader_keys(identities) k
+        WHERE r.workspace_id = k.workspace_id AND r.connected_project_id = k.connected_project_id
+          AND r.provider_id = k.provider_id AND r.reader_native_id = k.reader_native_id RETURNING 1
+    ) SELECT count(*) FROM erased
+$$;
+
+-- These people lose these projects in every workspace, until GitLab lists the readers again. NULL is everybody.
+CREATE FUNCTION gitlab.forget_project_readers(p_provider bigint, p_projects bigint[], p_readers bigint[])
+ RETURNS integer
+ LANGUAGE plpgsql AS $$
+DECLARE
+    previous_workspace text := pg_catalog.current_setting('hephaestus.owner_workspace', true);
+    target bigint;
+    moved integer;
+BEGIN
+    PERFORM 1 FROM gitlab.connected_project AS m
+    WHERE m.provider_id = p_provider AND m.native_id = ANY (p_projects)
+    ORDER BY m.native_id, m.id FOR UPDATE OF m;
+    UPDATE gitlab.connected_project AS m
+    SET proof_generation = m.proof_generation + 1
+    WHERE m.provider_id = p_provider AND m.native_id = ANY (p_projects);
+    GET DIAGNOSTICS moved = ROW_COUNT;
+    FOR target IN SELECT DISTINCT m.workspace_id FROM gitlab.connected_project m
+        WHERE m.provider_id = p_provider AND m.native_id = ANY (p_projects) ORDER BY m.workspace_id LOOP
+        PERFORM pg_catalog.set_config('hephaestus.owner_workspace', target::text, true);
+        DELETE FROM gitlab.project_access AS rr USING gitlab.connected_project m
+        WHERE m.provider_id = p_provider AND m.native_id = ANY (p_projects) AND m.workspace_id = target
+            AND rr.workspace_id = target AND rr.connected_project_id = m.id AND rr.provider_id = p_provider
+            AND (p_readers IS NULL OR rr.reader_native_id = ANY (p_readers));
+    END LOOP;
+    PERFORM pg_catalog.set_config('hephaestus.owner_workspace', COALESCE(previous_workspace, ''), true);
+    RETURN moved;
+END
+$$;
+
+-- The same by the ids of our rows. NULL has the meaning of forget_project_readers.
+CREATE FUNCTION gitlab.forget_readers_of_projects(p_project_ids bigint[], p_user_ids bigint[])
+ RETURNS void
+ LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM gitlab.forget_project_readers(target.provider_id, target.projects,
+        CASE WHEN p_user_ids IS NOT NULL THEN ARRAY(SELECT u.native_id FROM public."user" u WHERE u.id = ANY (p_user_ids) AND u.provider_id = target.provider_id) END)
+    FROM (SELECT r.provider_id, array_agg(r.native_id) AS projects FROM gitlab.project r WHERE r.id = ANY (p_project_ids)
+          GROUP BY r.provider_id ORDER BY r.provider_id) target;
+END
+$$;
+
+CREATE FUNCTION gitlab.forget_removed_project_members()
+ RETURNS trigger
+ LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM gitlab.forget_readers_of_projects(ARRAY[gone.project_id], gone.users)
+    FROM (SELECT project_id, array_agg(DISTINCT user_id) AS users FROM removed GROUP BY project_id ORDER BY project_id) gone;
+    RETURN NULL;
+END
+$$;
+
+CREATE FUNCTION gitlab.narrow_connected_projects(p_provider_id bigint, p_native_id bigint)
+ RETURNS integer
+ LANGUAGE plpgsql AS $$
+DECLARE
+    narrowed integer;
+BEGIN
+    UPDATE gitlab.connected_project AS m
+    SET repository_visibility_confirmed_at = NULL, public_observation_at = NULL,
+        proof_generation = m.proof_generation + 1,
+        visibility_class = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'UNPROVEN' ELSE m.visibility_class END,
+        proof_state = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'PENDING' ELSE m.proof_state END,
+        proof_reason = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'AWAITING_READERS' ELSE m.proof_reason END
+    WHERE m.provider_id = p_provider_id AND m.native_id = $2;
+    GET DIAGNOSTICS narrowed = ROW_COUNT;
+    RETURN narrowed;
+END
+$$;
+
+CREATE FUNCTION gitlab.narrow_connections_of_project()
+ RETURNS trigger
+ LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        PERFORM gitlab.narrow_connected_projects(OLD.provider_id, OLD.native_id);
+    ELSE
+        PERFORM gitlab.narrow_connected_projects(NEW.provider_id, NEW.native_id);
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+CREATE FUNCTION gitlab.record_project_proof_change()
+ RETURNS trigger
+ LANGUAGE plpgsql AS $$
+DECLARE
+    previous_workspace text := pg_catalog.current_setting('hephaestus.owner_workspace', true);
+BEGIN
+    PERFORM pg_catalog.set_config('hephaestus.owner_workspace', NEW.workspace_id::text, true);
+    IF NOT (NEW.visibility_class = 'RESTRICTED' AND NEW.proof_state = 'PROVEN') THEN
+        DELETE FROM gitlab.project_access
+        WHERE connected_project_id = NEW.id AND workspace_id = NEW.workspace_id;
+    END IF;
+    PERFORM pg_catalog.set_config('hephaestus.owner_workspace', COALESCE(previous_workspace, ''), true);
+    RETURN NULL;
+END
+$$;
+
+CREATE FUNCTION gitlab.record_project_proof_change_time()
+ RETURNS trigger
+ LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.proof_changed_at := clock_timestamp();
+    RETURN NEW;
+END
+$$;
+
+CREATE FUNCTION gitlab.record_project_proof_generation_time()
+ RETURNS trigger
+ LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.proof_generation_at := GREATEST(NEW.proof_generation_at, clock_timestamp());
+    RETURN NEW;
+END
+$$;
+
+CREATE FUNCTION gitlab.settle_project_proofs(p_workspace bigint, p_monitor bigint, p_connection bigint)
+ RETURNS integer
+ LANGUAGE plpgsql AS $$
+DECLARE
+    settled integer;
+BEGIN
+    -- A change of the connection already holds the connection row. The monitors follow in forget_project_readers
+    -- order: native id, then id. The keys do not change, and scope inserts can hold KEY SHARE in any order.
+    PERFORM 1 FROM gitlab.connected_project AS m
+    WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection AND (p_monitor IS NULL OR m.id = p_monitor)
+    ORDER BY m.native_id, m.id FOR NO KEY UPDATE;
+    UPDATE gitlab.connected_project AS m
+    SET proof_connection_id = proof.connection_id, proof_access_generation = proof.access_generation,
+        repository_visibility_confirmed_at = NULL, public_observation_at = NULL,
+        visibility_class = proof.visibility_class, proof_state = proof.proof_state, proof_reason = proof.proof_reason
+    FROM gitlab.project_proof AS proof
+    WHERE proof.monitor_id = m.id AND m.workspace_id = p_workspace AND m.connection_id = p_connection AND (p_monitor IS NULL OR m.id = p_monitor)
+      AND NOT proof.is_current
+      AND (m.proof_connection_id, m.proof_access_generation, m.visibility_class, m.proof_state, m.proof_reason,
+           m.repository_visibility_confirmed_at, m.public_observation_at)
+          IS DISTINCT FROM
+          (proof.connection_id, proof.access_generation, proof.visibility_class, proof.proof_state, proof.proof_reason,
+           NULL::timestamptz, NULL::timestamptz);
+    GET DIAGNOSTICS settled = ROW_COUNT;
+    RETURN settled;
+END
+$$;
+
+CREATE FUNCTION gitlab.store_project_readers(p_workspace bigint, p_connection bigint, p_provider bigint, p_native bigint, p_monitor bigint, p_generation bigint, p_observed_at timestamp with time zone, p_outcome text, p_readers bigint[])
+ RETURNS boolean
+ LANGUAGE plpgsql AS $$
+DECLARE
+    previous_workspace text := pg_catalog.current_setting('hephaestus.owner_workspace', true);
+    monitor_current boolean;
+    monitor_native bigint;
+BEGIN
+    IF p_outcome NOT IN ('LISTED', 'RATE_LIMITED', 'LISTING_INCOMPLETE', 'READERS_NOT_LISTABLE') THEN
+        RAISE EXCEPTION 'Unknown reader listing outcome: %', p_outcome;
+    END IF;
+    IF p_outcome = 'LISTED' AND (p_observed_at IS NULL OR p_observed_at > statement_timestamp()) THEN
+        RETURN false;
+    END IF;
+
+    SELECT m.unavailable_since IS NULL AND m.proof_generation = p_generation AND m.proof_generation_at <= p_observed_at,
+           m.native_id
+    INTO monitor_current, monitor_native
+    FROM gitlab.connected_project AS m
+    WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection AND m.provider_id = p_provider AND m.id = p_monitor
+    FOR UPDATE OF m;
+    IF NOT FOUND OR monitor_native IS DISTINCT FROM p_native THEN RETURN false; END IF;
+    PERFORM gitlab.settle_project_proofs(p_workspace, p_monitor, p_connection);
+
+    IF p_outcome = 'LISTED' THEN
+        IF monitor_current IS NOT TRUE THEN RETURN false; END IF;
+        PERFORM pg_catalog.set_config('hephaestus.owner_workspace', p_workspace::text, true);
+        UPDATE gitlab.connected_project
+        SET proof_generation = proof_generation + 1, readers_synced_at = p_observed_at,
+            visibility_class = 'RESTRICTED', proof_state = 'PROVEN', proof_reason = 'READERS_LISTED'
+        WHERE id = p_monitor AND workspace_id = p_workspace AND connection_id = p_connection;
+        -- Rows that the listing names again keep their key, so an erasure that selected them still finds them.
+        DELETE FROM gitlab.project_access AS rr
+        WHERE rr.workspace_id = p_workspace AND rr.connected_project_id = p_monitor
+            AND (rr.provider_id <> p_provider
+                OR (rr.provider_id = p_provider AND NOT (rr.reader_native_id = ANY (COALESCE(p_readers, '{}')))));
+        INSERT INTO gitlab.project_access (workspace_id, connected_project_id, provider_id, reader_native_id)
+        SELECT p_workspace, p_monitor, p_provider, reader FROM unnest(COALESCE(p_readers, '{}')) AS reader
+        ON CONFLICT ON CONSTRAINT project_access_pkey DO NOTHING;
+        PERFORM pg_catalog.set_config('hephaestus.owner_workspace', COALESCE(previous_workspace, ''), true);
+        RETURN true;
+    END IF;
+
+    -- A stopped listing fences overlapping reads even when the repository is unavailable. In that case
+    -- keep the failure until a fresh availability answer, or a late listing could restart the wait.
+    UPDATE gitlab.connected_project
+    SET proof_generation = proof_generation + 1,
+        visibility_class = CASE WHEN unavailable_since IS NULL AND p_outcome <> 'READERS_NOT_LISTABLE'
+            AND visibility_class = 'RESTRICTED' THEN 'RESTRICTED' ELSE 'UNPROVEN' END,
+        proof_state = CASE WHEN unavailable_since IS NOT NULL OR p_outcome = 'READERS_NOT_LISTABLE' THEN 'FAILED'
+                           ELSE 'PENDING' END,
+        proof_reason = CASE WHEN unavailable_since IS NOT NULL THEN 'RESOURCE_UNAVAILABLE' ELSE p_outcome END
+    WHERE id = p_monitor AND workspace_id = p_workspace AND connection_id = p_connection;
+    -- While a problem stops the sync, the problem stays the reason, also after a late answer.
+    PERFORM gitlab.settle_project_proofs(p_workspace, p_monitor, p_connection);
+    RETURN true;
+END
+$$;
+
+CREATE FUNCTION gitlab.record_project_path(p_provider bigint, p_project bigint, p_path text)
+RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    IF EXISTS (SELECT FROM gitlab.project_path WHERE project_id = p_project AND path = p_path) THEN RETURN; END IF;
+    -- Two projects that take one path at the same time would each miss the other.
+    PERFORM pg_advisory_xact_lock(hashtextextended('repository-path:' || p_provider || ':' || lower(p_path), 0));
+    INSERT INTO gitlab.project_path (project_id, path) VALUES (p_project, p_path) ON CONFLICT DO NOTHING;
+    IF EXISTS (
+        SELECT FROM gitlab.project_path AS other JOIN gitlab.project AS r ON r.id = other.project_id
+        WHERE lower(other.path) = lower(p_path) AND r.provider_id = p_provider
+            AND (other.project_id <> p_project OR other.ambiguous)
+    ) THEN
+        UPDATE gitlab.project_path AS seen SET ambiguous = true
+        FROM gitlab.project AS r
+        WHERE lower(seen.path) = lower(p_path) AND NOT seen.ambiguous
+            AND r.id = seen.project_id AND r.provider_id = p_provider;
+    END IF;
+END
+$$;
+CREATE FUNCTION gitlab.store_project_observation(p_workspace bigint, p_connection bigint, p_provider bigint, p_native bigint, p_monitor bigint, p_generation bigint, p_observed_at timestamp with time zone, p_observation text, p_visibility text, p_patch jsonb, p_current_access boolean, p_access_changed_at timestamp with time zone, p_public_proves_access boolean)
+ RETURNS bigint
+ LANGUAGE plpgsql AS $$
+DECLARE
+    current_row gitlab.project;
+    candidate gitlab.project;
+    monitor_current boolean := false;
+    monitor_native bigint;
+    metadata_current boolean := true;
+    mirror_current boolean;
+    written bigint;
+    constraint_name text;
+BEGIN
+    IF p_workspace = 0 THEN
+        IF p_observation NOT IN ('PRIVATE', 'METADATA') OR p_monitor IS NOT NULL OR p_connection IS NOT NULL THEN
+            RETURN -1;
+        END IF;
+    ELSIF p_connection IS NULL THEN
+        RETURN -1;
+    END IF;
+    IF p_observed_at IS NULL OR p_observed_at > statement_timestamp() THEN RETURN -1; END IF;
+
+    -- Serialize observations even before a mirror exists. The row lock also orders legacy writes.
+    PERFORM pg_advisory_xact_lock(hashtextextended('project:' || p_provider || ':' || p_native, 0));
+    -- All observations lock the mirror before its monitors, including restrictions that change no fields.
+    SELECT r.* INTO current_row FROM gitlab.project AS r
+    WHERE r.provider_id = p_provider AND r.native_id = p_native
+    FOR NO KEY UPDATE;
+
+    IF p_monitor IS NOT NULL THEN
+        SELECT m.proof_generation = p_generation AND m.proof_generation_at <= p_observed_at, m.native_id
+        INTO monitor_current, monitor_native
+        FROM gitlab.connected_project AS m
+        WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection AND m.provider_id = p_provider AND m.id = p_monitor
+        FOR UPDATE OF m;
+        IF NOT FOUND OR monitor_native IS DISTINCT FROM p_native THEN RETURN -1; END IF;
+        -- A read that began with an earlier access can end a proof but cannot give one.
+        monitor_current := monitor_current AND p_current_access;
+        PERFORM gitlab.settle_project_proofs(p_workspace, p_monitor, p_connection);
+        metadata_current := monitor_current;
+    ELSIF p_workspace <> 0 THEN
+        -- A queued payload carries receipt time. A read of an unmonitored repository carries request time.
+        -- Compare that time with the latest generation of the monitor now bound to this source.
+        SELECT GREATEST(m.proof_generation_at, p_access_changed_at) < p_observed_at INTO metadata_current
+        FROM gitlab.connected_project AS m
+        WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection
+            AND m.provider_id = p_provider AND m.native_id = p_native
+        FOR UPDATE OF m;
+        IF NOT FOUND THEN metadata_current := true; END IF;
+    END IF;
+
+    IF p_observation = 'NOT_FOUND' THEN
+        IF p_monitor IS NULL THEN RETURN -1; END IF;
+        UPDATE gitlab.connected_project AS m
+        SET unavailable_since = COALESCE(unavailable_since, statement_timestamp()),
+            unavailable_retry_at = CASE WHEN unavailable_since IS NULL THEN statement_timestamp()
+                ELSE statement_timestamp() + interval '1 day' END,
+            repository_visibility_confirmed_at = NULL, public_observation_at = NULL,
+            proof_generation = proof_generation + 1,
+            visibility_class = 'UNPROVEN', proof_state = 'FAILED', proof_reason = 'RESOURCE_UNAVAILABLE'
+        WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection AND m.id = p_monitor
+            AND m.provider_id = p_provider AND m.native_id = p_native;
+        RETURN COALESCE(current_row.id, 0);
+    END IF;
+
+    mirror_current := metadata_current
+        AND (current_row.metadata_observed_at IS NULL OR current_row.metadata_observed_at < p_observed_at);
+    IF p_observation = 'PUBLIC' AND monitor_current IS NOT TRUE THEN RETURN -1; END IF;
+    IF p_patch IS NOT NULL AND mirror_current THEN
+        candidate := jsonb_populate_record(current_row, p_patch);
+        BEGIN
+            IF candidate.path_with_namespace IS DISTINCT FROM current_row.path_with_namespace
+                    AND (current_row.id IS NOT NULL OR p_workspace <> 0) THEN
+                -- The provider shows this repository at the path, so the older copy there moved or is gone. It gets a
+                -- path that no provider permits, until its own next answer names its present one. A locked copy stays,
+                -- because another transaction writes it or its work, and the next sync asks again.
+                -- Its monitors follow, including those on disconnected sources of the same provider.
+                WITH moved AS (
+                    UPDATE gitlab.project AS r
+                    SET path_with_namespace = left(r.path_with_namespace, 129) || '~' || r.native_id
+                    WHERE r.id = (
+                        SELECT held.id FROM gitlab.project AS held
+                        WHERE held.provider_id = p_provider AND held.path_with_namespace = candidate.path_with_namespace
+                            AND held.native_id <> p_native
+                            AND (held.metadata_observed_at IS NULL OR held.metadata_observed_at < p_observed_at)
+                        FOR UPDATE SKIP LOCKED)
+                    RETURNING r.provider_id, r.native_id, r.path_with_namespace
+                )
+                UPDATE gitlab.connected_project AS m
+                SET path_with_namespace = moved.path_with_namespace
+                FROM moved WHERE m.provider_id = moved.provider_id AND m.native_id = moved.native_id
+                    AND m.path_with_namespace = candidate.path_with_namespace;
+            END IF;
+            IF current_row.id IS NULL AND candidate.path_with_namespace IS NOT NULL AND p_workspace <> 0 THEN
+                INSERT INTO gitlab.project (
+                    provider_id, native_id, path_with_namespace, name, web_url, description, group_id,
+                    default_branch, archived, visibility, created_at, updated_at,
+                    last_sync_at, metadata_observed_at
+                ) VALUES (
+                    p_provider, p_native, candidate.path_with_namespace, candidate.name, candidate.web_url,
+                    candidate.description, candidate.group_id, COALESCE(candidate.default_branch, 'main'),
+                    COALESCE(candidate.archived, false),
+                    COALESCE(p_visibility, 'UNKNOWN'),
+                    COALESCE(candidate.created_at, statement_timestamp()),
+                    COALESCE(candidate.updated_at, statement_timestamp()),
+                    candidate.last_sync_at, p_observed_at
+                ) ON CONFLICT DO NOTHING RETURNING id INTO written;
+            ELSIF current_row.id IS NOT NULL THEN
+                UPDATE gitlab.project
+                SET path_with_namespace = candidate.path_with_namespace, name = candidate.name,
+                    web_url = candidate.web_url, description = candidate.description,
+                    group_id = candidate.group_id, default_branch = candidate.default_branch,
+                    archived = candidate.archived,
+                    visibility = COALESCE(p_visibility, current_row.visibility),
+                    created_at = candidate.created_at, updated_at = candidate.updated_at,
+                    last_sync_at = candidate.last_sync_at,
+                    metadata_observed_at = p_observed_at
+                WHERE id = current_row.id RETURNING id INTO written;
+            END IF;
+            IF written IS NOT NULL AND (p_patch ->> 'owned_by_person')::boolean THEN
+                DELETE FROM gitlab.project_path WHERE project_id = written;
+            ELSIF written IS NOT NULL AND NOT (p_patch ->> 'owned_by_person')::boolean THEN
+                PERFORM gitlab.record_project_path(p_provider, written, candidate.path_with_namespace);
+            END IF;
+        EXCEPTION WHEN unique_violation THEN
+            GET STACKED DIAGNOSTICS constraint_name = CONSTRAINT_NAME;
+            IF constraint_name <> 'uq_project_path' THEN RAISE; END IF;
+        END;
+    END IF;
+
+    IF p_observation = 'PRIVATE' THEN
+        IF written IS NULL THEN
+            -- The path can lose its ordering check or collide. Narrow the known source even then.
+            UPDATE gitlab.project AS r
+            SET visibility = p_visibility
+            WHERE r.provider_id = p_provider AND r.native_id = p_native AND r.visibility = 'PUBLIC';
+            -- A write of a non-public mirror already invalidates its monitors through the mirror trigger.
+            IF NOT FOUND THEN PERFORM gitlab.narrow_connected_projects(p_provider, p_native); END IF;
+        END IF;
+        IF monitor_current THEN
+            -- A listing of readers does not depend on this answer, so its class and reason stay. A monitor that the
+            -- provider stopped showing waits for its readers again.
+            UPDATE gitlab.connected_project
+            SET unavailable_since = NULL, unavailable_retry_at = NULL,
+                visibility_class = CASE WHEN proof_reason = 'RESOURCE_UNAVAILABLE' THEN 'UNPROVEN' ELSE visibility_class END,
+                proof_state = CASE WHEN proof_reason = 'RESOURCE_UNAVAILABLE' THEN 'PENDING' ELSE proof_state END,
+                proof_reason = CASE WHEN proof_reason = 'RESOURCE_UNAVAILABLE' THEN 'AWAITING_READERS' ELSE proof_reason END
+            WHERE id = p_monitor AND workspace_id = p_workspace AND connection_id = p_connection;
+        END IF;
+        RETURN COALESCE(written, CASE WHEN p_patch IS NULL THEN COALESCE(current_row.id, 0) ELSE -1 END);
+    END IF;
+
+    IF p_observation = 'PUBLIC' AND written IS NOT NULL THEN
+        UPDATE gitlab.connected_project
+        SET unavailable_since = NULL, unavailable_retry_at = NULL,
+            repository_visibility_confirmed_at = p_observed_at, public_observation_at = p_observed_at,
+            proof_generation = proof_generation + 1,
+            readers_synced_at = CASE WHEN p_public_proves_access THEN p_observed_at ELSE readers_synced_at END,
+            visibility_class = CASE WHEN p_public_proves_access THEN 'WORKSPACE' ELSE 'UNPROVEN' END,
+            proof_state = CASE WHEN p_public_proves_access THEN 'PROVEN' ELSE 'PENDING' END,
+            proof_reason = CASE WHEN p_public_proves_access THEN 'PUBLIC_ON_PROVIDER' ELSE 'AWAITING_READERS' END
+        WHERE id = p_monitor AND workspace_id = p_workspace AND connection_id = p_connection;
+    END IF;
+    RETURN COALESCE(written, -1);
+END
+$$
+;
+
+-- The projects that a group can give to these people, NULL is everybody: the projects of the group and of the groups below it, and what a person got elsewhere
+-- through an invitation of one of these groups. The ids say it, also while a path is old. A path says it where a parent was not read yet.
+CREATE FUNCTION gitlab.projects_given_by_group(p_group bigint, p_user_ids bigint[]) RETURNS bigint[] LANGUAGE sql STABLE SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+    WITH RECURSIVE invited AS MATERIALIZED (SELECT m.group_id, m.from_group_native_id FROM gitlab.group_member m WHERE m.from_group_native_id IS NOT NULL AND (p_user_ids IS NULL OR m.user_id = ANY (p_user_ids))),
+    shared AS MATERIALIZED (SELECT m.project_id, m.from_group_native_id FROM gitlab.project_member m WHERE m.from_group_native_id IS NOT NULL AND (p_user_ids IS NULL OR m.user_id = ANY (p_user_ids))),
+    reach (id, provider_id, native_id, full_path) AS (
+        SELECT g.id, g.provider_id, g.native_id, g.full_path FROM gitlab."group" g WHERE g.id = p_group
+        UNION
+        SELECT g.id, g.provider_id, g.native_id, g.full_path FROM reach r JOIN gitlab."group" g ON g.provider_id = r.provider_id
+            AND (g.parent_group_id = r.id OR starts_with(g.full_path, r.full_path || '/') OR (g.id, r.native_id) IN (SELECT i.group_id, i.from_group_native_id FROM invited i)))
+    SELECT ARRAY(SELECT DISTINCT p.id FROM reach r JOIN gitlab.project p ON p.provider_id = r.provider_id
+        AND (p.group_id = r.id OR starts_with(p.path_with_namespace, r.full_path || '/') OR (p.id, r.native_id) IN (SELECT s.project_id, s.from_group_native_id FROM shared s))
+    ORDER BY p.id)
+$$;
+-- The members who left are gone from the table here, so an invitation that left with them in one statement counts through the rows that remain and the group of each row.
+CREATE FUNCTION gitlab.forget_removed_group_members() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+DECLARE gone record; projects bigint[];
+BEGIN
+    FOR gone IN SELECT group_id, array_agg(DISTINCT user_id) AS users FROM removed GROUP BY group_id ORDER BY group_id LOOP
+        projects := gitlab.projects_given_by_group(gone.group_id, gone.users);
+        UPDATE gitlab.project SET readers_listed_at = NULL, readers_generation = readers_generation + 1 WHERE id = ANY (projects);
+        PERFORM gitlab.forget_readers_of_projects(projects, gone.users);
+    END LOOP;
+    RETURN NULL;
+END $$;
+-- For each statement, not for each row: a sync removes many members of one group at once, and each project of the group is then written once.
+CREATE TRIGGER group_members_removed AFTER DELETE ON gitlab.group_member REFERENCING OLD TABLE AS removed FOR EACH STATEMENT EXECUTE FUNCTION gitlab.forget_removed_group_members();
+CREATE TRIGGER project_members_removed AFTER DELETE ON gitlab.project_member REFERENCING OLD TABLE AS removed FOR EACH STATEMENT EXECUTE FUNCTION gitlab.forget_removed_project_members();
+-- The members go before their group, or nobody could say any more which projects it gave.
+CREATE FUNCTION gitlab.group_takes_its_members_along() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN DELETE FROM gitlab.group_member WHERE group_id = OLD.id; RETURN OLD; END $$;
+CREATE TRIGGER group_takes_its_members_along BEFORE DELETE ON gitlab."group" FOR EACH ROW EXECUTE FUNCTION gitlab.group_takes_its_members_along();
+
+-- A project or a group that moved to another group: nobody keeps access to it, until GitLab lists the readers again. A stored row cannot say that a member is
+-- still a direct one: a later list can name the same person without that.
+-- A new name takes nothing away. It is a new name, or a move down, if the new group has the path that the row now names and lies in the old group.
+-- If the group with the new name is not read yet, this looks like a move and the readers are listed once more.
+CREATE FUNCTION gitlab.namespace_of(path text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path TO 'pg_catalog', 'pg_temp' AS $$ SELECT regexp_replace(path, '/?[^/]*$', '') $$;
+CREATE FUNCTION gitlab.forget_readers_after_move() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+DECLARE
+    was jsonb := to_jsonb(OLD); becomes jsonb := to_jsonb(NEW); parent text := TG_ARGV[0]; path text := TG_ARGV[1];
+    projects bigint[];
+BEGIN
+    IF EXISTS (SELECT FROM gitlab."group" n JOIN gitlab."group" o ON starts_with(n.full_path || '/', o.full_path || '/')
+        WHERE n.id = (becomes ->> parent)::bigint AND o.id = (was ->> parent)::bigint AND n.full_path = gitlab.namespace_of(becomes ->> path)) THEN
+        RETURN NULL;
+    END IF;
+    -- A group takes along what lies under it now, and what still names its old path: a project or a group whose own parent was never read hangs
+    -- higher up, and only its path says that it lay in this group.
+    projects := CASE TG_TABLE_NAME WHEN 'project' THEN ARRAY[NEW.id] ELSE gitlab.projects_given_by_group(NEW.id, NULL)
+        || ARRAY(SELECT p.id FROM gitlab.project p WHERE p.provider_id = NEW.provider_id AND starts_with(p.path_with_namespace, (was ->> path) || '/'))
+        || ARRAY(SELECT unnest(gitlab.projects_given_by_group(g.id, NULL)) FROM gitlab."group" g
+            WHERE g.provider_id = NEW.provider_id AND g.id <> NEW.id AND starts_with(g.full_path, (was ->> path) || '/')) END;
+    UPDATE gitlab.project SET readers_listed_at = NULL, readers_generation = readers_generation + 1 WHERE id = ANY (projects);
+    PERFORM gitlab.forget_readers_of_projects(projects, NULL);
+    RETURN NULL;
+END $$;
+CREATE TRIGGER project_moved AFTER UPDATE OF group_id, path_with_namespace ON gitlab.project FOR EACH ROW
+    WHEN ((OLD.group_id IS NOT NULL AND OLD.group_id IS DISTINCT FROM NEW.group_id)
+        OR (gitlab.namespace_of(OLD.path_with_namespace) <> '' AND gitlab.namespace_of(OLD.path_with_namespace) <> gitlab.namespace_of(NEW.path_with_namespace)))
+    EXECUTE FUNCTION gitlab.forget_readers_after_move('group_id', 'path_with_namespace');
+CREATE TRIGGER group_moved AFTER UPDATE OF parent_group_id, full_path ON gitlab."group" FOR EACH ROW
+    WHEN ((OLD.parent_group_id IS NOT NULL AND OLD.parent_group_id IS DISTINCT FROM NEW.parent_group_id)
+        OR (gitlab.namespace_of(OLD.full_path) <> '' AND gitlab.namespace_of(OLD.full_path) <> gitlab.namespace_of(NEW.full_path)))
+    EXECUTE FUNCTION gitlab.forget_readers_after_move('parent_group_id', 'full_path');
+
+CREATE TRIGGER project_gone_ends_listings AFTER DELETE ON gitlab.project FOR EACH ROW EXECUTE FUNCTION gitlab.end_listings_of_deleted_project();
+CREATE TRIGGER project_not_public AFTER INSERT OR UPDATE ON gitlab.project FOR EACH ROW WHEN (NEW.visibility IS DISTINCT FROM 'PUBLIC') EXECUTE FUNCTION gitlab.narrow_connections_of_project();
+CREATE TRIGGER project_takes_its_git_repository BEFORE INSERT ON gitlab.project FOR EACH ROW EXECUTE FUNCTION public.git_repository_gives_its_id();
+CREATE TRIGGER project_goes_with_its_git_repository AFTER DELETE ON gitlab.project FOR EACH ROW EXECUTE FUNCTION public.git_repository_goes_with_its_tool();
+CREATE TRIGGER project_proof_changed AFTER UPDATE OF visibility_class, proof_state ON gitlab.connected_project FOR EACH ROW
+    WHEN ((OLD.visibility_class, OLD.proof_state) IS DISTINCT FROM (NEW.visibility_class, NEW.proof_state)) EXECUTE FUNCTION gitlab.record_project_proof_change();
+CREATE TRIGGER project_proof_change_time BEFORE UPDATE OF visibility_class, proof_state ON gitlab.connected_project FOR EACH ROW
+    WHEN ((OLD.visibility_class, OLD.proof_state) IS DISTINCT FROM (NEW.visibility_class, NEW.proof_state)) EXECUTE FUNCTION gitlab.record_project_proof_change_time();
+CREATE TRIGGER project_proof_generation_changed BEFORE UPDATE OF proof_generation ON gitlab.connected_project FOR EACH ROW
+    WHEN (OLD.proof_generation IS DISTINCT FROM NEW.proof_generation) EXECUTE FUNCTION gitlab.record_project_proof_generation_time();
+CREATE TRIGGER project_proof_identity_changed AFTER UPDATE OF native_id ON gitlab.connected_project FOR EACH ROW
+    WHEN (OLD.native_id IS DISTINCT FROM NEW.native_id) EXECUTE FUNCTION gitlab.end_proof_of_replaced_project();
+CREATE FUNCTION gitlab.any_workspace_awaits_group_sync(workspaces bigint[], since timestamptz, provider bigint) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+    SELECT EXISTS (SELECT FROM unnest(workspaces) AS asked(id)
+        LEFT JOIN public.workspace_source_provider src ON src.workspace_id = asked.id AND src.provider_id = provider
+        LEFT JOIN gitlab.workspace_group link ON link.workspace_id = asked.id AND link.connection_id = src.connection_id
+        LEFT JOIN gitlab."group" g ON g.id = link.group_id AND g.provider_id = provider
+        LEFT JOIN public.workspace_sync_state s ON s.workspace_id = asked.id AND s.connection_id = src.connection_id
+        WHERE g.id IS NULL OR s.teams_synced_at IS NULL OR s.teams_synced_at <= since)
+$$;
+
+-- 4 The rows of GitLab, parents first. GL is every server of type GITLAB.
+INSERT INTO gitlab."group" (id, provider_id, native_id, full_path, name, web_url, avatar_url, created_at, updated_at, last_sync_at)
+SELECT o.id, o.provider_id, o.native_id, o.login, o.name, o.html_url, o.avatar_url, o.created_at, o.updated_at, o.last_sync_at
+FROM organization o JOIN identity_provider p ON p.id = o.provider_id AND p.type = 'GITLAB';
+INSERT INTO gitlab."group" (provider_id, native_id, full_path, name, description, web_url, created_at, updated_at, last_sync_at)
+SELECT t.provider_id, t.native_id, coalesce(substring(t.html_url FROM '^https?://.*?/groups/(.+?)/*$'), o.login || '/' || coalesce(t.slug, t.name), t.slug, t.name, t.native_id::text), t.name, t.description, t.html_url, t.created_at, t.updated_at, t.last_sync_at
+FROM team t JOIN identity_provider p ON p.id = t.provider_id AND p.type = 'GITLAB' LEFT JOIN organization o ON o.id = t.organization_id ORDER BY t.id  -- a slug is only the path below the connected group; the address has the full path
+ON CONFLICT ON CONSTRAINT uq_group DO NOTHING;
+UPDATE gitlab."group" g SET parent_group_id = parent.id
+FROM team t LEFT JOIN team tp ON tp.id = t.parent_id LEFT JOIN organization o ON o.id = t.organization_id, gitlab."group" parent
+WHERE g.provider_id = t.provider_id AND g.native_id = t.native_id AND parent.id <> g.id
+  AND parent.provider_id = t.provider_id AND parent.native_id = coalesce(tp.native_id, o.native_id);
+
+-- A root group was stored as an organization and as a team. If both name a person with the same origin, the row of the organization wins.
+INSERT INTO gitlab.group_member (group_id, user_id, origin, access_level, from_group_native_id, expires_at)
+SELECT DISTINCT ON (g.id, m.user_id, m.origin) g.id, m.user_id, m.origin, m.native_role, m.granted_by_group_id, m.expires_at
+FROM (SELECT 1 AS place, o.provider_id, o.native_id, m.user_id, CASE WHEN m.membership_origin IN ('DIRECT', 'INHERITED', 'INVITED') THEN m.membership_origin ELSE 'UNKNOWN' END AS origin,
+          m.native_role, m.granted_by_group_id, m.expires_at FROM organization_membership m JOIN organization o ON o.id = m.organization_id
+      UNION ALL SELECT 2, t.provider_id, t.native_id, m.user_id, CASE WHEN m.membership_origin IN ('DIRECT', 'INHERITED', 'INVITED') THEN m.membership_origin ELSE 'UNKNOWN' END,
+          m.native_role, m.granted_by_group_id, m.expires_at FROM team_membership m JOIN team t ON t.id = m.team_id
+      UNION ALL SELECT 3, t.provider_id, t.native_id, m.user_id, 'INHERITED', m.native_role, m.granted_by_group_id, m.expires_at FROM team_inherited_member m JOIN team t ON t.id = m.team_id) m
+JOIN gitlab."group" g USING (provider_id, native_id)
+ORDER BY g.id, m.user_id, m.origin, m.place;
+
+INSERT INTO gitlab.project (id, provider_id, native_id, group_id, path_with_namespace, name, description, web_url, default_branch, visibility,
+    archived, issues_access, merge_requests_access, repository_access, feature_access_read_at, metadata_observed_at, readers_listed_at,
+    readers_generation, created_at, updated_at, last_sync_at)
+SELECT r.id, r.provider_id, r.native_id, coalesce(g.id, r.organization_id), coalesce(r.name_with_owner, 'project-' || r.native_id), r.name,  -- the next sync brings a missing path
+    r.description, r.html_url, r.default_branch,
+    CASE WHEN r.visibility = 'PUBLIC' AND r.is_private THEN 'PRIVATE' ELSE r.visibility END,
+    r.is_archived, r.issues_access, r.merge_requests_access, r.repository_access, r.feature_access_read_at, r.metadata_observed_at,
+    r.readers_listed_at, r.readers_generation, r.created_at, r.updated_at, r.last_sync_at
+FROM repository r JOIN identity_provider p ON p.id = r.provider_id AND p.type = 'GITLAB'
+-- The old row named only the connected group. The path names the group that holds the project.
+LEFT JOIN (SELECT provider_id, full_path, min(id) AS id FROM gitlab."group" GROUP BY provider_id, full_path) g ON g.provider_id = r.provider_id AND g.full_path = gitlab.namespace_of(r.name_with_owner);
+-- The old rows do not say through what. UNKNOWN proves no access; the next list of members replaces it. The level keeps who is a member of the workspace until then.
+INSERT INTO gitlab.project_member (project_id, user_id, origin, access_level)
+SELECT c.repository_id, c.user_id, 'UNKNOWN', CASE c.permission WHEN 'READ' THEN 'GUEST' WHEN 'TRIAGE' THEN 'REPORTER' WHEN 'WRITE' THEN 'DEVELOPER'
+    WHEN 'MAINTAIN' THEN 'MAINTAINER' WHEN 'ADMIN' THEN 'OWNER' END
+FROM repository_collaborator c JOIN gitlab.project g ON g.id = c.repository_id;
+
+INSERT INTO gitlab.label (id, provider_id, native_id, project_id, name, color, description, created_at, updated_at, last_sync_at)
+SELECT l.id, l.provider_id, NULL, l.repository_id, coalesce(l.name, 'label ' || l.id), l.color, l.description, l.created_at, l.updated_at, l.last_sync_at
+FROM label l JOIN gitlab.project g ON g.id = l.repository_id;
+INSERT INTO gitlab.milestone (id, provider_id, native_id, project_id, iid, title, description, state, due_on, web_url, creator_id, authored_text_erased, created_at, updated_at, last_sync_at)
+SELECT m.id, m.provider_id, CASE WHEN m.native_id > 0 THEN m.native_id END, m.repository_id, CASE WHEN m.number > 0 THEN m.number END, m.title, m.description,
+       CASE m.state WHEN 'OPEN' THEN 'active' WHEN 'CLOSED' THEN 'closed' END, m.due_on, m.html_url, m.creator_id, m.authored_text_erased, m.created_at, m.updated_at, m.last_sync_at
+FROM milestone m JOIN gitlab.project g ON g.id = m.repository_id;
+
+INSERT INTO gitlab.issue (id, provider_id, native_id, project_id, iid, type, title, description, web_url, state, state_observed_at, closed_as_duplicate, confidential,
+    author_id, closed_by_id, milestone_id, user_notes_count, child_items_total, child_items_closed, discussions_read_whole,
+    discussions_unstored_notes, discussions_observed_at, authored_text_erased, created_at, updated_at, closed_at, read_whole_at, last_sync_at, deleted_at)
+SELECT i.id, i.provider_id, i.native_id, i.repository_id, i.number, upper(replace(t.name, ' ', '_')), i.title, i.body, i.html_url,
+    CASE WHEN lower(i.native_state) IN ('opened', 'closed', 'locked') THEN lower(i.native_state) WHEN i.state = 'OPEN' THEN 'opened' WHEN i.state IS NOT NULL THEN 'closed' END,
+    i.native_state_observed_at, coalesce(i.state_reason = 'DUPLICATE', false), i.hidden_as_confidential,
+    i.author_id, i.closed_by_id, i.milestone_id, i.comments_count, i.sub_issues_total, i.sub_issues_completed, i.discussion_read_whole,
+    i.discussion_unstored_notes, i.discussions_observed_at, i.authored_text_erased, i.created_at, i.updated_at, i.closed_at, i.read_whole_at, i.last_sync_at, i.deleted_at
+FROM issue i JOIN gitlab.project g ON g.id = i.repository_id LEFT JOIN issue_type t ON t.id = i.issue_type_id WHERE i.issue_type = 'ISSUE';
+UPDATE gitlab.issue g SET parent_issue_id = i.parent_issue_id FROM issue i WHERE i.id = g.id AND i.parent_issue_id IS NOT NULL
+  AND EXISTS (SELECT FROM gitlab.issue p WHERE p.id = i.parent_issue_id);
+
+INSERT INTO gitlab.merge_request (id, provider_id, native_id, project_id, iid, title, description, web_url, state, state_observed_at, draft,
+    source_branch, target_branch, head_sha, base_sha, merge_commit_sha, author_id, merge_user_id, closed_by_id, milestone_id, additions, deletions,
+    changed_files, commits, user_notes_count, approved, head_pipeline_sha, head_pipeline_status, head_pipeline, head_pipeline_observed_at, reviewers_observed_at, discussions_observed_at,
+    discussions_read_whole, discussions_unstored_notes, commits_read_head, commits_unlisted_head, authored_text_erased,
+    created_at, updated_at, merged_at, closed_at, read_whole_at, last_sync_at, deleted_at)
+SELECT i.id, i.provider_id, i.native_id, i.repository_id, i.number, i.title, i.body, i.html_url,
+    CASE WHEN lower(i.native_state) IN ('opened', 'closed', 'locked', 'merged') THEN lower(i.native_state)
+         WHEN i.is_merged THEN 'merged' WHEN i.state = 'OPEN' THEN 'opened' ELSE lower(i.state) END,
+    i.native_state_observed_at, coalesce(i.is_draft, false), i.head_ref_name, i.base_ref_name, i.head_ref_oid, i.base_ref_oid, i.merge_commit_sha,
+    i.author_id, i.merged_by_id, i.closed_by_id, i.milestone_id, i.additions, i.deletions, i.changed_files, i.commits, i.comments_count,
+    CASE i.review_decision WHEN 'APPROVED' THEN true WHEN 'REVIEW_REQUIRED' THEN false END, i.head_check_sha,
+    -- The old column held our word for GitLab's status. Each has one GitLab word that means the same. A commit without a pipeline keeps its sha and has no status.
+    CASE i.head_check_state WHEN 'SUCCESS' THEN 'success' WHEN 'FAILURE' THEN 'failed' WHEN 'CANCELLED' THEN 'canceled' WHEN 'SKIPPED' THEN 'skipped' WHEN 'PENDING' THEN 'pending' END,
+    i.head_pipeline_details, i.head_check_observed_at, i.reviewers_observed_at, i.discussions_observed_at,
+    i.discussion_read_whole, i.discussion_unstored_notes, i.commits_read_head, i.commits_unlisted_head, i.authored_text_erased,
+    i.created_at, i.updated_at, i.merged_at, i.closed_at, i.read_whole_at, i.last_sync_at, i.deleted_at
+FROM issue i JOIN gitlab.project g ON g.id = i.repository_id WHERE i.issue_type = 'PULL_REQUEST';
+
+INSERT INTO gitlab.issue_assignee SELECT a.issue_id, a.user_id FROM issue_assignee a JOIN gitlab.issue g ON g.id = a.issue_id;
+INSERT INTO gitlab.merge_request_assignee SELECT a.issue_id, a.user_id FROM issue_assignee a JOIN gitlab.merge_request g ON g.id = a.issue_id;
+INSERT INTO gitlab.issue_label SELECT a.issue_id, a.label_id FROM issue_label a JOIN gitlab.issue g ON g.id = a.issue_id;
+INSERT INTO gitlab.merge_request_label SELECT a.issue_id, a.label_id FROM issue_label a JOIN gitlab.merge_request g ON g.id = a.issue_id;
+INSERT INTO gitlab.issue_blocking SELECT b.blocked_issue_id, b.blocking_issue_id FROM issue_blocking b JOIN gitlab.issue g ON g.id = b.blocked_issue_id;
+INSERT INTO gitlab.merge_request_closing_issue SELECT c.pull_request_id, c.issue_id FROM pull_request_closing_issue c JOIN gitlab.merge_request g ON g.id = c.pull_request_id;
+INSERT INTO gitlab.merge_request_commit SELECT c.pull_request_id, c.commit_id FROM commit_pull_request c JOIN gitlab.merge_request g ON g.id = c.pull_request_id;
+INSERT INTO gitlab.reviewer (merge_request_id, user_id, state, state_changed_at, requested_at, requested_by_id)
+SELECT r.pull_request_id, r.user_id, r.review_state, CASE WHEN r.review_state = 'REQUESTED_CHANGES' THEN (SELECT max(c.submitted_at)
+       FROM pull_request_review c WHERE c.pull_request_id = r.pull_request_id AND c.author_id = r.user_id AND c.state = 'CHANGES_REQUESTED') END,
+       r.requested_at, r.requested_by_id
+FROM pull_request_requested_reviewers r JOIN gitlab.merge_request g ON g.id = r.pull_request_id;
+INSERT INTO gitlab.approval (id, merge_request_id, user_id, approved_at, withdrawn_at)
+SELECT DISTINCT ON (r.pull_request_id, r.author_id) r.id, r.pull_request_id, r.author_id, r.submitted_at, CASE WHEN r.state = 'DISMISSED' THEN coalesce(r.updated_at, r.submitted_at, r.created_at, now()) END
+FROM pull_request_review r JOIN gitlab.merge_request g ON g.id = r.pull_request_id WHERE r.state IN ('APPROVED', 'DISMISSED') AND r.author_id IS NOT NULL
+-- The newest stays, and of two at one time the withdrawn one: an approval that was taken back must not come back.
+ORDER BY r.pull_request_id, r.author_id, r.submitted_at DESC NULLS LAST, r.state DESC, r.id DESC;
+-- A stored review without a successor was made up from a comment, or is an older approval of the same person, so its item ends. It never had words or people of its own.
+UPDATE item i SET removed_at = coalesce(i.removed_at, now()) FROM pull_request_review r JOIN gitlab.merge_request g ON g.id = r.pull_request_id
+WHERE i.kind = 'scm.pull_request_review' AND i.source_id = r.id AND NOT EXISTS (SELECT FROM gitlab.approval a WHERE a.id = r.id);
+INSERT INTO gitlab.discussion (id, provider_id, native_id, merge_request_id, resolved, resolved_by_id, resolved_at, resolution_changed_at, created_at, updated_at)
+SELECT t.id, t.provider_id, t.node_id, t.pull_request_id, t.state = 'RESOLVED', t.resolved_by_id, t.resolved_at, t.resolution_changed_at, t.created_at, t.updated_at
+FROM pull_request_review_thread t JOIN gitlab.merge_request g ON g.id = t.pull_request_id;
+-- Until 1.0.0-rc.31 an edit could store the editor as the author of a note. No stored row says who wrote it, so an edited note
+-- comes without author and words, and the next sync reads it again. Its erasure mark is copied, never set here.
+-- A comment keeps its id. A comment on a line gets a new one, because its old id can also be the id of a comment.
+INSERT INTO gitlab.note (id, provider_id, native_id, merge_request_id, issue_id, author_id, body, web_url, authored_text_erased, created_at, updated_at)
+SELECT c.id, c.provider_id, c.native_id, m.id, i.id, CASE WHEN c.updated_at = c.created_at THEN c.author_id END,
+    CASE WHEN c.updated_at = c.created_at THEN c.body END, c.html_url, c.authored_text_erased, c.created_at, c.updated_at
+FROM issue_comment c LEFT JOIN gitlab.merge_request m ON m.id = c.issue_id LEFT JOIN gitlab.issue i ON i.id = c.issue_id
+WHERE (m.id IS NOT NULL OR i.id IS NOT NULL)
+  -- One note that is stored in both old tables comes once, as the comment on a line, which knows its place. Its other copy is read there.
+  AND NOT EXISTS (SELECT FROM pull_request_review_comment l WHERE l.provider_id = c.provider_id AND l.native_id = c.native_id);
+INSERT INTO gitlab.note (provider_id, native_id, merge_request_id, discussion_id, author_id, body, web_url, commit_sha, old_path, new_path, old_line, new_line,
+    authored_text_erased, created_at, updated_at)
+SELECT c.provider_id, c.native_id, t.merge_request_id, t.id, CASE WHEN c.updated_at = c.created_at AND o.same IS NOT FALSE THEN c.author_id END,
+    CASE WHEN c.updated_at = c.created_at AND o.same IS NOT FALSE THEN c.body END, c.html_url, c.commit_id, CASE WHEN c.side = 'LEFT' THEN c.path END,
+    CASE WHEN c.side IS DISTINCT FROM 'LEFT' THEN c.path END, CASE WHEN c.side = 'LEFT' THEN c.line END, CASE WHEN c.side IS DISTINCT FROM 'LEFT' THEN c.line END,
+    c.authored_text_erased OR coalesce(o.erased, false), c.created_at, c.updated_at
+FROM pull_request_review_comment c JOIN gitlab.discussion t ON t.id = c.thread_id
+-- The other copy of a note that both old tables hold. An erasure that reached one copy holds for the note. Two copies that differ in author, words or time
+-- prove neither, so the note comes without author and words, and the next read brings them.
+LEFT JOIN LATERAL (SELECT bool_or(o.authored_text_erased) AS erased,
+        bool_and((o.author_id, o.body, o.created_at, o.updated_at) IS NOT DISTINCT FROM (c.author_id, c.body, c.created_at, c.updated_at)) AS same
+    FROM issue_comment o WHERE o.provider_id = c.provider_id AND o.native_id = c.native_id) o ON true
+ORDER BY c.id;
+INSERT INTO gitlab.deleted_item SELECT d.repository_id, CASE WHEN d.kind IN ('COMMENT', 'REVIEW_COMMENT') THEN 'NOTE' ELSE d.kind END, d.native_id
+FROM deleted_item d JOIN gitlab.project g ON g.id = d.repository_id ON CONFLICT DO NOTHING;
+-- By name, in the order of the old table: both have the same columns except the one that goes and the renamed ones.
+DO $$ DECLARE cols text; BEGIN
+    SELECT string_agg(format('m.%I', attname), ', ' ORDER BY attnum) INTO cols FROM pg_attribute
+    WHERE attrelid = 'public.repository_to_monitor'::regclass AND attnum > 0 AND NOT attisdropped AND attname <> 'backfill_repair_provider_count';
+    EXECUTE 'INSERT INTO gitlab.connected_project SELECT ' || cols || ' FROM public.repository_to_monitor m JOIN public.identity_provider p ON p.id = m.provider_id AND p.type = ''GITLAB''';
+END $$;
+INSERT INTO gitlab.stopped_project SELECT s.* FROM stopped_repository s JOIN identity_provider p ON p.id = s.provider_id AND p.type = 'GITLAB';
+INSERT INTO gitlab.project_access (connected_project_id, workspace_id, provider_id, reader_native_id)
+SELECT r.repository_to_monitor_id, r.workspace_id, r.provider_id, r.reader_native_id FROM resource_reader r JOIN gitlab.connected_project c ON c.id = r.repository_to_monitor_id;
+INSERT INTO gitlab.workspace_group (group_id, workspace_id, connection_id) SELECT g.id, w.workspace_id, w.connection_id FROM workspace_organization w JOIN gitlab."group" g ON g.id = w.organization_id;
+INSERT INTO gitlab.workspace_group_settings (group_id, workspace_id, hidden) SELECT g.id, s.workspace_id, s.hidden
+FROM workspace_team_settings s JOIN team t ON t.id = s.team_id JOIN gitlab."group" g USING (provider_id, native_id);
+
+CREATE TABLE gitlab.item_retry (workspace_id bigint NOT NULL, connected_project_id bigint NOT NULL,
+    kind varchar(16) NOT NULL CHECK (kind IN ('ISSUE', 'MERGE_REQUEST')), iid integer NOT NULL CHECK (iid > 0), last_attempt_at timestamptz NOT NULL,
+    PRIMARY KEY (connected_project_id, kind, iid),
+    FOREIGN KEY (workspace_id, connected_project_id) REFERENCES gitlab.connected_project (workspace_id, id) ON DELETE CASCADE);
+ALTER TABLE gitlab.item_retry ENABLE ROW LEVEL SECURITY;
+CREATE INDEX idx_item_retry_oldest ON gitlab.item_retry (connected_project_id, kind, last_attempt_at, iid);
+INSERT INTO gitlab.item_retry SELECT workspace_id, monitor_id, CASE kind WHEN 'PULL_REQUEST' THEN 'MERGE_REQUEST' ELSE kind END, iid, last_attempt_at
+FROM gitlab_item_retry r WHERE EXISTS (SELECT FROM gitlab.connected_project c WHERE c.id = r.monitor_id);
+-- Before 1.0.0-rc.31 a note could also create its issue or merge request with a wrong author. No stored row proves that a later sync corrected it, so
+-- the rule is wide: an issue without the count of its notes, and a merge request that was never read whole, come without everything that an erasure of the
+-- author takes away. No list shows them until the next read brings it back. Without this, an erasure before that read could not find the words.
+UPDATE gitlab.issue SET author_id = NULL, title = NULL, description = NULL, web_url = NULL WHERE user_notes_count IS NULL AND NOT authored_text_erased;
+UPDATE gitlab.merge_request SET author_id = NULL, title = NULL, description = NULL, web_url = NULL, head_pipeline = NULL
+WHERE read_whole_at IS NULL AND coalesce(commits, 0) = 0 AND NOT authored_text_erased;
+-- The sync reads these numbers first, whatever their age.
+INSERT INTO gitlab.item_retry
+SELECT DISTINCT c.workspace_id, c.id, w.kind, w.iid, 'epoch'::timestamptz
+FROM (SELECT i.project_id, 'ISSUE' AS kind, i.iid FROM gitlab.issue i WHERE i.deleted_at IS NULL AND NOT i.authored_text_erased AND (i.user_notes_count IS NULL
+          OR EXISTS (SELECT FROM gitlab.note n WHERE n.issue_id = i.id AND n.body IS NULL AND NOT n.authored_text_erased))
+      UNION ALL SELECT m.project_id, 'MERGE_REQUEST', m.iid FROM gitlab.merge_request m WHERE m.deleted_at IS NULL AND NOT m.authored_text_erased
+          AND ((m.read_whole_at IS NULL AND coalesce(m.commits, 0) = 0)
+          OR EXISTS (SELECT FROM gitlab.note n WHERE n.merge_request_id = m.id AND n.body IS NULL AND NOT n.authored_text_erased))) w
+JOIN gitlab.project p ON p.id = w.project_id JOIN gitlab.connected_project c ON c.provider_id = p.provider_id AND c.native_id = p.native_id
+ON CONFLICT DO NOTHING;
+UPDATE gitlab.merge_request m SET discussions_read_whole = false
+WHERE EXISTS (SELECT FROM gitlab.note n WHERE n.merge_request_id = m.id AND n.body IS NULL AND NOT n.authored_text_erased);
+
+INSERT INTO gitlab.project_path (project_id, path, ambiguous)
+SELECT r.repository_id, r.path, r.ambiguous FROM repository_path r JOIN gitlab.project p ON p.id = r.repository_id;
+
+-- 5 public points at no tool any more: a chosen repository is its item. A repository that was connected but not read yet gets its item now.
+-- A retired item of the same repository is not its item: it has no tool.
+INSERT INTO item (workspace_id, kind, source_id, source_tool, created_at)
+SELECT DISTINCT s.workspace_id, 'scm.repository', g.id, p.type, now()
+FROM review_scope_repository s JOIN repository_to_monitor m ON m.id = s.repository_monitor_id JOIN git_repository g ON g.provider_id = m.provider_id AND g.native_id = m.native_id
+JOIN identity_provider p ON p.id = m.provider_id
+WHERE NOT EXISTS (SELECT FROM item i WHERE i.workspace_id = s.workspace_id AND i.kind = 'scm.repository' AND i.source_id = g.id AND i.source_tool IS NOT NULL);
+INSERT INTO item_connection (item_id, workspace_id, connection_id, source_tool)
+SELECT i.id, i.workspace_id, m.connection_id, i.source_tool
+FROM review_scope_repository s JOIN repository_to_monitor m ON m.id = s.repository_monitor_id JOIN git_repository g ON g.provider_id = m.provider_id AND g.native_id = m.native_id
+JOIN item i ON i.workspace_id = s.workspace_id AND i.kind = 'scm.repository' AND i.source_id = g.id AND i.source_tool IS NOT NULL
+WHERE i.removed_at IS NULL AND m.connection_id IS NOT NULL ON CONFLICT (item_id, connection_id) DO UPDATE SET ended_at = NULL;
+ALTER TABLE review_scope_repository ADD COLUMN item_id bigint;
+UPDATE review_scope_repository s SET item_id = i.id
+FROM repository_to_monitor m JOIN git_repository g ON g.provider_id = m.provider_id AND g.native_id = m.native_id, item i
+WHERE m.id = s.repository_monitor_id AND i.workspace_id = s.workspace_id AND i.kind = 'scm.repository' AND i.source_id = g.id AND i.source_tool IS NOT NULL;
+DO $$ DECLARE lost bigint; twice bigint; BEGIN
+    SELECT count(*) INTO lost FROM review_scope_repository WHERE item_id IS NULL;
+    IF lost > 0 THEN RAISE EXCEPTION '% chosen repositories have no item. Restore the backup first, and report this.', lost; END IF;
+    -- A release holds one connection of a workspace for a repository, so one choice. Two choices can differ in their branches, and no rule says which holds.
+    SELECT count(*) INTO twice FROM (SELECT FROM review_scope_repository GROUP BY workspace_id, item_id HAVING count(*) > 1) t;
+    IF twice > 0 THEN RAISE EXCEPTION '% repositories are chosen for reviews through two connections of one workspace. Only an unreleased version of Hephaestus stores that, and no upgrade leads on from it. This change set stopped.', twice; END IF;
+END $$;
+ALTER TABLE review_scope_repository DROP CONSTRAINT sfk_review_scope_repository_monitor, DROP CONSTRAINT review_scope_repository_pkey;
+DROP INDEX idx_review_scope_repository_workspace;
+ALTER TABLE review_scope_repository DROP COLUMN repository_monitor_id, ALTER COLUMN item_id SET NOT NULL,
+    ADD CONSTRAINT review_scope_repository_pkey PRIMARY KEY (workspace_id, item_id),
+    ADD CONSTRAINT sfk_review_scope_repository_item FOREIGN KEY (item_id, workspace_id) REFERENCES public.item (id, workspace_id) ON DELETE CASCADE;
+CREATE INDEX idx_review_scope_repository_item ON review_scope_repository (item_id, workspace_id);
+-- As before: a repository that ends loses its choice, so one that comes back is not reviewed until an admin chooses it again.
+-- The end of the item takes the choice with it. So no order of the deletions in a tool's tables can leave a choice behind.
+CREATE OR REPLACE FUNCTION public.item_end(workspace bigint, item bigint, at timestamp with time zone) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    IF coalesce(public.current_owner_workspace(), $1) <> $1 THEN RAISE EXCEPTION 'a transaction of one workspace ends only its own items' USING ERRCODE = '42501'; END IF;
+    IF $3 IS NULL THEN RAISE EXCEPTION 'an item ends at a time' USING ERRCODE = '22004'; END IF;
+    IF NOT EXISTS (SELECT FROM public.item i WHERE i.id = $2 AND i.workspace_id = $1) THEN RETURN false; END IF;
+    PERFORM FROM public.item p WHERE p.id = (SELECT i.parent_id FROM public.item i WHERE i.id = $2) FOR SHARE;
+    PERFORM public.item_unlist(ARRAY[$2]);
+    UPDATE public.item_connection c SET ended_at = $3 WHERE c.item_id = $2 AND c.ended_at IS NULL;
+    UPDATE public.item i SET removed_at = $3 WHERE i.id = $2 AND i.removed_at IS NULL;
+    IF NOT FOUND THEN RETURN false; END IF;
+    DELETE FROM public.review_scope_repository s WHERE s.item_id = $2 AND s.workspace_id = $1;
+    RETURN true;
+END $$;
+
+-- 6 Before anything is deleted: each old row of GitLab has a new one, or it is one of the losses named here.
+DO $$ DECLARE k record; before bigint; after bigint; BEGIN
+    FOR k IN SELECT * FROM (VALUES
+        -- A group could be stored as an organization and as a team. It is one group now.
+        ('group', 'SELECT provider_id, native_id FROM organization JOIN gl USING (provider_id) UNION SELECT provider_id, native_id FROM team JOIN gl USING (provider_id)'),
+        ('group_member', 'SELECT provider_id, native_id, user_id, CASE WHEN membership_origin IN (''DIRECT'', ''INHERITED'', ''INVITED'') THEN membership_origin ELSE ''UNKNOWN'' END FROM organization_membership m JOIN organization o ON o.id = m.organization_id JOIN gl USING (provider_id) WHERE NOT scm_user_erased(user_id)
+            UNION SELECT provider_id, native_id, user_id, CASE WHEN membership_origin IN (''DIRECT'', ''INHERITED'', ''INVITED'') THEN membership_origin ELSE ''UNKNOWN'' END FROM team_membership m JOIN team t ON t.id = m.team_id JOIN gl USING (provider_id) WHERE NOT scm_user_erased(user_id)
+            UNION SELECT provider_id, native_id, user_id, ''INHERITED'' FROM team_inherited_member m JOIN team t ON t.id = m.team_id JOIN gl USING (provider_id) WHERE NOT scm_user_erased(user_id)'),
+        ('project', 'SELECT id FROM repository JOIN gl USING (provider_id)'),
+        ('project_member', 'SELECT c.user_id FROM repository_collaborator c JOIN gitlab.project p ON p.id = c.repository_id WHERE NOT scm_user_erased(c.user_id)'),
+        ('label', 'SELECT id FROM label JOIN gl USING (provider_id) WHERE repository_id IS NOT NULL'),
+        ('milestone', 'SELECT id FROM milestone JOIN gl USING (provider_id) WHERE repository_id IS NOT NULL'),
+        ('issue', 'SELECT id FROM issue JOIN gl USING (provider_id) WHERE issue_type = ''ISSUE'''),
+        ('merge_request', 'SELECT id FROM issue JOIN gl USING (provider_id) WHERE issue_type = ''PULL_REQUEST'''),
+        ('issue_assignee', 'SELECT a.user_id FROM issue_assignee a JOIN issue i ON i.id = a.issue_id AND i.issue_type = ''ISSUE'' JOIN gl ON gl.provider_id = i.provider_id WHERE NOT scm_user_erased(a.user_id)'),
+        ('merge_request_assignee', 'SELECT a.user_id FROM issue_assignee a JOIN issue i ON i.id = a.issue_id AND i.issue_type = ''PULL_REQUEST'' JOIN gl ON gl.provider_id = i.provider_id WHERE NOT scm_user_erased(a.user_id)'),
+        ('issue_label', 'SELECT a.label_id FROM issue_label a JOIN issue i ON i.id = a.issue_id AND i.issue_type = ''ISSUE'' JOIN gl ON gl.provider_id = i.provider_id'),
+        ('merge_request_label', 'SELECT a.label_id FROM issue_label a JOIN issue i ON i.id = a.issue_id AND i.issue_type = ''PULL_REQUEST'' JOIN gl ON gl.provider_id = i.provider_id'),
+        ('issue_blocking', 'SELECT 1 FROM issue_blocking a JOIN issue i ON i.id IN (a.blocked_issue_id, a.blocking_issue_id) JOIN gl ON gl.provider_id = i.provider_id GROUP BY a.blocked_issue_id, a.blocking_issue_id'),
+        ('merge_request_closing_issue', 'SELECT 1 FROM pull_request_closing_issue a JOIN issue i ON i.id = a.pull_request_id JOIN gl ON gl.provider_id = i.provider_id'),
+        ('merge_request_commit', 'SELECT 1 FROM commit_pull_request a JOIN issue i ON i.id = a.pull_request_id JOIN gl ON gl.provider_id = i.provider_id'),
+        ('reviewer', 'SELECT 1 FROM pull_request_requested_reviewers a JOIN issue i ON i.id = a.pull_request_id JOIN gl ON gl.provider_id = i.provider_id WHERE NOT scm_user_erased(a.user_id)'),
+        -- GitLab has approvals and no reviews. A review that only held comments was made up, and one without an author says nothing. Of two approvals of one person the newest stays.
+        ('approval', 'SELECT DISTINCT r.pull_request_id, r.author_id FROM pull_request_review r JOIN gl USING (provider_id) WHERE r.state IN (''APPROVED'', ''DISMISSED'') AND r.author_id IS NOT NULL AND NOT scm_user_erased(r.author_id)'),
+        ('discussion', 'SELECT id FROM pull_request_review_thread JOIN gl USING (provider_id)'),
+        ('note', 'SELECT provider_id, native_id FROM issue_comment JOIN gl USING (provider_id) WHERE issue_id IS NOT NULL UNION SELECT provider_id, native_id FROM pull_request_review_comment JOIN gl USING (provider_id)'),
+        ('deleted_item', 'SELECT DISTINCT d.repository_id, CASE WHEN d.kind IN (''COMMENT'', ''REVIEW_COMMENT'') THEN ''NOTE'' ELSE d.kind END, d.native_id FROM deleted_item d JOIN gitlab.project p ON p.id = d.repository_id'),
+        ('connected_project', 'SELECT id FROM repository_to_monitor JOIN gl USING (provider_id)'),
+        ('stopped_project', 'SELECT id FROM stopped_repository JOIN gl USING (provider_id)'),
+        ('project_access', 'SELECT id FROM resource_reader JOIN gl USING (provider_id)'),
+        ('workspace_group', 'SELECT 1 FROM workspace_organization w JOIN organization o ON o.id = w.organization_id JOIN gl ON gl.provider_id = o.provider_id'),
+        ('workspace_group_settings', 'SELECT 1 FROM workspace_team_settings s JOIN team t ON t.id = s.team_id JOIN gl ON gl.provider_id = t.provider_id')) AS m(name, old)
+    LOOP
+        EXECUTE 'WITH gl AS (SELECT id AS provider_id FROM identity_provider WHERE type = ''GITLAB'') SELECT count(*) FROM (' || k.old || ') o' INTO before;
+        EXECUTE format('SELECT count(*) FROM gitlab.%I', k.name) INTO after;
+        IF before <> after THEN RAISE EXCEPTION 'gitlab.%: % rows to copy, % copied. Restore the backup first, and report this.', k.name, before, after; END IF;
+    END LOOP;
+    SELECT count(*) INTO before FROM gitlab_item_retry r WHERE NOT EXISTS (SELECT FROM gitlab.item_retry n WHERE n.connected_project_id = r.monitor_id AND n.iid = r.iid AND n.kind = CASE r.kind WHEN 'PULL_REQUEST' THEN 'MERGE_REQUEST' ELSE r.kind END);
+    IF before > 0 THEN RAISE EXCEPTION 'gitlab.item_retry: % rows are missing. Restore the backup first, and report this.', before; END IF;
+END $$;
+
+-- 7 GitLab's old rows go, children first. The access triggers of the old tables may run: they find nothing of GitLab any more. No item is looked at
+-- again for a row that goes here: the source is not gone, it moved, and part 8 reads every item of GitLab again.
+CREATE FUNCTION public.item_unwatch() RETURNS void LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+DECLARE
+    watch record;
+BEGIN
+    FOR watch IN SELECT g.tgrelid::regclass AS source, g.tgname FROM pg_trigger g WHERE g.tgname IN ('item_watch_row', 'item_watch_change') LOOP
+        EXECUTE format('DROP TRIGGER %I ON %s', watch.tgname, watch.source);
+    END LOOP;
+END $$;
+REVOKE ALL ON FUNCTION public.item_unwatch() FROM PUBLIC, hephaestus_app;
+SELECT public.item_unwatch();
+DROP TABLE gitlab_item_retry;
+DELETE FROM repository_to_monitor i USING identity_provider p WHERE p.id = i.provider_id AND p.type = 'GITLAB';
+DELETE FROM pull_request_review_comment c USING gitlab.merge_request g WHERE g.id = c.pull_request_id;
+DELETE FROM pull_request_review_thread c USING gitlab.merge_request g WHERE g.id = c.pull_request_id;
+DELETE FROM pull_request_review c USING gitlab.merge_request g WHERE g.id = c.pull_request_id;
+DELETE FROM issue_comment c USING identity_provider p WHERE p.id = c.provider_id AND p.type = 'GITLAB';
+UPDATE issue i SET parent_issue_id = NULL FROM gitlab.issue g WHERE g.id = i.id AND i.parent_issue_id IS NOT NULL;
+DELETE FROM pull_request_closing_issue c USING gitlab.merge_request g WHERE g.id = c.pull_request_id;
+DELETE FROM pull_request_requested_reviewers c USING gitlab.merge_request g WHERE g.id = c.pull_request_id;
+DELETE FROM pull_request_requested_team c USING gitlab.merge_request g WHERE g.id = c.pull_request_id;
+DELETE FROM issue_label c USING issue i, identity_provider p WHERE i.id = c.issue_id AND p.id = i.provider_id AND p.type = 'GITLAB';
+DELETE FROM issue_assignee c USING issue i, identity_provider p WHERE i.id = c.issue_id AND p.id = i.provider_id AND p.type = 'GITLAB';
+DELETE FROM issue i USING identity_provider p WHERE p.id = i.provider_id AND p.type = 'GITLAB';
+DELETE FROM milestone i USING identity_provider p WHERE p.id = i.provider_id AND p.type = 'GITLAB';
+DELETE FROM label i USING identity_provider p WHERE p.id = i.provider_id AND p.type = 'GITLAB';
+DELETE FROM stopped_repository i USING identity_provider p WHERE p.id = i.provider_id AND p.type = 'GITLAB';
+DELETE FROM repository_collaborator c USING gitlab.project g WHERE g.id = c.repository_id;
+DELETE FROM team_repository_permission c USING gitlab.project g WHERE g.id = c.repository_id;
+DELETE FROM repository i USING identity_provider p WHERE p.id = i.provider_id AND p.type = 'GITLAB';
+UPDATE team i SET parent_id = NULL FROM identity_provider p WHERE p.id = i.provider_id AND p.type = 'GITLAB' AND i.parent_id IS NOT NULL;
+DELETE FROM team_membership c USING team t, identity_provider p WHERE t.id = c.team_id AND p.id = t.provider_id AND p.type = 'GITLAB';
+DROP TABLE team_inherited_member;  -- only GitLab wrote it; a member's origin says it now
+DELETE FROM team i USING identity_provider p WHERE p.id = i.provider_id AND p.type = 'GITLAB';
+DELETE FROM workspace_organization w USING organization o, identity_provider p WHERE o.id = w.organization_id AND p.id = o.provider_id AND p.type = 'GITLAB';
+DELETE FROM issue_type t USING organization o, identity_provider p WHERE o.id = t.organization_id AND p.id = o.provider_id AND p.type = 'GITLAB';
+DELETE FROM organization i USING identity_provider p WHERE p.id = i.provider_id AND p.type = 'GITLAB';
+
+CREATE TRIGGER repository_takes_its_git_repository BEFORE INSERT ON repository FOR EACH ROW EXECUTE FUNCTION public.git_repository_gives_its_id();
+CREATE TRIGGER repository_goes_with_its_git_repository AFTER DELETE ON repository FOR EACH ROW EXECUTE FUNCTION public.git_repository_goes_with_its_tool();
+ALTER TABLE repository ENABLE ALWAYS TRIGGER repository_takes_its_git_repository, ENABLE ALWAYS TRIGGER repository_goes_with_its_git_repository;
+ALTER TABLE gitlab.project ENABLE ALWAYS TRIGGER project_takes_its_git_repository, ENABLE ALWAYS TRIGGER project_goes_with_its_git_repository;
+
+-- 8 What a list shows. Each tool answers in three views of its own schema and public joins them, so public names no table of a tool.
+--   item_roots: the repositories. item_facts: the work, and whether a list may show it. item_people: the people of the work.
+-- An id names one row in all tools (tool_row_id_seq), so the answers of two tools never meet.
+-- No work is in doubt any more: part 4 took the words and the author from each such row, and the sync reads it first. So the state of a connection lists nothing.
+DROP TRIGGER item_watch_connection ON public.connection;
+DROP TRIGGER item_watch_import ON public.item_connection;
+DROP FUNCTION public.item_stale_connection(), public.item_stale_import();
+DROP VIEW public.item_people, public.item_facts, public.item_roots;
+CREATE VIEW gitlab.item_roots AS
+    SELECT w.id AS source_id, w.path_with_namespace::text AS title, w.web_url::text AS url FROM gitlab.project w;
+-- GitLab locks a merge request while it merges it, so "locked" is still open.
+CREATE VIEW gitlab.item_facts AS
+    SELECT w.id AS source_id, 'scm.issue'::text AS kind, w.project_id AS repository_id,
+        w.title IS NOT NULL AND w.deleted_at IS NULL AND NOT w.confidential AND NOT w.authored_text_erased AS visible,
+        w.title::text AS title, '#' || w.iid AS reference, w.web_url::text AS url,
+        CASE WHEN w.state = 'closed' THEN 'closed' WHEN w.user_notes_count <= (SELECT count(*) FROM gitlab.note n WHERE n.issue_id = w.id AND n.author_id = w.author_id) THEN 'no_reply'
+             WHEN w.state IS NOT NULL THEN 'open' END AS status,
+        NULL::text AS checks, w.created_at AS opened_at, CASE WHEN w.state = 'closed' THEN w.closed_at END AS ended_at, coalesce(w.updated_at, w.created_at) AS last_event_at
+    FROM gitlab.issue w
+    UNION ALL
+    SELECT w.id, 'scm.pull_request', w.project_id, w.title IS NOT NULL AND w.deleted_at IS NULL AND NOT w.authored_text_erased,
+        w.title::text, '!' || w.iid, w.web_url::text,
+        CASE WHEN w.state = 'merged' THEN 'merged' WHEN w.state = 'closed' THEN 'closed' WHEN w.state IS NULL THEN NULL WHEN w.draft THEN 'draft'
+             WHEN w.detailed_merge_status = 'requested_changes' OR EXISTS (SELECT FROM gitlab.reviewer q WHERE q.merge_request_id = w.id AND q.state = 'REQUESTED_CHANGES') THEN 'changes'
+             WHEN EXISTS (SELECT FROM gitlab.reviewer q WHERE q.merge_request_id = w.id AND (q.state IS NULL OR q.state IN ('UNREVIEWED', 'REVIEW_STARTED'))) THEN 'review'
+             WHEN w.approved AND EXISTS (SELECT FROM gitlab.approval a WHERE a.merge_request_id = w.id AND a.withdrawn_at IS NULL) THEN 'merge' ELSE 'open' END,
+        CASE WHEN w.head_pipeline_sha = w.head_sha THEN CASE w.head_pipeline_status WHEN 'success' THEN 'SUCCESS' WHEN 'failed' THEN 'FAILURE' WHEN 'canceled' THEN 'CANCELLED'
+             WHEN 'skipped' THEN 'SKIPPED' ELSE CASE WHEN w.head_pipeline_status IS NULL THEN 'NO_PIPELINE' ELSE 'PENDING' END END END,
+        w.created_at, CASE w.state WHEN 'merged' THEN w.merged_at WHEN 'closed' THEN w.closed_at END, coalesce(w.updated_at, w.created_at)
+    FROM gitlab.merge_request w;
+-- Each person once: the approval, or the changes that they asked for. An approval of the own work is no review.
+CREATE VIEW gitlab.item_people AS
+    SELECT w.id AS source_id, who.user_id, who.role, who.since FROM gitlab.issue w CROSS JOIN LATERAL (
+        SELECT w.author_id AS user_id, 'AUTHOR' AS role, NULL::timestamptz AS since WHERE w.author_id IS NOT NULL
+        UNION ALL SELECT a.user_id, 'ASSIGNEE', NULL FROM gitlab.issue_assignee a WHERE a.issue_id = w.id) who
+    UNION ALL
+    SELECT w.id, who.user_id, who.role, who.since FROM gitlab.merge_request w CROSS JOIN LATERAL (
+        SELECT w.author_id AS user_id, 'AUTHOR' AS role, NULL::timestamptz AS since WHERE w.author_id IS NOT NULL
+        UNION ALL SELECT a.user_id, 'ASSIGNEE', NULL FROM gitlab.merge_request_assignee a WHERE a.merge_request_id = w.id
+        UNION ALL SELECT q.user_id, 'REQUESTED', q.requested_at FROM gitlab.reviewer q WHERE q.merge_request_id = w.id AND (q.state IS NULL OR q.state IN ('UNREVIEWED', 'REVIEW_STARTED'))
+        UNION ALL SELECT q.user_id, 'REVIEWER', NULL FROM gitlab.reviewer q WHERE q.merge_request_id = w.id AND q.state NOT IN ('UNREVIEWED', 'REVIEW_STARTED')
+        UNION ALL (SELECT DISTINCT ON (d.user_id) d.user_id, 'REVIEWED', d.at FROM (
+            SELECT a.user_id, a.approved_at AS at FROM gitlab.approval a WHERE a.merge_request_id = w.id AND a.withdrawn_at IS NULL
+            UNION ALL SELECT q.user_id, q.state_changed_at FROM gitlab.reviewer q WHERE q.merge_request_id = w.id AND q.state = 'REQUESTED_CHANGES') d
+            WHERE d.user_id IS DISTINCT FROM w.author_id ORDER BY d.user_id, d.at DESC NULLS LAST)) who;
+-- GitHub's answers read the old tables until GitHub's own tables come. An answer of the author in a review of the own work is no review.
+CREATE VIEW github.item_roots AS
+    SELECT w.id AS source_id, w.name_with_owner::text AS title, w.html_url::text AS url FROM public.repository w WHERE w.name_with_owner IS NOT NULL;
+CREATE VIEW github.item_facts AS
+    SELECT w.id AS source_id, CASE w.issue_type WHEN 'ISSUE' THEN 'scm.issue' ELSE 'scm.pull_request' END AS kind, w.repository_id,
+        w.title IS NOT NULL AND w.deleted_at IS NULL AND NOT w.authored_text_erased AS visible,
+        w.title::text AS title, '#' || w.number AS reference, w.html_url::text AS url,
+        CASE WHEN w.issue_type = 'ISSUE' THEN CASE WHEN w.state IS NULL THEN NULL WHEN w.state <> 'OPEN' THEN 'closed'
+                WHEN w.comments_count <= (SELECT count(*) FROM public.issue_comment c WHERE c.issue_id = w.id AND c.author_id = w.author_id) THEN 'no_reply' ELSE 'open' END
+            WHEN w.state = 'MERGED' OR coalesce(w.is_merged, false) THEN 'merged' WHEN w.state IS NULL THEN NULL WHEN w.state <> 'OPEN' THEN 'closed'
+            WHEN coalesce(w.is_draft, false) THEN 'draft' WHEN w.review_decision = 'CHANGES_REQUESTED' THEN 'changes'
+            WHEN EXISTS (SELECT FROM public.pull_request_requested_reviewers q WHERE q.pull_request_id = w.id)
+              OR EXISTS (SELECT FROM public.pull_request_requested_team q WHERE q.pull_request_id = w.id) THEN 'review'
+            WHEN w.review_decision = 'APPROVED' THEN 'merge' ELSE 'open' END AS status,
+        CASE WHEN w.issue_type = 'PULL_REQUEST' AND w.head_check_sha = w.head_ref_oid THEN w.head_check_state END::text AS checks, w.created_at AS opened_at,
+        CASE WHEN w.state = 'MERGED' OR coalesce(w.is_merged, false) THEN w.merged_at WHEN w.state <> 'OPEN' THEN w.closed_at END AS ended_at,
+        coalesce(w.updated_at, w.created_at) AS last_event_at
+    FROM public.issue w;
+CREATE VIEW github.item_people AS
+    SELECT w.id AS source_id, who.user_id, who.role, who.since FROM public.issue w CROSS JOIN LATERAL (
+        SELECT w.author_id AS user_id, 'AUTHOR' AS role, NULL::timestamptz AS since WHERE w.author_id IS NOT NULL
+        UNION ALL SELECT a.user_id, 'ASSIGNEE', NULL FROM public.issue_assignee a WHERE a.issue_id = w.id
+        UNION ALL SELECT q.user_id, 'REQUESTED', q.requested_at FROM public.pull_request_requested_reviewers q WHERE q.pull_request_id = w.id
+        UNION ALL SELECT r.author_id, 'REVIEWED', r.submitted_at FROM public.pull_request_review r
+            WHERE r.pull_request_id = w.id AND r.author_id IS DISTINCT FROM w.author_id AND r.author_id IS NOT NULL
+              AND r.state IN ('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED')) who;
+-- The connection that an admin chose to act on a repository, for the view item_source. With the rights of the reader, as that view.
+CREATE VIEW gitlab.item_actor WITH (security_invoker = true) AS
+    SELECT m.workspace_id, r.id AS source_id, m.connection_id FROM gitlab.connected_project m
+        JOIN gitlab.project r ON r.provider_id = m.provider_id AND r.native_id = m.native_id
+    WHERE m.chosen_to_act AND m.workspace_id = coalesce(public.current_owner_workspace(), m.workspace_id);
+CREATE VIEW github.item_actor WITH (security_invoker = true) AS
+    SELECT m.workspace_id, r.id AS source_id, m.connection_id FROM public.repository_to_monitor m
+        JOIN public.repository r ON r.provider_id = m.provider_id AND r.native_id = m.native_id
+    WHERE m.chosen_to_act AND m.workspace_id = coalesce(public.current_owner_workspace(), m.workspace_id);
+CREATE OR REPLACE VIEW public.item_actor WITH (security_invoker = true) AS SELECT * FROM github.item_actor UNION ALL SELECT * FROM gitlab.item_actor;
+CREATE VIEW public.item_roots AS SELECT * FROM github.item_roots UNION ALL SELECT * FROM gitlab.item_roots;
+CREATE VIEW public.item_facts AS SELECT * FROM github.item_facts UNION ALL SELECT * FROM gitlab.item_facts;
+CREATE VIEW public.item_people AS SELECT * FROM github.item_people UNION ALL SELECT * FROM gitlab.item_people;
+REVOKE ALL ON public.item_roots, public.item_facts, public.item_people FROM PUBLIC, hephaestus_app;
+
+-- The locks are as before: the source, then the parent, then the item. Each tool shares its own source rows until the end of the transaction.
+CREATE FUNCTION gitlab.item_sources(items bigint[]) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    PERFORM FROM gitlab.project w WHERE w.id IN (SELECT i.source_id FROM public.item i WHERE i.id = ANY (items) AND i.kind = 'scm.repository') ORDER BY w.id FOR KEY SHARE;
+    PERFORM FROM gitlab.issue w WHERE w.id IN (SELECT i.source_id FROM public.item i WHERE i.id = ANY (items) AND i.kind = 'scm.issue') ORDER BY w.id FOR SHARE;
+    PERFORM FROM gitlab.merge_request w WHERE w.id IN (SELECT i.source_id FROM public.item i WHERE i.id = ANY (items) AND i.kind = 'scm.pull_request') ORDER BY w.id FOR SHARE;
+END $$;
+CREATE FUNCTION github.item_sources(items bigint[]) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    PERFORM FROM public.repository w WHERE w.id IN (SELECT i.source_id FROM public.item i WHERE i.id = ANY (items) AND i.kind = 'scm.repository') ORDER BY w.id FOR KEY SHARE;
+    PERFORM FROM public.issue w WHERE w.id IN (SELECT i.source_id FROM public.item i WHERE i.id = ANY (items) AND i.kind IN ('scm.issue', 'scm.pull_request')) ORDER BY w.id FOR SHARE;
+END $$;
+CREATE OR REPLACE FUNCTION public.item_lock(items bigint[]) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    PERFORM github.item_sources(items);
+    PERFORM gitlab.item_sources(items);
+    PERFORM FROM public.item p WHERE p.id IN (SELECT i.parent_id FROM public.item i WHERE i.id = ANY (items)) AND p.id <> ALL (items) ORDER BY p.id FOR SHARE;
+    PERFORM FROM public.item i WHERE i.id = ANY (items) ORDER BY i.id FOR NO KEY UPDATE;
+END $$;
+-- The same rule as before, without the doubt.
+CREATE OR REPLACE FUNCTION public.item_refresh(items bigint[]) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+DECLARE
+    shown bigint[];
+BEGIN
+    PERFORM public.item_lock(items);
+    PERFORM public.item_unlist(ARRAY(SELECT i.id FROM public.item i WHERE i.id = ANY (items) AND i.kind = 'scm.repository' AND i.listed
+        AND NOT EXISTS (SELECT FROM public.item_roots r WHERE r.source_id = i.source_id)));
+    UPDATE public.item i SET listed = true, title = r.title, url = r.url FROM public.item_roots r
+    WHERE i.id = ANY (items) AND i.kind = 'scm.repository' AND i.source_id = r.source_id AND i.removed_at IS NULL
+      AND (i.title, i.url) IS DISTINCT FROM (r.title, r.url);
+
+    shown := ARRAY(SELECT i.id FROM public.item i JOIN public.item p ON p.id = i.parent_id AND p.kind = 'scm.repository' AND p.listed
+            JOIN public.item_facts f ON f.source_id = i.source_id AND f.kind = i.kind
+        WHERE i.id = ANY (items) AND i.removed_at IS NULL AND f.repository_id = p.source_id AND f.visible);
+    PERFORM public.item_unlist(ARRAY(SELECT i.id FROM public.item i WHERE i.id = ANY (items) AND i.kind <> 'scm.repository' AND i.listed EXCEPT SELECT unnest(shown)));
+
+    UPDATE public.item i SET listed = true, title = f.title, reference = f.reference, url = f.url, status = f.status, checks = f.checks,
+        opened_at = f.opened_at, ended_at = f.ended_at, last_event_at = f.last_event_at
+    FROM public.item s JOIN public.item_facts f ON f.source_id = s.source_id AND f.kind = s.kind
+    WHERE s.id = ANY (shown) AND i.id = s.id AND (i.title, i.reference, i.url, i.status, i.checks, i.opened_at, i.ended_at, i.last_event_at)
+        IS DISTINCT FROM (f.title, f.reference::varchar, f.url, f.status::varchar, f.checks::varchar, f.opened_at, f.ended_at, f.last_event_at);
+
+    WITH people AS (
+        SELECT i.id AS item_id, i.workspace_id, who.user_id, who.role, who.since FROM public.item i JOIN public.item_people who ON who.source_id = i.source_id
+        WHERE i.id = ANY (shown)
+    ), gone AS (
+        DELETE FROM public.item_person p WHERE p.item_id = ANY (shown) AND NOT EXISTS (SELECT FROM people n
+            WHERE (n.item_id, n.user_id, n.role) = (p.item_id, p.user_id, p.role) AND n.since IS NOT DISTINCT FROM p.since)
+    )
+    INSERT INTO public.item_person (item_id, workspace_id, user_id, role, since) SELECT item_id, workspace_id, user_id, role, since FROM people ON CONFLICT DO NOTHING;
+END $$;
+-- A row names the work that it belongs to in up to two columns: a note of GitLab belongs to an issue or to a merge request.
+CREATE OR REPLACE FUNCTION public.item_stale() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+DECLARE
+    n integer;
+    was bigint;
+    now bigint;
+BEGIN
+    FOR n IN 1 .. TG_NARGS - 1 LOOP
+        was := NULL;
+        now := NULL;
+        IF TG_ARGV[n] = 'id' THEN
+            IF TG_OP <> 'INSERT' THEN was := OLD.id; END IF;
+            IF TG_OP <> 'DELETE' THEN now := NEW.id; END IF;
+        ELSIF TG_ARGV[n] = 'issue_id' THEN
+            IF TG_OP <> 'INSERT' THEN was := OLD.issue_id; END IF;
+            IF TG_OP <> 'DELETE' THEN now := NEW.issue_id; END IF;
+        ELSIF TG_ARGV[n] = 'merge_request_id' THEN
+            IF TG_OP <> 'INSERT' THEN was := OLD.merge_request_id; END IF;
+            IF TG_OP <> 'DELETE' THEN now := NEW.merge_request_id; END IF;
+        ELSE
+            IF TG_OP <> 'INSERT' THEN was := OLD.pull_request_id; END IF;
+            IF TG_OP <> 'DELETE' THEN now := NEW.pull_request_id; END IF;
+        END IF;
+        INSERT INTO public.item_stale SELECT pg_current_xact_id(), TG_ARGV[0] = 'root', source FROM unnest(ARRAY[was, now]) source
+        WHERE source IS NOT NULL ON CONFLICT DO NOTHING;
+    END LOOP;
+    RETURN NULL;
+END $$;
+-- Gives each table that the views read its two triggers, also through the views of the tools. A table that item_roots reads holds repositories.
+-- A row of another table belongs to the work that its issue_id, merge_request_id or pull_request_id names, and without such a column it is the work.
+-- Run it again after each change of a view.
+CREATE OR REPLACE FUNCTION public.item_watch() RETURNS void LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+DECLARE
+    read record;
+    named text;
+BEGIN
+    PERFORM public.item_unwatch();
+    FOR read IN
+        WITH RECURSIVE reads AS (
+            SELECT v.ev_class = 'public.item_roots'::regclass AS root, d.refobjid AS source, d.refobjsubid AS col
+            FROM pg_rewrite v JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = v.oid AND d.refclassid = 'pg_class'::regclass
+                AND d.refobjsubid > 0 AND d.refobjid <> v.ev_class
+            WHERE v.ev_class IN ('public.item_roots'::regclass, 'public.item_facts'::regclass, 'public.item_people'::regclass)
+            UNION
+            SELECT r.root, d.refobjid, d.refobjsubid
+            FROM reads r JOIN pg_rewrite v ON v.ev_class = r.source JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = v.oid
+                AND d.refclassid = 'pg_class'::regclass AND d.refobjsubid > 0 AND d.refobjid <> v.ev_class)
+        SELECT r.source::regclass AS source, bool_or(r.root) AS root, bool_and(r.root) AS only_root, string_agg(DISTINCT quote_ident(a.attname), ', ') AS columns,
+            string_agg(DISTINCT 'OLD.' || quote_ident(a.attname), ', ') AS was, string_agg(DISTINCT 'NEW.' || quote_ident(a.attname), ', ') AS now,
+            (SELECT string_agg(quote_literal(k.attname), ', ' ORDER BY k.attname) FROM pg_attribute k
+                WHERE k.attrelid = r.source AND NOT k.attisdropped AND k.attname IN ('issue_id', 'merge_request_id', 'pull_request_id')) AS work
+        FROM reads r JOIN pg_class c ON c.oid = r.source AND c.relkind = 'r' JOIN pg_attribute a ON a.attrelid = r.source AND a.attnum = r.col
+        GROUP BY r.source
+    LOOP
+        IF read.root <> read.only_root THEN RAISE EXCEPTION '% holds repositories and work', read.source; END IF;
+        named := CASE WHEN read.root THEN '''root'', ''id''' ELSE '''work'', ' || coalesce(read.work, '''id''') END;
+        EXECUTE format('CREATE TRIGGER item_watch_row AFTER INSERT OR DELETE ON %s FOR EACH ROW EXECUTE FUNCTION public.item_stale(%s)', read.source, named);
+        EXECUTE format('CREATE TRIGGER item_watch_change AFTER UPDATE OF %s ON %s FOR EACH ROW WHEN ((%s) IS DISTINCT FROM (%s)) EXECUTE FUNCTION public.item_stale(%s)',
+            read.columns, read.source, read.was, read.now, named);
+        EXECUTE format('ALTER TABLE %s ENABLE ALWAYS TRIGGER item_watch_row, ENABLE ALWAYS TRIGGER item_watch_change', read.source);
+    END LOOP;
+END $$;
+SELECT public.item_watch();
+SELECT public.item_refresh(ARRAY(SELECT i.id FROM public.item i WHERE i.removed_at IS NULL
+    AND ((i.source_tool = 'GITLAB' AND i.kind IN ('scm.issue', 'scm.pull_request')) OR (i.kind = 'scm.repository' AND i.source_tool IS NOT NULL))));  -- part 5 made repositories of both tools
+
+-- The names of the keys, as the check of the schema reads them: fk_ is a relation of the server's classes, sfk_ is only a rule of the database.
+DO $$ DECLARE k record; to_name text; BEGIN
+    FOR k IN SELECT t.relname AS name, o.conname, o.contype, cardinality(o.conkey) AS n, (SELECT string_agg(regexp_replace(a.attname, '_id$', ''), '_' ORDER BY n) FROM unnest(o.conkey) WITH ORDINALITY u(col, n)
+                 JOIN pg_attribute a ON a.attrelid = o.conrelid AND a.attnum = u.col WHERE cardinality(o.conkey) = 1 OR a.attname <> 'workspace_id') AS cols
+             FROM pg_constraint o JOIN pg_class t ON t.oid = o.conrelid WHERE t.relnamespace = 'gitlab'::regnamespace AND o.contype IN ('f', 'c')
+    LOOP
+        to_name := CASE WHEN k.contype = 'c' THEN CASE WHEN k.conname LIKE '%\_check%' THEN 'ck_' || replace(k.conname, '_check', '') ELSE regexp_replace(regexp_replace(k.conname, 'ck_(monitor|repository_to_monitor)_', 'ck_connected_project_'), 'ck_(stop|stopped_repository)_', 'ck_stopped_project_') END
+            WHEN k.conname LIKE '%git_repository' OR k.cols = 'id_provider_native' THEN 'sfk_project_git_repository'
+            WHEN k.n > 1 OR k.cols IN ('provider', 'workspace', 'connection') OR (k.name, k.cols) IN (('workspace_group', 'group'), ('workspace_group_settings', 'group'), ('deleted_item', 'project')) THEN 'sfk_' || k.name || '_' || k.cols ELSE 'fk_' || k.name || '_' || k.cols END;
+        IF to_name <> k.conname THEN EXECUTE format('ALTER TABLE gitlab.%I RENAME CONSTRAINT %I TO %I', k.name, k.conname, to_name); END IF;
+    END LOOP; END $$;
+
+-- 9 Rights and rows, as in public. The owner of the database runs the migration, so it owns the schemas. The server role never gets CREATE.
+DO $$ DECLARE s text; BEGIN FOREACH s IN ARRAY ARRAY['github', 'gitlab'] LOOP
+    EXECUTE format('GRANT USAGE ON SCHEMA %I TO hephaestus_app', s);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO hephaestus_app', s);
+    EXECUTE format('REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA %I FROM PUBLIC', s);
+    EXECUTE format('GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA %I TO hephaestus_app', s);
+    -- Only item_lock asks for the locks and only item_refresh reads the views, as the owner.
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %1$I.item_sources(bigint[]) FROM hephaestus_app', s);
+    EXECUTE format('REVOKE ALL ON %1$I.item_roots, %1$I.item_facts, %1$I.item_people FROM hephaestus_app', s);
+    EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE hephaestus_owner IN SCHEMA %I GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO hephaestus_app', s);
+    EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE hephaestus_owner IN SCHEMA %I GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO hephaestus_app', s);
+    EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE hephaestus_owner IN SCHEMA %I GRANT EXECUTE ON ROUTINES TO hephaestus_app', s);
+END LOOP; END $$;
+REVOKE INSERT, UPDATE, DELETE ON gitlab.project_proof FROM hephaestus_app;
+REVOKE EXECUTE ON FUNCTION public.git_repository_gives_its_id(), public.git_repository_goes_with_its_tool() FROM PUBLIC, hephaestus_app;
+GRANT USAGE, SELECT ON SEQUENCE public.tool_row_id_seq TO hephaestus_app;
+DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['project_access', 'stopped_project', 'item_retry', 'workspace_group', 'workspace_group_settings'] LOOP
+    EXECUTE format('CREATE POLICY %1$s_owner ON gitlab.%1$I TO hephaestus_app USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace())', t);
+END LOOP; END $$;
+CREATE POLICY workspace_group_reservation ON gitlab.workspace_group FOR SELECT TO hephaestus_app USING (true);
+DO $$ DECLARE t regclass; BEGIN
+    FOR t IN SELECT c.oid FROM pg_class c WHERE c.relkind = 'r' AND (c.relnamespace = 'gitlab'::regnamespace OR c.oid IN ('git_repository'::regclass, 'item'::regclass, 'item_person'::regclass,
+        'issue'::regclass, 'issue_comment'::regclass, 'issue_label'::regclass, 'issue_assignee'::regclass, 'pull_request_review'::regclass, 'pull_request_review_thread'::regclass, 'pull_request_review_comment'::regclass,
+        'pull_request_requested_reviewers'::regclass, 'commit_pull_request'::regclass, 'repository'::regclass, 'label'::regclass, 'milestone'::regclass, 'repository_to_monitor'::regclass, 'resource_reader'::regclass))
+    LOOP EXECUTE format('ANALYZE %s', t); END LOOP; END $$;
+]]></sql>
+        <rollback><stop>Restore the verified database backup from before this change.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>
