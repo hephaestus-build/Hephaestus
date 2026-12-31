@@ -147,6 +147,7 @@ class GitLabClosingInventoryTest extends BaseUnitTest {
                 new GitLabChanges.Life(Issue.State.OPEN, null, null, null, null),
                 TOKEN,
                 new Standing(Instant.MAX, "standing"),
+                null,
                 null);
     }
 }

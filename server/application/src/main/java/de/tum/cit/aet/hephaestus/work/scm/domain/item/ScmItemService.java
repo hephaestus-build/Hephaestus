@@ -411,12 +411,13 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     }
 
     /**
-     * Fetches the discussion and the reviewed range of a pull request that this server's mirror lacks. A provider that
-     * fails leaves the gap as it was, for the caller to name.
+     * Fetches the discussion of an issue, or the discussion and the reviewed range of a pull request, that this
+     * server's mirror lacks. A provider that fails leaves the gap as it was, for the caller to name.
      *
      * @return whether it asked the provider
      */
     public boolean fetchMissing(ItemSnapshot pinned) {
+        if (pinned.item().kind().equals(ScmItemEvents.ISSUE)) return readMissingDiscussion(pinned);
         if (!pinned.item().kind().equals(ScmItemEvents.PULL_REQUEST)) return false;
         boolean asked = readMissingDiscussion(pinned);
         if (!workCapture.readsCommits(pinned.item().kind())) return asked;

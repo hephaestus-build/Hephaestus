@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabActivity.Merge;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
@@ -50,6 +51,7 @@ class GitLabChanges {
     private final PullRequestRepository pulls;
     private final IssueRepository issues;
     private final ChangeDiscussion discussions;
+    private final IssueDetails issueDetails;
     private final LinkedIssues linked;
     private final ScmItemService items;
     private final ScmItemSourceAccess permissions;
@@ -79,6 +81,12 @@ class GitLabChanges {
                     pull == null ? null : pull.getMergedAt(),
                     pull == null ? null : ChangeDiscussion.same(pull.getMergedBy(), pull.getAuthor()));
         });
+    }
+
+    /** @param source the row of an issue that the caller has admitted for this purpose */
+    Optional<IssueDetails.Read> issue(long source, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
+        return issues.findById(source)
+                .map(issue -> issueDetails.read(issue, provider, IntegrationKind.GITLAB, purpose));
     }
 
     /**

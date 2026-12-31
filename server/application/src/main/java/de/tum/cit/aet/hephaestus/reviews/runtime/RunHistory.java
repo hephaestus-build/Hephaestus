@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
-import de.tum.cit.aet.hephaestus.work.evidence.UnreadWork;
+import de.tum.cit.aet.hephaestus.work.evidence.UnreadEvidence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.HashMap;
 import java.util.List;
@@ -41,7 +41,7 @@ public class RunHistory {
     private final ResultRepository results;
     private final EvidenceAuthorization authorization;
     private final RunReaders readers;
-    private final UnreadWork unreadWork;
+    private final UnreadEvidence unreadEvidence;
 
     /** @param act the request of the person. A run that reads for a person has none, and then only its own read works. */
     public record Reader(
@@ -194,7 +194,7 @@ public class RunHistory {
             detail = details.detail(ref.access(), ref.review(), run, pin, id, ref.digest());
             var scope = staff && detail.text() != null ? scope(detail.text()) : null;
             if (scope != null)
-                unread = unreadWork.unread(ref.access(), ref.review(), run, pin, scope).stream()
+                unread = unreadEvidence.unread(ref.access(), ref.review(), run, pin, scope).stream()
                         .map(work -> new RunUnreadDTO(work.reference(), work.reason()))
                         .toList();
         } catch (IllegalStateException | SecurityException unreadable) {

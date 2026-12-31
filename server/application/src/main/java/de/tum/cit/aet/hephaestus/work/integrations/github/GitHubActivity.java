@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
@@ -56,6 +57,7 @@ public class GitHubActivity {
     private final PullRequestRepository pulls;
     private final PullRequestReviewRepository reviews;
     private final ChangeDiscussion discussions;
+    private final IssueDetails issueDetails;
     private final IdentityProviderLookup providers;
     private final LinkedIssues linked;
     private final ClasspathSourceCatalogRegistry catalog;
@@ -86,7 +88,7 @@ public class GitHubActivity {
 
     public record ClosingCheck(ConnectionFencingToken token, String url, Instant updatedAt) {}
 
-    public sealed interface Detail permits Ticket, Pull, Submitted {}
+    public sealed interface Detail permits Tracked, Pull, Submitted {}
 
     public record Ticket(
             long nativeId,
@@ -98,8 +100,10 @@ public class GitHubActivity {
             @Nullable Instant closedAt,
             @Nullable Instant stateObservedAt,
             List<String> labels,
-            @Nullable String milestone)
-            implements Detail {}
+            @Nullable String milestone) {}
+
+    /** An issue. */
+    public record Tracked(Ticket ticket, IssueDetails.Read details) implements Detail {}
 
     /** @param mergedByAuthor null if the change did not merge, or if one of the two people is not known */
     public record Pull(
@@ -175,16 +179,18 @@ public class GitHubActivity {
         ClosingCheck closingCheck = null;
         Detail detail;
         var id = item.sourceId();
+        var provider = providers.findById(repo.getProviderId()).orElse(null);
+        if (provider == null) return Optional.empty();
         if (item.kind().equals(ScmItemEvents.ISSUE)) {
             var issue = issues.findByIdWithRepository(id).orElse(null);
             if (issue == null
                     || !catalog.isSourceUsePermitted(IssueContentSource.CORE, purpose)
                     || issue.isAuthoredTextErased()
                     || !Objects.equals(repo, issue.getRepository())) return Optional.empty();
-            detail = ticket(issue);
+            var details = issueDetails.read(issue, provider, IntegrationKind.GITHUB, purpose);
+            if (details.said() != null) writers.addAll(details.said().writers());
+            detail = new Tracked(ticket(issue), details);
         } else {
-            var provider = providers.findById(repo.getProviderId()).orElse(null);
-            if (provider == null) return Optional.empty();
             if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
                 if (!catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) return Optional.empty();
                 var review = reviews.findById(id).orElse(null);

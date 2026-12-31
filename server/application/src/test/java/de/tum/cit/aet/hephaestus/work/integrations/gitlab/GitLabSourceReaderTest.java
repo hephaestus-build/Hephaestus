@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -86,6 +87,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     private final ScmItemAccess rows = mock(ScmItemAccess.class);
     private final PullRequestRepository pulls = mock(PullRequestRepository.class);
     private final ChangeDiscussion discussions = mock(ChangeDiscussion.class);
+    private final IssueDetails issueDetails = mock(IssueDetails.class);
     private final LinkedIssues linked = mock(LinkedIssues.class);
     private final ClasspathSourceCatalogRegistry catalog = mock(ClasspathSourceCatalogRegistry.class);
     private final IssueRepository issues = mock(IssueRepository.class);
@@ -103,7 +105,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             items,
             rows,
             Clock.fixed(NOW, ZoneOffset.UTC),
-            new GitLabChanges(pulls, issues, discussions, linked, items, permissions, catalog, mapper));
+            new GitLabChanges(pulls, issues, discussions, issueDetails, linked, items, permissions, catalog, mapper));
     private final ScmSavedFiles savedFiles = mock();
     private final GitLabSourceReader reader =
             new GitLabSourceReader(activity, items, savedFiles, new ChangeSections(items, mapper), inventory, mapper);
@@ -422,7 +424,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
 
     @Test
     void saysHowTheWorkEndedAndNotWhoTheMergerIs() {
-        var changes = new GitLabChanges(pulls, issues, discussions, linked, items, permissions, catalog, mapper);
+        var changes = new GitLabChanges(
+                pulls, issues, discussions, issueDetails, linked, items, permissions, catalog, mapper);
         var pull = new PullRequest();
         pull.setAuthor(user(55));
         pull.setMergedAt(NOW);
