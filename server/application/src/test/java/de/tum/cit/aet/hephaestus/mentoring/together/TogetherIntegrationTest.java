@@ -92,6 +92,16 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldTakeTheRemovalOfAnAnswerAndOfAMessageOfATool() {
+        for (String message :
+                List.of("reply:12", "1700000002.000001", UUID.randomUUID().toString()))
+            assertThat(call(mentor, "removed", "{'session':'%s','conversation':'main','message':'%s'}", mentor, message)
+                            .path("ok")
+                            .asBoolean())
+                    .isTrue();
+    }
+
+    @Test
     void shouldSayInThePlanThatASessionDidNotFinishAndKeepThePointsOpen() {
         String look = "{'session':'%s','matter':{'kind':'item','id':'%d'}}";
         long before =

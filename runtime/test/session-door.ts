@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { setTimeout } from "node:timers/promises";
 import { z } from "zod";
 
 import { accepted, World } from "./session-world.ts";
@@ -479,6 +480,12 @@ console.log("ok a stopped answer holds up nothing");
 	} while (cursor !== undefined);
 	assert.match(exported, /And now\?/u);
 	assert.doesNotMatch(exported, /payment:|pending:|call:/u);
+	// An answer stays, with the id of its observation. The sentence about the observation does not go
+	// out, because the person can have lost the right to read it.
+	assert.match(exported, /"text":"It hides an error\."/u);
+	assert.match(exported, /"links":\[\{"kind":"RESULT","id":"r1"\}\]/u);
+	assert.ok(world.stored().includes("The retry"));
+	assert.doesNotMatch(exported, /The retry/u);
 	await world.holds(["And now?"]);
 	await accepted(control("erase"));
 	assert.deepEqual(await world.say("7", "Again"), gone);
@@ -755,6 +762,69 @@ console.log("ok a tool that is disconnected");
 	assert.ok(!(world.prompts.at(-1)?.raw ?? "").includes("You said: After the look"));
 	await accepted(uncopy("again", at, new Date().toISOString()));
 	assert.deepEqual(await texts(), [...kept, "And now?", "You said: And now?"]);
+
+	// The source ends while the session writes an answer that rests on it. The answer is not kept,
+	// and the turn answers again without the look.
+	const [asks, goesOn] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()];
+	const steps = [
+		{ name: "read", arguments: { work: "pr1", request: '{"op":"source","scope":"discussion"}' } },
+		{
+			name: "reply",
+			arguments: { text: "Copied into an answer", links: [{ id: "r1", text: "The copy" }] },
+		},
+	];
+	world.script = (view, owner) => steps[view.results.length] ?? script(view, owner);
+	world.during.set("results", async () => {
+		asks.resolve(undefined);
+		await goesOn.promise;
+	});
+	await accepted(ask("look-4", "Look once more"));
+	await asks.promise;
+	world.script = script;
+	const ending = uncopy("while it writes", at, new Date().toISOString());
+	await setTimeout(500);
+	goesOn.resolve(undefined);
+	await accepted(ending);
+	await world.until("the answer without the look", async () => {
+		const all = await texts();
+		return all.at(-1) === "You said: Look once more";
+	});
+	assert.ok(!world.stored().includes("Copied into an answer"));
+
+	// The person deletes a direct message while its answer is on its way. The database learns which answer goes, and
+	// only after that call has ended.
+	const [leaves, arrives] = [
+		Promise.withResolvers<undefined>(),
+		Promise.withResolvers<undefined>(),
+	];
+	world.during.set("reply", async () => {
+		leaves.resolve(undefined);
+		await arrives.promise;
+	});
+	const surface = { kind: "tool", connection: "T", channel: "D5" };
+	const question = { ...said("look-5", "Said by mistake", { surface }, "5"), to: amir };
+	await accepted(
+		world.post(amir, "event", "look-5", { ...question, cause: cause("look-5", "5") }, "5"),
+	);
+	await leaves.promise;
+	const gonePlaces = () => [...removed()].filter((key) => key.includes(amir) && !earlier.has(key));
+	const earlier = new Set(removed());
+	const deleting = world.post(amir, "event", "delete-5", {
+		to: amir,
+		at: now,
+		cause: { source: "event", id: "delete-5", at: now },
+		body: { kind: "unsaid", surface, nativeId: "look-5" },
+	});
+	await setTimeout(500);
+	assert.deepEqual(gonePlaces(), []);
+	arrives.resolve(undefined);
+	await accepted(deleting);
+	await world.until(
+		"the database knows the question and its answer",
+		() => gonePlaces().length === 2,
+	);
+	assert.ok(gonePlaces().some((key) => key.includes("reply:")));
+	assert.ok(!world.stored().includes("Said by mistake"));
 	world.script = script;
 }
 console.log("ok a source that a tool showed");

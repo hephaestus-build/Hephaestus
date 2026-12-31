@@ -23,6 +23,8 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.DeleteAgain;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetLooks;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetMessage;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionMessageRemoved;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionWords;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Clock;
@@ -52,6 +54,7 @@ class ToolDisconnectsTest {
     private final OwnerScope owners = mock(OwnerScope.class);
     private final ExportSources exports = mock(ExportSources.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+    private final SessionWords words = mock(SessionWords.class);
     private final ToolDisconnects disconnects = new ToolDisconnects(
             new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
             sessions,
@@ -66,7 +69,8 @@ class ToolDisconnectsTest {
                     owners,
                     exports,
                     new TransactionTemplate(transactions),
-                    Clock.fixed(at, ZoneOffset.UTC)));
+                    Clock.fixed(at, ZoneOffset.UTC)),
+            words);
     private final MarkedSessions marks = new MarkedSessions(sessions);
 
     private ForgetTool stored() {
@@ -119,6 +123,28 @@ class ToolDisconnectsTest {
         events.forEach(event -> disconnects.forget((ForgetLooks) event));
         String body = " {\"kind\":\"uncopy\",\"from\":\"" + from + "\",\"to\":\"" + to + "\"}";
         assertThat(told).hasSize(4).containsOnly("session:mentor:11/7" + body, "session:work:4" + body);
+    }
+
+    @Test
+    void shouldRemoveTheWordsOnThePlansBeforeAndAfterTheSessionsEndTheirs() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        when(sessions.findAddresses(11)).thenReturn(List.of("work:4"));
+        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
+                .thenReturn(TAKEN);
+        disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, at));
+        var order = inOrder(words, runtime);
+        order.verify(words).forget(11);
+        order.verify(runtime).post(eq("event"), eq(11L), any(), eq("system"), any(), any());
+        order.verify(words).forget(11);
+    }
+
+    @Test
+    void shouldEndTheExportsOfThePersonWhoseMessageIsGone() {
+        disconnects.forget(new SessionMessageRemoved(UUID.randomUUID(), 11, "work:4", "main", "reply:3"));
+        verifyNoInteractions(exports);
+        disconnects.forget(new SessionMessageRemoved(UUID.randomUUID(), 11, "mentor:11/7", "main", "reply:3"));
+        verify(exports).changed(7);
     }
 
     @Test

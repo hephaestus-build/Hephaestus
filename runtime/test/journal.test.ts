@@ -444,3 +444,32 @@ await test("a finding that may not be said now gives no reminder, and one that m
 	entries = [point("old"), point("new")];
 	assert.deepEqual(await unsaidNow(desk, "three"), ["old|7|work"]);
 });
+await test("a source that is gone takes the words of a call without an answer with it", () => {
+	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
+	wake(journal);
+	const started = journal.wake();
+	assert.ok(started);
+	journal.took(started.position);
+	const turn = journal.turn(started.position);
+	assert.ok(turn);
+	journal.call(turn, "say", "left", { text: "Copied" });
+	journal.sending(turn, "left", { text: "Copied" });
+	journal.call(turn, "say", "stays", { text: "Copied too" });
+	const at = new Date().toISOString();
+	const from = "2026-01-01T00:00:00Z";
+	journal.apply(
+		{ at, cause: { source: "event", id: "u", at }, body: { kind: "uncopy", from, to: at } },
+		"u",
+	);
+	// The tool of the old transcript still runs. It learns nothing more, and sends nothing more.
+	journal.answer(turn, "left", { text: "Copied again" });
+	assert.throws(() => journal.sending(turn, "stays", { text: "Copied too" }), /Superseded/u);
+	assert.throws(() => journal.call(turn, "say", "new", { text: "Copied" }), /Superseded/u);
+	assert.equal(journal.current(turn), false);
+	const now = journal.turn(turn.position);
+	assert.ok(now && journal.current(now));
+	assert.deepEqual(
+		now.calls.map(({ key, request, result }) => ({ key, request, result })),
+		[{ key: "left", request: {}, result: "Removed. Its answer is not known." }],
+	);
+});

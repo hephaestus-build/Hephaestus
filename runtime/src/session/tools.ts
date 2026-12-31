@@ -89,6 +89,9 @@ export async function repeat(desk: Desk, turn: Turn) {
 	for (const { op, key, request } of turn.calls.filter(
 		(call) => call.sent === true && call.result === undefined,
 	)) {
+		if (!desk.journal.current(turn)) {
+			return;
+		}
 		const result = await desk.java.again(op, key, request);
 		desk.storage.transactionSync(() => desk.journal.answer(turn, key, result, true));
 		// Java can also refuse the call as such. That is no answer of the plan.

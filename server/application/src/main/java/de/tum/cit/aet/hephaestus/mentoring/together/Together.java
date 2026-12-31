@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -53,6 +54,9 @@ class Together implements TogetherCalls {
     private static final Set<String> OPERATIONS =
             Arrays.stream(Operation.values()).map(PlanJson::lower).collect(Collectors.toCollection(TreeSet::new));
 
+    private static final Pattern WEB_MESSAGE =
+            Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", Pattern.CASE_INSENSITIVE);
+
     private final OwnerScope owners;
     private final ItemPlans plans;
     private final SessionItemReadRepository reads;
@@ -86,8 +90,7 @@ class Together implements TogetherCalls {
             case LOOK -> look(workspaceId, own(session, request, "session"), request.required("matter"));
             case PERSON -> person(workspaceId, own(session, request, "session"), request);
             case REMOVED -> {
-                own(session, request, "session");
-                yield removed(workspaceId, request);
+                yield removed(workspaceId, own(session, request, "session"), request);
             }
             case ADVISE -> advise(workspaceId, own(session, request, "mentor"), request);
             case TAKE -> take(workspaceId, own(session, request, "mentor"), request);
@@ -266,9 +269,16 @@ class Together implements TogetherCalls {
         return picture;
     }
 
-    private ObjectNode removed(long workspaceId, JsonNode request) {
-        appearances.forget(
-                workspaceId, UUID.fromString(request.required("message").asString()));
+    private ObjectNode removed(long workspaceId, String session, JsonNode request) {
+        String message = request.required("message").asString();
+        // Only a message of the web app has a UUID. An answer and a message of a tool have names of their own.
+        if (WEB_MESSAGE.matcher(message).matches()) appearances.forget(workspaceId, UUID.fromString(message));
+        events.publishEvent(new SessionMessageRemoved(
+                UUID.randomUUID(),
+                workspaceId,
+                session,
+                request.required("conversation").asString(),
+                message));
         return PlanJson.ok();
     }
 

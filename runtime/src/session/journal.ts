@@ -142,6 +142,8 @@ const both = (one: Copied | undefined, other: Copied): Copied => ({
 const locator = (surface: Extract<Said["surface"], { kind: "tool" }>, nativeId: string) =>
 	`dm:${surface.connection}:${surface.channel}:${nativeId}`;
 
+// The name of the answer of a turn in the conversation.
+export const replyId = ({ position }: Pick<Turn, "position">) => `reply:${position}`;
 // All writes run inside one storage.transactionSync. Each entry, message and turn has its own row.
 export class Journal {
 	private readonly kv: SyncKvStorage;
@@ -392,15 +394,25 @@ export class Journal {
 		this.save(turn);
 	}
 
+	// A turn that started again meanwhile is another one: what the old one still learns is not kept.
 	save(turn: Turn) {
-		if (this.kv.get(key("pending:", turn.position)) !== undefined) {
+		if (this.stands(turn)) {
 			this.kv.put(key("pending:", turn.position), turn);
 		}
+	}
+	private stands(turn: Turn) {
+		return this.turn(turn.position)?.epoch === turn.epoch;
+	}
+	private restart(turn: Turn) {
+		this.kv.put(key("pending:", turn.position), { ...turn, epoch: turn.epoch + 1 });
 	}
 	// A call is written with its key before it leaves. The key names the turn and what is
 	// asked: the same call again, after a stop of the process or in a new transcript, has
 	// the same key, and Java answers it as the first time.
 	call(turn: Turn, op: string, callKey: string, request: object, item?: string) {
+		if (!this.stands(turn)) {
+			throw new Error("Superseded");
+		}
 		if (!turn.calls.some((call) => call.key === callKey)) {
 			turn.calls.push({ op, key: callKey, request, item });
 			this.save(turn);
@@ -419,11 +431,12 @@ export class Journal {
 	}
 	sending(turn: Turn, callKey: string, request: object) {
 		const call = turn.calls.find((one) => one.key === callKey);
-		if (call) {
-			call.request = request;
-			call.sent = true;
-			this.save(turn);
+		if (!call || !this.stands(turn)) {
+			throw new Error("Superseded");
 		}
+		call.request = request;
+		call.sent = true;
+		this.save(turn);
 	}
 	answer(turn: Turn, callKey: string, result: unknown, late?: true) {
 		const call = turn.calls.find((one) => one.key === callKey);
@@ -485,7 +498,7 @@ export class Journal {
 		return (
 			!this.fenced &&
 			this.kv.get<boolean>("revoked") !== true &&
-			this.kv.get(key("pending:", turn.position)) !== undefined &&
+			this.stands(turn) &&
 			this.room(turn.room)?.state === "open"
 		);
 	}
@@ -517,7 +530,7 @@ export class Journal {
 			return;
 		}
 		this.kv.delete(`pi:input:${turn.position}`);
-		this.save({ ...turn, try: turn.try + 1, epoch: turn.epoch + 1 });
+		this.restart({ ...turn, try: turn.try + 1 });
 	}
 	finish({ position }: Turn, end: End, text?: string, links?: Link[]) {
 		// The stored turn knows every call that it made. The caller's copy can be older.
@@ -578,7 +591,7 @@ export class Journal {
 		});
 	}
 	private spoke(turn: Turn, text: string | undefined, links?: Link[]) {
-		const copy = `reply:${turn.position}`;
+		const copy = replyId(turn);
 		if (text !== undefined) {
 			this.post(
 				{
@@ -976,12 +989,16 @@ export class Journal {
 		}
 		for (const turn of this.pending()) {
 			if (during(turn.copied)) {
-				// The turn goes on. What it did stays done, without the words.
-				const calls = turn.calls.map((call) =>
-					call.result === undefined
-						? call
-						: { ...call, request: {}, result: "Removed", late: undefined },
-				);
+				// The turn starts again. What it did stays done, without the words. A call that has no
+				// answer yet is not sent again, because its request holds the words.
+				const calls = turn.calls
+					.filter((call) => call.sent === true || call.result !== undefined)
+					.map((call) => ({
+						...call,
+						request: {},
+						result: call.result === undefined ? "Removed. Its answer is not known." : "Removed",
+						late: undefined,
+					}));
 				this.save({ ...turn, calls, copied: undefined });
 			}
 		}
@@ -1027,7 +1044,7 @@ export class Journal {
 		}
 	}
 	// The rows of the database that name this message as a source go too.
-	private removed({ conversation, nativeId: message }: Posted) {
+	private removed({ conversation, nativeId: message }: Pick<Posted, "conversation" | "nativeId">) {
 		this.owe({
 			op: "removed",
 			key: JSON.stringify([this.address, "removed", conversation, message]),
@@ -1049,6 +1066,10 @@ export class Journal {
 		});
 	}
 	private drop(turn: Turn) {
+		// An answer can be on its way to a tool, or wait there, before this session has it.
+		if (turn.calls.some((call) => call.op === "reply" && call.sent === true)) {
+			this.removed({ conversation: turn.room, nativeId: replyId(turn) });
+		}
 		// The news that it took is still to be decided.
 		this.release(turn, { state: "superseded", reason: "Superseded" });
 		this.kv.delete(key("pending:", turn.position));
@@ -1154,7 +1175,7 @@ export class Journal {
 			this.kv.delete(id);
 		}
 		for (const turn of this.pending()) {
-			this.save({ ...turn, epoch: turn.epoch + 1 });
+			this.restart(turn);
 		}
 		this.kv.put("reset", true);
 	}

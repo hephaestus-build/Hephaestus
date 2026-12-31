@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionMessageRemoved;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionWords;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -47,6 +49,7 @@ public class ToolDisconnects {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final CopyEnds copies;
+    private final SessionWords words;
 
     /** What a person writes after {@code at}, over a later connection to the same tool, stays. */
     public record ForgetTool(
@@ -147,6 +150,13 @@ public class ToolDisconnects {
         });
     }
 
+    /** A ready export of the person can hold the message. */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void forget(SessionMessageRemoved event) {
+        Long account = Sessions.personOf(event.workspaceId(), event.session());
+        if (account != null) copies.endExports(account);
+    }
+
     /** A ready export of this Mentor can hold what the session ended. */
     private void endExports(long workspace, String address) {
         Long account = transactions.execute(status -> {
@@ -170,7 +180,7 @@ public class ToolDisconnects {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ForgetLooks event) {
-        endCopies(event.workspaceId(), sessions::findAddresses, event.from(), event.to());
+        endLooks(event.workspaceId(), event.from(), event.to());
     }
 
     /** An export of now must not hold what the erasure ends, so the mark does not wait for the commit. */
@@ -181,7 +191,7 @@ public class ToolDisconnects {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(PersonWorkErased event) {
-        endCopies(event.workspaceId(), sessions::findAddresses, event.since(), copies.until());
+        endLooks(event.workspaceId(), event.since(), copies.until());
     }
 
     @EventListener
@@ -213,6 +223,16 @@ public class ToolDisconnects {
         var readers = new HashSet<>(Set.of(Sessions.work(event.itemId())));
         event.people().forEach(person -> readers.add(Sessions.mentor(event.workspaceId(), person)));
         return readers;
+    }
+
+    /**
+     * No session may read the old words on a plan after it has ended its own. A session can write new ones until it is
+     * told, so they go once more at the end.
+     */
+    private void endLooks(long workspace, Instant from, Instant to) {
+        words.forget(workspace);
+        endCopies(workspace, sessions::findAddresses, from, to);
+        words.forget(workspace);
     }
 
     private void endCopies(long workspace, LongFunction<List<String>> addresses, Instant from, Instant to) {

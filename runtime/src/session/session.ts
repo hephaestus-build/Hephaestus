@@ -130,6 +130,7 @@ const timeless = (body: Envelope["body"]) =>
 	body.kind === "said" ? { ...body, message: { ...body.message, at: null } } : body;
 const digestOf = async ({ to, cause, body }: Envelope) =>
 	sha(JSON.stringify([to, { ...cause, at: null }, timeless(body)]));
+const linked = z.looseObject({ links: z.array(z.object({ kind: z.string(), id: z.string() })) });
 // The tools that show nothing of other work. `history` names the looks of each message that it shows.
 const sightless = new Set(["reply", "end", "note", "profile", "practices", "history"]);
 const personal = new Set(["said", "edited", "stop", "conversation", "mark", "note"]);
@@ -275,6 +276,8 @@ export async function receiveSession(
 // from them. Rows of PostgreSQL are read through Java when a turn needs them, never copied.
 export class Session extends Erasable<Env> {
 	private session?: Promise<{ harness: Harness }>;
+	// The calls that go out again before a turn goes on. Pi does not know them.
+	private readonly repeats = new Set<Promise<void>>();
 	// The turns that run now, each with its transcript as soon as the model can work on it.
 	private readonly active = new Map<
 		number,
@@ -337,6 +340,7 @@ export class Session extends Erasable<Env> {
 			const { harness } = await this.session;
 			await harness.close(cx);
 		}
+		await Promise.allSettled(this.repeats);
 		this.session = undefined;
 		storage.transactionSync(() => {
 			// Pi-durable cannot remove one conversation. Every transcript goes, and each is
@@ -521,7 +525,25 @@ export class Session extends Erasable<Env> {
 				const page = [...kv.list({ startAfter: cursor, limit: 50 })];
 				return success({
 					state: "finished",
-					rows: page.filter(([key]) => /^(?:room|message|note|read):/u.test(key)),
+					rows: page.flatMap(([key, row]) => {
+						if (!/^(?:room|message|note|read):/u.test(key)) {
+							return [];
+						}
+						// The person can have lost the right to read an observation. Its link then shows no
+						// words about it. This store cannot ask, so the export names the observation only.
+						const message = linked.safeParse(row);
+						return message.success
+							? [
+									[
+										key,
+										{
+											...message.data,
+											links: message.data.links.map(({ kind, id }) => ({ kind, id })),
+										},
+									],
+								]
+							: [[key, row]];
+					}),
 					cursor: page.length === 50 ? page.at(-1)?.[0] : undefined,
 				});
 			}
@@ -972,7 +994,9 @@ export class Session extends Erasable<Env> {
 				return;
 			}
 			storage.transactionSync(() => journal.timeline.progress(turn, journal.next(), "THINKING"));
-			await repeat({ storage, journal, java }, turn);
+			const repeated = repeat({ storage, journal, java }, turn);
+			this.repeats.add(repeated);
+			await repeated.finally(() => this.repeats.delete(repeated));
 			const content = await this.input(turn, java, sizes);
 			if (content === undefined || !journal.current(turn)) {
 				return;
@@ -1051,6 +1075,8 @@ export class Session extends Erasable<Env> {
 	// read, and a message that is gone. Each call has its key from the step that made it owed.
 	private async pay(java: Java) {
 		const { journal } = this;
+		// A message that is gone can have an answer on its way. That call ends before Java learns it.
+		await this.reset();
 		for (const owed of journal.owed()) {
 			// A refusal is an answer: the same call gets it again. Only a call without an answer waits,
 			// because every turn of the session waits with it.

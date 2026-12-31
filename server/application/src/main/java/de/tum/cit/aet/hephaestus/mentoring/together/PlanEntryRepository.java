@@ -25,4 +25,10 @@ interface PlanEntryRepository extends Repository<PlanEntry, PlanEntry.Id> {
             @Param("workspaceId") long workspaceId,
             @Param("accountId") long accountId,
             @Param("states") Collection<Entry.State> states);
+
+    @Query("""
+            SELECT DISTINCT e.id.itemId FROM PlanEntry e
+            WHERE e.workspaceId = :workspaceId AND e.reason IS NOT NULL
+            """)
+    List<Long> itemsWithReason(@Param("workspaceId") long workspaceId);
 }
