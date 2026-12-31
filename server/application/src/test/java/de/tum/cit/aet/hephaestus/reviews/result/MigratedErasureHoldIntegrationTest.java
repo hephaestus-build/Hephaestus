@@ -99,9 +99,17 @@ class MigratedErasureHoldIntegrationTest {
                     database,
                     new ClassPathResource("db/cutover-seeds/result-rows.seed.sql")
                             .getContentAsString(StandardCharsets.UTF_8));
-            // An erased receipt would withhold the second result by itself.
+            // The second result has an erased receipt, and the first one a repository that the workspace does not have.
+            // Each
+            // would withhold it by itself. The server reads whose words were copied only of an item that was judged.
             PracticeMigrationFixture.execute(database, """
                     DELETE FROM person_evidence_copy WHERE id = '00000000-0000-4000-8000-000000981794';
+                    SET session_replication_role = replica;
+                    UPDATE review_item SET state = 'JUDGED' WHERE review_id IN
+                        ('00000000-0000-4000-8000-000000981709', '00000000-0000-4000-8000-000000981710');
+                    UPDATE person_evidence_copy SET payload = payload - 'repositories'
+                    WHERE id = '00000000-0000-4000-8000-000000981791';
+                    RESET session_replication_role;
                     UPDATE workspace SET status = 'ACTIVE' WHERE id = 981700;
                     INSERT INTO identity_provider (type, server_url)
                     SELECT 'GITHUB', 'https://github.com' WHERE NOT EXISTS (
