@@ -162,18 +162,23 @@ class StoredWorkMigrationTest {
                         STOPPED + "|9843|{}",
                         CHANGED + "|9841|{}",
                         "our-own-check|READ_ONLY|{\"9842\": \"NO_EQUIVALENT\"}");
+        // Each practice runs exactly one package, except the one whose package has no successor. A stopped one stays
+        // stopped.
         // Each unchanged copy has the package of its base again, so its page offers no update that nobody made.
         assertThat(column(database, """
                 SELECT concat_ws('|', p.slug, p.state, v.number, w.workflow_key, w.runtime_package IS NOT NULL,
+                    (SELECT count(*) FROM workflow_head h JOIN workflow_version a ON a.id = h.active_version_id
+                        WHERE h.workspace_id = p.workspace_id AND h.workflow_key = coalesce(w.workflow_key, 'default')
+                            AND a.runtime_package IS NOT NULL AND (w.id IS NULL OR w.id = a.id)),
                     p.catalog_base #> '{workflow,files}' = w.files)
                 FROM practice p JOIN practice_version v ON v.id = p.current_version_id
                 LEFT JOIN workflow_version w ON w.id = v.workflow_version_id WHERE p.workspace_id = 9803 ORDER BY p.id
                 """))
                 .containsExactly(
-                        "shipped|ACTIVE|4|" + CHANGED + "|t|t",
-                        "own|ACTIVE|1|our-own-check|f",
-                        "default|ACTIVE|1|f",
-                        "stopped|STOPPED|2|" + STOPPED + "|t|t");
+                        "shipped|ACTIVE|4|" + CHANGED + "|t|1|t",
+                        "own|ACTIVE|1|our-own-check|f|0",
+                        "default|ACTIVE|1|f|1",
+                        "stopped|STOPPED|2|" + STOPPED + "|t|1|t");
         // An earlier result keeps its question, so the new version keeps the key that results compare.
         assertThat(column(database, """
                 SELECT (v.meaning_key = o.meaning_key AND v.definition = o.definition)::text FROM practice p
