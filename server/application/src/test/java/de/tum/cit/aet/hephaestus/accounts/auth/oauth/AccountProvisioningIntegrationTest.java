@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -475,7 +476,9 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("claim-" + UUID.randomUUID()))
                 .getId());
         String place = "https://slack.example/" + UUID.randomUUID();
-        jdbc.update("""
+        // Row security hides the table from a connection without its workspace.
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
                 INSERT INTO feedback_copy_location (workspace_id, copy_id, locator, recorded_at, person_account_id)
                 VALUES (?, gen_random_uuid(), ?, now(), ?)
                 """, workspace, place, source);
@@ -487,7 +490,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
         assertThat(result.identityLinked()).isTrue();
         assertThat(result.account().getId()).isEqualTo(target);
-        assertThat(jdbc.queryForObject(
+        assertThat(owner.queryForObject(
                         "SELECT person_account_id FROM feedback_copy_location WHERE locator = ?", Long.class, place))
                 .isEqualTo(target);
         assertThat(accountRepository.findById(source)).isEmpty();

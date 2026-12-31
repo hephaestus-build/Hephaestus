@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.actions.action.RestoreBarrierReport;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.actions.restore.RestoredSendsHold;
 import de.tum.cit.aet.hephaestus.actions.silentmode.SilentModeService;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig;
@@ -59,6 +60,9 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
     private SilentModeService silentMode;
 
     @Autowired
+    private EmergencyStop stop;
+
+    @Autowired
     private RestoreBarrier barrier;
 
     @Autowired
@@ -86,6 +90,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
         jdbc.update("DELETE FROM agent_action WHERE id IN (?, ?)", first, second);
         jdbc.update("DELETE FROM restore_barrier");
         jdbc.update("DELETE FROM database_restore WHERE id = 1");
+        jdbc.update("DELETE FROM emergency_stop WHERE id = 1");
         SilentModeRows.turnOn(jdbc);
     }
 
@@ -108,22 +113,34 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
         assertThat(restoredAt()).isEqualTo(restoredAt);
     }
 
-    @Test
-    void shouldKeepTheEmergencyStopOfTheBackup() throws IOException {
-        String stop = "INSERT INTO emergency_stop (id, engaged, stopped_at) VALUES (1, TRUE, '2026-01-02T03:04:05Z')"
-                + " ON CONFLICT (id) DO UPDATE SET engaged = TRUE, stopped_at = EXCLUDED.stopped_at";
-        jdbc.update(stop);
-        try {
-            var before = jdbc.queryForMap("SELECT * FROM emergency_stop WHERE id = 1");
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStopTheWorkAfterEachRestoreUntilAnAdminReleasesIt(boolean stoppedInBackup) throws IOException {
+        jdbc.update("""
+                INSERT INTO emergency_stop (id, engaged, stopped_at) VALUES (1, ?, '2026-01-01T00:00:00Z')
+                ON CONFLICT (id) DO UPDATE SET engaged = EXCLUDED.engaged, stopped_at = EXCLUDED.stopped_at
+                """, stoppedInBackup);
+        var inBackup = jdbc.queryForObject("SELECT revision FROM emergency_stop WHERE id = 1", UUID.class);
 
-            recover();
+        recover();
 
-            assertThat(jdbc.queryForMap("SELECT * FROM emergency_stop WHERE id = 1"))
-                    .isEqualTo(before);
-            assertThat(silentMode.isSilentModeEngaged()).isTrue();
-        } finally {
-            jdbc.update("UPDATE emergency_stop SET engaged = FALSE WHERE id = 1");
-        }
+        assertThat(stop.isOn()).isTrue();
+        assertThat(stop.lastOn()).isAfter(RESTORE_POINT);
+        assertThat(jdbc.queryForObject("SELECT revision FROM emergency_stop WHERE id = 1", UUID.class))
+                .as("a page from before the restore cannot release the stop")
+                .isNotEqualTo(inBackup);
+        assertThat(silentMode.isSilentModeEngaged()).isTrue();
+
+        jdbc.update("UPDATE emergency_stop SET engaged = FALSE WHERE id = 1");
+        recover();
+        assertThat(stop.isOn())
+                .as("the same hold leaves the release of the admin")
+                .isFalse();
+        assertThat(silentMode.isSilentModeEngaged()).isTrue();
+
+        liftAfterAbsentCheck();
+        recover();
+        assertThat(stop.isOn()).as("a new hold").isTrue();
     }
 
     @Test
@@ -375,6 +392,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
 
         var replay = Objects.requireNonNull(restoredAt());
         assertThat(silentMode.isSilentModeEngaged()).isFalse();
+        assertThat(stop.isOn()).isFalse();
         assertThat(heldSince()).isEqualTo(original);
         assertThat(raisedForRestorePoint()).isNull();
         assertThat(action(first)).isEqualTo(firstBefore);

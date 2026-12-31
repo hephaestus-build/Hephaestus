@@ -80,6 +80,7 @@ import {
 	receivedCalls,
 	awaitSlackReply,
 	slackFailureEvidence,
+	slackReplyConfirmed,
 	slackReplyTs,
 	slackSignature,
 	slackTs,
@@ -1952,6 +1953,13 @@ async function slackSnapshot(
 	ts: string,
 	signal: AbortSignal,
 ): Promise<SlackTurnState | null> {
+	const replyTs = slackReplyTs(
+		await psql(
+			`SELECT a.readback_ref FROM agent_action a WHERE ${slackReplyAction(ts)} AND a.readback_ref IS NOT NULL ORDER BY a.created_at DESC LIMIT 1`,
+			signal,
+		),
+	);
+	// Read after the receipt: the delivery that the owner sees is then never older than the receipt beside it.
 	const workspace = `${base}/workspaces/${ROLL_WORKSPACE}`;
 	const rows = await ownerPage(`${workspace}/conversation/entries`, token, signal);
 	const requestId = slackRequestId(ts);
@@ -1964,12 +1972,7 @@ async function slackSnapshot(
 		status: turn.status,
 		answer: turn.answer ? asString(turn.answer.text, "Slack reply") : "",
 		post: asString(question.slackDelivery, "Slack delivery"),
-		replyTs: slackReplyTs(
-			await psql(
-				`SELECT a.readback_ref FROM agent_action a WHERE ${slackReplyAction(ts)} AND a.readback_ref IS NOT NULL ORDER BY a.created_at DESC LIMIT 1`,
-				signal,
-			),
-		),
+		replyTs,
 	};
 }
 
@@ -2066,12 +2069,9 @@ export function slackTurnChecks(reply: ReceivedCall, turn: SlackTurnState | null
 		},
 		{
 			claim: "the owner sees the confirmed Slack delivery",
-			failure:
-				(turn?.post === "DONE" || turn?.post === "DELIVERED") &&
-				reply.ts !== null &&
-				reply.ts === turn.replyTs
-					? undefined
-					: "the accepted post and confirmed answer differ",
+			failure: slackReplyConfirmed(reply, turn)
+				? undefined
+				: `the owner sees ${String(turn?.post)}, the outbox holds ${String(turn?.replyTs)} and the fake accepted ${String(reply.ts)}`,
 		},
 	];
 }
@@ -2120,7 +2120,7 @@ async function slackTurn(base: string, token: string, signingSecret: string): Pr
 	// A release starts with Silent Mode on, which suppresses every outbound post. The instance admin releases it through
 	// the API, as an operator does. This release has no real provider: its only outbound targets are the two fakes.
 	// Silent Mode stays on for the app turn, which posts nothing outward, and a regression that silences the reply
-	// again still ends the wait at once (`CANCELLED:SILENCED`).
+	// again still ends the wait at once (`FAILED`).
 	const engaged = await releaseSilentMode(base, token);
 	report([
 		{

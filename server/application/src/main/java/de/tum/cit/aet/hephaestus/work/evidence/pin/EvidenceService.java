@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
+import de.tum.cit.aet.hephaestus.work.evidence.UnreadWork;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -33,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @ConditionalOnServerRole
-class EvidenceService implements PinnedEvidence, CaseEvidence {
+class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadWork {
     static final JsonMapper JSON = StrictJson.configure(JsonMapper.builder()).build();
     private final @Nullable SourceOperations sources;
     private final ArtifactIndex index;

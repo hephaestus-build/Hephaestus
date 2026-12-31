@@ -1048,12 +1048,12 @@ groups:
         annotations:
           summary: API reads took longer than 2 seconds for three days often enough to spend the monthly budget
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # Activity reads: 95 % within 1 s. They are the activity routes and the work overview of a workspace.
+      # Activity reads: 95 % within 1 s. They are the activity routes, and the overview, the lists and the counts of Work, not the page of one item.
       - alert: HephaestusActivityLatencyBudgetBurnFast
         expr: >-
-          (1 - sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/overview)",le="1.0"}[1h])) / sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/overview)",le="+Inf"}[1h]))) > 14.4 * 0.05
-          and (1 - sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/overview)",le="1.0"}[5m])) / sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/overview)",le="+Inf"}[5m]))) > 14.4 * 0.05
-          and sum(increase(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/overview)",le="+Inf"}[1h])) >= 20
+          (1 - sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/(overview|items|counts|durations|sources|activity/summary))",le="1.0"}[1h])) / sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/(overview|items|counts|durations|sources|activity/summary))",le="+Inf"}[1h]))) > 14.4 * 0.05
+          and (1 - sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/(overview|items|counts|durations|sources|activity/summary))",le="1.0"}[5m])) / sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/(overview|items|counts|durations|sources|activity/summary))",le="+Inf"}[5m]))) > 14.4 * 0.05
+          and sum(increase(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/(overview|items|counts|durations|sources|activity/summary))",le="+Inf"}[1h])) >= 20
         for: 2m
         labels:
           severity: warning
@@ -1062,9 +1062,9 @@ groups:
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusActivityLatencyBudgetBurnSlow
         expr: >-
-          (1 - sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/overview)",le="1.0"}[6h])) / sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/overview)",le="+Inf"}[6h]))) > 6 * 0.05
-          and (1 - sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/overview)",le="1.0"}[30m])) / sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/overview)",le="+Inf"}[30m]))) > 6 * 0.05
-          and sum(increase(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/overview)",le="+Inf"}[6h])) >= 60
+          (1 - sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/(overview|items|counts|durations|sources|activity/summary))",le="1.0"}[6h])) / sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/(overview|items|counts|durations|sources|activity/summary))",le="+Inf"}[6h]))) > 6 * 0.05
+          and (1 - sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/(overview|items|counts|durations|sources|activity/summary))",le="1.0"}[30m])) / sum(rate(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/(overview|items|counts|durations|sources|activity/summary))",le="+Inf"}[30m]))) > 6 * 0.05
+          and sum(increase(http_server_requests_seconds_bucket{job="hephaestus",runtime_role="server",method="GET",status!~"5..",uri=~"/api/workspaces/[^/]+/(activity(/.*)?|work/(overview|items|counts|durations|sources|activity/summary))",le="+Inf"}[6h])) >= 60
         for: 15m
         labels:
           severity: warning

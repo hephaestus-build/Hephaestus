@@ -36,6 +36,8 @@ const MEMBER_MAY = [
 	`PUT ${HERE}/onboarding/me/dismissal`,
 	`PUT ${HERE}/onboarding/me/get-started`,
 	`PUT ${HERE}/practices/feedback/{feedbackId}/response`,
+	// About their own work only. `FeedbackPlansTest` refuses a member for the work of somebody else.
+	`PUT ${HERE}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted`,
 	`PUT ${HERE}/slack/me/personal-context`,
 ];
 
