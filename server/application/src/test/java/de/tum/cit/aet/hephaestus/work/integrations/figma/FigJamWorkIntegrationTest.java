@@ -261,6 +261,24 @@ class FigJamWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(1);
         figma(theirs, "/boards/" + cups, 404);
 
+        // The work of all tools counts a board on each day of a submission, and only for its sender.
+        String period = "?of=activity&from=" + today.minusDays(3) + "&to=" + today.plusDays(1);
+        var counted = work(mine, "/counts" + period + "&by=type");
+        assertThat(counted.at("/groups/0/by/type").asString()).isEqualTo("figma.board");
+        assertThat(counted.at("/groups/0/count").asInt()).isEqualTo(2);
+        assertThat(counted.path("groups").size()).isEqualTo(1);
+        assertThat(ids(work(mine, "/items" + period + "&type=figma.board")))
+                .containsExactlyInAnyOrder(Long.toString(journey), Long.toString(cups));
+        assertThat(work(mine, "/counts" + period + "&by=person")
+                        .at("/groups/0/by/person")
+                        .asString())
+                .isEqualTo("member." + mine);
+        assertThat(work(theirs, "/counts" + period + "&by=type")
+                        .at("/groups/0/count")
+                        .asInt())
+                .isEqualTo(1);
+        assertThat(ids(work(theirs, "/items" + period + "&type=figma.board"))).containsExactly(Long.toString(journey));
+
         for (var refused : List.of(
                 "/boards?person=me",
                 "/boards?q=",
@@ -287,6 +305,19 @@ class FigJamWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isEqualTo(status)
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private JsonNode work(long account, String path) {
+        return Objects.requireNonNull(http.get()
+                .uri(builder -> URI.create(
+                        builder.build().toString().replaceAll("/$", "") + "/workspaces/figjam-work/work" + path))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .exchange()
+                .expectStatus()
+                .isOk()
                 .expectBody(JsonNode.class)
                 .returnResult()
                 .getResponseBody());
