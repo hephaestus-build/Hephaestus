@@ -305,6 +305,63 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 	await waitFor(() => expect(stream?.closed).toBe(true));
 });
 
+it("asks whether an unconfirmed comment is on the work and keeps the answer", async () => {
+	const entry = {
+		problemId: "77777777-7777-7777-7777-777777777777",
+		state: "SAYING",
+		unsure: true,
+		sendKey: "send-1",
+	};
+	let sent: unknown;
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/:id", () =>
+			HttpResponse.json({ ...review, runs: [summary], outcomes: [] }),
+		),
+		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/practices/items/:item/feedback-plan", () =>
+			HttpResponse.json({ n: 1, entries: [entry], canDecide: true }),
+		),
+		http.put(
+			"*/workspaces/acme/practices/items/:item/feedback-plan/sends/:key/posted",
+			async ({ request, params }) => {
+				sent = { item: params.item, key: params.key, body: await request.json() };
+				return HttpResponse.json({
+					n: 2,
+					entries: [{ ...entry, state: "PLANNED", unsure: false, sendKey: undefined }],
+					canDecide: true,
+				});
+			},
+		),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(route);
+	await screen.findByText("Is this comment on the work?", undefined, ROUTE_RENDER_WAIT);
+	await userEvent.click(screen.getByRole("button", { name: "No" }));
+	await screen.findByText("Waiting");
+	expect(screen.queryByText("Is this comment on the work?")).toBeNull();
+	expect(sent).toStrictEqual({ item: review.item.id, key: "send-1", body: { posted: false } });
+});
+
+it("shows nothing about the comments to a reader who may not see them", async () => {
+	let asked = false;
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/:id", () =>
+			HttpResponse.json({ ...review, runs: [summary], outcomes: [] }),
+		),
+		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/practices/items/:item/feedback-plan", () => {
+			asked = true;
+			return HttpResponse.json({ status: 403 }, { status: 403 });
+		}),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(route);
+	await screen.findByRole("region", { name: "Summary" }, ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(asked).toBe(true));
+	expect(screen.queryByText("Couldn’t load the comments on the work")).toBeNull();
+	expect(screen.queryByText("Comments on the work")).toBeNull();
+});
+
 it("sends the question of Run again with the request for a new review", async () => {
 	let asked: unknown;
 	server.use(

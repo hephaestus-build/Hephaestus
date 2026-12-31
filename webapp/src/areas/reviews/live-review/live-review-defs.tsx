@@ -7,15 +7,12 @@ import {
 	CircleSlashIcon,
 	CircleStopIcon,
 	ClockIcon,
-	FileCheckIcon,
-	FileMinusIcon,
-	FileQuestionIcon,
-	FileXIcon,
 	HourglassIcon,
 	LoaderCircleIcon,
 	MessageCircleQuestionIcon,
 	RecycleIcon,
 	RouteIcon,
+	SendIcon,
 	SparklesIcon,
 	SplitIcon,
 	TriangleAlertIcon,
@@ -32,7 +29,7 @@ import {
 	type KnownReviewStatus,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { formatCostUsd } from "@/lib/money";
-import type { Coverage, ReviewState, StepKind, StepState } from "./live-review";
+import type { CommentState, ReviewState, StepKind, StepState } from "./live-review";
 
 export const STEP_STATE_DEFS: StatusDefs<StepState> = {
 	queued: {
@@ -125,30 +122,36 @@ export const STEP_KIND_DEFS: Record<StepKind, { label: string; icon: typeof Book
 	step: { label: "Runs code", icon: RouteIcon },
 };
 
-export const COVERAGE_DEFS: StatusDefs<Coverage> = {
-	read: {
-		label: "Read",
-		icon: FileCheckIcon,
-		badgeVariant: "secondary",
-		description: "The review read all of it.",
-	},
-	partial: {
-		label: "Read in part",
-		icon: FileMinusIcon,
-		badgeVariant: "warning",
-		description: "The review read a part of it.",
-	},
-	notRead: {
-		label: "Not read",
-		icon: FileXIcon,
+export const COMMENT_STATE_DEFS: StatusDefs<CommentState> = {
+	waiting: {
+		label: "Waiting",
+		icon: ClockIcon,
 		badgeVariant: "outline",
-		description: "The review left it out.",
+		description: "Hephaestus has not sent it yet.",
 	},
-	unavailable: {
-		label: "Couldn’t load",
-		icon: FileQuestionIcon,
-		badgeVariant: "destructive",
-		description: "The tool did not return it.",
+	sending: {
+		label: "Being sent",
+		icon: SendIcon,
+		badgeVariant: "secondary",
+		description: "Hephaestus is sending it now.",
+	},
+	sent: {
+		label: "Sent",
+		icon: CircleCheckIcon,
+		badgeVariant: "success",
+		description: "It was posted on the work.",
+	},
+	unconfirmed: {
+		label: "Not confirmed",
+		icon: MessageCircleQuestionIcon,
+		badgeVariant: "warning",
+		description: "Hephaestus sent it, and nobody could confirm that it is on the work.",
+	},
+	leftOut: {
+		label: "Left out",
+		icon: CircleSlashIcon,
+		badgeVariant: "outline",
+		description: "Hephaestus decided not to post it on the work.",
 	},
 };
 
