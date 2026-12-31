@@ -14,7 +14,9 @@ const meta = preview.meta({
 		groupBy: "type",
 		options: groupOptions.slice(1),
 		state: { status: "ready", groups: typeGroups },
-		itemLink: (id, ids) => <a href={`#work-${id}`} data-order={ids.join(",")} />,
+		itemLink: (id, type, ids) => (
+			<a href={`#work-${id}`} data-type={type} data-order={ids.join(",")} />
+		),
 	},
 });
 

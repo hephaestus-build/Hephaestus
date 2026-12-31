@@ -15,6 +15,7 @@ import {
 } from "@/lib/workspace-tools";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
+import { itemSearch } from "./-detail-address";
 import { OutlineComparisonProvider } from "./-OutlineComparison";
 import { practiceDetail, reviewDetail, WorkItem } from "./-workspace-details";
 
@@ -185,12 +186,20 @@ function WorkspaceLayout() {
 										const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
 										if (address.pathname.startsWith(prefix)) {
 											const itemId = address.pathname.slice(prefix.length);
-											if (!WORK_ITEM_ID.test(itemId) || Object.keys(address.search).length > 0) {
+											const search = itemSearch.strict().safeParse(address.search);
+											if (!WORK_ITEM_ID.test(itemId) || !search.success) {
 												return;
 											}
 											return {
 												title: "Work",
-												content: <WorkItem workspaceSlug={workspaceSlug} itemId={itemId} panel />,
+												content: (
+													<WorkItem
+														workspaceSlug={workspaceSlug}
+														itemId={itemId}
+														type={search.data.type}
+														panel
+													/>
+												),
 											};
 										}
 										return (

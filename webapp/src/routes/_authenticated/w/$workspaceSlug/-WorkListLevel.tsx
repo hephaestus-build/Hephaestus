@@ -10,12 +10,12 @@ import { WorkIcon } from "@/components/icons/concept-icons";
 import { DrawerBody } from "@/components/ui/drawer";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useNow } from "@/hooks/use-now";
-import type { WorkLevel } from "@/integrations/levels/level-kinds";
+import { itemLevel, type WorkLevel } from "@/integrations/levels/level-kinds";
 import { LevelBody } from "@/integrations/levels/LevelBody";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
 import { ListLevelHeader } from "@/integrations/levels/ListLevelHeader";
 import type { WorkLevelAt } from "@/integrations/levels/WorkLevelStack";
-import { workTypeOfKey } from "@/integrations/registry";
+import { typeOfReference, workTypeOfKey } from "@/integrations/registry";
 
 import { useWorkConnections } from "./-use-work-connections";
 
@@ -88,9 +88,11 @@ export function useListLevel(
 export type ListLevelRead = ReturnType<typeof useListLevel>;
 
 /** The work that the rows of the list open, in the order of the rows. */
-export function listItemIds({ list }: ListLevelRead) {
+export function listItems({ list }: ListLevelRead) {
 	return list?.state.status === "ready"
-		? list.state.page.content.flatMap(({ id }) => (id === "" ? [] : [id]))
+		? list.state.page.content.flatMap(({ id, reference }) =>
+				id === "" ? [] : [itemLevel(id, typeOfReference(reference))],
+			)
 		: [];
 }
 

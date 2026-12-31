@@ -35,6 +35,9 @@ const documentPath = "*/workspaces/:workspaceSlug/work/outline/documents/:itemId
 const request = { id: "9007199254740993", kind: pull.kind, reference: pull };
 const page = `/w/acme/work/items/${request.id}`;
 const bug = { id: "902", kind: issue.kind, reference: issue };
+// A link that has the reference of the work names its type in the address.
+const requestLevel = `item:github.pull_request:${request.id}`;
+const bugLevel = `item:github.issue:${bug.id}`;
 const resultPath = "*/workspaces/acme/practices/results/:resultId";
 const queryKey = getWorkItemQueryKey({ path: { workspaceSlug: "acme", itemId: request.id } });
 const reviewId = "6a3f581d-338a-473c-9037-28ca4c36c17a";
@@ -138,8 +141,10 @@ it("reads only the missing merger before the reader opens the other item and fol
 	);
 	const level = within(screen.getByRole("dialog"));
 	expect(router.state.location.maskedLocation).toBeUndefined();
-	expect(router.state.location.search.detail).toBe(`item:${request.id}`);
-	expect(level.getAllByRole("link", { name: "Open as page" })[0]?.getAttribute("href")).toBe(page);
+	expect(router.state.location.search.detail).toBe(requestLevel);
+	expect(level.getAllByRole("link", { name: "Open as page" })[0]?.getAttribute("href")).toBe(
+		`${page}?type=github.pull_request`,
+	);
 	expect(level.queryByRole("link", { name: /Part of repository/u })).toBeNull();
 	const review = new URL(reviewLink.href);
 	expect(review.pathname).toBe(`/w/acme/reviews/${reviewId}`);
@@ -156,7 +161,7 @@ it("reads only the missing merger before the reader opens the other item and fol
 	expect(screen.queryByRole("link", { name: "Open review" })).toBeNull();
 	expect(screen.queryByText("Cover the regression")).toBeNull();
 	expect(screen.queryByText("retain-stops")).toBeNull();
-	expect(router.state.location.search.detail).toBe("item:902");
+	expect(router.state.location.search.detail).toBe(bugLevel);
 	expect(reads).toStrictEqual(["acme/903", `acme/${request.id}`, "acme/902"]);
 	// The way back names the item that went, and its answer does not stay behind for the name.
 	await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
@@ -168,7 +173,7 @@ it("reads only the missing merger before the reader opens the other item and fol
 	expect(router.state.location.pathname).toBe("/w/acme/work");
 });
 
-it("opens an item of the address as a level over Work, and a linked item in its place", async () => {
+it("opens an item of an address without a type as a level over Work, and a linked item in its place", async () => {
 	const reads: string[] = [];
 	server.use(
 		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
@@ -186,8 +191,12 @@ it("opens an item of the address as a level over Work, and a linked item in its 
 	const user = userEvent.setup();
 	await user.click(closes);
 	await waitFor(
-		() => expect(router.state.location.search.detail).toBe("item:902"),
+		() => expect(router.state.location.search.detail).toBe(bugLevel),
 		ROUTE_RENDER_WAIT,
+	);
+	const linked = within(screen.getByRole("dialog"));
+	expect(linked.getAllByRole("link", { name: "Open as page" })[0]?.getAttribute("href")).toBe(
+		`/w/acme/work/items/${bug.id}?type=github.issue`,
 	);
 	expect(router.state.location.state.workTrail).toStrictEqual([`item:${request.id}`]);
 	// The level names itself for a screen reader, and the work shows its own title.
@@ -228,7 +237,10 @@ it("steps to the row after and back in the place of the level, off the trail", a
 
 	const user = userEvent.setup();
 	await user.click(next);
-	await waitFor(() => expect(router.state.location.search.detail).toBe(`item:${bug.id}`));
+	// A step takes the type from the row that it goes to.
+	await waitFor(() =>
+		expect(router.state.location.search.detail).toBe(`item:github.pull_request:${bug.id}`),
+	);
 	expect(router.history.location.state.__TSR_index).toBe(entry);
 	expect(router.state.location.state.workTrail).toBeUndefined();
 	// The row after has a level of its own, with the last row's controls.
@@ -236,7 +248,7 @@ it("steps to the row after and back in the place of the level, off the trail", a
 	expect(screen.getByRole("button", { name: "Next work" }).hasAttribute("disabled")).toBe(true);
 
 	await user.click(previous);
-	await waitFor(() => expect(router.state.location.search.detail).toBe(`item:${request.id}`));
+	await waitFor(() => expect(router.state.location.search.detail).toBe(requestLevel));
 });
 
 it("opens the work of a query as a level, an item on top with the rows' order, and closes back", async () => {
@@ -289,7 +301,7 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 	const user = userEvent.setup();
 	await user.click(row);
 	await waitFor(() =>
-		expect(router.state.location.search.detail).toStrictEqual([list, `item:${request.id}`]),
+		expect(router.state.location.search.detail).toStrictEqual([list, requestLevel]),
 	);
 	// The item is the first row of the list behind it.
 	await screen.findByRole("link", { name: "Next work" }, ROUTE_RENDER_WAIT);
@@ -609,6 +621,21 @@ it("shows only the evidence and suggestion for the admitted review on this work"
 	});
 	await waitFor(() => expect(screen.queryByText("Check the last stop after a reload.")).toBeNull());
 	expect(screen.queryByText("expect(route).toBeDefined()")).toBeNull();
+});
+
+it("reads an item with a type in its address by its id, and opens a linked item with its type", async () => {
+	const reads: string[] = [];
+	server.use(readItems(reads));
+	const { router } = renderRouteAtWithRouter(`${page}?type=github.pull_request`);
+	const link = await screen.findByRole("link", { name: /Closes.*#41/u }, ROUTE_RENDER_WAIT);
+	expect(reads[0]).toBe(`acme/${request.id}`);
+	const linked = `/w/acme/work/items/${bug.id}?type=github.issue`;
+	expect(link.getAttribute("href")).toBe(linked);
+
+	// The page opens the linked item in its panel, under the address of that item.
+	await userEvent.setup().click(link);
+	await waitFor(() => expect(router.state.location.maskedLocation?.href).toBe(linked));
+	expect(router.state.location.pathname).toBe(page);
 });
 
 it("takes the state of a linked issue from its own admitted work", async () => {

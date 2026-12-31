@@ -255,7 +255,9 @@ export function YourActivity() {
 				table={<WorkTablePart workspaceSlug={workspaceSlug} />}
 				listLink={(query) => <WorkLevelLink level={listLevel(query)} />}
 				placeLink={(key) => <WorkLevelLink level={placeLevel(key)} />}
-				itemLink={(id, at) => <WorkLevelLink level={itemLevel(id)} levelSearch={{ at }} />}
+				itemLink={(id, at, type) => (
+					<WorkLevelLink level={itemLevel(id, type)} levelSearch={{ at }} />
+				)}
 				onViewChange={(list) => {
 					void setSearch((previous) => ({ ...previous, list }), { state: true, replace: true });
 				}}

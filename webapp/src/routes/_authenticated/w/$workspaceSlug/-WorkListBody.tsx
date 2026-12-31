@@ -50,7 +50,10 @@ export function WorkListBody({
 	};
 	const rows =
 		list === undefined ? undefined : (
-			<WorkList {...list} itemLink={(itemId) => <WorkLevelLink level={itemLevel(itemId)} />} />
+			<WorkList
+				{...list}
+				itemLink={(itemId, type) => <WorkLevelLink level={itemLevel(itemId, type)} />}
+			/>
 		);
 	if (chart === undefined) {
 		return rows;

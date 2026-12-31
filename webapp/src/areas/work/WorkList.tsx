@@ -26,7 +26,7 @@ import type { PanelState } from "@/lib/panel-state";
 import type { WorkItem, WorkCount, WorkItemPage } from "./work-reads";
 
 export interface WorkListProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
-	itemLink?: (id: string, loadedIds: readonly string[]) => ReactElement;
+	itemLink?: (id: string, type: string | undefined, loadedIds: readonly string[]) => ReactElement;
 	state: PanelState<{ page: WorkItemPage; total?: WorkCount }>;
 	hidePlace?: boolean;
 	/** The list is not in the order of time: a row has only the time that its tool gives it. */
@@ -104,7 +104,7 @@ function ListRows({
 		total,
 	} = state;
 	const loadedIds = content.map((item) => item.id).filter(Boolean);
-	const link = itemLink ? (id: string) => itemLink(id, loadedIds) : undefined;
+	const link = itemLink ? (id: string, type?: string) => itemLink(id, type, loadedIds) : undefined;
 	const columns = typeFilter && !mobile ? workColumns(typeFilter.tool, typeFilter.kind) : undefined;
 	const more = nextCursor !== undefined && onMore !== undefined;
 	if (content.length === 0 && !more) {

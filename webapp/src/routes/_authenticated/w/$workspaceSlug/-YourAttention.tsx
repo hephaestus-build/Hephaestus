@@ -25,7 +25,7 @@ export function YourAttention({ workspaceSlug }: { workspaceSlug: string }) {
 	return (
 		<WorkAttention
 			state={state}
-			itemLink={(id) => <WorkLevelLink level={itemLevel(id)} />}
+			itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}
 			partLink={(part) => (
 				<WorkLevelLink level={listLevel(filterText({ ...ATTENTION[part], tool }))} />
 			)}

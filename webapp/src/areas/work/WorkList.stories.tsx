@@ -137,7 +137,7 @@ export const Section = meta.story({
 			limit: 5,
 			waiting: <a href="#review">Waiting for review · 2</a>,
 		},
-		itemLink: (id, ids) => <a href={`#${id}`} data-order={ids.join(",")} />,
+		itemLink: (id, type, ids) => <a href={`#${id}`} data-type={type} data-order={ids.join(",")} />,
 		state: sectionRequests,
 		onMore,
 	},
@@ -152,9 +152,10 @@ export const Section = meta.story({
 			"href",
 			"#review",
 		);
-		await expect(
-			await canvas.findByRole("link", { name: /Restore the last stop/u }),
-		).toHaveAttribute("data-order", "pull-0,pull-1,pull-2,pull-3,pull-4");
+		const row = await canvas.findByRole("link", { name: /Restore the last stop/u });
+		await expect(row).toHaveAttribute("data-order", "pull-0,pull-1,pull-2,pull-3,pull-4");
+		// The row gives its link the type of the work, as the tool names it.
+		await expect(row).toHaveAttribute("data-type", "github.pull_request");
 		await expect(canvas.queryByRole("button", { name: "Show more work" })).toBeNull();
 	},
 });

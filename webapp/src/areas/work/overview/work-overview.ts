@@ -16,8 +16,11 @@ export interface OverviewLinks {
 	listLink?: (query: string) => ReactElement | undefined;
 	placeLink?: (key: string) => ReactElement | undefined;
 	personLink?: (key: string) => ReactElement | undefined;
-	/** A piece of work, and the part of it a mark points to: a line, a message, a passage. */
-	itemLink?: (id: string, at?: string) => ReactElement | undefined;
+	/**
+	 * A piece of work, the part of it a mark points to (a line, a message, a passage), and its type
+	 * as the tools name it, where the mark has its reference.
+	 */
+	itemLink?: (id: string, at?: string, type?: string) => ReactElement | undefined;
 	/** All repositories, or channels, or another kind of one tool, by the query of the places read: `tool=github&kind=scm.repository`. */
 	placesLink?: (query: string) => ReactElement | undefined;
 	/** The detail of one chart, from its heading, or of one tool's part of it, from the card of the tool. */
