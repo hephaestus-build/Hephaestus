@@ -22,7 +22,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * What the session of one work item asks of Java. It acts for nobody: it goes on while the workspace is active and has
- * its practices on, with the model of the reviews. What it may read of the item and its people, the database decides at
+ * its practices on, with the model of the reviews. Only its decision about a request that started no review needs neither.
+ * What it may read of the item and its people, the database decides at
  * each call.
  */
 @Component

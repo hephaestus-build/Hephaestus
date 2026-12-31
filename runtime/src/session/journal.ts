@@ -224,6 +224,13 @@ export class Journal {
 	get woken() {
 		return this.kv.get<number>("woken") ?? 0;
 	}
+	// The newest wake whose requests without a review have a decision.
+	get decided() {
+		return this.kv.get<number>("decided") ?? 0;
+	}
+	set decided(woken: number) {
+		this.kv.put("decided", woken);
+	}
 	// Another try would do the same again. What is unread waits for the next wake, which reads it all.
 	park() {
 		this.kv.put("parked", true);

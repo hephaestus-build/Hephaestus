@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.mentor.together.Answer;
 import de.tum.cit.aet.hephaestus.mentor.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentor.together.Intent;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Refusal;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Go;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Saved;
@@ -37,6 +36,8 @@ import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Start;
 import de.tum.cit.aet.hephaestus.mentor.together.OnWork.Asked;
 import de.tum.cit.aet.hephaestus.mentor.together.OnWork.Request;
 import de.tum.cit.aet.hephaestus.mentor.together.Place;
+import de.tum.cit.aet.hephaestus.mentor.together.RefusedRequests;
+import de.tum.cit.aet.hephaestus.mentor.together.RefusedRequests.Refusal;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Quote;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
 import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
@@ -68,6 +69,7 @@ class WorkDoorTest extends BaseUnitTest {
     private final PointsOnWork points = mock(PointsOnWork.class);
     private final ItemPlans plans = mock(ItemPlans.class);
     private final ItemSends sends = mock(ItemSends.class);
+    private final RefusedRequests refused = mock(RefusedRequests.class);
     private final DeclaredActions actions = mock(DeclaredActions.class);
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
     private final FeedbackGate gate = mock(FeedbackGate.class);
@@ -75,6 +77,7 @@ class WorkDoorTest extends BaseUnitTest {
             points,
             plans,
             sends,
+            refused,
             actions,
             reviews,
             gate,
@@ -181,7 +184,7 @@ class WorkDoorTest extends BaseUnitTest {
 
         assertThat(door.asked(WS, ITEM).requests()).isEmpty();
         verify(actions, times(1)).propose(any());
-        verify(plans, never()).unanswered(anyLong(), anyLong(), any(), any(), any());
+        verify(refused, never()).leave(anyLong(), anyLong(), any(), any());
     }
 
     @Test
@@ -190,7 +193,7 @@ class WorkDoorTest extends BaseUnitTest {
 
         door.answer(WS, ITEM, "asked:GITHUB:44", false);
 
-        verify(plans).unanswered(WS, ITEM, "asked:GITHUB:44", "44", "Hephaestus may not comment on the work now");
+        verify(refused).leave(eq(WS), eq(ITEM), any(), eq("Hephaestus may not comment on the work now"));
         verify(sends, never()).send(anyLong(), anyLong(), any());
         verify(actions, never()).propose(any());
     }
@@ -203,20 +206,20 @@ class WorkDoorTest extends BaseUnitTest {
 
         door.answer(WS, ITEM, "asked:GITHUB:44", true);
 
-        verify(plans).unanswered(WS, ITEM, "asked:GITHUB:44", "44", "Hephaestus cannot read the work now");
+        verify(refused).leave(eq(WS), eq(ITEM), any(), eq("Hephaestus cannot read the work now"));
         verify(actions, never()).propose(any());
     }
 
     @Test
     void shouldNotAnswerARequestThatIsTooOld() {
         refusedRequest(NOW.minus(Duration.ofMinutes(30)));
-        when(plans.onlyRefusals(WS, ITEM)).thenReturn(Optional.of(5L));
+        when(refused.readWith(WS, ITEM)).thenReturn(Optional.of(5L));
 
         assertThat(door.asked(WS, ITEM)).isEqualTo(new Asked(List.of(new Request("asked:GITHUB:44", false)), 5L));
         // The session read the offer before the time was over.
         door.answer(WS, ITEM, "asked:GITHUB:44", true);
 
-        verify(plans).unanswered(WS, ITEM, "asked:GITHUB:44", "44", "the request is too old for an answer");
+        verify(refused).leave(eq(WS), eq(ITEM), any(), eq("the request is too old for an answer"));
         verify(actions, never()).propose(any());
     }
 
@@ -233,14 +236,39 @@ class WorkDoorTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseATextToAPersonWhoseRequestGetsNoAnswer() {
+        when(plans.has(WS, ITEM, "asked:GITHUB:44")).thenReturn(true);
+        when(refused.left(WS, ITEM, "asked:GITHUB:44")).thenReturn(true);
+        lenient().when(sends.unanswered(WS, ITEM, "44")).thenReturn(true);
+
+        refused(
+                say(send(Intent.Kind.TELL, List.of(), List.of("thread:44")), Map.of("text", "words")),
+                "a text tells an entry of the plan, or it answers a person who asked and has no answer yet");
+    }
+
+    @Test
+    void shouldGiveTheFirstAnswerToTheSameTextThatWaitedForIt() {
+        var first = new Answer.Done<>(4L, intent(send(Intent.Kind.TELL, List.of(), List.of("thread:44"))));
+        when(plans.hold(WS, ITEM)).thenAnswer(_ -> {
+            when(sends.repeated(WS, ITEM, "w1")).thenReturn(Optional.of(first));
+            return 5L;
+        });
+
+        assertThat(say(send(Intent.Kind.TELL, List.of(), List.of("thread:44")), Map.of("text", "words")))
+                .isSameAs(first);
+
+        verify(actions, never()).propose(any());
+    }
+
+    @Test
     void shouldOnlyShowARefusedRequestUntilTheSessionDecides() {
         refusedRequest();
-        when(plans.onlyRefusals(WS, ITEM)).thenReturn(Optional.of(5L));
+        when(refused.readWith(WS, ITEM)).thenReturn(Optional.of(5L));
 
         assertThat(door.asked(WS, ITEM)).isEqualTo(new Asked(List.of(new Request("asked:GITHUB:44", false)), 5L));
 
         verify(sends, never()).send(anyLong(), anyLong(), any());
-        verify(plans, never()).unanswered(anyLong(), anyLong(), any(), any(), any());
+        verify(refused, never()).leave(anyLong(), anyLong(), any(), any());
         verify(actions, never()).propose(any());
     }
 
@@ -250,7 +278,7 @@ class WorkDoorTest extends BaseUnitTest {
 
     private void refusedRequest(Instant at) {
         lenient()
-                .when(plans.refusals(WS, ITEM))
+                .when(refused.open(WS, ITEM))
                 .thenReturn(
                         List.of(new Refusal("asked:GITHUB:44", "44", at, "no practice reviews this pull request.")));
         lenient().when(sends.unanswered(WS, ITEM, "44")).thenReturn(true);

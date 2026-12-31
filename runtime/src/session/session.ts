@@ -44,8 +44,9 @@ import { sha, type Env } from "#src/transport.ts";
 import * as work from "#src/work/kind.ts";
 
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
-import { asked, Java, offers, parts, profile, recorded } from "./java.ts";
+import { Java, offers, parts, profile, recorded, refusals } from "./java.ts";
 import { Journal, rejected, self, toolOf, transcriptOf, type Turn } from "./journal.ts";
+import { RefusedError } from "./refused.ts";
 import type { Posted } from "./timeline.ts";
 import { character, placed, refusable, repeat, shared, works } from "./tools.ts";
 import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
@@ -1057,29 +1058,26 @@ export class Session extends Erasable<Env> {
 	}
 	// A comment asked for a review, and none started. This decision has a fixed rule and needs no model, so it also works
 	// without one: the person gets the reason, once, if Hephaestus may comment there. Java keeps the decision under the
-	// request, so the same decision again changes nothing.
+	// request, so the same decision again changes nothing. A turn can take the wake first, so the decisions have a mark
+	// of their own.
 	private async decideRequests(java: Java) {
 		const { journal } = this;
-		if (java.person !== undefined || !journal.unread) {
+		const { woken } = journal;
+		const closed = this.ctx.storage.kv.get<boolean>("closed") === true;
+		if (java.person !== undefined || closed || woken <= journal.decided) {
 			return;
 		}
-		const { woken } = journal;
-		let open = await java.call("asked", {}, asked);
+		let open = await java.call("asked", {}, refusals);
 		if (open.requests.length > 0) {
 			for (const { id: request, offered } of open.requests) {
 				await java.call("answer", { id: request, say: offered }, recorded);
 			}
-			open = await java.call("asked", {}, asked);
+			open = await java.call("asked", {}, refusals);
 		}
+		// A request that arrives after this has a later wake.
+		journal.decided = woken;
 		const { read } = open;
-		if (read === undefined || open.requests.length > 0) {
-			return;
-		}
-		// The wake can also be for a message or a task. Then a turn reads it.
-		const inbox = await java.together("inbox", `inbox:asked:${String(woken)}`, {
-			session: java.address,
-		});
-		if (!isEmpty({ ...inbox, news: [] })) {
+		if (read === undefined || open.requests.length > 0 || !journal.unread) {
 			return;
 		}
 		this.ctx.storage.transactionSync(() => {
@@ -1154,9 +1152,7 @@ export class Session extends Erasable<Env> {
 		let { sizes } = this;
 		try {
 			await this.expire(java);
-			if (kv.get<boolean>("closed") !== true) {
-				await this.decideRequests(java);
-			}
+			await this.decideRequests(java);
 			await this.pay(java);
 			if (kv.get<boolean>("closed") === true || (!this.session && !this.working)) {
 				await this.reset();
@@ -1166,12 +1162,8 @@ export class Session extends Erasable<Env> {
 			if (!sizes || this.active.size === 0) {
 				sizes = await this.bound(java);
 			}
-		} catch {
-			// Java is away. The alarm that is already set tries again, and later when only the
-			// retention waits for it.
-			if (!this.working) {
-				await storage.setAlarm(Date.now() + 900_000);
-			}
+		} catch (error) {
+			await this.later(error);
 			return;
 		}
 		await this.reset();
@@ -1191,6 +1183,16 @@ export class Session extends Erasable<Env> {
 		const starts = this.start(harness, java, sizes);
 		if (!starts && !harness.wake().active && journal.owed().length === 0) {
 			await this.rest();
+		}
+	}
+	// Java is away. The alarm that is already set tries again, and later when only the retention waits
+	// for it. Java can also refuse, such as while practice review is off. That can last, so what only
+	// arrived waits longer too.
+	private async later(error: unknown) {
+		const { journal } = this;
+		const open = journal.pending().length > 0 || journal.owed().length > 0;
+		if (!this.working || (error instanceof RefusedError && !open)) {
+			await this.ctx.storage.setAlarm(Date.now() + 900_000);
 		}
 	}
 	// Between turns, reads which model Java binds now.

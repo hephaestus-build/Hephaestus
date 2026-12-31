@@ -16,12 +16,13 @@ import de.tum.cit.aet.hephaestus.mentor.together.Entry;
 import de.tum.cit.aet.hephaestus.mentor.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentor.together.Intent;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Refusal;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentor.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentor.together.Picture;
 import de.tum.cit.aet.hephaestus.mentor.together.Place;
+import de.tum.cit.aet.hephaestus.mentor.together.RefusedRequests;
+import de.tum.cit.aet.hephaestus.mentor.together.RefusedRequests.Refusal;
 import de.tum.cit.aet.hephaestus.mentor.together.Sessions;
 import de.tum.cit.aet.hephaestus.mentor.together.Touch;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -71,6 +72,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     private final PointsOnWork points;
     private final ItemPlans plans;
     private final ItemSends sends;
+    private final RefusedRequests refused;
     private final DeclaredActions actions;
     private final FeedbackReviews reviews;
     private final FeedbackGate gate;
@@ -146,7 +148,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                 open.stream()
                         .map(refusal -> new Request(refusal.id(), offered && answerable(refusal)))
                         .toList(),
-                plans.onlyRefusals(workspaceId, itemId).orElse(null));
+                refused.readWith(workspaceId, itemId).orElse(null));
     }
 
     private boolean answerable(Refusal refusal) {
@@ -154,7 +156,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     }
 
     private List<Refusal> undecided(long workspaceId, long itemId) {
-        return plans.refusals(workspaceId, itemId).stream()
+        return refused.open(workspaceId, itemId).stream()
                 .filter(refusal -> sends.find(workspaceId, refusal.id()).isEmpty()
                         && sends.unanswered(workspaceId, itemId, refusal.thread()))
                 .toList();
@@ -189,7 +191,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                 return;
             why = Objects.requireNonNullElseGet(no.why(), () -> no.reason().name());
         }
-        plans.unanswered(workspaceId, itemId, refusal.id(), refusal.thread(), why);
+        refused.leave(workspaceId, itemId, refusal, why);
     }
 
     @Override
@@ -222,8 +224,11 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
             told = held.allowed().values().stream().map(Point::said).toList();
         }
         Said newest = told.stream().max(Comparator.comparing(Said::reviewedAt)).orElse(null);
-        // Two texts can answer one comment. The second waits here, and then it sees the first.
+        // Two texts can answer one comment. The second waits here, and then it sees the first. It can also be the same
+        // text again.
         var _ = plans.hold(workspaceId, itemId);
+        before = sends.repeated(workspaceId, itemId, send.key());
+        if (before.isPresent()) return before.get();
         boolean comments = action.equals(COMMENT);
         String request = comments ? request(workspaceId, itemId, address, send, newest) : null;
         if (send.kind() == Intent.Kind.TELL && send.covers().isEmpty() && request == null)
@@ -276,7 +281,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     }
 
     /**
-     * The comment that this text answers: a person asked for a review there, and nothing answered it yet. It is the one
+     * The comment that this text answers: a person asked for a review there, nothing answered it yet, and the session
+     * did not decide that it gets no answer. It is the one
      * that asked for the review that the text tells, or one that the text depends on.
      */
     private @Nullable String request(long workspaceId, long itemId, Address address, Send send, @Nullable Said newest) {
@@ -289,8 +295,10 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
         send.dependsOn().stream()
                 .filter(ground -> ground.startsWith(Touch.THREAD))
                 .map(ground -> ground.substring(Touch.THREAD.length()))
-                .filter(comment ->
-                        plans.has(workspaceId, itemId, asked(address.tool().name(), comment)))
+                .filter(comment -> {
+                    String id = asked(address.tool().name(), comment);
+                    return plans.has(workspaceId, itemId, id) && !refused.left(workspaceId, itemId, id);
+                })
                 .forEach(comments::add);
         return comments.stream()
                 .filter(comment -> sends.unanswered(workspaceId, itemId, comment))

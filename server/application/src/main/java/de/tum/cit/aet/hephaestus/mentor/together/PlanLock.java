@@ -152,7 +152,7 @@ class PlanLock {
 
         /**
          * News that can stop a send, and the start, the results and the end of a review, wake the sessions that they concern. Other news waits
-         * until a session looks. All of it concerns the work session.
+         * until a session looks, unless {@link #tellWork} brings it. All of it concerns the work session.
          */
         private void wake(String what, List<String> touches, @Nullable String by) {
             Set<String> sessions = new LinkedHashSet<>();

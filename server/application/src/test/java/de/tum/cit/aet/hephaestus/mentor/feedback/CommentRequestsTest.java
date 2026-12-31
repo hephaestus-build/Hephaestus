@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends;
+import de.tum.cit.aet.hephaestus.mentor.together.RefusedRequests;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews.CommentedReview;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews.CommentedReview.Did;
@@ -37,10 +38,11 @@ class CommentRequestsTest extends BaseUnitTest {
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
     private final ItemPlans plans = mock(ItemPlans.class);
     private final ItemSends sends = mock(ItemSends.class);
+    private final RefusedRequests refused = mock(RefusedRequests.class);
     private final ItemOrigins origins = mock(ItemOrigins.class);
     private final ItemOrigins.References words = mock(ItemOrigins.References.class);
     private final CommentRequests requests =
-            new CommentRequests(reviews, plans, sends, origins, words, mock(OwnerScope.class));
+            new CommentRequests(reviews, plans, refused, sends, origins, words, mock(OwnerScope.class));
     private final UUID review = UUID.randomUUID();
 
     CommentRequestsTest() {
@@ -104,9 +106,9 @@ class CommentRequestsTest extends BaseUnitTest {
     /** The only effect is the fact, so nothing here can write in the name of the session. */
     private String kept(String id) {
         var why = ArgumentCaptor.forClass(String.class);
-        verify(plans).refused(eq(11L), eq(22L), eq(id), eq("44"), why.capture());
-        verifyNoMoreInteractions(plans);
-        verifyNoInteractions(sends);
+        verify(refused).refused(eq(11L), eq(22L), eq(id), eq("44"), why.capture());
+        verifyNoMoreInteractions(refused);
+        verifyNoInteractions(plans, sends);
         return why.getValue();
     }
 

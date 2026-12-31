@@ -7,8 +7,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What the work session of an item can read and send there. The session decides, and only {@link #say} sends feedback to
- * the work of an item: no review and no plan does.
+ * What the work session of an item can read and send there. The session decides, and only {@link #say} and
+ * {@link #answer} send to the work of an item: no review and no plan does.
  */
 public interface OnWork {
     /**
@@ -44,8 +44,8 @@ public interface OnWork {
     /**
      * What the session has to decide about comments that asked for a review and started none.
      *
-     * @param read the number up to which the session has read all news after it decided; null when other news waits for
-     *     it, or the item has none
+     * @param read the number up to which the session has read all news after it decided; null when anything else waits
+     *     for it, or the item has no news
      */
     record Asked(List<Request> requests, @Nullable Long read) {}
 

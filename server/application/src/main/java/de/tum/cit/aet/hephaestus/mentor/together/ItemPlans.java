@@ -9,10 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -30,12 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ItemPlans {
-    /** The time and the reason follow. The news has no other place for a time. */
-    private static final String REFUSED = "a person asked for a review in a comment, and none started at ";
-
-    private static final String REASON = ": ";
-    private static final String UNANSWERED = "unanswered:";
-
     private final PlanLock locks;
     private final ItemNumberRepository numbers;
     private final ItemNewsRepository newsRows;
@@ -44,7 +35,6 @@ public class ItemPlans {
     private final PlanAdviceRepository adviceRows;
     private final EndedSessionRepository endedRows;
     private final PersonQuietRepository quietRows;
-    private final SessionItemReadRepository reads;
     private final Clock clock;
 
     /**
@@ -131,83 +121,13 @@ public class ItemPlans {
     }
 
     /**
-     * A person asked for a review in a comment, and none started. This only keeps the fact and wakes the work session,
-     * which decides whether the comment gets an answer.
-     *
-     * @param why the reason in words that everybody who can read the work may read
-     */
-    @Transactional
-    public long refused(long workspaceId, long itemId, String id, String thread, String why) {
-        return locks.lock(workspaceId, itemId)
-                .tellWork(id, REFUSED + clock.instant() + REASON + why, List.of(Touch.thread(thread)));
-    }
-
-    /** A request that started no review, with the time when this was decided. */
-    public record Refusal(String id, String thread, Instant at, String why) {
-        private static Refusal of(News news) {
-            String text = news.what().substring(REFUSED.length());
-            int end = text.indexOf(REASON);
-            return new Refusal(
-                    news.id(),
-                    news.touches().getFirst().substring(Touch.THREAD.length()),
-                    Instant.parse(text.substring(0, end)),
-                    text.substring(end + REASON.length()));
-        }
-    }
-
-    /**
      * Holds the plan until the transaction ends, so nobody else answers or sends meanwhile.
      *
-     * @return the number of the item, which cannot change meanwhile
+     * @return the number of the item, which only this transaction can raise meanwhile
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public long hold(long workspaceId, long itemId) {
         return locks.lock(workspaceId, itemId).n();
-    }
-
-    /** The requests that started no review and that the plan does not keep as unanswered. */
-    @Transactional(readOnly = true)
-    public List<Refusal> refusals(long workspaceId, long itemId) {
-        locks.bind(workspaceId);
-        List<News> news = newsRows.after(workspaceId, itemId, 0).stream()
-                .map(ItemNews::news)
-                .toList();
-        Set<String> ids = news.stream().map(News::id).collect(Collectors.toSet());
-        return news.stream()
-                .filter(one -> one.what().startsWith(REFUSED) && !ids.contains(UNANSWERED + one.id()))
-                .map(Refusal::of)
-                .toList();
-    }
-
-    /**
-     * The number up to which the work session has read everything once it decided about the refused requests. Empty
-     * when other news waits for it, or the item has no news at all.
-     */
-    @Transactional(readOnly = true)
-    public Optional<Long> onlyRefusals(long workspaceId, long itemId) {
-        locks.bind(workspaceId);
-        // Read first: news that arrives meanwhile has a higher number, so it stays unread.
-        Optional<Long> head = numbers.find(workspaceId, itemId).map(ItemNumber::getN);
-        String session = Sessions.work(itemId);
-        List<News> unread = reads.unreadOfItem(workspaceId, session, itemId).stream()
-                .flatMap(followed -> locks.unread(workspaceId, itemId, session, followed.read()).stream())
-                .toList();
-        if (!unread.stream()
-                .allMatch(one -> one.what().startsWith(REFUSED) || one.id().startsWith(UNANSWERED)))
-            return Optional.empty();
-        return unread.isEmpty() ? head : Optional.of(unread.getLast().n());
-    }
-
-    /** No text answers the comment that asked. The plan keeps why. */
-    @Transactional
-    public long unanswered(long workspaceId, long itemId, String id, String thread, String why) {
-        return locks.lock(workspaceId, itemId)
-                .arrive(
-                        UNANSWERED + id,
-                        "the comment gets no answer: " + why,
-                        List.of(Touch.thread(thread)),
-                        Stops.NEVER,
-                        null);
     }
 
     /** Whether the item has this piece of news. */

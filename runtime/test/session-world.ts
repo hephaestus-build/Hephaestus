@@ -111,6 +111,8 @@ export class World extends AsyncDisposableStack {
 	// Comments that asked for a review and started none, on one item. `decided` holds each decision that Java kept.
 	readonly requests: { id: string; offered: boolean; decided?: boolean }[] = [];
 	otherNews = false;
+	// Runs once while Java answers this operation.
+	readonly during = new Map<string, () => Promise<void>>();
 	// Wakes for sessions that this package does not run.
 	readonly elsewhere: string[] = [];
 	// Changed by a release: the model that Java binds.
@@ -179,6 +181,28 @@ export class World extends AsyncDisposableStack {
 		};
 		this.down = again();
 	}
+	private other(op: string, owner: string, body: Record<string, unknown>) {
+		const same = always.get(op);
+		if (same) {
+			return same;
+		}
+		if (op === "asked") {
+			const { messages } = this.db.call("inbox", { session: `work:${owner.slice(13)}` });
+			const waits = this.requests.length === 0 || this.otherNews || messages.length > 0;
+			return {
+				requests: this.requests
+					.filter((one) => one.decided === undefined)
+					.map(({ id, offered }) => ({ id, offered })),
+				...(waits ? {} : { read: 1 }),
+			};
+		}
+		assert.equal(op, "answer", `No fake for ${op}`);
+		const { id, say } = z.object({ id: z.string(), say: z.boolean() }).parse(body);
+		const one = this.requests.find((request) => request.id === id);
+		assert.ok(one);
+		one.decided ??= say;
+		return { recorded: true };
+	}
 	private java(owner: string, op: string, key: string, body: Record<string, unknown>): unknown {
 		switch (op) {
 			case "together": {
@@ -246,21 +270,6 @@ export class World extends AsyncDisposableStack {
 					],
 				};
 			}
-			case "asked": {
-				return {
-					requests: this.requests
-						.filter((one) => one.decided === undefined)
-						.map(({ id, offered }) => ({ id, offered })),
-					...(this.requests.length === 0 || this.otherNews ? {} : { read: 1 }),
-				};
-			}
-			case "answer": {
-				const { id, say } = z.object({ id: z.string(), say: z.boolean() }).parse(body);
-				const one = this.requests.find((request) => request.id === id);
-				assert.ok(one);
-				one.decided ??= say;
-				return { recorded: true };
-			}
 			case "retention": {
 				return this.retention;
 			}
@@ -296,9 +305,7 @@ export class World extends AsyncDisposableStack {
 				};
 			}
 			default: {
-				const same = always.get(op);
-				assert.ok(same, `No fake for ${op}`);
-				return same;
+				return this.other(op, owner, body);
 			}
 		}
 	}
@@ -409,6 +416,9 @@ export class World extends AsyncDisposableStack {
 			response.destroy();
 			return;
 		}
+		const meanwhile = this.during.get(name);
+		this.during.delete(name);
+		await meanwhile?.();
 		if (this.refuses.has(name)) {
 			response.end(JSON.stringify({ ok: false, reason: "invalid" }));
 			return;

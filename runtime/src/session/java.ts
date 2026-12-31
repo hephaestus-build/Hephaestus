@@ -37,7 +37,7 @@ export const offers = z.strictObject({
 		}),
 	),
 });
-export const asked = z.strictObject({
+export const refusals = z.strictObject({
 	requests: z.array(z.strictObject({ id, offered: z.boolean() })),
 	read: z.int().positive().optional(),
 });

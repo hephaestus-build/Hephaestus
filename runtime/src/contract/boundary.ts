@@ -249,7 +249,7 @@ export interface Java {
 	>;
 	// The comments that asked for a review and started none, without a decision of the work session. `offered`: Hephaestus
 	// may comment there now, and the request is not too old. `read`: the session has read all news of the item up to this
-	// number once it decided. It is missing when other news waits.
+	// number once it decided. It is missing when anything else waits for the session, such as other news or a message.
 	asked: Pair<
 		{ owner: Durable },
 		{ requests: readonly { id: string; offered: boolean }[]; read?: number }

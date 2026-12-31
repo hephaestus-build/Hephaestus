@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentor.together.OnWork;
+import de.tum.cit.aet.hephaestus.mentor.together.RefusedRequests;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
@@ -31,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 class CommentRequests {
     private final FeedbackReviews reviews;
     private final ItemPlans plans;
+    private final RefusedRequests refused;
     private final ItemSends sends;
     private final ItemOrigins origins;
     private final ItemOrigins.References words;
@@ -74,7 +76,7 @@ class CommentRequests {
         String comment = Long.toString(command.commentId());
         String kind =
                 Objects.requireNonNull(origins.origin(workspaceId, itemId)).kind();
-        plans.refused(
+        refused.refused(
                 workspaceId,
                 itemId,
                 WorkDoor.asked(tool, comment),

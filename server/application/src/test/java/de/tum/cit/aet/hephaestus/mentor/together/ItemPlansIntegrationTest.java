@@ -48,6 +48,9 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ItemSends sends;
 
     @Autowired
+    private RefusedRequests requests;
+
+    @Autowired
     private SessionItemReadRepository reads;
 
     @Autowired
@@ -351,28 +354,30 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldKeepARefusedRequestForTheWorkSessionUntilItDecides() {
         String why = "no practice reviews this pull request.";
         review("review-1", "A", open(P1, maya));
-        assertThat(wokenBy(() -> plans.refused(ws, item, "asked:GITHUB:44", "44", why)))
+        assertThat(wokenBy(() -> requests.refused(ws, item, "asked:GITHUB:44", "44", why)))
                 .containsExactly(work);
-        assertThat(plans.onlyRefusals(ws, item)).as("the review is news too").isEmpty();
+        assertThat(requests.readWith(ws, item)).as("the review is news too").isEmpty();
         read(n() - 1);
 
-        assertThat(wokenBy(() -> plans.refused(ws, item, "asked:GITHUB:44", "44", why)))
+        assertThat(wokenBy(() -> requests.refused(ws, item, "asked:GITHUB:44", "44", why)))
                 .as("the comment arrived twice")
                 .isEmpty();
-        assertThat(plans.refusals(ws, item)).singleElement().satisfies(refusal -> {
+        assertThat(requests.open(ws, item)).singleElement().satisfies(refusal -> {
             assertThat(refusal.id()).isEqualTo("asked:GITHUB:44");
             assertThat(refusal.thread()).isEqualTo("44");
             assertThat(refusal.why()).isEqualTo(why);
             assertThat(refusal.at()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
         });
-        assertThat(plans.onlyRefusals(ws, item)).contains(n());
+        assertThat(requests.readWith(ws, item)).contains(n());
 
-        plans.unanswered(ws, item, "asked:GITHUB:44", "44", "no comment");
+        requests.leave(ws, item, requests.open(ws, item).getFirst(), "no comment");
 
-        assertThat(plans.refusals(ws, item)).isEmpty();
-        assertThat(plans.onlyRefusals(ws, item)).contains(n());
+        assertThat(requests.left(ws, item, "asked:GITHUB:44")).isTrue();
+
+        assertThat(requests.open(ws, item)).isEmpty();
+        assertThat(requests.readWith(ws, item)).contains(n());
         read(n());
-        assertThat(plans.onlyRefusals(ws, item)).as("nothing is unread").contains(n());
+        assertThat(requests.readWith(ws, item)).as("nothing is unread").contains(n());
     }
 
     @Test

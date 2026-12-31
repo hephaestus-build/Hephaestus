@@ -2,6 +2,7 @@
 // when none is bound, and a lost answer or a stop of the process never leads to a second decision.
 
 import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { accepted, World } from "./session-world.ts";
 
@@ -114,3 +115,38 @@ console.log("ok other news still reaches the session");
 	);
 }
 console.log("ok a message in the same wake still reaches the session");
+
+for (const otherNews of [false, true]) {
+	await using world = await open();
+	// Practice review is off, so Java refuses everything but the decision.
+	for (const op of ["model", "inbox", "look", "offers"]) {
+		world.refuses.add(op);
+	}
+	world.requests.push({ id: "asked:GITHUB:1", offered: true });
+	world.otherNews = otherNews;
+	await wake(world, "first");
+	await world.until("the decision", () => world.requests[0]?.decided === true);
+	await delay(1000);
+	const before = calls(world, "model").length;
+	await delay(7000);
+	assert.equal(calls(world, "model").length, before, "a refusal is not asked again every 5 s");
+	assert.equal(calls(world, "answer").length, 1);
+}
+console.log(
+	"ok a workspace with practice review off gets the answer, and nothing asks again and again",
+);
+
+{
+	await using world = await open();
+	world.otherNews = true;
+	// The turn that reads this inbox takes the wake of the request too, before Java answers what was asked.
+	world.during.set("inbox", async () => {
+		world.requests.push({ id: "asked:GITHUB:1", offered: true });
+		world.lose("asked");
+		await wake(world, "second");
+	});
+	await wake(world, "first");
+	await world.until("the decision", () => world.requests[0]?.decided === true, 20);
+	assert.equal(calls(world, "answer").length, 1);
+}
+console.log("ok a request that arrives while a turn starts");
