@@ -10,15 +10,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository.Scope;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationUserCounts;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Reader;
 import java.time.Instant;
 import java.util.List;
@@ -31,16 +28,10 @@ class ScmConversationWorkQueryTest extends BaseUnitTest {
     private final GitProviderRegistry actors = mock(GitProviderRegistry.class);
     private final RepositorySources sources = mock(RepositorySources.class);
     private final RepositoryReadAccess access = mock(RepositoryReadAccess.class);
-    private final ConversationContextQueryRepository queries = mock(ConversationContextQueryRepository.class);
-    private final ScmConversationWorkQuery work = new ScmConversationWorkQuery(
-            actors,
-            sources,
-            new OwnWork(List.of(new SharedToolOwnWork(
-                    queries,
-                    mock(IssueRepository.class),
-                    mock(IssueCommentRepository.class),
-                    mock(PullRequestReviewRepository.class)))),
-            access);
+    private final ToolOwnWork gitLab = tool(IntegrationKind.GITLAB);
+    private final ToolOwnWork gitHub = tool(IntegrationKind.GITHUB);
+    private final ScmConversationWorkQuery work =
+            new ScmConversationWorkQuery(actors, sources, new OwnWork(List.of(gitLab, gitHub)), access);
 
     @Test
     void shouldCountEachMirrorOnceAndExcludeGrantsFromEndedConnections() {
@@ -76,14 +67,14 @@ class ScmConversationWorkQueryTest extends BaseUnitTest {
         assertThat(gitLabScope.repositories(Feature.ISSUES)).containsExactly(32L);
         var gitHubScope = new Reader(6L, IntegrationKind.GITHUB, List.of(22L), Map.of(github, Feature.ALL));
         var now = Instant.parse("2026-01-15T00:00:00Z");
-        var weeks =
-                new ConversationContextQueryRepository.Weeks(now.minusSeconds(1209600), now.minusSeconds(604800), now);
-        when(queries.fetchUserCounts(1L, Scope.of(gitLabScope), true, weeks))
+        var weekAgo = now.minusSeconds(604800);
+        var twoWeeksAgo = now.minusSeconds(1209600);
+        when(gitLab.counts(1L, gitLabScope, twoWeeksAgo, weekAgo, now))
                 .thenReturn(new ConversationUserCounts(1L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L));
-        when(queries.fetchUserCounts(1L, Scope.of(gitHubScope), false, weeks))
+        when(gitHub.counts(1L, gitHubScope, twoWeeksAgo, weekAgo, now))
                 .thenReturn(new ConversationUserCounts(2L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L));
 
-        assertThat(work.fetchUserCounts(1L, 2L, weeks.twoWeeksAgo(), weeks.weekAgo(), now))
+        assertThat(work.fetchUserCounts(1L, 2L, twoWeeksAgo, weekAgo, now))
                 .contains(new ConversationUserCounts(3L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L));
     }
 
@@ -95,7 +86,13 @@ class ScmConversationWorkQueryTest extends BaseUnitTest {
         assertThat(work.reach(1L, 2L)).isEqualTo(ConversationWorkQuery.Reach.NOT_LINKED);
         assertThatThrownBy(() -> work.findAssignedOpenIssues(1L, 2L)).isInstanceOf(NoSuchElementException.class);
         assertThatThrownBy(() -> work.findPendingReviewRequestPrs(1L, 2L)).isInstanceOf(NoSuchElementException.class);
-        verifyNoInteractions(queries, access);
+        verifyNoInteractions(access);
+    }
+
+    private static ToolOwnWork tool(IntegrationKind kind) {
+        ToolOwnWork tool = mock(ToolOwnWork.class);
+        when(tool.tools()).thenReturn(Set.of(kind));
+        return tool;
     }
 
     private static GitProviderRegistry.ActorProfile actor(long id, long provider, IntegrationKind kind) {
