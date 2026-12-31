@@ -151,6 +151,33 @@ interface GitHubPlaceRepository extends Repository<User, Long> {
         """, nativeQuery = true)
     List<StoredAccount> actors(long workspaceId, Long[] issues, Long[] changes);
 
+    interface TeamRequest {
+        long getWorkId();
+
+        long getRepositoryId();
+
+        long getTeamId();
+
+        String getTeam();
+
+        @Nullable
+        Long getConnectionId();
+    }
+
+    @Query(value = """
+        SELECT DISTINCT p.id AS workId, p.repository_id AS repositoryId, t.id AS teamId, t.name AS team,
+            w.connection_id AS connectionId
+        FROM github.team_member m JOIN github.team t ON t.id = m.team_id
+        JOIN github.workspace_organization w ON w.organization_id = t.organization_id AND w.workspace_id = :workspaceId
+        JOIN github.requested_team q ON q.team_id = t.id
+        JOIN github.pull_request p ON p.id = q.pull_request_id AND p.state = 'OPEN' AND p.deleted_at IS NULL
+        WHERE m.user_id = ANY(CAST(:users AS bigint[])) AND NOT EXISTS (
+            SELECT 1 FROM github.review v WHERE v.pull_request_id = p.id AND NOT v.is_dismissed
+              AND v.author_id = ANY(CAST(:users AS bigint[])) AND v.state IN ('APPROVED','CHANGES_REQUESTED'))
+        ORDER BY t.name, t.id, p.id
+        """, nativeQuery = true)
+    List<TeamRequest> teamRequests(long workspaceId, Long[] users);
+
     interface TeamRepository {
         long getTeamId();
 

@@ -105,6 +105,12 @@ class GitLabPlaces implements ToolPlaces {
         return stored.actors(workspaceId, issues, changes);
     }
 
+    /** GitLab asks only people for a review. */
+    @Override
+    public List<TeamRequest> teamRequests(long workspaceId, Set<Long> users) {
+        return List.of();
+    }
+
     /** The keys of the groups that an admin hid. A group inside a hidden one is not in the answer. */
     Set<String> hidden(long workspaceId) {
         return stored.hidden(workspaceId).stream().map(id -> PREFIX + id).collect(Collectors.toSet());

@@ -115,6 +115,15 @@ class GitHubPlaces implements ToolPlaces {
         return stored.actors(workspaceId, issues, changes);
     }
 
+    @Override
+    public List<TeamRequest> teamRequests(long workspaceId, Set<Long> users) {
+        if (users.isEmpty()) return List.of();
+        return stored.teamRequests(workspaceId, users.toArray(Long[]::new)).stream()
+                .map(row -> new TeamRequest(
+                        row.getWorkId(), row.getRepositoryId(), row.getTeamId(), row.getTeam(), row.getConnectionId()))
+                .toList();
+    }
+
     /** The teams that have each repository. The caller passes only teams that its reader sees. */
     Map<Long, List<Long>> teamsByRepository(long workspaceId, Collection<Long> teams) {
         return stored.repositoriesOf(workspaceId, teams.toArray(Long[]::new)).stream()

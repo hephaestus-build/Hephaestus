@@ -43,6 +43,25 @@ public interface ToolPlaces {
     List<? extends StoredAccount> actors(long workspaceId, Long[] issues, Long[] changes);
 
     /**
+     * The open work that asks a team of these stored users for a review and has no verdict of them, by the name of the
+     * team. A hidden or secret team is in the answer too: it still asks its members. Whoever shows the name checks that
+     * the reader may see it. Empty for a tool that asks only people.
+     */
+    List<TeamRequest> teamRequests(long workspaceId, Set<Long> users);
+
+    /**
+     * @param repositoryId the repository of the work. Two tools can give their work the same number, but not their
+     *     repositories
+     * @param connectionId the connection that reaches the team; null if none does now
+     */
+    record TeamRequest(
+            long workId,
+            long repositoryId,
+            long teamId,
+            String team,
+            @Nullable Long connectionId) {}
+
+    /**
      * @param id the number of it in the tables of the tool; another tool can use the same one
      * @param kind the code of the tool's {@link de.tum.cit.aet.hephaestus.work.spi.PlaceKind}
      * @param path the path that a repository in it starts with, if the tool has such paths

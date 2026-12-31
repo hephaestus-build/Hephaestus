@@ -200,6 +200,13 @@ public class ScmPlaces implements PlaceReader {
                         ToolPlaces.Group::connectionId, Collectors.mapping(ToolPlaces.Group::id, Collectors.toSet())));
     }
 
+    /** The open work that asks a team of these stored users, as {@link ToolPlaces#teamRequests} says it. */
+    public List<ToolPlaces.TeamRequest> teamRequests(long workspaceId, Set<Long> users) {
+        return tools.stream()
+                .flatMap(tool -> tool.teamRequests(workspaceId, users).stream())
+                .toList();
+    }
+
     /**
      * What belongs to groups that the caller read with {@link #selectable}, and whose people the reader may learn.
      *
