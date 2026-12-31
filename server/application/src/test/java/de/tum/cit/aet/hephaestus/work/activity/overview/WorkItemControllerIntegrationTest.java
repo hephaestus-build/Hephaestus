@@ -432,7 +432,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldShowWorkOfTwoConnectionsOnceThroughTheFirstThatAdmitsTheReader() {
+    void shouldShowWorkOfTwoConnectionsOnceWhileOneOfThemAdmitsTheReader() {
         provider = ensureGitHubProvider();
         User reader = persistUser("testuser");
         Workspace workspace = createWorkspace("work-twice", "Work twice", "work-twice", AccountType.ORG, reader);
@@ -458,7 +458,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         String second =
                 Long.toString(index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work, root.itemId()))
                         .itemId());
-        assertThat(Long.parseLong(second)).isGreaterThan(Long.parseLong(first));
+        assertThat(second).isEqualTo(first);
 
         listed(workspace, one, shared, reader);
         listed(workspace, two, shared, reader);
@@ -476,24 +476,24 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .hasSize(1);
         opensWhatItCounts(workspace, "/counts?type=github.pull_request&by=person");
 
-        // The first item is not for this reader any more. The second one still is.
+        // The first connection does not admit this reader any more. The second one still does.
         listed(workspace, one, shared);
-        assertThat(ids(workspace)).containsExactly(second);
+        assertThat(ids(workspace)).containsExactly(first);
         assertThat(count(body(workspace, "/counts?type=github.pull_request").get("total")))
                 .isEqualTo(1);
 
-        // An import whose monitor ended keeps its items, and gives nobody access to them.
+        // A connection whose monitor ended gives nobody access to the work.
         listed(workspace, one, shared, reader);
         assertThat(ids(workspace)).containsExactly(first);
         monitors.delete(monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(space, one, shared.getNativeId())
                 .orElseThrow());
-        assertThat(ids(workspace)).containsExactly(second);
+        assertThat(ids(workspace)).containsExactly(first);
 
-        // The source is one for both items, so its deletion ends both.
+        // The work is deleted in the tool, so no connection shows it.
         jdbc.update("UPDATE issue SET deleted_at=now() WHERE id=?", work);
         assertThat(ids(workspace)).isEmpty();
         jdbc.update("UPDATE issue SET deleted_at=NULL WHERE id=?", work);
-        assertThat(ids(workspace)).containsExactly(second);
+        assertThat(ids(workspace)).containsExactly(first);
 
         listed(workspace, two, shared);
         assertThat(ids(workspace)).isEmpty();
