@@ -15,15 +15,21 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(
         name = "item",
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uk_item_workspace",
-                        columnNames = {"id", "workspace_id"}))
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_item_workspace",
+                    columnNames = {"id", "workspace_id"}),
+            // The target of the foreign keys that let only a listed item have people and listed work under it.
+            @UniqueConstraint(
+                    name = "uk_item_listed",
+                    columnNames = {"id", "workspace_id", "listed"})
+        })
 @Getter
 @Setter
 @NoArgsConstructor
@@ -91,6 +97,7 @@ public class Item {
      * Lists show the item. An item that is not listed has no words, no state, no dates and no people: its import ended,
      * or the source is deleted, confidential or erased, or the repository above it is not listed.
      */
+    @ColumnDefault("false")
     @Column(name = "listed", nullable = false, insertable = false, updatable = false)
     private boolean listed;
 

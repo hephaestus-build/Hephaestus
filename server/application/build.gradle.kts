@@ -1151,7 +1151,10 @@ for ((taskName, command) in
                 // person_view, account_view, identity_provider_view and standing_link_view are the
                 // views that Accounts offers to the SQL of other modules.
                 // Delivery uses thread_actor_receipt for export and erasure.
-                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:restore_barrier,table:review_history,table:review_person,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                // item_roots, item_facts and item_people say what the stored rows of a tool say of an
+                // item. item_stale holds rows only inside a transaction. Only the database functions of
+                // the item read them.
+                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,view:item_roots,view:item_facts,view:item_people,table:item_stale,table:shedlock,table:restore_barrier,table:review_history,table:review_person,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }

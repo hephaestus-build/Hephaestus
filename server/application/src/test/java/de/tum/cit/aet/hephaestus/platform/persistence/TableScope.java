@@ -55,6 +55,7 @@ enum TableScope {
                         "issue_comment",
                         "issue_label",
                         "issue_type",
+                        "item_stale",
                         "jwt_signing_key",
                         "label",
                         "llm_call_permit",

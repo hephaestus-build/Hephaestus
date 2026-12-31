@@ -8,11 +8,13 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.Immutable;
 import org.jspecify.annotations.Nullable;
 
@@ -22,7 +24,12 @@ import org.jspecify.annotations.Nullable;
  */
 @Entity
 @Immutable
-@Table(name = "item_person")
+@Table(
+        name = "item_person",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uk_item_person",
+                        columnNames = {"item_id", "role", "user_id", "since"}))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
@@ -50,6 +57,11 @@ public class ItemPerson {
 
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
+
+    /** Always true: a foreign key asks that the item is listed as long as it names somebody. */
+    @ColumnDefault("true")
+    @Column(name = "listed", nullable = false)
+    private boolean listed;
 
     @Column(name = "user_id", nullable = false)
     private long userId;

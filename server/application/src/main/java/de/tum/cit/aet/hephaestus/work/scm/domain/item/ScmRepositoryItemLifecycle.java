@@ -149,8 +149,6 @@ public class ScmRepositoryItemLifecycle {
                     new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null, null),
                     connectionId);
             writer.restore(workspaceId, item.itemId());
-            // A rename in the tool has no event of its own.
-            writer.refresh(ScmItemEvents.REPOSITORY, List.of(repositoryId));
             work.reconcile(item);
         }
     }
