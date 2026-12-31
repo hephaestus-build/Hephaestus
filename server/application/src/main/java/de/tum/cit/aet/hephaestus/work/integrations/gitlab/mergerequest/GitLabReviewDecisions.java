@@ -47,7 +47,10 @@ public class GitLabReviewDecisions {
         if (reviewer == null) return live;
         if (reviewer.getStateChangedAt() != null && !at.isAfter(reviewer.getStateChangedAt())) return false;
         Instant observed = mergeRequest.getReviewersObservedAt();
-        if (live && (observed == null || at.isAfter(observed))) reviewer.setState(Reviewer.State.REQUESTED_CHANGES);
+        if (live && (observed == null || at.isAfter(observed))) {
+            reviewer.setState(Reviewer.State.REQUESTED_CHANGES);
+            mergeRequest.setChangesRequested(true);
+        }
         if (reviewer.getState() != Reviewer.State.REQUESTED_CHANGES) return false;
         reviewer.setStateChangedAt(at);
         return live;

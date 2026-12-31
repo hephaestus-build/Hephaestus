@@ -42,7 +42,7 @@ class GitLabWorkMigrationTest {
                 SELECT id, id, 2, type, id, 1, 11, 'OPEN', '2026-02-01', '2026-02-01', 'Title ' || id, 'https://gitlab.com/' || id, false, false, false, false,
                     notes, read, commits, decision
                 FROM (VALUES (101, 'PULL_REQUEST', 0, NULL::timestamptz, 0, NULL), (102, 'PULL_REQUEST', 0, '2026-02-02', 1, 'APPROVED'),
-                    (103, 'PULL_REQUEST', 0, '2026-02-02', 1, 'REVIEW_REQUIRED'), (104, 'ISSUE', NULL, NULL, NULL, NULL), (105, 'ISSUE', 0, NULL, NULL, NULL))
+                    (103, 'PULL_REQUEST', 0, '2026-02-02', 1, 'REVIEW_REQUIRED'), (106, 'PULL_REQUEST', 0, '2026-02-02', 1, 'CHANGES_REQUESTED'), (104, 'ISSUE', NULL, NULL, NULL, NULL), (105, 'ISSUE', 0, NULL, NULL, NULL))
                     AS work(id, type, notes, read, commits, decision);
                 INSERT INTO pull_request_review(id, native_id, provider_id, pull_request_id, state, submitted_at, is_dismissed, authored_text_erased)
                 VALUES (201, 201, 2, 102, 'APPROVED', '2026-02-01', false, false);
@@ -71,7 +71,9 @@ class GitLabWorkMigrationTest {
                         "102 t Title 102 merge AUTHOR",
                         "103 t Title 103 open AUTHOR",
                         "104 f",
-                        "105 t Title 105 no_reply AUTHOR");
+                        "105 t Title 105 no_reply AUTHOR",
+                        // The person who asked for the changes was erased, so no reviewer is stored.
+                        "106 t Title 106 changes AUTHOR");
         assertThat(
                         PracticeMigrationFixture.column(
                                 database,

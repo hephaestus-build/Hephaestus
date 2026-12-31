@@ -98,7 +98,7 @@ class GrantedOutlineContentTest extends BaseUnitTest {
     @EnumSource(Person.class)
     void shouldReturnALimitToThePersonWithoutASecondRequest(Person person) {
         var calls = new AtomicInteger();
-        var reader = refusing(HttpStatus.TOO_MANY_REQUESTS, calls);
+        var reader = refusing(HttpStatus.TOO_MANY_REQUESTS, "2", calls);
         assertThatThrownBy(() -> reader.catalog(GRANT, person)).isInstanceOf(ThrottleException.class);
         assertThat(calls).hasValue(1);
     }
@@ -107,7 +107,7 @@ class GrantedOutlineContentTest extends BaseUnitTest {
     @EnumSource(Person.class)
     void shouldMakeOneAttemptForAPersonDuringAnOutage(Person person) {
         var calls = new AtomicInteger();
-        assertThat(refusing(HttpStatus.SERVICE_UNAVAILABLE, calls).catalog(GRANT, person))
+        assertThat(refusing(HttpStatus.SERVICE_UNAVAILABLE, "2", calls).catalog(GRANT, person))
                 .isInstanceOf(Failed.class);
         assertThat(calls).hasValue(1);
     }
@@ -115,24 +115,29 @@ class GrantedOutlineContentTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"503,true", "401,false"})
     void shouldClassifyTheFailureWithoutPassingOnTheStatus(int status, boolean temporary) {
-        var reader = refusing(HttpStatus.valueOf(status), new AtomicInteger());
+        var reader = refusing(HttpStatus.valueOf(status), null, new AtomicInteger());
         var failed = (Failed) reader.catalog(GRANT, Mode.DELIVERY);
         assertThat(failed.temporary()).isEqualTo(temporary);
         assertThat(failed.reason()).isEqualTo("Outline answered with an error");
     }
 
     @ParameterizedTest
-    @CsvSource({"503,,true", "429,2,true", "403,2,true", "401,,false", "403,,false", "404,,false"})
-    void shouldSayThatOutlineDidNotAnswerOnlyForAnOutageOrALimit(
-            int status, @Nullable String retryAfter, boolean noAnswer) {
-        var reader = refusing(HttpStatus.valueOf(status), retryAfter, new AtomicInteger());
+    @CsvSource({"503,true", "401,false", "403,false", "404,false"})
+    void shouldSayThatOutlineDidNotAnswerOnlyForAnOutage(int status, boolean outage) {
+        var reader = refusing(HttpStatus.valueOf(status), null, new AtomicInteger());
 
         assertThat(reader.compare(GRANT, "reader", "doc", UUID.randomUUID(), UUID.randomUUID()))
-                .isInstanceOf(noAnswer ? Failed.class : Absent.class);
+                .isInstanceOf(outage ? Failed.class : Absent.class);
     }
 
-    private GrantedOutlineContent refusing(HttpStatus status, AtomicInteger calls) {
-        return refusing(status, "2", calls);
+    @Test
+    void shouldReturnALimitInsteadOfARefusalWhenOutlineAsksToWaitWithA403() {
+        var calls = new AtomicInteger();
+        var reader = refusing(HttpStatus.FORBIDDEN, "2", calls);
+
+        assertThatThrownBy(() -> reader.compare(GRANT, "reader", "doc", UUID.randomUUID(), UUID.randomUUID()))
+                .isInstanceOf(ThrottleException.class);
+        assertThat(calls).hasValue(1);
     }
 
     private GrantedOutlineContent refusing(HttpStatus status, @Nullable String retryAfter, AtomicInteger calls) {
@@ -142,11 +147,9 @@ class GrantedOutlineContentTest extends BaseUnitTest {
                 OutlineClientFixture.client(
                         request -> {
                             calls.incrementAndGet();
-                            return Mono.just(ClientResponse.create(status)
-                                    .headers(headers -> {
-                                        if (retryAfter != null) headers.set(HttpHeaders.RETRY_AFTER, retryAfter);
-                                    })
-                                    .build());
+                            var answer = ClientResponse.create(status);
+                            if (retryAfter != null) answer.header(HttpHeaders.RETRY_AFTER, retryAfter);
+                            return Mono.just(answer.build());
                         },
                         SERVER));
     }

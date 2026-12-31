@@ -163,6 +163,26 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldLeaveTheRepositoriesOfAHiddenTeamOutOfTheTeamAroundIt() {
+        var github = new OnGitHub();
+        rows.gitHubMember(github.course, github.reader);
+        rows.gitHubMember(github.inside, github.reader);
+        rows.gitHubHolds(github.inside, github.library);
+        String ofCourse = "team=" + github.course;
+
+        for (boolean hidden : new boolean[] {false, true, false}) {
+            rows.gitHubHides(space, github.inside, hidden);
+            List<String> expected = hidden ? List.of("Peer") : List.of("Peer", "Elsewhere");
+            for (String base : BOTH) {
+                assertThat(titles(github.account, base + ofCourse))
+                        .as("%s hidden: %s", base, hidden)
+                        .containsExactlyInAnyOrderElementsOf(expected);
+                assertThat(total(github.account, base, ofCourse)).isEqualTo(expected.size());
+            }
+        }
+    }
+
+    @Test
     void shouldNotReadATeamThroughAWorkspaceThatDidNotConnectIt() {
         var github = new OnGitHub();
         rows.gitHubMember(github.course, github.reader);

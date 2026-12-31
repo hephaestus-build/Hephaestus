@@ -84,6 +84,14 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
     @Column(length = 48)
     private @Nullable String detailedMergeStatus;
 
+    /**
+     * Whether a reviewer asks for changes. It names nobody, so it stands also when the reviewer was erased and has no
+     * row. GitLab's status cannot say it: that names one reason of several.
+     */
+    @Column(nullable = false)
+    @ColumnDefault("false")
+    private boolean changesRequested;
+
     private @Nullable String sourceBranch;
     private @Nullable String targetBranch;
 

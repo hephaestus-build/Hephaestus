@@ -60,9 +60,6 @@ const valueOf = (values: Values, operation: Operation, input: Input) => {
 const actorOf =
 	(one: Awaited<ReturnType<typeof everyRecordWithClient>>) =>
 	({ route }: Operation) => {
-		if (route.startsWith(`${HERE}/work/activity`)) {
-			return one.people.developer;
-		}
 		if (route.startsWith(`${HERE}/host/`)) {
 			return one.editor;
 		}
@@ -94,10 +91,6 @@ type Workspace = Awaited<ReturnType<typeof everyRecordWithClient>>;
 
 /** What a read finds where the thing that the isolation probes name has nothing to show. */
 function controlFor({ route }: Operation, kind: string): Values {
-	// The developer submitted a board. The probes use the connection of the workspace.
-	if (kind === "source" && route.startsWith(`${HERE}/work/activity`)) {
-		return { source: "submission:FIGMA" };
-	}
 	// The developer asked in the main conversation. The probes use their second one, which is empty.
 	if (kind === "conversation" && route === `${HERE}/conversation/entries`) {
 		return { conversation: "main" };

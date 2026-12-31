@@ -171,8 +171,7 @@ class GitLabOwnWorkDetails {
                                 + "w.approved,w.detailed_merge_status,w.source_branch,w.target_branch,w.head_sha,"
                                 + "w.head_pipeline_sha,w.head_pipeline_status,w.head_pipeline_observed_at,w.commits,"
                                 + "w.changed_files,merger.id AS merger_id,merger.login AS merger,"
-                                + "merger.type AS merger_type,EXISTS (SELECT 1 FROM gitlab.reviewer r"
-                                + " WHERE r.merge_request_id=w.id AND r.state='REQUESTED_CHANGES') AS refused" + CHANGES
+                                + "merger.type AS merger_type,w.changes_requested" + CHANGES
                                 + " LEFT JOIN \"user\" merger ON merger.id=w.merge_user_id"
                                 + " WHERE w.author_id=ANY(:users) AND "
                                 + (changeId == null ? "w.state IN ('opened','locked')" : "w.id=:change") + " AND"
@@ -193,7 +192,7 @@ class GitLabOwnWorkDetails {
         String head = rs.getString("head_sha");
         String pipeline = rs.getString("head_pipeline_sha");
         var decision = GitLabGeneralWords.reviewDecision(
-                status, rs.getBoolean("refused"), rs.getObject("approved", Boolean.class));
+                status, rs.getBoolean("changes_requested"), rs.getObject("approved", Boolean.class));
         var checks = GitLabGeneralWords.checks(pipeline, rs.getString("head_pipeline_status"));
         return new Change(
                 work,
