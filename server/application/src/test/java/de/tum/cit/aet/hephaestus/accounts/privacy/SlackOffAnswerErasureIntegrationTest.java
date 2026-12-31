@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.CopyHandler;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractSlackAndOutlineOffIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import java.util.List;
@@ -16,21 +16,22 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
  * An erasure while Slack is off for the instance, and one answer to the person whose send never ended. Only its action
- * says that Slack can have it. The properties are those of another test, so both use one application context.
+ * says that Slack can have it.
  */
-@TestPropertySource(
-        properties = {"hephaestus.integration.slack.enabled=false", "hephaestus.integration.outline.enabled=false"})
-class SlackOffAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class SlackOffAnswerErasureIntegrationTest extends AbstractSlackAndOutlineOffIntegrationTest {
     @Autowired
     private PersonDataService personData;
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Test
     void shouldWaitForTheAnswerAndThenListItAndFinishOnlyAfterTheAdministratorResolvesIt() {
@@ -64,7 +65,11 @@ class SlackOffAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(personData.get(request).request().getWaitingFor())
                 .isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
 
-        jdbc.update("UPDATE agent_action SET created_at=now()-interval '25 hours' WHERE id=?", answer);
+        transactions.executeWithoutResult(_ -> {
+            // The database keeps the time at which an action was admitted.
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbc.update("UPDATE agent_action SET created_at=now()-interval '25 hours' WHERE id=?", answer);
+        });
         personData.run(request);
 
         var stopped = personData.get(request);
