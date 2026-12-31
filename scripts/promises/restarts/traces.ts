@@ -8,14 +8,7 @@ import { exportOf } from "../own-data.ts";
 import { boardTexts, reviewed, reviewedBoard } from "../reviewed-workspace.ts";
 import { eventually, marker, type Person } from "../server.ts";
 import { addProject } from "../stand-in.ts";
-import {
-	accountOf,
-	openMergeRequest,
-	places,
-	savedCheckIn,
-	storedRun,
-	teamReviewRequest,
-} from "../state.ts";
+import { accountOf, openMergeRequest, places, storedRun, teamReviewRequest } from "../state.ts";
 
 type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 
@@ -48,7 +41,6 @@ async function sameSteps(
 		usefulness: "HELPFUL",
 		comment: texts.answer,
 	});
-	await savedCheckIn(person);
 	await person.json("POST", "/user/mentor-profile/goals", { words: texts.learningGoal });
 	await person.json("PUT", "/user/mentor-profile/preferences", { words: texts.preference });
 	await person.json("POST", "/user/mentor-profile/notes", { text: texts.note });
@@ -87,7 +79,7 @@ export async function twoPeople(
 		...boardTexts(),
 	};
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
-	await colleague.json("PUT", "/user/personal-goal", { words: theirs.goal, revision: 0 });
+	await colleague.json("POST", "/user/mentor-profile/goals", { words: theirs.goal });
 	await colleague.json("POST", `${place}/conversation/turns`, {
 		requestId: randomUUID(),
 		text: theirs.question,

@@ -52,7 +52,7 @@ import { absorption, control, envelope, inspect, stream, type Inspection } from 
 
 // Raised when the stored shape or the texts below change. A session then opens its
 // conversations again from its memory.
-const form = 2;
+const form = 3;
 const refusal = z.object({ refused: z.string() });
 const model = z.strictObject({
 	id,
@@ -1097,6 +1097,9 @@ export class Session extends Erasable<Env> {
 		return true;
 	}
 	async alarm() {
+		if (await this.erased()) {
+			return;
+		}
 		const { storage } = this.ctx;
 		const { kv } = storage;
 		const { identity } = this;

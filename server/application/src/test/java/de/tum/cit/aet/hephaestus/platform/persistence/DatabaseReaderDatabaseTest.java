@@ -364,7 +364,7 @@ class DatabaseReaderDatabaseTest {
                 "SELECT count(*) FROM public.sighting",
                 "SELECT count(*) FROM public.evidence",
                 "SELECT body FROM public.feedback",
-                "SELECT count(*) FROM public.personal_goal",
+                "SELECT count(*) FROM public.learning_goal",
                 "SELECT count(*) FROM public.account_export",
                 "SELECT count(*) FROM public.mentor_board_owner",
                 "SELECT count(*) FROM public.account",

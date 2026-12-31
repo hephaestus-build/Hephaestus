@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.memory.LearningGoal;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
 import de.tum.cit.aet.hephaestus.mentor.runtime.SessionRecord;
 import de.tum.cit.aet.hephaestus.mentor.together.Entry;
 import de.tum.cit.aet.hephaestus.mentor.together.Intent;
@@ -60,10 +59,6 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                 new Contract<>(
                         ProviderEventState.class, Set.of(ProviderEventState.QUEUED, ProviderEventState.DONE), Set.of()),
                 new Contract<>(ConnectionState.class, Set.of(ConnectionState.ACTIVE), Set.of()),
-                new Contract<>(
-                        MentorCheckIn.State.class,
-                        EnumSet.allOf(MentorCheckIn.State.class),
-                        EnumSet.allOf(MentorCheckIn.State.class)),
                 new Contract<>(LearningGoal.State.class, EnumSet.allOf(LearningGoal.State.class), Set.of()),
                 new Contract<>(
                         SessionRecord.State.class,

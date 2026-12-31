@@ -27,8 +27,10 @@ import de.tum.cit.aet.hephaestus.actions.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
+import de.tum.cit.aet.hephaestus.mentor.board.BoardFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.BoardFeedbackDoor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackNotice;
@@ -83,7 +85,14 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     record Door(String owner, Set<String> methods, Set<String> callers) {}
 
     static final List<Door> DOORS = List.of(
-            new Door(BoardFeedbackPort.class.getName(), Set.of("delivered"), Set.of(MENTOR)),
+            // The feedback of a board: its work session decides, and nothing else reaches the store. So the end of a
+            // review alone can write none.
+            new Door(BoardFeedbackDoor.class.getName(), Set.of("write", "leave"), Set.of(DELIVERY + "WorkDoor")),
+            new Door(BoardFeedbackStore.class.getName(), Set.of("write"), Set.of(MENTOR + "runtime.BoardFeedbackDesk")),
+            new Door(
+                    BoardFeedbackPort.class.getName(),
+                    Set.of("delivered"),
+                    Set.of(MENTOR + "runtime.BoardFeedbackDesk")),
             new Door(CONVERSATION_SPI + "TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
             new Door(CONVERSATION + "ConversationEntryService", Set.of("append", "appendOnce"), Set.of(MENTOR)),
             new Door(

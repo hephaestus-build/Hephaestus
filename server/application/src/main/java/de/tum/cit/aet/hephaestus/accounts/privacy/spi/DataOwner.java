@@ -140,8 +140,6 @@ public interface DataOwner {
         FEEDBACK_RECEIVED,
         FEEDBACK_RESPONSES,
         FEEDBACK_CALLS,
-        PERSONAL_GOAL,
-        PERSONAL_GOAL_WORKSPACE,
         MENTOR_PROFILE,
         MENTOR_HISTORY,
         SLACK_PERSONAL_CONTEXT,

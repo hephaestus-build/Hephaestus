@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -31,6 +32,8 @@ import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Go;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Saved;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Start;
+import de.tum.cit.aet.hephaestus.mentor.together.OnWork;
+import de.tum.cit.aet.hephaestus.mentor.together.Picture;
 import de.tum.cit.aet.hephaestus.mentor.together.Place;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Quote;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
@@ -66,6 +69,7 @@ class WorkDoorTest extends BaseUnitTest {
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
     private final FeedbackGate gate = mock(FeedbackGate.class);
     private final Evidence evidence = mock(Evidence.class);
+    private final BoardFeedbackDoor boards = mock(BoardFeedbackDoor.class);
     private final WorkDoor door = new WorkDoor(
             points,
             plans,
@@ -75,6 +79,7 @@ class WorkDoorTest extends BaseUnitTest {
             gate,
             evidence,
             mock(FeedbackDecisions.class),
+            boards,
             mock(OwnerScope.class),
             Clock.fixed(Instant.parse("2026-12-31T10:00:00Z"), ZoneOffset.UTC));
 
@@ -217,6 +222,101 @@ class WorkDoorTest extends BaseUnitTest {
         verify(sends).uncertain(WS, ITEM, "w1");
         door.ended(receipt("w1", ActionOutcome.NOT_ATTEMPTED, null, "It was too late."));
         verify(sends).notAttempted(WS, ITEM, "w1", "It was too late.");
+    }
+
+    @Test
+    void shouldOfferTheFeedbackOfABoardOnlyWhileAReviewWaits() {
+        when(actions.address(WS, ITEM)).thenReturn(Optional.empty());
+        assertThat(door.offers(WS, ITEM)).isEmpty();
+
+        when(boards.waiting(WS, ITEM)).thenReturn(new BoardFeedbackDoor.Waiting(review, "rules", "{}", "seen"));
+        assertThat(door.offers(WS, ITEM))
+                .extracting(OnWork.Offer::name)
+                .containsExactly("BOARD_FEEDBACK", "NO_BOARD_FEEDBACK");
+    }
+
+    @Test
+    void shouldStoreTheFeedbackThatTheSessionOfTheBoardGivesAndSendNothingToATool() {
+        onABoard();
+        when(boards.write(eq(WS), eq(ITEM), any())).thenReturn(BoardFeedbackDoor.Answer.DONE);
+
+        assertThat(onBoard("BOARD_FEEDBACK", Map.of("packet", review + ":seen", "citations", "[\"o1\", \"o2\"]")))
+                .isInstanceOf(Answer.Done.class);
+
+        var words = ArgumentCaptor.forClass(BoardFeedbackDoor.Words.class);
+        verify(boards).write(eq(WS), eq(ITEM), words.capture());
+        assertThat(words.getValue())
+                .usingRecursiveComparison()
+                .ignoringFields("request")
+                .isEqualTo(new BoardFeedbackDoor.Words(
+                        words.getValue().request(), review, "seen", "words", List.of("o1", "o2")));
+        verify(sends).receipt(WS, ITEM, "w1", review.toString(), List.of());
+        verify(actions, never()).propose(any());
+    }
+
+    @Test
+    void shouldStoreNoFeedbackWhenTheSessionOfTheBoardDecidesToSayNothing() {
+        onABoard();
+        when(boards.leave(WS, ITEM, review)).thenReturn(BoardFeedbackDoor.Answer.DONE);
+
+        assertThat(onBoard("NO_BOARD_FEEDBACK", Map.of("packet", review + ":seen")))
+                .isInstanceOf(Answer.Done.class);
+
+        verify(boards, never()).write(anyLong(), anyLong(), any());
+        verify(sends).receipt(WS, ITEM, "w1", review.toString(), List.of());
+    }
+
+    @Test
+    void shouldRefuseTheFeedbackOfABoardWhoseResultsChanged() {
+        when(plans.picture(WS, ITEM)).thenReturn(picture());
+        when(boards.write(eq(WS), eq(ITEM), any())).thenReturn(BoardFeedbackDoor.Answer.CHANGED);
+
+        refused(
+                onBoard("BOARD_FEEDBACK", Map.of("packet", review + ":old", "citations", "o1")),
+                "the results of the board changed: read the packet again");
+        refused(
+                onBoard("NO_BOARD_FEEDBACK", Map.of("packet", "forged")),
+                "the input packet has to be exactly the one that the action names");
+    }
+
+    @Test
+    void shouldDecideAboutABoardOnlyOnceForOneKey() {
+        var first = new Answer.Done<>(4L, intent(send(Intent.Kind.TELL, List.of(), List.of())));
+        when(sends.repeated(WS, ITEM, "w1")).thenReturn(Optional.of(first));
+
+        assertThat(onBoard("BOARD_FEEDBACK", Map.of("packet", review + ":seen")))
+                .isSameAs(first);
+
+        verify(boards, never()).write(anyLong(), anyLong(), any());
+    }
+
+    /** The exception rolls the stored feedback back, and the runtime asks again with the same key. */
+    @Test
+    void shouldUndoTheFeedbackOfABoardWhenItsPlanChangedMeanwhile() {
+        when(plans.picture(WS, ITEM)).thenReturn(picture());
+        when(boards.write(eq(WS), eq(ITEM), any())).thenReturn(BoardFeedbackDoor.Answer.DONE);
+        when(sends.send(eq(WS), eq(ITEM), any()))
+                .thenReturn(new Answer.Refused<>(Answer.Reason.STALE, 6L, List.of(), null));
+
+        assertThatThrownBy(() -> onBoard("BOARD_FEEDBACK", Map.of("packet", review + ":seen", "citations", "o1")))
+                .isInstanceOf(IllegalStateException.class);
+        verify(sends, never()).receipt(anyLong(), anyLong(), any(), any(), any());
+    }
+
+    private static Picture picture() {
+        return new Picture(9, "r1", List.of(), List.of(), List.of());
+    }
+
+    private void onABoard() {
+        when(plans.picture(WS, ITEM)).thenReturn(picture());
+        when(sends.repeated(WS, ITEM, "w1"))
+                .thenReturn(
+                        Optional.empty(),
+                        Optional.of(new Answer.Done<>(7L, intent(send(Intent.Kind.TELL, List.of(), List.of())))));
+    }
+
+    private Answer<Intent> onBoard(String action, Map<String, String> inputs) {
+        return door.say(WS, ITEM, send(Intent.Kind.TELL, List.of(), List.of()), action, inputs);
     }
 
     private Answer<Intent> say(Send send, Map<String, String> inputs) {

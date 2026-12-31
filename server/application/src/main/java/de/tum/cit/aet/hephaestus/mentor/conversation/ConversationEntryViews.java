@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.LaneAction;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.AnswerSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -38,7 +37,6 @@ class ConversationEntryViews {
     private final AssessmentPort assessments;
     private final FeedbackHistoryQuery feedback;
     private final AgentActions actions;
-    private final AnswerSources sources;
 
     /** The messages among {@code rows} of one conversation that the app shows, as it shows them. */
     List<ConversationEntryDTO> shown(Conversation conversation, List<ConversationEntry> rows) {
@@ -251,7 +249,6 @@ class ConversationEntryViews {
         // last shown message gets the receipt, and the answer cites when any of its shown messages links.
         Set<ConversationPiEntries.ShownCall> shownCalls = entries.shownLinkCalls(workspaceId, turnIds);
         Map<UUID, UUID> anchors = new HashMap<>();
-        Map<UUID, UUID> bases = new HashMap<>();
         Map<UUID, Boolean> recorded = new HashMap<>();
         Set<UUID> citing = new HashSet<>();
         for (ConversationEntry row : entries.findByWorkspaceIdAndConversationIdAndTurnIdInAndKindOrderBySeqAsc(
@@ -263,12 +260,6 @@ class ConversationEntryViews {
             if (linked) citing.add(turnId);
             if (!row.getText().isEmpty() || linked) {
                 anchors.put(turnId, row.getId());
-                UUID basis = row.getBasisId();
-                if (basis == null) {
-                    bases.remove(turnId);
-                } else {
-                    bases.put(turnId, basis);
-                }
             }
         }
         anchors.values().retainAll(rowIds);
@@ -287,13 +278,8 @@ class ConversationEntryViews {
                                 outcome.getCallId(), outcome.getTool(), outcome.getError(), outcome.getErased()));
             }
         }
-        // The answer's basis id is the id of the attempt that wrote it, so the attempt's basis edges are its sources.
-        bases.keySet().retainAll(anchors.keySet());
-        Map<UUID, List<AnswerSources.Source>> read =
-                sources.of(workspaceId, conversation.getAccountId(), Set.copyOf(bases.values()));
         Map<UUID, ConversationAnswerUseDTO> uses = new HashMap<>();
         anchors.forEach((turnId, anchor) -> {
-            UUID basis = bases.get(turnId);
             uses.put(
                     anchor,
                     ConversationAnswerUses.of(
@@ -301,7 +287,7 @@ class ConversationEntryViews {
                             calls.getOrDefault(turnId, List.of()),
                             outcomes.getOrDefault(turnId, List.of()),
                             citing.contains(turnId),
-                            basis == null ? List.of() : read.getOrDefault(basis, List.of())));
+                            List.of()));
         });
         return uses;
     }

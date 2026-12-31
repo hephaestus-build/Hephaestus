@@ -372,7 +372,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - **The workspace row after a channel.** The end of a consent announcement locks the channel and never waits for the workspace row, because a purge holds that row while it waits for the channel.
   Its insert takes only `FOR KEY SHARE` there, which does not conflict with the lock of the purge.
 - **The recovery of a repository removal.** It takes no removal lock, because it runs with background work off.
-- **The commit of board feedback.** It writes the feedback record of the review first, and then the board feedback.
+- **The commit of board feedback.** It writes the feedback record of the review first, then the board feedback, and then the plan of the board.
   The record holds the key of the review, and it goes only with its review. So a delete of the review waits at the review.
 
 #### People and workspaces

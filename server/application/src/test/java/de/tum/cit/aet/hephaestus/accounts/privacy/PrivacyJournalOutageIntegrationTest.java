@@ -92,41 +92,40 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         long account =
                 Objects.requireNonNull(persistAccount("Goal journal requester").getId());
         String token = "mock-jwt-member-" + account;
-        String path = "/user/personal-goal";
-        client.put()
+        String path = "/user/mentor-profile/goals";
+        client.post()
                 .uri(path)
                 .headers(headers -> headers.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
-                        {"revision":0,"words":"Private goal for the journal retry"}
+                        {"words":"Private goal for the journal retry"}
                         """)
                 .exchange()
                 .expectStatus()
                 .isOk();
+        var goal = Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofJob(account);
+            return jdbc.queryForObject("SELECT id FROM learning_goal WHERE account_id = ?", UUID.class, account);
+        }));
 
         when(bucket.store(any(), any())).thenReturn(false);
-        expectJournalPending(deleteGoal(path, token));
+        expectJournalPending(deleteGoal(goal, token));
         client.get()
-                .uri(path)
+                .uri("/user/mentor-profile")
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.words")
-                .doesNotExist();
+                .jsonPath("$.goals")
+                .isEmpty();
 
         when(bucket.store(any(), any())).thenReturn(true);
-        deleteGoal(path, token).expectStatus().isOk();
-        transactions.executeWithoutResult(status -> {
-            owners.ofJob(account);
-            assertThat(jdbc.queryForList("""
-                SELECT j.shipped_at IS NOT NULL AND j.refs = jsonb_build_object('recordId', g.goal_id)
-                FROM privacy_journal j
-                JOIN personal_goal g ON g.goal_id = j.entry_id
-                WHERE j.kind = 'RECORD_DELETED' AND g.account_id = ?
-                """, Boolean.class, account)).containsExactly(true);
-        });
+        deleteGoal(goal, token).expectStatus().isOk();
+        assertThat(jdbc.queryForList("""
+                SELECT shipped_at IS NOT NULL AND refs = jsonb_build_object('recordId', entry_id)
+                FROM privacy_journal WHERE kind = 'RECORD_DELETED' AND entry_id = ?
+                """, Boolean.class, goal)).containsExactly(true);
     }
 
     @Test
@@ -194,9 +193,9 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .exchange();
     }
 
-    private WebTestClient.ResponseSpec deleteGoal(String path, String token) {
+    private WebTestClient.ResponseSpec deleteGoal(UUID goal, String token) {
         return client.delete()
-                .uri(path + "?revision=1")
+                .uri("/user/mentor-profile/goals/{id}?revision=1", goal)
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange();
     }
