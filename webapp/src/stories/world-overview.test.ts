@@ -42,9 +42,7 @@ function numbersOf(placeId: string | undefined) {
 	const ofTool = (tool: string) => {
 		const requests = items.filter((item) => item.tool === tool && isRequest(item));
 		const open = requests.filter((item) => item.state === "OPEN");
-		const lanes = openWork.find((work) => work.provider === tool)?.lanes ?? [];
-		const inLanes = lanes.flatMap((lane) => lane.items.map((item) => item.key));
-		const review = lanes.find((lane) => lane.key === "review")?.items ?? [];
+		const openOfTool = openWork.find((work) => work.provider === tool);
 		// A repository or a project. A team counts the same requests a second time.
 		const rows = tables
 			.filter((table) => table.provider === tool && table.key.endsWith(":scm.repository"))
@@ -55,17 +53,13 @@ function numbersOf(placeId: string | undefined) {
 			hasRequests: requests.length > 0,
 			counts: counts.map((measure) => measure.label),
 			lanes: {
-				listed: [...inLanes].sort(byText),
-				open: open.map((item) => item.id).sort(byText),
+				counted: sum((openOfTool?.lanes ?? []).map((lane) => lane.count)),
+				total: openOfTool?.total ?? 0,
+				open: open.length,
 			},
 			open: {
 				inTables: sum(rows.map((row) => row.open)),
 				inWorld: open.filter((item) => readablePlaces.has(item.placeId)).length,
-			},
-			reviewRequested: {
-				inTables: sum(rows.map((row) => row.reviewRequested)),
-				inLane: review.filter((item) => readablePlaces.has(itemById.get(item.key)?.placeId ?? ""))
-					.length,
 			},
 			merged: {
 				inFlow: flow?.merged.count ?? 0,
@@ -107,19 +101,14 @@ describe.each([
 
 	it("puts each open request of a tool into one lane", () => {
 		for (const { lanes } of numbers.tools) {
-			expect(lanes.listed).toStrictEqual(lanes.open);
+			expect(lanes.counted).toBe(lanes.open);
+			expect(lanes.total).toBe(lanes.open);
 		}
 	});
 
 	it("counts in the tables the open requests of the world", () => {
 		for (const { open } of numbers.tools) {
 			expect(open.inTables).toBe(open.inWorld);
-		}
-	});
-
-	it("counts in the tables the requests of the lane Review requested", () => {
-		for (const { reviewRequested } of numbers.tools) {
-			expect(reviewRequested.inTables).toBe(reviewRequested.inLane);
 		}
 	});
 

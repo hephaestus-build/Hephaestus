@@ -148,15 +148,15 @@ public class AccountProviderRegistry implements GitProviderRegistry {
             var type = provider.type();
             var origin = provider.type().sourceOrigin(provider.serverUrl());
             if (type == IdentityProviderType.OIDC || origin.isEmpty()) continue;
-            var matches = active.stream()
+            // An account belongs to the server. Of several connections to that server, the oldest one names it.
+            active.stream()
                     .filter(source -> source.type() == type
                             && source.origin().equals(origin.get())
                             && source.teamId().equals(key.providerTeamId()))
-                    .toList();
-            if (matches.size() == 1)
-                visible.put(
-                        key,
-                        ProviderReference.Origin.connection(matches.getFirst().connectionId(), type, origin.get()));
+                    .mapToLong(IdentityProviderLookup.WorkspaceSources.Source::connectionId)
+                    .min()
+                    .ifPresent(connection ->
+                            visible.put(key, ProviderReference.Origin.connection(connection, type, origin.get())));
         }
         return Map.copyOf(visible);
     }

@@ -42,7 +42,7 @@ class OutlineOperationsTest {
 
     @Test
     void shouldProveThePinnedReaderAndRevisionWithoutLoadingTheBodyAndRefuseAnExpiredGrant() {
-        var access = new Access(7, 5, "mentor", "turn", 1, "PERSONAL");
+        var access = new Access(7, 5, "review", "review", 1, "PERSONAL");
         var item = new ItemRef(7, 41, DocumentEvents.DOCUMENT, 19L, null, null, 21L, "OUTLINE");
         var source = new Outline.Server(
                 new Connection(7, 21, "outline", "team"),
@@ -82,7 +82,7 @@ class OutlineOperationsTest {
         assertThat(proof.accounts()).containsExactly(5L, 6L);
         assertThat(proof.expiresAt()).isEqualTo(now.plus(OutlineReaders.MAX_AGE));
         assertThat(operations.authorize(access, item, "earlier")).isEmpty();
-        assertThat(operations.authorize(new Access(7, 5, "mentor", "turn", 1, "WORKSPACE"), item, version.value()))
+        assertThat(operations.authorize(new Access(7, 5, "review", "review", 1, "WORKSPACE"), item, version.value()))
                 .isEmpty();
         verify(documents, never()).forReader(7, source, viewer, 19);
         var pinned = mock(ItemSnapshot.class);

@@ -23,6 +23,7 @@ import type { WorkspaceSlackChannelsSettingsProps } from "@/areas/connections/ad
 import type { WorkspaceSlackConnectionSettingsProps } from "@/areas/connections/admin/integrations/WorkspaceSlackConnectionSettings";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
 import { useSlackConsentHistory } from "@/areas/connections/hooks/use-slack-consent-history";
+import { useSlackReadersNotice } from "@/areas/connections/hooks/use-slack-readers-notice";
 import {
 	type DisconnectTarget,
 	disconnectTargetOf,
@@ -83,7 +84,11 @@ export function useSlackIntegration(
 		refetchInterval: ({ state }) =>
 			syncPollInterval(
 				sync.hasActiveJob ||
-					(state.data?.some((channel) => channel.consentState === "ACTIVATING") ?? false),
+					(state.data?.some(
+						(channel) =>
+							channel.consentState === "ACTIVATING" || channel.readersNotice === "POSTING",
+					) ??
+						false),
 			),
 	});
 	useQueryReadRefusal(
@@ -130,6 +135,8 @@ export function useSlackIntegration(
 		void queryClient.invalidateQueries({ queryKey: slackChannelCandidatesQueryOptions.queryKey });
 		sync.invalidateSyncActivity();
 	};
+
+	const readersNotice = useSlackReadersNotice(workspaceSlug, invalidateSlackChannels);
 
 	const registerSlackChannel = useMutation({
 		...registerSlackChannelMutation(),
@@ -362,6 +369,7 @@ export function useSlackIntegration(
 			onRegisterChannel: handleRegisterChannel,
 			onUpdateConsent: handleUpdateConsent,
 			onRemoveChannel: handleRemoveChannel,
+			readersNotice,
 			...history,
 		} satisfies WorkspaceSlackChannelsSettingsProps,
 	};

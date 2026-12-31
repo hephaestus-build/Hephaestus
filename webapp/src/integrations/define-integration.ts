@@ -110,7 +110,6 @@ export interface LibraryAdapter extends Tool {
 	openIn?: (kind: string) => string | undefined;
 	/** Internal storage states need not be states in the tool. */
 	hideState?: (kind: string, code: string) => boolean;
-	artwork?: () => Promise<Artwork>;
 }
 
 export interface NativeActivity {

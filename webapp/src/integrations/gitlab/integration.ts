@@ -1,4 +1,4 @@
-import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
+import type { LibraryAdapter } from "@/integrations/define-integration";
 import { filePartLabel } from "@/integrations/items/file-part";
 import { columns } from "@/integrations/items/work-columns";
 import { people } from "./people";
@@ -20,7 +20,6 @@ export const adapter = {
 				columns.author("Author"),
 				columns.assignee,
 				columns.reviewer,
-				columns.comments,
 				columns.updated("Updated"),
 			],
 		},
@@ -39,16 +38,10 @@ export const adapter = {
 				columns.title("Issue"),
 				columns.author("Author"),
 				columns.assignee,
-				columns.milestone,
-				columns.comments,
 				columns.updated("Updated"),
 			],
 		},
 	],
 	scopeKind: "scm.project",
 	places: "Projects",
-	artwork: async (): Promise<Artwork> => {
-		const { adapter: artwork } = await import("./artwork");
-		return artwork;
-	},
 } satisfies LibraryAdapter;

@@ -326,10 +326,10 @@ it("keeps the name and place while following the server cursor", async () => {
 	await screen.findByRole("link", { name: /^Jane Two/u });
 	screen.getByRole("link", { name: /^Jane Doe/u });
 	expect(
-		reads.map((params) => [params.get("q"), params.get("place"), params.get("cursor")]),
+		reads.map((params) => ["q", "place", "hidden", "cursor"].map((name) => params.get(name))),
 	).toStrictEqual([
-		["Jane", "org:one", null],
-		["Jane", "org:one", "a/b=3"],
+		["Jane", "org:one", "false", null],
+		["Jane", "org:one", "false", "a/b=3"],
 	]);
 });
 

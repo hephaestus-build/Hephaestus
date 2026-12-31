@@ -62,7 +62,51 @@ const meta = preview.meta({
 		onResume: fn(),
 		onRemove: fn(),
 		onSetUpAgain: fn(),
+		onPostReadersNotice: fn(),
 		onViewHistory: fn(),
+	},
+});
+
+/** An active channel without the notice says who can read it, and its menu posts the notice. */
+export const ReadersNoticeNotPosted = meta.story({
+	play: async ({ args, canvas }) => {
+		canvas.getByText("Thread authors can read");
+		await userEvent.click(canvas.getByRole("button", { name: /actions for/iu }));
+		await userEvent.click(
+			await screen.findByRole("menuitem", { name: "Post the readers notice…" }),
+		);
+		await expect(args.onPostReadersNotice).toHaveBeenCalledOnce();
+	},
+});
+
+export const ReadersNoticePosting = meta.story({
+	args: { channel: { ...channel, readersNotice: "POSTING" } },
+	play: async ({ canvas }) => {
+		canvas.getByText("Posting the readers notice…");
+		await userEvent.click(canvas.getByRole("button", { name: /actions for/iu }));
+		await expectSettledVisible(await screen.findByRole("menuitem", { name: "Pause" }));
+		await expect(
+			screen.queryByRole("menuitem", { name: "Post the readers notice…" }),
+		).not.toBeInTheDocument();
+	},
+});
+
+export const ReadersNoticePosted = meta.story({
+	args: { channel: { ...channel, readersNotice: "POSTED", readersNoticeAt: daysBefore(1) } },
+	play: async ({ canvas }) => {
+		canvas.getByText("Everyone in the channel can read");
+	},
+});
+
+/** A failed post can be sent again from the menu. */
+export const ReadersNoticeFailed = meta.story({
+	args: { channel: { ...channel, readersNotice: "FAILED" } },
+	play: async ({ canvas }) => {
+		canvas.getByText("Readers notice not posted");
+		await userEvent.click(canvas.getByRole("button", { name: /actions for/iu }));
+		await expectSettledVisible(
+			await screen.findByRole("menuitem", { name: "Post the readers notice…" }),
+		);
 	},
 });
 

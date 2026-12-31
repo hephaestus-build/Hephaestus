@@ -2,6 +2,7 @@ query GetMergeRequestApprovals($fullPath: ID!, $iid: String!, $first: Int!, $aft
     project(fullPath: $fullPath) {
         mergeRequests(iids: [$iid]) {
             nodes {
+                id
                 approvedBy(first: $first, after: $after) {
                     count
                     pageInfo {

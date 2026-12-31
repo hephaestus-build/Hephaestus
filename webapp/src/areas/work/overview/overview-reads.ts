@@ -48,7 +48,7 @@ export interface OverviewReads {
 		provider: string,
 		kind: string,
 	) => { label: string; states: readonly string[] } | undefined;
-	/** The open requests of each code tool by lane, where the route has them. No read fills it yet. */
+	/** The open requests of each type by status, as the count by status gives them. */
 	openWork?: readonly OverviewOpenWork[];
 }
 

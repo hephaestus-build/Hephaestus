@@ -24,7 +24,8 @@ import {
 } from "@/integrations/outline/foundations/glyphs";
 import { isAvailableReference } from "@/lib/item-reference";
 import { passageUnder } from "./components/passages";
-import { adapter as integration, activityNouns } from "./integration";
+import { tool } from "./tool";
+import { activityNouns } from "./vocabulary";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
 const activities = new Map<string, NativeActivity>([
@@ -124,7 +125,7 @@ export const adapter = {
 			},
 		};
 	},
-	...integration,
+	...tool,
 	activity: (kind: string) => activities.get(kind),
 	...nativeViews(async () => import("@/integrations/outline/items/document/Preview")),
 

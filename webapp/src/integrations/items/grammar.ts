@@ -1,6 +1,7 @@
 import type { IntegrationCatalogEntry, WorkOption, WorkOptions } from "@/api/types.gen";
-import type { LibraryAdapter } from "@/integrations/define-integration";
-import { adapters, workGlyph } from "@/integrations/registry";
+import { workGlyph } from "@/integrations/artwork";
+import type { Tool } from "@/integrations/define-integration";
+import { tools } from "@/integrations/tools";
 import { address } from "@/lib/external-address";
 import { collective } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
@@ -13,8 +14,8 @@ interface Origin {
 	name?: string;
 }
 /** Resolve vocabulary once per authorized read. A missing provider never borrows a neighbor's option. */
-export function providerGrammar(options: WorkOptions, extra: readonly LibraryAdapter[] = []) {
-	const artwork = new Map([...adapters, ...extra].map((adapter) => [adapter.provider, adapter]));
+export function providerGrammar(options: WorkOptions, extra: readonly Tool[] = []) {
+	const byProvider = new Map([...tools, ...extra].map((tool) => [tool.provider, tool]));
 	const vocabulary = new Map<string, Map<string, WorkOption>>();
 	for (const option of options.kinds) {
 		const kinds = vocabulary.get(option.provider) ?? new Map<string, WorkOption>();
@@ -23,29 +24,29 @@ export function providerGrammar(options: WorkOptions, extra: readonly LibraryAda
 	}
 
 	function source(facts: Origin) {
-		const adapter = hasText(facts.provider) ? artwork.get(facts.provider) : undefined;
+		const tool = hasText(facts.provider) ? byProvider.get(facts.provider) : undefined;
 		const server = hasText(facts.host) ? facts.host : address(facts.serverUrl)?.host;
 		return {
 			provider: facts.provider,
 			connectionId: facts.connectionId,
 			server,
-			name: adapter?.name ?? (hasText(facts.name) ? facts.name : "Source unknown"),
+			name: tool?.name ?? (hasText(facts.name) ? facts.name : "Source unknown"),
 
-			mark: adapter?.mark,
+			mark: tool?.mark,
 		};
 	}
 
 	function kind(facts: { kind: string; provider?: string }) {
-		const adapter = hasText(facts.provider) ? artwork.get(facts.provider) : undefined;
+		const tool = hasText(facts.provider) ? byProvider.get(facts.provider) : undefined;
 		const option = hasText(facts.provider)
 			? vocabulary.get(facts.provider)?.get(facts.kind)
 			: undefined;
 		return {
 			key: facts.kind,
 			provider: facts.provider,
-			name: option?.name ?? adapter?.nouns?.get(facts.kind) ?? collective(facts.kind),
+			name: option?.name ?? tool?.nouns?.get(facts.kind) ?? collective(facts.kind),
 			option,
-			icon: adapter?.mark ?? workGlyph(facts.kind),
+			icon: tool?.mark ?? workGlyph(facts.kind),
 		};
 	}
 

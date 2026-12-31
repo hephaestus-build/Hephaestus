@@ -55,9 +55,12 @@ import type { ActivityPeopleState } from "./workspace-people";
 export function WorkspaceTrends({
 	people,
 	period,
+	hideRequests,
 }: {
 	people: ActivityPeopleState;
 	period: ActivityPeriod;
+	/** The page counts the requests elsewhere: the trend leaves their block out. */
+	hideRequests?: boolean;
 }) {
 	if (people.status === "error") {
 		return (
@@ -90,6 +93,7 @@ export function WorkspaceTrends({
 				key={periodLabel(period)}
 				span={people.people}
 				series={people.people.actionSeries}
+				hideRequests={hideRequests}
 			/>
 		</div>
 	);
@@ -104,10 +108,13 @@ export function ActionTrends({
 	series,
 	span,
 	personal,
+	hideRequests = false,
 }: {
 	series: ActionSeries;
 	span: DateSpan;
 	personal?: { tally: ActivityTally; previous?: PreviousPeriod };
+	/** The page counts the requests elsewhere: the trend leaves their block out. */
+	hideRequests?: boolean;
 }) {
 	const grammar = useActivityGrammar();
 	const nowMs = useNow();
@@ -115,7 +122,7 @@ export function ActionTrends({
 		span.to.getTime() - span.from.getTime() <= 31 * millisecondsInDay ? "DAY" : "WEEK",
 	);
 	const unit = interval.toLowerCase();
-	const groups = ACTIVITY_CATEGORIES.map((category) => {
+	const all = ACTIVITY_CATEGORIES.map((category) => {
 		const chart = actionChart(series, category, interval, span);
 		const plotted = chart.kinds
 			.filter(({ kind }) =>
@@ -126,12 +133,13 @@ export function ActionTrends({
 			.map(({ kind }) => kind);
 		return { category, chart, plotted, def: trendCategory(category, grammar) };
 	});
+	if (all.every(({ plotted }) => plotted.length === 0)) {
+		return <EmptyState variant="plain" title="No activity in this period" />;
+	}
+	const groups = hideRequests ? all.filter(({ category }) => category !== "pull-requests") : all;
 	// The dates stand once, under the last category that has columns.
 	const charted = groups.filter(({ plotted }) => plotted.length > 0);
 	const datedGroup = charted.at(-1);
-	if (datedGroup === undefined) {
-		return <EmptyState variant="plain" title="No activity in this period" />;
-	}
 	const label = (start: Date) => capitalise(utcBucketLabel(start, interval, span));
 	return (
 		<div className="space-y-5">

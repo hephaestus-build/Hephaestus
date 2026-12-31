@@ -15,6 +15,7 @@ export function peopleRead(workspaceSlug: string, place?: string, q?: string) {
 			query: {
 				place: place === undefined ? undefined : [place],
 				automated: false,
+				hidden: false,
 				q: q?.trim() === "" ? undefined : q?.trim(),
 				size: 40,
 			},

@@ -3003,12 +3003,14 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     /** What an admin who did not write the work can do with it. */
     private List<ItemActions.ItemAction> actionsForAnAdmin(Prepared prepared) {
         long workspace = prepared.item().workspaceId();
-        var pull = pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
-                .orElseThrow();
+        var holder = source.pin(prepared.item(), prepared.version())
+                .roles()
+                .getFirst()
+                .identity();
         var admin = users.saveAndFlush(TestUserFactory.createUser(
                 nativeId(),
                 "admin-" + UUID.randomUUID(),
-                providers.findById(pull.getProviderId()).orElseThrow()));
+                providers.findById(holder.providerId()).orElseThrow()));
         TestUserFactory.ensureAccountForUser(accounts, identities, admin);
         long account = account(admin);
         jdbc.update(

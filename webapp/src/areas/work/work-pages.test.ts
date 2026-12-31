@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { workSearchSchema } from "./activity/activity-search";
-import {
-	filterLink,
-	groupLink,
-	groupOf,
-	groupsOf,
-	personWorkLink,
-	queryOf,
-	typeLink,
-} from "./work-pages";
+import { filterLink, groupLink, groupOf, personWorkLink, queryOf, typeLink } from "./work-pages";
 
 const yours = workSearchSchema.parse({ view: "yours", range: "30d" });
 const workspace = workSearchSchema.parse({ view: "workspace", team: "core" });
@@ -24,7 +16,7 @@ describe("the keys of the table in the address of Work", () => {
 	it("read a group and one choice of each filter", () => {
 		expect(
 			workSearchSchema.parse({
-				by: "place",
+				by: "week",
 				tool: "github",
 				type: "gitlab.merge_request",
 				status: "open",
@@ -32,7 +24,7 @@ describe("the keys of the table in the address of Work", () => {
 				person: "member.7",
 			}),
 		).toMatchObject({
-			by: "place",
+			by: "week",
 			tool: ["github"],
 			type: ["gitlab.merge_request"],
 			status: ["open"],
@@ -60,7 +52,7 @@ describe("the keys of the table in the address of Work", () => {
 
 	it.each([
 		["an unknown group", { by: "team" }, "by"],
-		["a group by a name of the reads before", { by: "kind" }, "by"],
+		["a group by place, which the table had before", { by: "place" }, "by"],
 		["an empty type", { type: "" }, "type"],
 		["a place that is too long", { place: "p".repeat(129) }, "place"],
 		["a person that is no text", { person: { key: "member.7" } }, "person"],
@@ -73,20 +65,19 @@ describe("the keys of the table in the address of Work", () => {
 });
 
 describe("the group of the table", () => {
-	it("is the type for your own work and the person for the workspace's", () => {
-		expect(groupOf({ view: "yours" })).toBe("type");
-		expect(groupOf({ view: "workspace" })).toBe("person");
+	const one = { type: ["github.pull_request"] };
+
+	it("is the type, and the week for the activity of one type", () => {
 		expect(groupOf({})).toBe("type");
+		expect(groupOf(one)).toBe("week");
+		expect(groupOf({ type: ["github.pull_request", "github.issue"] })).toBe("type");
+		// The activity of a period has no status.
+		expect(groupOf({ ...one, status: ["open"] })).toBe("type");
 	});
 
-	it("is the one that the address names when the view offers it", () => {
-		expect(groupOf({ view: "workspace", by: "place" })).toBe("place");
-		expect(groupOf({ view: "yours", by: "place" })).toBe("place");
-	});
-
-	it("is never the person for your own work", () => {
-		expect(groupsOf("yours")).not.toContain("person");
-		expect(groupOf({ view: "yours", by: "person" })).toBe("type");
+	it("is the one that the address names when its filters offer it", () => {
+		expect(groupOf({ ...one, by: "type" })).toBe("type");
+		expect(groupOf({ by: "week" })).toBe("type");
 	});
 });
 
@@ -94,7 +85,7 @@ describe("the query of an address", () => {
 	it("is its filters, with the team and the days of the page", () => {
 		const search = workSearchSchema.parse({
 			view: "workspace",
-			by: "place",
+			by: "week",
 			team: "core",
 			type: "gitlab.merge_request",
 			status: ["open", "merged"],
@@ -190,11 +181,11 @@ describe("the links of the Work page", () => {
 		});
 	});
 
-	it("name a group, and leave the view's own group out of the address", () => {
-		expect(groupLink("acme", workspace, "type").search.by).toBe("type");
-		expect(groupLink("acme", { ...workspace, by: "type" }, "person").search.by).toBeUndefined();
-		expect(groupLink("acme", { ...yours, by: "place" }, "type").search.by).toBeUndefined();
-		expect(groupLink("acme", workSearchSchema.parse({}), "place").search.by).toBe("place");
+	it("name a group, and leave the first group of the filters out of the address", () => {
+		const one = { ...yours, type: ["github.pull_request"] };
+		expect(groupLink("acme", one, "type").search.by).toBe("type");
+		expect(groupLink("acme", { ...one, by: "type" }, "week").search.by).toBeUndefined();
+		expect(groupLink("acme", { ...workspace, by: "week" }, "type").search.by).toBeUndefined();
 	});
 
 	it("open the level of a person by their key in People, over the workspace's view", () => {

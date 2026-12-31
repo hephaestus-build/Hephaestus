@@ -5,6 +5,13 @@ import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { getOwnResultQueryKey, getWorkItemQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { GetWorkItemResponse } from "@/api/types.gen";
+import {
+	issueDetail,
+	mapFile,
+	mergeRequestDetail,
+	web,
+} from "@/integrations/gitlab/components/work-examples";
+import { merge } from "@/integrations/items/token-examples";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { mergedPullRequest, WORK_LOG } from "@/stories/activity-story-data";
@@ -247,17 +254,22 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 				}),
 			]),
 		),
-		http.get("*/workspaces/acme/activity/work", () =>
+		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/work/items", () =>
 			HttpResponse.json({
 				content: [
-					{
-						...WORK_LOG[0],
-						work: { ...WORK_LOG[0]?.work, reference: pull },
-						itemId: request.id,
-						hasLinkedWork: false,
-					},
-					{ ...WORK_LOG[1], itemId: bug.id, hasLinkedWork: false },
+					{ id: request.id, type: "github.pull_request", reference: pull, people: [] },
+					{ id: bug.id, type: "github.issue", reference: issue, people: [] },
 				],
+			}),
+		),
+		http.get("*/workspaces/acme/work/counts", ({ request: { url } }) =>
+			HttpResponse.json({
+				asOf: "2026-10-19T13:40:00Z",
+				total: { count: 12, query: new URL(url).searchParams.toString() },
+				groups: [],
+				incomplete: [],
+				moreGroups: false,
 			}),
 		),
 		readItems([]),
@@ -269,6 +281,8 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 	await level.findByText("Loading work…", undefined, ROUTE_RENDER_WAIT);
 	level.getByRole("heading", { level: 2, name: "Pull requests" });
 	const row = await level.findByRole("link", { name: /Save the last stop/u }, ROUTE_RENDER_WAIT);
+	// The page holds two rows of the twelve that the server counts.
+	await level.findByText("12 results");
 
 	const user = userEvent.setup();
 	await user.click(row);
@@ -293,8 +307,8 @@ it("opens the detail of a chart in the list level and keeps its period in the le
 	const { router } = renderRouteAtWithRouter(`${timeline}&detail=list:chart=measures`);
 	const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
 	// The detail starts with the period of the page, and the page keeps its own.
-	const week = await level.findByRole("radio", { name: "Week" }, ROUTE_RENDER_WAIT);
-	expect(level.getByRole("radio", { name: "3 months" }).getAttribute("aria-checked")).toBe("true");
+	const week = await level.findByRole("radio", { name: "7 days" }, ROUTE_RENDER_WAIT);
+	expect(level.getByRole("radio", { name: "90 days" }).getAttribute("aria-checked")).toBe("true");
 	const entry = router.history.location.state.__TSR_index;
 
 	const user = userEvent.setup();
@@ -306,7 +320,7 @@ it("opens the detail of a chart in the list level and keeps its period in the le
 	// The page keeps its own period: the address names none, which is the default.
 	expect(router.state.location.search.range).toBeUndefined();
 	expect(router.state.location.search.from).toBeUndefined();
-	const changed = await screen.findByRole("radio", { name: "Week" }, ROUTE_RENDER_WAIT);
+	const changed = await screen.findByRole("radio", { name: "7 days" }, ROUTE_RENDER_WAIT);
 	await waitFor(() => expect(changed.getAttribute("aria-checked")).toBe("true"));
 });
 
@@ -676,4 +690,101 @@ it("links a staff review to Reviews without requesting the author's personal res
 	});
 	await waitFor(() => expect(screen.queryByRole("link", { name: "Open review" })).toBeNull());
 	expect(screen.queryByText(/Sam Rivera/u)).toBeNull();
+});
+
+const labRequest = { id: "18", kind: merge.kind, reference: merge };
+const labIssue = { id: "42", kind: issue.kind, reference: issueDetail.work.reference };
+/** The one panel of the sections that is open. */
+const shown = () => screen.getByRole("tabpanel");
+
+function serveGitLab(item: GetWorkItemResponse["item"], gitlab: GetWorkItemResponse["gitlab"]) {
+	server.use(
+		http.get(path, () =>
+			HttpResponse.json({
+				item,
+				asOf: detail.asOf,
+				history: [],
+				relations: [],
+				gitlab,
+			} satisfies GetWorkItemResponse),
+		),
+	);
+	return `/w/acme/work/items/${item.id}`;
+}
+
+it("opens a GitLab merge request with its approval, the jobs of its pipeline and its changes", async () => {
+	renderRouteAt(serveGitLab(labRequest, mergeRequestDetail));
+	// The page of the tool replaces the shared one when its code is there.
+	const sections = within(
+		await screen.findByRole("tablist", { name: "Merge request sections" }, ROUTE_RENDER_WAIT),
+	);
+	screen.getByRole("heading", { level: 1, name: /Keep the route after a reload/u });
+	const user = userEvent.setup();
+
+	// The overview says how the pipeline and the tests stand, and who approved.
+	expect(shown().textContent).toContain("Reloading a saved route used to open a blank map.");
+	const pipeline = within(shown()).getByRole<HTMLAnchorElement>("link", {
+		name: /^Pipeline running/u,
+	});
+	expect(pipeline.href).toBe(`${web}/-/pipelines/492`);
+	expect(
+		within(within(shown()).getByRole("list", { name: "Jobs by status" })).getAllByRole("listitem"),
+	).toHaveLength(3);
+	expect(shown().textContent).toContain("21 of 25 passed");
+	expect(within(shown()).getByText("Approved by").textContent).toContain("Nia Vale");
+	expect(within(shown()).getByText("Approved by").textContent).not.toContain("Lee Park");
+	const activity = within(shown()).getByRole("region", { name: "Activity" });
+	expect(activity.textContent).toContain("The stops keep their order.");
+
+	// Its button opens the jobs by stage, with the suites of the tests.
+	await user.click(within(shown()).getByRole("button", { name: "View jobs" }));
+	expect(sections.getByRole("tab", { name: "Pipelines" }).getAttribute("aria-selected")).toBe(
+		"true",
+	);
+	const compile = within(
+		within(shown()).getByRole("list", { name: "build jobs" }),
+	).getByRole<HTMLAnchorElement>("link", { name: /^compile/u });
+	expect(compile.href).toBe(`${web}/-/jobs/817`);
+	expect(
+		within(within(shown()).getByRole("list", { name: "test jobs" })).getAllByRole("listitem"),
+	).toHaveLength(2);
+	const suite = within(shown()).getByRole("row", { name: /Route editor/u });
+	expect(
+		within(suite)
+			.getAllByRole("cell")
+			.map((cell) => cell.textContent),
+	).toStrictEqual(["Failed1", "Errors1", "Skipped0", "Passed12", "Total14"]);
+
+	// The changes hold the file with the comment on its line.
+	await user.click(sections.getByRole("tab", { name: /^Changes/u }));
+	expect(shown().textContent).toContain(mapFile);
+	expect(shown().textContent).toContain("return reload(route);");
+	expect(shown().textContent).toContain("The route might be out of date.");
+
+	const side = within(screen.getByRole("complementary", { name: "Merge request details" }));
+	side.getByRole("link", { name: /^Lee Park/u });
+	// A scoped label is two parts, with the colons for a screen reader between them.
+	expect(side.getByText("type").parentElement?.textContent).toBe("type::bug");
+});
+
+it("opens one changed file of a GitLab merge request by its address", async () => {
+	renderRouteAt(`${serveGitLab(labRequest, mergeRequestDetail)}#file:${mapFile}`);
+	await screen.findByText(mapFile, {}, ROUTE_RENDER_WAIT);
+	const main = screen.getByRole("main");
+	expect(main.textContent).toContain("return reload(route);");
+	expect(screen.queryByRole("tablist")).toBeNull();
+	expect(main.textContent).not.toContain("Reloading a saved route");
+});
+
+it("opens a GitLab issue with its description and comments, without sections", async () => {
+	renderRouteAt(serveGitLab(labIssue, issueDetail));
+	const description = await screen.findByRole("region", { name: "Description" }, ROUTE_RENDER_WAIT);
+	screen.getByRole("heading", { level: 1, name: /The map clears after a reload/u });
+	expect(screen.queryByRole("tablist")).toBeNull();
+	expect(description.textContent).toContain("When I reload a saved route, I see an empty map.");
+	expect(screen.getByRole("region", { name: "Activity" }).textContent).toContain(
+		"The map draws before the stops arrive.",
+	);
+	expect(screen.queryByText("Approved by")).toBeNull();
+	expect(screen.queryByRole("button", { name: "View jobs" })).toBeNull();
 });

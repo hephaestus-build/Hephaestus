@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -47,9 +48,7 @@ class GitLabMergeRequestReadinessReaderTest extends BaseUnitTest {
         assertThat(facts.detailedMergeStatus()).isEqualTo("MERGEABLE");
         assertThat(facts.approved()).isTrue();
         assertThat(facts.headPipeline()).isEqualTo(GitLabHeadPipeline.reported("SUCCESS", HEAD));
-        assertThat(facts.approvers())
-                .extracting(GitLabMergeRequestProcessor.SyncUserData::username)
-                .containsExactly("tutor");
+        assertThat(facts.approvers()).extracting(GitLabUserLookup::username).containsExactly("tutor");
         assertThat(facts.reviewers())
                 .singleElement()
                 .satisfies(reviewer -> assertThat(reviewer.reviewState()).isEqualTo("APPROVED"));
@@ -83,7 +82,7 @@ class GitLabMergeRequestReadinessReaderTest extends BaseUnitTest {
         node.put("approvedBy", connection(3, false, List.of(tutor, student, user(7, "tutor"))));
 
         assertThat(decode(node, List.of()).approvers())
-                .extracting(GitLabMergeRequestProcessor.SyncUserData::bot)
+                .extracting(GitLabUserLookup::bot)
                 .containsExactly(true, false, null);
     }
 

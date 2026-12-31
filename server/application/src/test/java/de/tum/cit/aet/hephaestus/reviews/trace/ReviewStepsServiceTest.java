@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
@@ -22,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepKind;
@@ -32,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO.ContentState;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
@@ -41,6 +45,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class ReviewStepsServiceTest extends BaseUnitTest {
@@ -63,6 +73,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 developer(),
                 mock(PrivateFeedbackCalls.class),
                 mock(SavedTrialInputs.class),
+                mock(WorkReadAccess.class),
                 mock(OpenWork.class));
         var hidden = new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of());
         assertThat(service.ofOwnReview(1L, 3L, id)).isEqualTo(hidden);
@@ -86,6 +97,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(CurrentDeveloperLookup.class),
                 mock(PrivateFeedbackCalls.class),
                 mock(SavedTrialInputs.class),
+                mock(WorkReadAccess.class),
                 mock(OpenWork.class));
 
         assertThat(service.ofReview(1L, id, 2L))
@@ -109,32 +121,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 .createObjectNode()
                 .put("label", "A private label")
                 .put("answer", "A private answer");
-        var kept = new ReviewStepView(
-                call,
-                UUID.randomUUID(),
-                "a".repeat(64),
-                1,
-                null,
-                ReviewStepKind.WORKFLOW,
-                List.of(),
-                null,
-                null,
-                null,
-                null,
-                ReviewStepView.State.SUCCEEDED,
-                Instant.now(),
-                Instant.now(),
-                Instant.now(),
-                0,
-                0,
-                0,
-                0,
-                null,
-                0,
-                null,
-                content,
-                false,
-                true);
+        var kept = kept(call, UUID.randomUUID(), content);
         when(steps.ofReview(1L, id)).thenReturn(List.of(kept));
         when(steps.one(1L, id, call)).thenReturn(Optional.of(kept));
         var service = new ReviewStepsService(
@@ -146,6 +133,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(CurrentDeveloperLookup.class),
                 mock(PrivateFeedbackCalls.class),
                 mock(SavedTrialInputs.class),
+                mock(WorkReadAccess.class),
                 mock(OpenWork.class));
 
         var opened = service.one(1L, id, call, 2L);
@@ -156,6 +144,63 @@ class ReviewStepsServiceTest extends BaseUnitTest {
         assertThat(opened.call().modelCalls()).isNull();
         assertThat(opened.answer()).isNull();
         assertThat(service.ofReview(1L, id, 2L).calls()).containsExactly(opened.call());
+    }
+
+    /** The work of a trial can link issues that a reader of the work cannot open. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldShowTheContentsOfATrialOnlyToAReaderWhoMayReadAllThatItQuotes(boolean quotes) {
+        var id = UUID.randomUUID();
+        var call = UUID.randomUUID();
+        var job = UUID.randomUUID();
+        var review = mock(Review.class);
+        // A refused reader never reaches these. They stay, so that a missing refusal shows the contents.
+        lenient().when(review.getId()).thenReturn(id);
+        lenient().when(review.getItemId()).thenReturn(3L);
+        when(review.getAudience()).thenReturn(ReviewAudience.OPERATIONAL);
+        when(review.getOrigin()).thenReturn(ReviewOrigin.TRIAL);
+        var reviews = mock(ReviewSummaryQueryService.class);
+        when(reviews.requireForTrialReader(1L, id, 2L)).thenReturn(review);
+        var steps = mock(ReviewStepQuery.class);
+        var kept = kept(call, job, new JsonMapper().createObjectNode().put("answer", "Words of a linked issue"));
+        when(steps.ofReview(1L, id)).thenReturn(List.of(kept));
+        when(steps.one(1L, id, call)).thenReturn(Optional.of(kept));
+        var sources = mock(ResultSourceAuthorization.class);
+        lenient()
+                .when(sources.permitsJobs(1L, id, 3L, Set.of(job), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+                .thenReturn(Set.of(job));
+        var access = mock(WorkReadAccess.class);
+        when(access.permitsTrialQuotes(review, 2L)).thenReturn(quotes);
+        var work = mock(OpenWork.class);
+        lenient().when(work.opens(eq(1L), any(), eq(3L))).thenReturn(true);
+        var service = new ReviewStepsService(
+                reviews,
+                steps,
+                mock(ReviewItemRepository.class),
+                sources,
+                mock(OwnItemTraceQueryService.class),
+                mock(CurrentDeveloperLookup.class),
+                mock(PrivateFeedbackCalls.class),
+                mock(SavedTrialInputs.class),
+                access,
+                work);
+        var token = Jwt.withTokenValue("test")
+                .header("alg", "ES256")
+                .subject("2")
+                .jti(UUID.randomUUID().toString())
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(token));
+        try {
+            var state = quotes ? ContentState.KEPT : ContentState.HIDDEN;
+            var opened = service.one(1L, id, call, 2L);
+            assertThat(opened.call().contentState()).isEqualTo(state);
+            assertThat(opened.answer() != null).isEqualTo(quotes);
+            assertThat(service.ofReview(1L, id, 2L).calls())
+                    .singleElement()
+                    .satisfies(row -> assertThat(row.contentState()).isEqualTo(state));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
@@ -252,6 +297,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 developer(),
                 privateCalls,
                 mock(SavedTrialInputs.class),
+                mock(WorkReadAccess.class),
                 mock(OpenWork.class));
 
         assertThat(service.ofOwnReview(1L, 3L, reviewId).calls())
@@ -261,6 +307,35 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                     assertThat(shown.label()).isNull();
                 });
         assertThatThrownBy(() -> service.oneOwn(1L, 3L, reviewId, callId)).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    private static ReviewStepView kept(UUID call, UUID job, JsonNode content) {
+        return new ReviewStepView(
+                call,
+                job,
+                "a".repeat(64),
+                1,
+                null,
+                ReviewStepKind.WORKFLOW,
+                List.of(),
+                null,
+                null,
+                null,
+                null,
+                ReviewStepView.State.SUCCEEDED,
+                Instant.now(),
+                Instant.now(),
+                Instant.now(),
+                0,
+                0,
+                0,
+                0,
+                null,
+                0,
+                null,
+                content,
+                false,
+                true);
     }
 
     private static ReviewStepView step() {
@@ -308,6 +383,7 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 developer(),
                 mock(PrivateFeedbackCalls.class),
                 mock(SavedTrialInputs.class),
+                mock(WorkReadAccess.class),
                 mock(OpenWork.class));
     }
 
