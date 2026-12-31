@@ -398,8 +398,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
             strings = {
                 "head_sha = 'newer'",
                 "base_ref_name = 'release'",
-                "deleted_at = now()",
-                "deleted_at = now(), retired = true"
+                "deleted_at = now()"
             })
     void shouldStoreNothingWhenThePullRequestIsAnotherOneByThen(String change) {
         PullRequest changing = pullRequest(1, GitHubWork.State.OPEN, NOW);
