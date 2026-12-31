@@ -173,7 +173,6 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                         eq("U1"),
                         eq(new SlackConversationService.EditedMessage("new words", "100.2", "100.9")),
                         any());
-        verify(conversationService).handleEdit(eq("T1"), eq("D1"), eq("U1"), eq("100.2"), eq("new words"), any());
     }
 
     @Test
@@ -184,7 +183,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                         "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"channel_type\":\"im\",\"channel\":\"D1\",\"message\":{\"user\":\"U1\",\"text\":\"same\",\"ts\":\"100.2\",\"reply_count\":1}}}"));
 
-        verify(conversationService, never()).handleEdit(any(), any(), any(), any(), any(), any());
+        verify(conversationService, never()).replyAfterEdit(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -195,7 +194,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                         "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"channel_type\":\"im\",\"channel\":\"D1\",\"message\":{\"bot_id\":\"B1\",\"text\":\"streamed\",\"ts\":\"100.3\",\"edited\":{\"user\":\"B1\",\"ts\":\"100.9\"}}}}"));
 
-        verify(conversationService, never()).handleEdit(any(), any(), any(), any(), any(), any());
+        verify(conversationService, never()).replyAfterEdit(any(), any(), any(), any(), any());
     }
 
     @Test

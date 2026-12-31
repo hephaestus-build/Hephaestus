@@ -101,13 +101,6 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
                                 message.path("ts").asString(""),
                                 message.path("edited").path("ts").asString("")),
                         attempt);
-                conversationService.handleEdit(
-                        teamId,
-                        channelId,
-                        message.path("user").asString(""),
-                        message.path("ts").asString(""),
-                        message.path("text").asString(""),
-                        attempt);
             }
             case "message_deleted" -> {
                 JsonNode previous = event.path("previous_message");

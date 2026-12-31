@@ -22,16 +22,11 @@ import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
-import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Instant;
 import java.util.List;
@@ -56,21 +51,13 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     private static final String CHANNEL = "C1";
     private static final String SOURCE_TS = "100.1";
     private static final String FOUND_TS = "101.000300";
-    private static final String REPLY_KEY = DeliveryKeys.key(Kind.SLACK, WORKSPACE, TEAM, DM, "slack:T1:D1:100.1");
     private static final String NOTICE_KEY = DeliveryKeys.key(Kind.NOTIFY, WORKSPACE, "slack:T1:D1:100.1", DM);
-    private static final UUID QUESTION = UUID.randomUUID();
     private static final String CONSENT_KEY = DeliveryKeys.key(Kind.CHANNEL, WORKSPACE, TEAM, CHANNEL, "consent:5");
 
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     @Mock
     private SlackMessageService client;
-
-    @Mock
-    private ConversationSlackReplies replies;
-
-    @Mock
-    private ConversationSlackMessages messages;
 
     private SlackMessageAdapter posts;
     private SlackMessageAdapter notices;
@@ -83,10 +70,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
         var content = new SlackMessageContent(
                 mock(SlackNoticeContent.class),
                 slack,
-                replies,
-                messages,
-                mock(ConversationTurnCompletion.class),
-                mock(LinkHosts.class),
+                mock(SlackReplyRemovals.class),
                 mapper,
                 mock(Workspaces.class),
                 EgressGuards.of(() -> true, () -> false),
@@ -102,75 +86,17 @@ class SlackRestoreCheckTest extends BaseUnitTest {
         verify(client, never()).postAdmitted(anyLong(), any(), any());
     }
 
+    /** A check that never ends would hold every action after a restore. */
     @Test
-    void shouldFindAReplyWhenHistoryHoldsItsDeliveryKey() {
-        history(DM, null).thenAnswer(invocation -> {
-            Predicate<Message> match = invocation.getArgument(2);
-            assertThat(match.test(replyMarker(REPLY_KEY))).isTrue();
-            assertThat(match.test(replyMarker(DeliveryKeys.key(Kind.SLACK, WORKSPACE, "another reply"))))
-                    .isFalse();
-            return new SlackMessageService.Matches(List.of(FOUND_TS), true);
-        });
+    void shouldEndTheCheckOfAnAnswerOfAnEarlierRelease() {
+        var post = check(
+                SlackMessageAdapter.POST,
+                SlackReplyRemovals.replyKey(UUID.randomUUID()),
+                DeliveryKeys.key(Kind.SLACK, WORKSPACE, "an answer"),
+                Map.of(),
+                null);
 
-        assertThat(posts.check(
-                        reply(new ConversationSlackReplies.ReplyRoute(TEAM, DM, null, SOURCE_TS, SlackKind.ANSWER))))
-                .isEqualTo(foundReply(DM));
-    }
-
-    @Test
-    void shouldReadTheRecordedThreadWhenTheReplyHasAPinnedRoute() {
-        String thread = "95.1";
-        history(CHANNEL, thread).thenReturn(new SlackMessageService.Matches(List.of(FOUND_TS), false));
-
-        assertThat(posts.check(reply(
-                        new ConversationSlackReplies.ReplyRoute(TEAM, CHANNEL, thread, SOURCE_TS, SlackKind.ANSWER))))
-                .isEqualTo(foundReply(CHANNEL));
-        verifyNoInteractions(messages);
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {-1, 0, 1})
-    void shouldAllowAnAbsentReplyOnlyForAQuestionFromTheHoldOrLater(int offset) {
-        history(DM, null).thenReturn(new SlackMessageService.Matches(List.of(), false));
-
-        assertThat(posts.check(held(reply(), 100, offset))).isEqualTo(missing(offset));
-    }
-
-    @Test
-    void shouldStopAnAbsentReplyWhenItsSourceTimeIsUnknown() {
-        when(client.readOwnMessages(any(), eq(ConnectionPurpose.RESTORE_READBACK), any()))
-                .thenReturn(new SlackMessageService.Matches(List.of(), false));
-
-        assertThat(posts.check(
-                        reply(new ConversationSlackReplies.ReplyRoute(TEAM, DM, null, "invalid", SlackKind.ANSWER))))
-                .isEqualTo(new CheckResult.Unprovable("SLACK_MESSAGE_NOT_FOUND"));
-    }
-
-    @Test
-    void shouldKeepAReplyPendingWhenHistoryHasMorePages() {
-        history(DM, null).thenReturn(new SlackMessageService.Matches(List.of(), true));
-
-        assertThat(posts.check(reply())).isEqualTo(new CheckResult.Unknown());
-    }
-
-    @Test
-    void shouldKeepAReplyPendingWhenSlackCannotBeRead() {
-        history(DM, null).thenThrow(new SlackSendException(WORKSPACE, DM, "ratelimited"));
-
-        assertThat(posts.check(reply())).isEqualTo(new CheckResult.Unknown());
-    }
-
-    @Test
-    void shouldKeepAReplyPendingWhenItsSlackConnectionIsUnavailable() {
-        history(DM, null).thenThrow(new SlackSendException(WORKSPACE, DM, "no_active_slack_connection"));
-
-        assertThat(posts.check(reply())).isEqualTo(new CheckResult.Unknown());
-    }
-
-    @Test
-    void shouldKeepAReplyPendingWhenItHasNoRecordedRoute() {
-        assertThat(posts.check(reply(null))).isEqualTo(new CheckResult.Unknown());
-
+        assertThat(posts.check(post)).isEqualTo(new CheckResult.Unprovable("WITHDRAWN"));
         verifyNoInteractions(client);
     }
 
@@ -288,23 +214,6 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     private CheckResult.Found found(String channel) {
         return new CheckResult.Found(
                 mapper.writeValueAsString(new SlackMessageContent.Receipt(channel, FOUND_TS, null)));
-    }
-
-    private CheckResult.WithFollowUp foundReply(String channel) {
-        return new CheckResult.WithFollowUp(
-                found(channel), new SlackMessageContent.FoundReply(QUESTION, TEAM, channel));
-    }
-
-    private ActionCheck reply() {
-        return reply(new ConversationSlackReplies.ReplyRoute(TEAM, DM, null, SOURCE_TS, SlackKind.ANSWER));
-    }
-
-    private ActionCheck reply(ConversationSlackReplies.@Nullable ReplyRoute route) {
-        var payload = new ConversationSlackReplies.Payload(QUESTION, UUID.randomUUID(), route, null, null);
-        var check =
-                check(SlackMessageAdapter.POST, ConversationSlackReplies.replyKey(QUESTION), REPLY_KEY, payload, null);
-        when(replies.payload(check.payload())).thenReturn(payload);
-        return check;
     }
 
     private ActionCheck notice(@Nullable String thread) {

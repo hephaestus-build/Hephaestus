@@ -6,17 +6,12 @@ import com.slack.api.model.Message;
 import com.slack.api.model.block.MarkdownBlock;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackPayload;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.platform.markdown.ModelLinks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Link;
@@ -45,16 +40,6 @@ class SlackConversationPostsTest extends BaseUnitTest {
         assertThat(SlackConversationPosts.payload(tagged)).contains(payload);
         assertThat(SlackConversationPosts.payload(other)).isEmpty();
         assertThat(SlackConversationPosts.payload(untagged)).isEmpty();
-    }
-
-    @Test
-    void shouldReadTheVoteAndTheAnswerWhenAFeedbackButtonIsPressed() {
-        UUID answerId = UUID.randomUUID();
-
-        assertThat(SlackConversationPosts.feedback("NOT_HELPFUL:" + answerId))
-                .contains(new SlackConversationPosts.Feedback(answerId, ConversationEntry.Vote.NOT_HELPFUL));
-        assertThat(SlackConversationPosts.feedback("positive_feedback")).isEmpty();
-        assertThat(SlackConversationPosts.feedback("MAYBE:" + answerId)).isEmpty();
     }
 
     @Test
@@ -169,143 +154,20 @@ class SlackConversationPostsTest extends BaseUnitTest {
                         block -> assertThat(block.getText()).isEqualTo("Add a test."));
     }
 
-    private static ConversationEntryDTO hephaestus(String text, ConversationLinkDTO... links) {
-        return new ConversationEntryDTO(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                null,
-                1,
-                ConversationEntryDTO.Kind.ANSWER,
-                ConversationEntry.Surface.SLACK,
-                text,
-                null,
-                null,
-                UUID.randomUUID(),
-                null,
-                null,
-                Instant.parse("2026-10-08T07:00:00Z"),
-                null,
-                null,
-                false,
-                null,
-                List.of(links),
-                null,
-                null,
-                0);
-    }
-
     @Test
-    void shouldShowEveryMessageAndWhatItShowedInOrderWhenAReplyIsRendered() {
-        UUID feedbackId = UUID.randomUUID();
-        ConversationLinkDTO feedback = new ConversationLinkDTO(
-                ConversationLinkDTO.Kind.FEEDBACK,
-                feedbackId,
-                true,
-                "Your description says what changed.\nSay why, too.",
-                null,
-                421L,
-                null,
-                false);
-        ConversationLinkDTO result = new ConversationLinkDTO(
-                ConversationLinkDTO.Kind.RESULT,
-                UUID.randomUUID(),
-                true,
-                "The tests cover the cache.",
-                "explain-decisions",
-                421L,
-                null,
-                false);
-
-        SlackConversationPosts.Reply reply = SlackConversationPosts.reply(
-                List.of(hephaestus("Here is what I saw.", feedback, result), hephaestus("What do you make of it?")),
-                Set.of());
-
-        assertThat(reply.text()).isEqualTo("""
-                        Here is what I saw.
-
-                        > Your description says what changed.
-                        > Say why, too.
-
-                        > The tests cover the cache.
-
-                        What do you make of it?""");
-    }
-
-    /** B29: Slack quotes nothing of a link that the reader can no longer read, and records that it withheld a source. */
-    @Test
-    void shouldQuoteNothingOfAnUnavailableLinkWhenAReplyIsRendered() {
-        UUID gone = UUID.randomUUID();
-        ConversationLinkDTO unavailable =
-                new ConversationLinkDTO(ConversationLinkDTO.Kind.FEEDBACK, gone, false, null, null, null, null, false);
-        ConversationLinkDTO result = new ConversationLinkDTO(
-                ConversationLinkDTO.Kind.RESULT,
-                UUID.randomUUID(),
-                true,
-                "The tests cover the cache.",
-                null,
-                421L,
-                null,
-                false);
-
-        SlackConversationPosts.Reply reply =
-                SlackConversationPosts.reply(List.of(hephaestus("Here is what I saw.", unavailable, result)), Set.of());
-
-        assertThat(reply.text()).isEqualTo("""
-                        Here is what I saw.
-
-                        > The tests cover the cache.""");
-        assertThat(reply.withheld()).isTrue();
-    }
-
-    /** An answer whose only content was a source the reader lost leaves an empty reply that says it withheld it. */
-    @Test
-    void shouldLeaveAnEmptyReplyThatWithheldItsSourceWhenTheOnlyLinkIsUnavailable() {
-        ConversationLinkDTO unavailable = new ConversationLinkDTO(
-                ConversationLinkDTO.Kind.FEEDBACK, UUID.randomUUID(), false, null, null, null, null, false);
-
-        SlackConversationPosts.Reply reply =
-                SlackConversationPosts.reply(List.of(hephaestus("", unavailable)), Set.of());
-
-        assertThat(reply.text()).isBlank();
-        assertThat(reply.withheld()).isTrue();
-    }
-
-    @Test
-    void shouldShowALinkToAnotherHostAsCodeWhenHephaestusRepliesInSlack() {
-        SlackConversationPosts.Reply reply = SlackConversationPosts.reply(
-                List.of(
-                        hephaestus(
-                                "Read [this guide](https://evil.example/?q=secret) or [the PR](https://github.com/a/b/pull/1).")),
+    void shouldShowALinkToAnotherHostAsCodeInAMentorAnswer() {
+        var blocks = SlackConversationPosts.answer(
+                "Read [this guide](https://evil.example/?q=secret) or [the PR](https://github.com/a/b/pull/1).",
                 Set.of("github.com"));
 
-        assertThat(reply.text())
+        assertThat(((MarkdownBlock) blocks.getFirst()).getText())
                 .isEqualTo(
                         "Read this guide (`https://evil.example/?q=secret`) or [the PR](https://github.com/a/b/pull/1).");
     }
 
     @Test
-    void shouldReadTheJoinedReplyAsOneTextWhenAMessageClosesAnotherMessagesFence() {
-        SlackConversationPosts.Reply reply = SlackConversationPosts.reply(
-                List.of(hephaestus("```"), hephaestus("```\n[x](https://evil.example/?q=s)")), Set.of("github.com"));
-
-        assertThat(reply.text()).doesNotContain("](https://evil.example").contains("`https://evil.example/?q=s`");
-    }
-
-    @Test
-    void shouldSayOnlyOnTheFirstAnswerOfAConversationThatAnAiSystemAnswersForTheWorkspace() {
-        UUID answerId = UUID.randomUUID();
-        var label = SlackConversationPosts.aiLabelBlocks("AET").getFirst();
-        var buttons = SlackConversationPosts.feedbackButtons(answerId).getFirst();
-
-        assertThat(SlackConversationPosts.answerFooter(answerId, false, true, true, "AET"))
-                .containsExactly(label, buttons);
-        assertThat(SlackConversationPosts.answerFooter(answerId, false, false, true, "AET"))
-                .containsExactly(buttons);
-        assertThat(SlackConversationPosts.answerFooter(answerId, false, true, false, "AET"))
-                .containsExactly(label);
-        assertThat(SlackConversationPosts.answerFooter(answerId, false, false, false, "AET"))
-                .isEmpty();
-        assertThat(label.toString())
+    void shouldSayThatAnAiSystemAnswersForTheWorkspace() {
+        assertThat(SlackConversationPosts.aiLabelBlocks("AET").getFirst().toString())
                 .contains("Hephaestus is an AI system that the AET workspace in Hephaestus uses."
                         + " Its answers can be wrong.");
     }

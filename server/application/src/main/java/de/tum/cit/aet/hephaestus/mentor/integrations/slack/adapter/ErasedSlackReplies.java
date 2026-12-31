@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.LaneAction;
 import de.tum.cit.aet.hephaestus.actions.action.Wanted;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackReplyRemovals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 class ErasedSlackReplies implements ErasureReplyRemovals {
     private final AgentActions actions;
     private final ActionRevisions revisions;
-    private final ConversationSlackReplies posts;
+    private final SlackReplyRemovals posts;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -43,7 +43,7 @@ class ErasedSlackReplies implements ErasureReplyRemovals {
         var byKey = new LinkedHashMap<String, List<Reply>>();
         for (var reply : replies)
             byKey.computeIfAbsent(
-                            ConversationSlackReplies.replyKey(SlackReplyDeletion.questionOf(reply.locator())),
+                            SlackReplyRemovals.replyKey(SlackReplyDeletion.questionOf(reply.locator())),
                             _ -> new ArrayList<>())
                     .add(reply);
         if (byKey.isEmpty()) return Map.of();

@@ -31,8 +31,6 @@ import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackEventFixture;
@@ -44,7 +42,6 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRe
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelEvents;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackPersonErasureService;
@@ -155,12 +152,6 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityRepository identities;
-
-    @Autowired
-    private ConversationService conversations;
-
-    @Autowired
-    private ConversationRepository conversationRepository;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -275,8 +266,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 journal,
                 mock(PersonDataCopyFence.class),
                 event -> {},
-                mock(SlackInteractiveReplyAdapter.class),
-                mock(SlackConversationService.class));
+                mock(SlackInteractiveReplyAdapter.class));
     }
 
     /**
@@ -331,7 +321,6 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         UUID otherObs = otherConv.resultId();
         UUID otherFb = otherConv.feedbackId();
         UUID prObs = seedResult(ScmItemEvents.PULL_REQUEST, 7777L, meMemberId);
-        UUID myDmId = seedOwnConversationDm();
 
         handleBlockActions(optOut(OPTING_OUT_SLACK_USER));
 
@@ -351,8 +340,6 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(feedbackRepository.findById(otherFb)).isPresent();
 
         assertThat(practiceResultRepository.findById(prObs)).isPresent();
-
-        assertThat(conversationRepository.findById(myDmId)).isPresent();
     }
 
     /**
@@ -695,13 +682,6 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     private void handleBlockActions(ObjectNode action) {
         transactions.executeWithoutResult(
                 status -> handler.receive(SlackEventFixture.click(workspaceId, action, Instant.now())));
-    }
-
-    private UUID seedOwnConversationDm() {
-        var main = conversations.findOrCreateMain(workspaceId, meMemberId);
-        return conversations
-                .bindSlackIdentity(workspaceId, main.getId(), TEAM, OPTING_OUT_SLACK_USER, "D-MY-DM")
-                .getId();
     }
 
     private ObjectNode optOut(String slackUserId) {

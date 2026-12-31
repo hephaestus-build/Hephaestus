@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
@@ -199,7 +198,6 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                         modules,
                         messages,
                         mock(SlackChannelMembers.class),
-                        mock(ConversationEntryService.class),
                         contextFence,
                         mock(ToolDisconnects.class),
                         event -> {},

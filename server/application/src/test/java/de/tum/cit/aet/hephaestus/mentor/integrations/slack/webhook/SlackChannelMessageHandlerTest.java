@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelMembers;
@@ -115,7 +114,6 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                         List.of(erasure),
                         messageRepository,
                         mock(SlackChannelMembers.class),
-                        mock(ConversationEntryService.class),
                         mock(ConversationContextFence.class),
                         mock(ToolDisconnects.class),
                         event -> {},
@@ -147,7 +145,6 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                         List.of(erasure),
                         messageRepository,
                         mock(SlackChannelMembers.class),
-                        mock(ConversationEntryService.class),
                         mock(ConversationContextFence.class),
                         mock(ToolDisconnects.class),
                         event -> {},

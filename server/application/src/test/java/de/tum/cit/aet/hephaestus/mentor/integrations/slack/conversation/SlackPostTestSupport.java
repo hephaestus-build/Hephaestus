@@ -8,12 +8,8 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
-import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Map;
@@ -31,10 +27,7 @@ public final class SlackPostTestSupport {
         return new SlackMessageContent(
                         mock(SlackNoticeContent.class),
                         client,
-                        context.getBean(ConversationSlackReplies.class),
-                        context.getBean(ConversationSlackMessages.class),
-                        context.getBean(ConversationTurnCompletion.class),
-                        context.getBean(LinkHosts.class),
+                        context.getBean(SlackReplyRemovals.class),
                         context.getBean(ObjectMapper.class),
                         context.getBean(Workspaces.class),
                         EgressGuards.open(),

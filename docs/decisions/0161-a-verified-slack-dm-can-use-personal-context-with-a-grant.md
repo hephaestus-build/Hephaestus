@@ -59,7 +59,6 @@ The 1.0 release walk-through checks the route fixed at intake and the reader set
 
 - `SlackTurnDocumentsIntegrationTest` checks the whole model input, the exact files, fresh sandbox, refused loads, links and feedback claims, and revocation. It also checks that app turns keep full access.
 - `WorkspaceContextBuilderTest#shouldDenyUnlistedSourcesWithOrWithoutAGrant` checks both the archive and detail reads.
-- `SlackTurnGrantAdapterTest` checks a different account, a missing active link and a connection to another team. `SlackSeamDefaultsConfigurationTest` checks the default when Slack is disabled.
 - `TurnContextLoadsTest#shouldNotAskLoadersForARestrictedIndex` checks that loaders supply no index entries.
 - `turn.spec.ts` checks that the model can read the catalog and list the folder with `bash` without `load_context`. `kubernetes-chart-render-sandboxes.test.ts` checks the exact mounts of the conversation template.
 

@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
@@ -221,7 +220,6 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         modules,
                         messages,
                         mock(SlackChannelMembers.class),
-                        mock(ConversationEntryService.class),
                         contextFence,
                         mock(ToolDisconnects.class),
                         event -> {},
