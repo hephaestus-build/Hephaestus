@@ -47,6 +47,7 @@ class FeedbackPlansTest extends BaseUnitTest {
 
     private final ItemPlans plans = mock(ItemPlans.class);
     private final ItemSends sends = mock(ItemSends.class);
+    private final AuthorRemovals removals = mock(AuthorRemovals.class);
     private final FeedbackDecisions decisions = mock(FeedbackDecisions.class);
     private final Evidence evidence = mock(Evidence.class);
     private final GitProviderRegistry actors = mock(GitProviderRegistry.class);
@@ -54,7 +55,7 @@ class FeedbackPlansTest extends BaseUnitTest {
     private final WorkspaceAccessService access = mock(WorkspaceAccessService.class);
     private final WorkspaceAdminAssurance assurance = mock(WorkspaceAdminAssurance.class);
     private final FeedbackPlans page = new FeedbackPlans(
-            plans, sends, decisions, evidence, actors, identities, mock(People.class), access, assurance);
+            plans, sends, removals, decisions, evidence, actors, identities, mock(People.class), access, assurance);
 
     private final EntryKey onWork = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
 
@@ -78,7 +79,9 @@ class FeedbackPlansTest extends BaseUnitTest {
                         List.of()));
         lenient().when(sends.settled(WS, ITEM)).thenReturn(Map.of());
         lenient().when(sends.find(anyLong(), any())).thenReturn(Optional.empty());
-        lenient().when(sends.find(WS, "w1")).thenReturn(Optional.of(new Saved(ITEM, intent())));
+        lenient()
+                .when(sends.find(WS, "w1"))
+                .thenReturn(Optional.of(new Saved(ITEM, Intent.Kind.TELL, List.of(onWork))));
     }
 
     @Test
@@ -109,8 +112,26 @@ class FeedbackPlansTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldLetOnlyTheAuthorHaveACommentRemoved() {
+        lenient().when(access.isAdminWithoutElevation()).thenReturn(true);
+        when(removals.shown(WS, ITEM))
+                .thenReturn(Map.of(onWork, new AuthorRemovals.Shown("w1", FeedbackPlanDTO.Removal.AVAILABLE)));
+
+        assertThatThrownBy(() -> page.remove(WS, ITEM, "w1", OTHER)).isInstanceOf(AccessForbiddenException.class);
+        verify(removals, never()).ask(anyLong(), anyLong(), any());
+        assertThat(page.read(WS, ITEM, OTHER).entries())
+                .extracting(FeedbackPlanDTO.Entry::commentKey, FeedbackPlanDTO.Entry::removal)
+                .containsExactly(tuple(null, null));
+
+        assertThat(page.remove(WS, ITEM, "w1", AUTHOR).entries())
+                .extracting(FeedbackPlanDTO.Entry::commentKey, FeedbackPlanDTO.Entry::removal)
+                .containsExactly(tuple("w1", FeedbackPlanDTO.Removal.AVAILABLE));
+        verify(removals).ask(WS, ITEM, "w1");
+    }
+
+    @Test
     void shouldKnowNoCommentOfOtherWork() {
-        when(sends.find(WS, "w2")).thenReturn(Optional.of(new Saved(ITEM + 1, intent())));
+        when(sends.find(WS, "w2")).thenReturn(Optional.of(new Saved(ITEM + 1, Intent.Kind.TELL, List.of(onWork))));
 
         assertThatThrownBy(() -> page.settle(WS, ITEM, "w2", AUTHOR, true)).isInstanceOf(EntityNotFoundException.class);
         assertThatThrownBy(() -> page.settle(WS, ITEM, "none", AUTHOR, true))
@@ -119,19 +140,5 @@ class FeedbackPlansTest extends BaseUnitTest {
 
     private static Entry entry(EntryKey key) {
         return new Entry(key, Entry.State.SAYING, "w1", null, false, false, true, false, null, null);
-    }
-
-    private Intent intent() {
-        return new Intent(
-                "w1",
-                "work:" + ITEM,
-                Intent.Kind.TELL,
-                List.of(onWork),
-                List.of(),
-                List.of(),
-                5,
-                Intent.State.UNCERTAIN,
-                null,
-                null);
     }
 }

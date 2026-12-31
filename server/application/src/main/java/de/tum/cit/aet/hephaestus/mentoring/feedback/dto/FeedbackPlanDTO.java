@@ -53,7 +53,34 @@ public record FeedbackPlanDTO(
             String decidedBy,
 
             @Nullable @Schema(description = "When they said it")
-            Instant decidedAt) {}
+            Instant decidedAt,
+
+            @Nullable
+            @Schema(
+                    description =
+                            "The key of the comment that says it. Only the author of the work gets it, to ask for the"
+                                    + " removal of the comment")
+            String commentKey,
+
+            @Nullable
+            @Schema(
+                    description =
+                            "What the author of the work can do about the comment, or what became of their request."
+                                    + " Absent when there is no comment that Hephaestus can remove")
+            Removal removal) {}
+
+    @Schema(name = "FeedbackPlanRemoval")
+    public enum Removal {
+        /** The author can ask for it. */
+        AVAILABLE,
+        /** Asked for, and not done yet. */
+        ASKED,
+        /** Asked for, and it waits because Hephaestus sends nothing now. */
+        HELD,
+        /** The comment is still there. The author can ask again. */
+        FAILED,
+        REMOVED
+    }
 
     @Schema(name = "FeedbackPlanEntryState")
     public enum State {

@@ -55,8 +55,8 @@ public class ItemSends {
 
     public record Note(String text, Where anchor) {}
 
-    /** A saved send with its item. */
-    public record Saved(long itemId, Intent intent) {}
+    /** What {@link #find} reads of a saved send without a lock. */
+    public record Saved(long itemId, Intent.Kind kind, List<EntryKey> covers) {}
 
     /** @param by the person who looked; null when their account is gone */
     public record Settled(@Nullable Long by, Instant at) {}
@@ -182,7 +182,16 @@ public class ItemSends {
     @Transactional
     public Optional<Answer<Intent>> repeated(long workspaceId, long itemId, String key) {
         locks.bind(workspaceId);
-        return intentRows.find(workspaceId, itemId, key).map(known -> again(locks.lock(workspaceId, itemId), known));
+        if (intentRows
+                .values(workspaceId, key)
+                .filter(row -> row.getItemId() == itemId)
+                .isEmpty()) return Optional.empty();
+        PlanLock.Step step = locks.lock(workspaceId, itemId);
+        // An erasure deleted the send before the lock. This call starts no new one: the sender reads the plan again.
+        return Optional.of(intentRows
+                .find(workspaceId, itemId, key)
+                .map(known -> again(step, known))
+                .orElseGet(() -> step.refuse(Reason.STALE)));
     }
 
     /** Whether a text of the item waits for its end, or nobody knows yet whether it was sent. */
@@ -193,11 +202,33 @@ public class ItemSends {
                 .anyMatch(intent -> intent.open() || intent.getState() == Intent.State.UNCERTAIN);
     }
 
-    /** The saved send of a key, which is unique in the workspace. */
+    /** Whether nobody knows yet of some text in the workspace whether it is on the work. */
+    @Transactional(readOnly = true)
+    public boolean anyUncertain(long workspaceId) {
+        locks.bind(workspaceId);
+        return intentRows.existsIn(workspaceId, Intent.State.UNCERTAIN);
+    }
+
+    /**
+     * The saved send of a key, which is unique in the workspace. It takes no lock, so another step can change the send
+     * right after. Use it to learn the item, and {@link #hold} to decide.
+     */
     @Transactional(readOnly = true)
     public Optional<Saved> find(long workspaceId, String key) {
         locks.bind(workspaceId);
-        return intentRows.findByKey(workspaceId, key).map(intent -> new Saved(intent.itemId(), intent.intent()));
+        return intentRows
+                .values(workspaceId, key)
+                .map(row -> new Saved(
+                        row.getItemId(),
+                        row.getKind(),
+                        List.of(row.getCovers()).stream().map(EntryKey::parse).toList()));
+    }
+
+    /** The send as no other step changes it until the caller's transaction ends. Empty when an erasure deleted it. */
+    @Transactional
+    public Optional<Intent> hold(long workspaceId, long itemId, String key) {
+        locks.lock(workspaceId, itemId);
+        return intentRows.find(workspaceId, itemId, key).map(SendIntent::intent);
     }
 
     /** The answer to a sender whose text may not be sent now, with the news that it has not read. */
@@ -233,7 +264,7 @@ public class ItemSends {
         if (!intent.open()) {
             return new Go(Start.ENDED, intent.intent());
         }
-        if (step.unseen(intent).stream().anyMatch(one -> one.stops() == Stops.ALWAYS)) {
+        if (!intent.wish() && step.unseen(intent).stream().anyMatch(one -> one.stops() == Stops.ALWAYS)) {
             boolean tried = intent.getState() == Intent.State.ATTEMPTING;
             return new Go(tried ? Start.STOPPED_AFTER_A_TRY : Start.STOPPED_BEFORE_A_TRY, intent.intent());
         }
@@ -253,7 +284,12 @@ public class ItemSends {
         }
         List<String> touches = touches(intent);
         end(step, intent, reason);
-        return step.arrive("ended:" + key, "not sent: " + reason, touches, Stops.ONCE, null);
+        return step.arrive(
+                "ended:" + key,
+                (intent.wish() ? "the comment that the author wants removed is still there: " : "not sent: ") + reason,
+                touches,
+                Stops.ONCE,
+                null);
     }
 
     /** The door of the tool refused a send that was just saved. The caller gets the reason as its answer. */
@@ -292,7 +328,13 @@ public class ItemSends {
         step.release(intent);
         intent.failed(reason);
         giveReason(step, intent, reason);
-        return step.arrive("failed:" + key, "the tool refused the text: " + reason, touches(intent), Stops.ONCE, null);
+        return step.arrive(
+                "failed:" + key,
+                (intent.wish() ? "the tool refused the removal that the author wants: " : "the tool refused the text: ")
+                        + reason,
+                touches(intent),
+                Stops.ONCE,
+                null);
     }
 
     /**
@@ -314,12 +356,20 @@ public class ItemSends {
                 entry.unsure();
             }
         }
-        return step.arrive("uncertain:" + key, "not proven that the text was sent", touches(intent), Stops.ONCE, null);
+        return step.arrive(
+                "uncertain:" + key,
+                intent.wish()
+                        ? "not proven that the comment that the author wants removed is gone"
+                        : "not proven that the text was sent",
+                touches(intent),
+                Stops.ONCE,
+                null);
     }
 
     /**
-     * A person looked at the work and says whether an unproven send is there. The caller checks who may say it. The
-     * first answer stays, because the session goes on with it.
+     * A person looked at the work and says whether the comment of an unproven send is there. The caller checks who may
+     * say it. The first answer stays, because the session goes on with it. A removal that the author wanted is done when
+     * the comment is not there.
      */
     @Transactional
     public long settle(long workspaceId, long itemId, String key, long person, boolean sent) {
@@ -329,12 +379,18 @@ public class ItemSends {
             return step.n();
         }
         intent.settled(person, clock.instant());
-        if (sent) {
+        if (sent != intent.wish()) {
             return confirm(step, key, "seen by a person", List.of());
         }
         step.release(intent);
         return step.arrive(
-                "settled:" + key, "a person saw that the text was not sent", touches(intent), Stops.ONCE, null);
+                "settled:" + key,
+                intent.wish()
+                        ? "a person saw that the comment that the author wants removed is still there"
+                        : "a person saw that the text was not sent",
+                touches(intent),
+                Stops.ONCE,
+                null);
     }
 
     /**
@@ -356,6 +412,20 @@ public class ItemSends {
                 intent.getState() == Intent.State.NOT_ATTEMPTED || intent.getState() == Intent.State.FAILED;
         intent.confirmed(nativeId);
         List<String> touches = touches(intent);
+        if (intent.wish()) {
+            for (EntryKey covered : intent.covered()) {
+                PlanEntry entry = step.entries.get(covered);
+                if (entry == null) {
+                    continue;
+                }
+                if (key.equals(entry.getHeld())) {
+                    entry.said();
+                }
+                entry.tookBack();
+                entry.owes(false);
+            }
+            return step.arrive("receipt:" + key, "the author had the comment removed", touches, Stops.ONCE, null);
+        }
         if (endedBefore) {
             // The tool was past the time in which a call can land, and it landed. The plan has moved on, so the
             // writer of the place removes what was sent.

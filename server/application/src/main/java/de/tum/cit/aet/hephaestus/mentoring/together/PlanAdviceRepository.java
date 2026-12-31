@@ -16,6 +16,14 @@ interface PlanAdviceRepository extends Repository<PlanAdvice, PlanAdvice.Id> {
             """)
     void forget(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("person") long person);
 
+    /** As {@link #of} for a reader without the lock. It keeps no entity that a later step in the transaction would find. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.mentoring.together.Advice(a.id.person, a.kind, a.text, a.until, a.n)
+            FROM PlanAdvice a WHERE a.workspaceId = :workspaceId AND a.id.itemId = :itemId
+            ORDER BY a.id.person
+            """)
+    List<Advice> read(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+
     @Query("""
             SELECT a FROM PlanAdvice a WHERE a.workspaceId = :workspaceId AND a.id.itemId = :itemId
             ORDER BY a.id.person

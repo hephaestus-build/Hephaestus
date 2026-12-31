@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -352,6 +353,46 @@ public class DeclaredActions {
             Instant createdAt,
             @Nullable Instant endedAt) {}
 
+    /**
+     * What one action wrote, or what the action wrote that it edited.
+     *
+     * @param key the action that wrote it first, which is the one that {@link #takeBack} takes
+     * @param removable whether the tool declares its removal
+     */
+    public record Written(String key, ActionOutcome outcome, boolean removable) {}
+
+    /** What each of these actions wrote or edited, by the key of the action. An unknown action is left out. */
+    @Transactional(readOnly = true)
+    public Map<String, Written> written(long workspaceId, Collection<String> keys) {
+        if (keys.isEmpty()) return Map.of();
+        List<Stored> asked = rows.among(workspaceId, keys);
+        List<String> targets = asked.stream()
+                .flatMap(stored -> Stream.ofNullable(stored.targetKey()))
+                .distinct()
+                .toList();
+        Map<String, Stored> earlier = new LinkedHashMap<>();
+        if (!targets.isEmpty()) rows.among(workspaceId, targets).forEach(stored -> earlier.put(stored.key(), stored));
+        Map<String, Written> written = new LinkedHashMap<>();
+        for (Stored stored : asked) {
+            Stored target = stored.targetKey() == null ? null : earlier.get(stored.targetKey());
+            Stored first = target != null
+                            && new ActionName(stored.name())
+                                    .equals(change(target).edit())
+                    ? target
+                    : stored;
+            written.put(
+                    stored.key(),
+                    new Written(first.key(), first.outcome(), change(first).remove() != null));
+        }
+        return written;
+    }
+
+    private Change change(Stored stored) {
+        return catalog.find(stored.tool(), stored.name())
+                .map(declared -> declared.declaration().change())
+                .orElse(Change.NONE);
+    }
+
     /** Whether the key is one that {@link #takeBack} made. Only the server proposes such an action. */
     public static boolean takesBack(String key) {
         return key.startsWith(TAKE_BACK);
@@ -359,7 +400,8 @@ public class DeclaredActions {
 
     /**
      * Takes back what one confirmed action wrote, through the action that its declaration names for the removal. The
-     * server asks for this, for example for an erasure, so the setting of the workspace does not stop it.
+     * server asks for this, for example for the author of the work, so the setting of the workspace does not stop it. A
+     * removal that ended without a proof is tried again under a new key.
      *
      * @return the proposal of the removal; refused when the action wrote nothing that is still there, or when its tool
      *     declares no removal
@@ -379,9 +421,14 @@ public class DeclaredActions {
         if (removal == null || kind == null)
             return new Proposed.Refused("This release declares no removal for the action.");
         String removalKey = TAKE_BACK + key;
-        if (removalKey.length() > MAX_KEY_LENGTH) return new Proposed.Refused("The key of the action is too long.");
         var existing = rows.find(workspaceId, removalKey).orElse(null);
-        if (existing != null) return new Proposed.Accepted(removalKey, existing.outcome());
+        for (int again = 2; existing != null; again++) {
+            if (existing.outcome() == ActionOutcome.PENDING || existing.outcome() == ActionOutcome.CONFIRMED)
+                return new Proposed.Accepted(removalKey, existing.outcome());
+            removalKey = TAKE_BACK + key + "." + again;
+            existing = rows.find(workspaceId, removalKey).orElse(null);
+        }
+        if (removalKey.length() > MAX_KEY_LENGTH) return new Proposed.Refused("The key of the action is too long.");
         Input own = removal.declaration().inputs().stream()
                 .filter(input -> input.type() == Input.Type.OWN)
                 .findFirst()
@@ -467,9 +514,7 @@ public class DeclaredActions {
         for (Stored stored : earlier) {
             if (stored.outcome() != ActionOutcome.CONFIRMED || stored.nativeId() == null) continue;
             if (!stored.tool().equals(tool.name())) continue;
-            var change = catalog.find(stored.tool(), stored.name())
-                    .map(declared -> declared.declaration().change())
-                    .orElse(Change.NONE);
+            var change = change(stored);
             ActionName name = declaration.name();
             if (name.equals(change.edit()) || name.equals(change.remove()) || name.equals(change.undo()))
                 own.add(new Own(stored.key(), new ActionName(stored.name()), stored.createdAt()));

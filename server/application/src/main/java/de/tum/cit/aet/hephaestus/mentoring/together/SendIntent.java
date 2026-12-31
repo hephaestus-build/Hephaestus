@@ -145,8 +145,9 @@ class SendIntent {
         settledAt = at;
     }
 
-    long itemId() {
-        return id.itemId();
+    /** Whether the author of the work wants it. No news and no session stops that. */
+    boolean wish() {
+        return by.equals(Sessions.AUTHOR);
     }
 
     boolean open() {
