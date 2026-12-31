@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.mentor.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentor.together.Answer.Reason;
 import de.tum.cit.aet.hephaestus.mentor.together.Answer.Refused;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,6 +32,7 @@ public class ItemSends {
     private final PlanEntryRepository entryRows;
     private final SendIntentRepository intentRows;
     private final SendPassRepository passes;
+    private final Clock clock;
 
     /**
      * A send with the state it was decided on: the number that the sender saw and what its text depends on. The text,
@@ -54,6 +57,9 @@ public class ItemSends {
 
     /** A saved send with its item. */
     public record Saved(long itemId, Intent intent) {}
+
+    /** @param by the person who looked; null when their account is gone */
+    public record Settled(@Nullable Long by, Instant at) {}
 
     /** The answer to a sender that wants to start a write. */
     public enum Start {
@@ -311,14 +317,18 @@ public class ItemSends {
         return step.arrive("uncertain:" + key, "not proven that the text was sent", touches(intent), Stops.ONCE, null);
     }
 
-    /** A person looked at the work and says whether an unproven send is there. The caller checks who may say it. */
+    /**
+     * A person looked at the work and says whether an unproven send is there. The caller checks who may say it. The
+     * first answer stays, because the session goes on with it.
+     */
     @Transactional
-    public long settle(long workspaceId, long itemId, String key, boolean sent) {
+    public long settle(long workspaceId, long itemId, String key, long person, boolean sent) {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
         SendIntent intent = intentRows.find(workspaceId, itemId, key).orElse(null);
         if (intent == null || intent.getState() != Intent.State.UNCERTAIN) {
             return step.n();
         }
+        intent.settled(person, clock.instant());
         if (sent) {
             return confirm(step, key, "seen by a person", List.of());
         }
@@ -385,6 +395,24 @@ public class ItemSends {
         return locks.unread(workspaceId, itemId, intent.getBy(), intent.getSeen()).stream()
                 .filter(news -> news.touches().stream().anyMatch(touches::contains))
                 .toList();
+    }
+
+    /** Who said last whether a send about an entry is on the work. */
+    @Transactional(readOnly = true)
+    public Map<EntryKey, Settled> settled(long workspaceId, long itemId) {
+        locks.bind(workspaceId);
+        Map<EntryKey, Settled> last = new LinkedHashMap<>();
+        for (SendIntent intent : intentRows.of(workspaceId, itemId)) {
+            Instant at = intent.getSettledAt();
+            if (at == null) {
+                continue;
+            }
+            Settled settled = new Settled(intent.getSettledBy(), at);
+            for (EntryKey key : intent.covered()) {
+                last.merge(key, settled, (one, other) -> one.at().isAfter(other.at()) ? one : other);
+            }
+        }
+        return last;
     }
 
     private static List<String> touches(SendIntent intent) {

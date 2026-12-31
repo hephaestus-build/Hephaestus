@@ -50,6 +50,7 @@ import tools.jackson.databind.node.ObjectNode;
     "feedback_plan.account_id",
     "feedback_plan_advice.account_id",
     "person_quiet.account_id",
+    "send_intent.settled_by",
     "send_pass.sender",
     "session_person.subject"
 })
@@ -71,7 +72,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
                 new Rows(
                         "send_intent",
                         "item_id,intent_key",
-                        "item_id,workspace_id,intent_key,kind,state,reason,receipt"),
+                        "item_id,workspace_id,intent_key,kind,state,reason,receipt,settled_at"),
                 new Rows("item_news", "item_id,n", "item_id,workspace_id,n,what"),
                 new Rows("feedback_plan_advice", "item_id,account_id", "item_id,workspace_id,kind,text,until"),
                 new Rows("person_quiet", "workspace_id,account_id", "workspace_id,quiet_until"),

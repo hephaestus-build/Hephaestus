@@ -1,0 +1,118 @@
+package de.tum.cit.aet.hephaestus.mentor.feedback;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
+import de.tum.cit.aet.hephaestus.accounts.people.People.AccountView;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackPlanDTO;
+import de.tum.cit.aet.hephaestus.mentor.together.EntryKey;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemSends;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Settled;
+import de.tum.cit.aet.hephaestus.mentor.together.People;
+import de.tum.cit.aet.hephaestus.mentor.together.Place;
+import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The feedback plan of a piece of work as its author and the admins of the workspace read it. It has the entries for
+ * the work only: what a Mentor tells a person stays between the two.
+ */
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class FeedbackPlans {
+    private final ItemPlans plans;
+    private final ItemSends sends;
+    private final FeedbackDecisions decisions;
+    private final Evidence evidence;
+    private final GitProviderRegistry actors;
+    private final PersonIdentityResolver identities;
+    private final de.tum.cit.aet.hephaestus.accounts.people.People accounts;
+    private final WorkspaceAccessService access;
+    private final WorkspaceAdminAssurance assurance;
+
+    @Transactional
+    public FeedbackPlanDTO read(long workspaceId, long itemId, long reader) {
+        if (!isAuthor(workspaceId, itemId, reader)) requireAdmin();
+        return plan(workspaceId, itemId);
+    }
+
+    @Transactional
+    public FeedbackPlanDTO settle(long workspaceId, long itemId, String key, long person, boolean posted) {
+        if (!isAuthor(workspaceId, itemId, person)) {
+            requireAdmin();
+            // Somebody else's work: the admin proves their passkey, as for a review of it.
+            assurance.require(true);
+        }
+        if (sends.find(workspaceId, key)
+                .filter(saved -> saved.itemId() == itemId)
+                .isEmpty()) throw new EntityNotFoundException("Comment", key);
+        sends.settle(workspaceId, itemId, key, person, posted);
+        decisions.work(workspaceId, itemId);
+        return plan(workspaceId, itemId);
+    }
+
+    private boolean isAuthor(long workspaceId, long itemId, long person) {
+        var work = evidence.work(workspaceId, itemId)
+                .orElseThrow(() -> new EntityNotFoundException("Item", Long.toString(itemId)));
+        Long author = work.authorActorId();
+        if (author == null) return false;
+        var actor = actors.actors(List.of(author)).get(author);
+        return actor != null
+                && identities
+                        .accountFor(new PersonIdentity(actor.providerId(), actor.providerUserKey(), null))
+                        .filter(account -> account == person)
+                        .isPresent();
+    }
+
+    private void requireAdmin() {
+        if (!access.isAdminWithoutElevation())
+            throw new AccessForbiddenException("Only the author of the work or a workspace admin can read this.");
+    }
+
+    private FeedbackPlanDTO plan(long workspaceId, long itemId) {
+        var plan = plans.picture(workspaceId, itemId);
+        Map<EntryKey, Settled> settled = sends.settled(workspaceId, itemId);
+        Map<Long, AccountView> people = accounts.findAll(settled.values().stream()
+                .map(Settled::by)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet()));
+        return new FeedbackPlanDTO(
+                plan.n(),
+                plan.entries().stream()
+                        .filter(entry -> entry.key().place() == Place.WORK)
+                        .map(entry -> {
+                            var said = settled.get(entry.key());
+                            return new FeedbackPlanDTO.Entry(
+                                    entry.key().problem(),
+                                    People.account(entry.key().person()),
+                                    FeedbackPlanDTO.State.valueOf(entry.state().name()),
+                                    entry.unsure(),
+                                    entry.held(),
+                                    entry.reason(),
+                                    said == null ? null : name(people, said.by()),
+                                    said == null ? null : said.at());
+                        })
+                        .toList(),
+                // Whoever may read the plan may also say what they saw.
+                true);
+    }
+
+    private static @Nullable String name(Map<Long, AccountView> people, @Nullable Long account) {
+        var person = account == null ? null : people.get(account);
+        return person == null || person.erased() ? null : person.displayName();
+    }
+}

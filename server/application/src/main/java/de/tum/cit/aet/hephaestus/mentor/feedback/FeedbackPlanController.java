@@ -1,0 +1,85 @@
+package de.tum.cit.aet.hephaestus.mentor.feedback;
+
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackPlanDTO;
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.SettleFeedbackSendRequestDTO;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+/** What Hephaestus says on a piece of work, for its author and for the admins of the workspace. */
+@WorkspaceScopedController
+@TeamOnly
+@PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+@RequestMapping("/practices/items/{itemId}/feedback-plan")
+@Tag(name = "Feedback plan", description = "What Hephaestus says on a piece of work")
+@RequiredArgsConstructor
+@ConditionalOnServerRole
+class FeedbackPlanController {
+    private final FeedbackPlans plans;
+
+    @RateLimited(RateLimit.WORK_READ)
+    @GetMapping
+    @Operation(
+            operationId = "getFeedbackPlan",
+            summary = "Read what Hephaestus says on a piece of work",
+            description =
+                    "What is planned, sent or left out on the work itself. What a Mentor tells a person in private is"
+                            + " not part of it.")
+    @ApiResponse(responseCode = "200", description = "The plan")
+    @ApiResponse(
+            responseCode = "403",
+            description = "You are neither the author of the work nor an admin of the workspace",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no such work",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    FeedbackPlanDTO getFeedbackPlan(WorkspaceContext workspace, @PathVariable long itemId) {
+        return plans.read(workspace.id(), itemId, PersonAct.fromPrincipal().requireSelf());
+    }
+
+    @PutMapping("/sends/{sendKey}/posted")
+    @RecentSignInExempt(reason = "The author says what they saw on their own work; an admin proves their passkey")
+    @Operation(
+            operationId = "settleFeedbackSend",
+            summary = "Say whether an unconfirmed comment is on the work",
+            description =
+                    "Hephaestus never repeats a comment that it could not confirm. Your answer ends the wait. The first"
+                            + " answer stays.")
+    @ApiResponse(responseCode = "200", description = "The plan after your answer")
+    @ApiResponse(
+            responseCode = "403",
+            description = "You are neither the author of the work nor an admin of the workspace",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no such work, or the work has no such comment",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    FeedbackPlanDTO settleFeedbackSend(
+            WorkspaceContext workspace,
+            @PathVariable long itemId,
+            @PathVariable String sendKey,
+            @Valid @RequestBody SettleFeedbackSendRequestDTO request) {
+        return plans.settle(
+                workspace.id(), itemId, sendKey, PersonAct.fromPrincipal().requireSelf(), request.posted());
+    }
+}
