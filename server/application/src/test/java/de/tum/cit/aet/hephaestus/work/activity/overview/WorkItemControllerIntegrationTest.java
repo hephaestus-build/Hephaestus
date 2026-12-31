@@ -509,6 +509,10 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(count(body(workspace, "/counts?type=github.pull_request").get("total")))
                 .isEqualTo(1);
 
+        assertThat(body(workspace, "/items/" + first).get("github"))
+                .as("the page of the work opens through the second connection")
+                .isNotNull();
+
         // Its events stay with the connection that still admits the reader.
         assertThat(count(body(workspace, opened).get("total"))).isEqualTo(1);
         opensWhatItCounts(workspace, opened + "&by=person");
