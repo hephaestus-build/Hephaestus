@@ -82,16 +82,14 @@ class GroupReadsTest {
     void shouldRetryRatherThanReadAPartialMembershipAnswerAsNoMembership() {
         when(response.getErrors()).thenReturn(List.of(mock(ResponseError.class)));
 
-        assertThatThrownBy(() -> service.fetchMembership(3L, GROUP, 42L, 9L))
-                .isInstanceOf(GitLabSyncException.class);
+        assertThatThrownBy(() -> service.fetchMembership(3L, GROUP, 42L, 9L)).isInstanceOf(GitLabSyncException.class);
     }
 
     @Test
     void shouldRetryWhenGitLabListsNoMembersFieldAtAll() {
         when(response.getErrors()).thenReturn(List.of());
 
-        assertThatThrownBy(() -> service.fetchMembership(3L, GROUP, 42L, 9L))
-                .isInstanceOf(GitLabSyncException.class);
+        assertThatThrownBy(() -> service.fetchMembership(3L, GROUP, 42L, 9L)).isInstanceOf(GitLabSyncException.class);
     }
 
     @Test

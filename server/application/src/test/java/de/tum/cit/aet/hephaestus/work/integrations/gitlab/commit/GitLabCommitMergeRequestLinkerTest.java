@@ -17,7 +17,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
@@ -30,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
@@ -158,8 +158,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 new GitLabPageInfo(false, null));
         HttpGraphQlClient client = mockClient();
         mockSequentialExecute(client, page);
-        when(mergeRequestCommits.link(
-                        eq(REPO_ID), eq(mergeRequestId(101)), eq(List.of("sha-a1", "sha-a2"))))
+        when(mergeRequestCommits.link(eq(REPO_ID), eq(mergeRequestId(101)), eq(List.of("sha-a1", "sha-a2"))))
                 .thenReturn(2);
         when(mergeRequestCommits.link(eq(REPO_ID), eq(mergeRequestId(102)), eq(List.of("sha-b1"))))
                 .thenReturn(1);
@@ -194,8 +193,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 mockMrsPage(List.of(mrNode(2, List.of("sha-2"), false, null)), new GitLabPageInfo(false, null));
         HttpGraphQlClient client = mockClient();
         mockSequentialExecute(client, page1, page2);
-        when(mergeRequestCommits.link(eq(REPO_ID), anyLong(), any()))
-                .thenReturn(1);
+        when(mergeRequestCommits.link(eq(REPO_ID), anyLong(), any())).thenReturn(1);
 
         SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
@@ -228,8 +226,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 List.of(mrNode(2, List.of("sha-2"), false, null)), new GitLabPageInfo(true, "stuck-cursor"));
         HttpGraphQlClient client = mockClient();
         mockSequentialExecute(client, page1, page2);
-        when(mergeRequestCommits.link(eq(REPO_ID), anyLong(), any()))
-                .thenReturn(1);
+        when(mergeRequestCommits.link(eq(REPO_ID), anyLong(), any())).thenReturn(1);
         // Loop detector fires on second page (same cursor returned).
         // Lenient because strict stubbing otherwise throws PotentialStubbingProblem
         // on iteration 1 where previousCursor is null (non-matching args).
@@ -363,11 +360,10 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         var request = mockSequentialExecute(mockClient(), page);
 
         assertThatThrownBy(() -> RejectedInboxWrite.during(refused, attempt -> {
-                    when(mergeRequestCommits.link(anyLong(), anyLong(), any()))
-                            .thenAnswer(call -> {
-                                attempt.claim("link");
-                                return 0;
-                            });
+                    when(mergeRequestCommits.link(anyLong(), anyLong(), any())).thenAnswer(call -> {
+                        attempt.claim("link");
+                        return 0;
+                    });
                     linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
                 }))
                 .isSameAs(refused);
@@ -456,8 +452,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         assertThat(result.count()).isEqualTo(2);
-        verify(mergeRequestCommits)
-                .link(REPO_ID, mergeRequestId(500), List.of("merge-commit-1", "merge-commit-2"));
+        verify(mergeRequestCommits).link(REPO_ID, mergeRequestId(500), List.of("merge-commit-1", "merge-commit-2"));
     }
 
     @Test

@@ -40,19 +40,13 @@ class StoppedProjectStore implements WorkspaceBoundPurge {
     }
 
     /** Stops the project under a new receipt, which replaces an earlier one. */
-    public void stop(
-            long workspaceId,
-            long connectionId,
-            String serverUrl,
-            long nativeId,
-            @Nullable UUID receipt) {
+    public void stop(long workspaceId, long connectionId, String serverUrl, long nativeId, @Nullable UUID receipt) {
         owners.ofWorkspaceJob(workspaceId);
         projects.stop(workspaceId, provider(serverUrl), connectionId, nativeId, receipt);
     }
 
     /** Ends the stop and its receipt. */
-    public void include(
-            long workspaceId, long connectionId, String serverUrl, long nativeId) {
+    public void include(long workspaceId, long connectionId, String serverUrl, long nativeId) {
         owners.ofWorkspaceJob(workspaceId);
         long providerId = provider(serverUrl);
         projects.include(workspaceId, providerId, connectionId, nativeId);
@@ -70,7 +64,6 @@ class StoppedProjectStore implements WorkspaceBoundPurge {
     private long provider(String serverUrl) {
         return providers
                 .findId(IdentityProviderType.GITLAB, serverUrl)
-                .orElseThrow(() -> new IllegalStateException(
-                        "The server of the active connection is not registered"));
+                .orElseThrow(() -> new IllegalStateException("The server of the active connection is not registered"));
     }
 }

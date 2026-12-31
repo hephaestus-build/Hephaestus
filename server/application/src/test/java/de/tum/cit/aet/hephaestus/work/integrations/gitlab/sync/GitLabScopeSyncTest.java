@@ -42,11 +42,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelSyncS
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectMemberSync;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectVisibility;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectMemberSync;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.subissue.GitLabSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
@@ -285,9 +285,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     void shouldRunDeletionSweepLastOnReconciliation() {
         // With every sync service absent, the scope sync runs to completion and ends with the sweep. A
         // RECONCILIATION job must invoke it — this is the whole point of the type on GitLab.
-        lenient()
-                .when(connected.findProjects(WORKSPACE_ID, 1L))
-                .thenReturn(List.of());
+        lenient().when(connected.findProjects(WORKSPACE_ID, 1L)).thenReturn(List.of());
         when(deletionSweepService.sweepScope(eq(WORKSPACE_ID), any()))
                 .thenReturn(new GitLabDeletionSweepService.SweepOutcome(0, 0, 0, false, 0));
 
@@ -301,9 +299,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         // INITIAL populates a fresh mirror; there is nothing stale in it and every not-yet-fetched row
         // would look deleted. It must skip the sweep entirely — otherwise a manual INITIAL on a mature
         // connection would mass-tombstone.
-        lenient()
-                .when(connected.findProjects(WORKSPACE_ID, 1L))
-                .thenReturn(List.of());
+        lenient().when(connected.findProjects(WORKSPACE_ID, 1L)).thenReturn(List.of());
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
 
@@ -312,9 +308,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
 
     @Test
     void shouldReportWarningsWhenSweepCouldNotVerifyEveryProject() {
-        lenient()
-                .when(connected.findProjects(WORKSPACE_ID, 1L))
-                .thenReturn(List.of());
+        lenient().when(connected.findProjects(WORKSPACE_ID, 1L)).thenReturn(List.of());
         when(deletionSweepService.sweepScope(eq(WORKSPACE_ID), any()))
                 .thenReturn(new GitLabDeletionSweepService.SweepOutcome(0, 0, 0, true, 0));
 
@@ -326,9 +320,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     @Test
     void shouldNotRunDeletionSweepWhenCancelledDuringRepositoryPhase() {
         // A cancel observed during the repo phase skips the remaining phases, the sweep included.
-        lenient()
-                .when(connected.findProjects(WORKSPACE_ID, 1L))
-                .thenReturn(List.of());
+        lenient().when(connected.findProjects(WORKSPACE_ID, 1L)).thenReturn(List.of());
         when(syncJobHandle.isCancellationRequested()).thenReturn(true);
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.RECONCILIATION);
@@ -346,9 +338,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         var projection = mock(GitLabSelectedMembershipProjection.class);
         groupSync = teamSync;
         membershipProjection = projection;
-        lenient()
-                .when(connected.findProjects(WORKSPACE_ID, 1L))
-                .thenReturn(List.of());
+        lenient().when(connected.findProjects(WORKSPACE_ID, 1L)).thenReturn(List.of());
         var cancelled = new AtomicBoolean();
         lenient().when(syncJobHandle.isCancellationRequested()).thenAnswer(invocation -> cancelled.get());
         when(teamSync.sync(WORKSPACE_ID)).thenAnswer(invocation -> {
@@ -368,9 +358,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     void shouldNotReportCancelledWhenTheCancelArrivesAfterTheLastCheckpoint() {
         var projection = mock(GitLabSelectedMembershipProjection.class);
         membershipProjection = projection;
-        lenient()
-                .when(connected.findProjects(WORKSPACE_ID, 1L))
-                .thenReturn(List.of());
+        lenient().when(connected.findProjects(WORKSPACE_ID, 1L)).thenReturn(List.of());
         var cancelled = new AtomicBoolean();
         lenient().when(syncJobHandle.isCancellationRequested()).thenAnswer(invocation -> cancelled.get());
         when(projection.project(WORKSPACE_ID)).thenAnswer(invocation -> {
@@ -390,9 +378,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         var projection = mock(GitLabSelectedMembershipProjection.class);
         groupSync = teamSync;
         membershipProjection = projection;
-        lenient()
-                .when(connected.findProjects(WORKSPACE_ID, 1L))
-                .thenReturn(List.of());
+        lenient().when(connected.findProjects(WORKSPACE_ID, 1L)).thenReturn(List.of());
         when(teamSync.sync(WORKSPACE_ID)).thenReturn(new GroupSync.Result(0, true, null, true));
         when(projection.project(WORKSPACE_ID)).thenReturn(GitLabSelectedMembershipProjection.Outcome.STALE);
 
@@ -408,9 +394,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     void shouldNotProjectSelectedMembersWhenCancelledDuringRepositoryPhase() {
         var projection = mock(GitLabSelectedMembershipProjection.class);
         membershipProjection = projection;
-        lenient()
-                .when(connected.findProjects(WORKSPACE_ID, 1L))
-                .thenReturn(List.of());
+        lenient().when(connected.findProjects(WORKSPACE_ID, 1L)).thenReturn(List.of());
         when(syncJobHandle.isCancellationRequested()).thenReturn(true);
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.RECONCILIATION);
@@ -424,9 +408,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         var projection = mock(GitLabSelectedMembershipProjection.class);
         groupSync = teamSync;
         membershipProjection = projection;
-        lenient()
-                .when(connected.findProjects(WORKSPACE_ID, 1L))
-                .thenReturn(List.of());
+        lenient().when(connected.findProjects(WORKSPACE_ID, 1L)).thenReturn(List.of());
         var cancelled = new AtomicBoolean();
         when(syncJobHandle.isCancellationRequested()).thenAnswer(invocation -> cancelled.get());
         when(teamSync.sync(WORKSPACE_ID)).thenAnswer(invocation -> {
@@ -1189,8 +1171,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.PULL_REQUESTS), any());
     }
 
-    private void complete(
-            Project project, GitLabIssueSyncService issues, GitLabMergeRequestSyncService mergeRequests) {
+    private void complete(Project project, GitLabIssueSyncService issues, GitLabMergeRequestSyncService mergeRequests) {
         issueSyncService = issues;
         mergeRequestSyncService = mergeRequests;
         when(issues.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
@@ -1219,8 +1200,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
                     renewed.set(GitLabAdmissionTestFixtures.renew(projectAdmission, start));
                     return new RecentSyncResult(SyncResult.completed(1), null);
                 });
-        when(members.sync(eq(WORKSPACE_ID), eq(project), any()))
-                .thenReturn(SyncResult.completed(1));
+        when(members.sync(eq(WORKSPACE_ID), eq(project), any())).thenReturn(SyncResult.completed(1));
         var refused = new ReaderListing.NotListable();
         when(members.listReaders(WORKSPACE_ID, "course/project", PROJECT_NATIVE_ID))
                 .thenReturn(refused);
@@ -1255,8 +1235,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         when(syncTargetProvider.beginReadersProof(WORKSPACE_ID, 77L, PROJECT_NATIVE_ID, 1L))
                 .thenReturn(metadata, readers);
         when(projectSyncService.persistProject(any(), eq(1L), eq(metadata))).thenReturn(Optional.of(project));
-        when(members.sync(eq(WORKSPACE_ID), eq(project), any()))
-                .thenReturn(SyncResult.completed(1));
+        when(members.sync(eq(WORKSPACE_ID), eq(project), any())).thenReturn(SyncResult.completed(1));
         when(members.listReaders(WORKSPACE_ID, "course/project", PROJECT_NATIVE_ID))
                 .thenReturn(listing);
 
@@ -1279,8 +1258,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         projectMembers = collaborators;
         Project project = prepareProject();
         project.setVisibility(ProjectVisibility.PRIVATE);
-        when(members.sync(eq(WORKSPACE_ID), eq(project), any()))
-                .thenReturn(SyncResult.completed(1));
+        when(members.sync(eq(WORKSPACE_ID), eq(project), any())).thenReturn(SyncResult.completed(1));
         var stopped = new ReaderListing.Stopped(ProofReason.RATE_LIMITED);
         when(members.listReaders(WORKSPACE_ID, "course/project", PROJECT_NATIVE_ID))
                 .thenReturn(stopped);
@@ -1301,8 +1279,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         projectMembers = collaborators;
         Project project = prepareProject();
         project.setVisibility(ProjectVisibility.PRIVATE);
-        when(members.sync(eq(WORKSPACE_ID), eq(project), any()))
-                .thenReturn(SyncResult.completed(1));
+        when(members.sync(eq(WORKSPACE_ID), eq(project), any())).thenReturn(SyncResult.completed(1));
         var stopped = new ReaderListing.Stopped(ProofReason.LISTING_INCOMPLETE);
         ReaderListing answer = refused ? new ReaderListing.NotListable() : new ReaderListing.Listed(Set.of(22L));
         when(members.listReaders(WORKSPACE_ID, "course/project", PROJECT_NATIVE_ID))
@@ -1325,8 +1302,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         projectMembers = collaborators;
         Project project = prepareProject();
         project.setVisibility(ProjectVisibility.PRIVATE);
-        when(members.sync(eq(WORKSPACE_ID), eq(project), any()))
-                .thenReturn(SyncResult.completed(1));
+        when(members.sync(eq(WORKSPACE_ID), eq(project), any())).thenReturn(SyncResult.completed(1));
         when(members.listReaders(WORKSPACE_ID, "course/project", PROJECT_NATIVE_ID))
                 .thenThrow(new IllegalStateException("synthetic listing failure"));
 
@@ -1344,8 +1320,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         projectMembers = collaborators;
         Project project = prepareProject();
         project.setVisibility(visibility);
-        when(members.sync(eq(WORKSPACE_ID), eq(project), any()))
-                .thenReturn(SyncResult.completed(1));
+        when(members.sync(eq(WORKSPACE_ID), eq(project), any())).thenReturn(SyncResult.completed(1));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
 

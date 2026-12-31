@@ -23,18 +23,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectVisibility;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Projects;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectMemberSync;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupSync;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Groups;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -63,10 +51,22 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabP
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSelectedMembershipProjection;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupSync;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Groups;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectMemberSync;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectVisibility;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Projects;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectSyncService;
@@ -306,8 +306,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 });
         when(mergeRequests.syncMergeRequests(anyLong(), any(Project.class), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
-        when(teams.sync(workspace.getId()))
-                .thenReturn(new GroupSync.Result(0, true, null, true));
+        when(teams.sync(workspace.getId())).thenReturn(new GroupSync.Result(0, true, null, true));
         when(groups.syncGroupProjects(workspace.getId(), workspace.getAccountLogin(), gitLabConfig.serverUrl()))
                 .thenReturn(GitLabSyncResult.completed(List.of(first, second), 1, 0, 0));
         initialization = initializationWith(syncTargetProvider, discoveryConfig);
@@ -388,7 +387,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .syncMergeRequests(id, first, null);
 
         assertThat(progress.waitingItems(id)).isEqualTo(2);
-        assertThat(issueRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 3)).isEmpty();
+        assertThat(issueRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 3))
+                .isEmpty();
         assertThat(mergeRequestRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 7))
                 .isEmpty();
         var after = OffsetDateTime.parse("2026-03-01T00:00:00Z");
@@ -414,7 +414,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                         progress,
                         new GitLabListReader(client, graphQlResponseHandler, gitLabProperties))
                 .syncMergeRequests(id, first, after);
-        assertThat(issueRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 3)).isPresent();
+        assertThat(issueRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 3))
+                .isPresent();
         assertThat(mergeRequestRows.findByProject_IdAndIidAndDeletedAtIsNull(first.getId(), 7))
                 .isPresent();
         assertThat(progress.waitingItems(id)).isZero();
@@ -793,7 +794,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         newerMergeRequestMark.setRepositorySyncedAt(issueMark);
         connectedProjects.saveAndFlush(newerMergeRequestMark);
         var olderMonitor = monitor(second);
-        jdbc.update("UPDATE gitlab.connected_project SET repository_synced_at = NULL WHERE id = ?", olderMonitor.getId());
+        jdbc.update(
+                "UPDATE gitlab.connected_project SET repository_synced_at = NULL WHERE id = ?", olderMonitor.getId());
 
         long workspaceId = workspace.getId();
         long connectionId = connection.getId();
@@ -883,11 +885,10 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Test
     void shouldKeepSuccessfulCompletionWhenCancellationArrivesAfterLastRepositoryCheckpoint() {
-        when(teams.sync(workspace.getId()))
-                .thenAnswer(invocation -> {
-                    requestCancellation();
-                    return new GroupSync.Result(0, true, null, true);
-                });
+        when(teams.sync(workspace.getId())).thenAnswer(invocation -> {
+            requestCancellation();
+            return new GroupSync.Result(0, true, null, true);
+        });
 
         runInitial();
 
@@ -1004,13 +1005,10 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         var labels = mock(GitLabLabelSyncService.class);
         var milestones = mock(GitLabMilestoneSyncService.class);
         var members = mock(ProjectMemberSync.class);
-        when(labels.syncLabels(anyLong(), any(Project.class), any()))
-                .thenReturn(SyncResult.completed(1));
-        when(milestones.syncMilestones(anyLong(), any(Project.class), any()))
-                .thenReturn(SyncResult.completed(1));
+        when(labels.syncLabels(anyLong(), any(Project.class), any())).thenReturn(SyncResult.completed(1));
+        when(milestones.syncMilestones(anyLong(), any(Project.class), any())).thenReturn(SyncResult.completed(1));
         when(milestones.syncGroupMilestones(workspace.getId())).thenReturn(SyncResult.completed(0));
-        when(members.sync(anyLong(), any(Project.class), any()))
-                .thenReturn(SyncResult.completed(1));
+        when(members.sync(anyLong(), any(Project.class), any())).thenReturn(SyncResult.completed(1));
         when(labels.syncLabels(eq(workspace.getId()), eq(first), any()))
                 .thenReturn(
                         failedPhase == SyncTargetProvider.SyncType.LABELS
@@ -1212,7 +1210,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
             }
             // The direct query already took its snapshot. A separate refresh commits the rename first.
             var newer = observations
-                .capture(workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
+                    .capture(workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
                     .forRepository(nativeId);
             projectStore.store(
                     new GitLabProjectResponse(
@@ -1459,10 +1457,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     }
 
     private void assertRepositoryCompleted(Project repository) {
-        assertThat(storedProjects
-                        .findById(repository.getId())
-                        .orElseThrow()
-                        .getLastSyncAt())
+        assertThat(storedProjects.findById(repository.getId()).orElseThrow().getLastSyncAt())
                 .isNotNull();
         ConnectedProject monitor = connectedProjects.findAllByWorkspaceId(workspace.getId()).stream()
                 .filter(candidate -> candidate.getPathWithNamespace().equals(repository.getPathWithNamespace()))
@@ -1475,10 +1470,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     }
 
     private void assertRepositoryUnchanged(Project repository) {
-        assertThat(storedProjects
-                        .findById(repository.getId())
-                        .orElseThrow()
-                        .getLastSyncAt())
+        assertThat(storedProjects.findById(repository.getId()).orElseThrow().getLastSyncAt())
                 .isNull();
         ConnectedProject monitor = connectedProjects.findAllByWorkspaceId(workspace.getId()).stream()
                 .filter(candidate -> candidate.getPathWithNamespace().equals(repository.getPathWithNamespace()))

@@ -12,10 +12,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTestEntities;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTestEntities;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
@@ -196,11 +196,10 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
         var persister = mock(CommitDetailsPersister.class);
         List<CommitDetails> captured = new ArrayList<>();
-        when(persister.persist(any(), eq(repository.ref()), any(), any()))
-                .thenAnswer(invocation -> {
-                    captured.add(invocation.getArgument(0));
-                    return CommitDetailsPersister.Outcome.CAPTURED;
-                });
+        when(persister.persist(any(), eq(repository.ref()), any(), any())).thenAnswer(invocation -> {
+            captured.add(invocation.getArgument(0));
+            return CommitDetailsPersister.Outcome.CAPTURED;
+        });
         var service = localBackfill(localGit(), persister);
 
         assertThat(service.backfillCommits(100L, repository)).isEqualTo(SyncResult.completed(1));

@@ -18,7 +18,6 @@ import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabOwnWorkRo
 
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.GitLabGeneralWords;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Person;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.AskedReviewer;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Change;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.ChangeContent;
@@ -28,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.CodeThread;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Comment;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.IssueDetail;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.IssueLimits;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Person;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Reader;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Review;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.ThreadComment;

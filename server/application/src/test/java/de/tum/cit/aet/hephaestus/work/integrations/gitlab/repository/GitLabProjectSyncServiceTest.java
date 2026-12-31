@@ -13,11 +13,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectFeatureAccess;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore.Result;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Projects;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
@@ -32,6 +27,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectFeatureAccess;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore.Result;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Projects;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -409,8 +409,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
             Project repo = new Project();
             repo.setId(123L);
             repo.setPathWithNamespace("my-org/my-project");
-            when(projects.store(any(), anyLong(), any()))
-                    .thenReturn(new Result(true, repo));
+            when(projects.store(any(), anyLong(), any())).thenReturn(new Result(true, repo));
 
             Optional<Project> result = service.syncProject(1L, SERVER, "my-org/my-project");
 

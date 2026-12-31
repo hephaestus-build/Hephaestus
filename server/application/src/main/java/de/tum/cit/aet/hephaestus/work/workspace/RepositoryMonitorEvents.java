@@ -24,7 +24,6 @@ public class RepositoryMonitorEvents {
     }
 
     public void confirmed(long workspaceId, long connectionId, List<Long> repositoryIds) {
-        eventPublisher.publishEvent(
-                new MonitoredRepositoriesConfirmedEvent(workspaceId, connectionId, repositoryIds));
+        eventPublisher.publishEvent(new MonitoredRepositoriesConfirmedEvent(workspaceId, connectionId, repositoryIds));
     }
 }

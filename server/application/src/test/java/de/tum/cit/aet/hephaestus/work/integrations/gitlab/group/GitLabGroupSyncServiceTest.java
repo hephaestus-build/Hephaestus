@@ -14,9 +14,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore.Result;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Projects;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -27,6 +24,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore.Result;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Projects;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
@@ -140,8 +140,8 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             ClientResponseField groupField = mock(ClientResponseField.class);
             when(groupField.toEntity(GitLabGroupResponse.class))
-                    .thenReturn(new GitLabGroupResponse(
-                            "gid://gitlab/Group/1", null, null, null, null, null, null, null));
+                    .thenReturn(
+                            new GitLabGroupResponse("gid://gitlab/Group/1", null, null, null, null, null, null, null));
             when(resp.field("group")).thenReturn(groupField);
             answerFor(resp, "gid://gitlab/Group/1");
 
@@ -258,10 +258,8 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             Project repo1 = createTestProject(10L);
             Project repo2 = createTestProject(20L);
-            when(projects.storeListed(eq(proj1), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repo1));
-            when(projects.storeListed(eq(proj2), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repo2));
+            when(projects.storeListed(eq(proj1), anyLong(), any(), any())).thenReturn(new Result(true, repo1));
+            when(projects.storeListed(eq(proj2), anyLong(), any(), any())).thenReturn(new Result(true, repo2));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
@@ -289,11 +287,9 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             mockSequentialExecute(mockClient(), recursive, direct);
             when(groups.store(anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
-            when(projects.storeListed(eq(stale), anyLong(), any(), any()))
-                    .thenReturn(new Result(false, null));
+            when(projects.storeListed(eq(stale), anyLong(), any(), any())).thenReturn(new Result(false, null));
             var stored = createTestProject(20L);
-            when(projects.storeListed(eq(discovered), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, stored));
+            when(projects.storeListed(eq(discovered), anyLong(), any(), any())).thenReturn(new Result(true, stored));
 
             var result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
@@ -319,10 +315,8 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             Project repo1 = createTestProject(10L);
             Project repo2 = createTestProject(20L);
-            when(projects.storeListed(eq(proj1), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repo1));
-            when(projects.storeListed(eq(proj2), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repo2));
+            when(projects.storeListed(eq(proj1), anyLong(), any(), any())).thenReturn(new Result(true, repo1));
+            when(projects.storeListed(eq(proj2), anyLong(), any(), any())).thenReturn(new Result(true, repo2));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
@@ -344,10 +338,8 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             Project repo1 = createTestProject(10L);
-            when(projects.storeListed(eq(proj1), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repo1));
-            when(projects.storeListed(eq(proj2), anyLong(), any(), any()))
-                    .thenReturn(null);
+            when(projects.storeListed(eq(proj1), anyLong(), any(), any())).thenReturn(new Result(true, repo1));
+            when(projects.storeListed(eq(proj2), anyLong(), any(), any())).thenReturn(null);
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
@@ -369,10 +361,8 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             Project repo2 = createTestProject(20L);
-            when(projects.storeListed(eq(proj1), anyLong(), any(), any()))
-                    .thenThrow(new RuntimeException("DB error"));
-            when(projects.storeListed(eq(proj2), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repo2));
+            when(projects.storeListed(eq(proj1), anyLong(), any(), any())).thenThrow(new RuntimeException("DB error"));
+            when(projects.storeListed(eq(proj2), anyLong(), any(), any())).thenReturn(new Result(true, repo2));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
@@ -400,8 +390,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             Project repo1 = createTestProject(10L);
-            when(projects.storeListed(eq(proj1), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repo1));
+            when(projects.storeListed(eq(proj1), anyLong(), any(), any())).thenReturn(new Result(true, repo1));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
@@ -460,10 +449,8 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
                             new RepositoryReads(1L, TEST_PROVIDER_ID, firstRead.requestedAt(), Map.of(10L, firstRead)),
                             new RepositoryReads(
                                     1L, TEST_PROVIDER_ID, secondRead.requestedAt(), Map.of(20L, secondRead)));
-            when(projects.storeListed(eq(projA), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repoA));
-            when(projects.storeListed(eq(projB), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repoB));
+            when(projects.storeListed(eq(projA), anyLong(), any(), any())).thenReturn(new Result(true, repoA));
+            when(projects.storeListed(eq(projB), anyLong(), any(), any())).thenReturn(new Result(true, repoB));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
@@ -497,10 +484,8 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             Project repoA = createTestProject(10L);
             Project repoB = createTestProject(20L);
-            when(projects.storeListed(eq(projA), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repoA));
-            when(projects.storeListed(eq(projB), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repoB));
+            when(projects.storeListed(eq(projA), anyLong(), any(), any())).thenReturn(new Result(true, repoA));
+            when(projects.storeListed(eq(projB), anyLong(), any(), any())).thenReturn(new Result(true, repoB));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
@@ -530,8 +515,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             Project repoA = createTestProject(10L);
-            when(projects.storeListed(eq(projA), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repoA));
+            when(projects.storeListed(eq(projA), anyLong(), any(), any())).thenReturn(new Result(true, repoA));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
@@ -558,10 +542,8 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             Project repoA = createTestProject(10L);
             Project repoB = createTestProject(20L);
-            when(projects.storeListed(eq(projA), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repoA));
-            when(projects.storeListed(eq(projB), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repoB));
+            when(projects.storeListed(eq(projA), anyLong(), any(), any())).thenReturn(new Result(true, repoA));
+            when(projects.storeListed(eq(projB), anyLong(), any(), any())).thenReturn(new Result(true, repoB));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 
@@ -589,10 +571,8 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             Project repoA = createTestProject(10L);
             Project repoB = createTestProject(20L);
-            when(projects.storeListed(eq(projA), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repoA));
-            when(projects.storeListed(eq(projB), anyLong(), any(), any()))
-                    .thenReturn(new Result(true, repoB));
+            when(projects.storeListed(eq(projA), anyLong(), any(), any())).thenReturn(new Result(true, repoA));
+            when(projects.storeListed(eq(projB), anyLong(), any(), any())).thenReturn(new Result(true, repoB));
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
 

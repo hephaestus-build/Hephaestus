@@ -95,7 +95,14 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             rows,
             Clock.fixed(NOW, ZoneOffset.UTC),
             new GitLabChanges(
-                    mergeRequests, mock(GitLabStoredChange.class), discussions, linked, items, permissions, catalog, mapper));
+                    mergeRequests,
+                    mock(GitLabStoredChange.class),
+                    discussions,
+                    linked,
+                    items,
+                    permissions,
+                    catalog,
+                    mapper));
     private final GitLabSourceReader reader =
             new GitLabSourceReader(activity, items, new ChangeSections(items, mapper), mapper);
 

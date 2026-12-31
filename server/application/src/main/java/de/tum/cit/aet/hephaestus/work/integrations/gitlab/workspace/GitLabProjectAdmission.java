@@ -58,8 +58,7 @@ public class GitLabProjectAdmission {
     private final GitLabConnectionReads connections;
 
     public RepositoryReads beginRepositoryReads(ConnectionRead connection) {
-        return observations.capture(
-                connection.workspaceId(), connection.providerId(), connection.connectionId(), null);
+        return observations.capture(connection.workspaceId(), connection.providerId(), connection.connectionId(), null);
     }
 
     @Transactional(readOnly = true)

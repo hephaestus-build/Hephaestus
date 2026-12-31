@@ -29,7 +29,8 @@ interface ConnectedProjectSyncQueries extends Repository<ConnectedProject, Long>
             @Param("reservedUntil") Instant reservedUntil);
 
     @Modifying
-    @Query("UPDATE ConnectedProject c SET c.unavailableRetryAt = NULL WHERE c.workspaceId = :workspaceId AND c.id = :id")
+    @Query(
+            "UPDATE ConnectedProject c SET c.unavailableRetryAt = NULL WHERE c.workspaceId = :workspaceId AND c.id = :id")
     void checkAgain(@Param("workspaceId") long workspaceId, @Param("id") long id);
 
     // Follow the lock order of connection changes and reader removals. Only the time of the check changes, so NO KEY

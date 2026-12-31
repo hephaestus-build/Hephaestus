@@ -451,7 +451,8 @@ public class ProjectMemberSync {
                     || !(access.get("stringValue") instanceof String role)) {
                 return null;
             }
-            // GitLab names a direct member of the project a project member, and everyone else a member of the group that
+            // GitLab names a direct member of the project a project member, and everyone else a member of the group
+            // that
             // gives the access.
             MemberOrigin origin = "ProjectMember".equals(member.get("__typename"))
                     ? MemberOrigin.DIRECT

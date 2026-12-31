@@ -211,7 +211,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void shouldReportBackfillNotStartedWhenEnabledButNoMonitoredRepos() {
             when(sources.findActive(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.empty());
-            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of());
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of());
 
             ConnectionSyncDetails details = backfillEnabledProvider().describe(ref, CONNECTION_ID);
 
@@ -228,7 +229,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             rtm.setIssueBackfillCheckpoint(0);
             rtm.setMergeRequestBackfillHighWaterMark(0);
             rtm.setMergeRequestBackfillCheckpoint(0);
-            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(rtm));
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(rtm));
 
             ConnectionSyncDetails details = backfillEnabledProvider().describe(ref, CONNECTION_ID);
 
@@ -246,7 +248,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             rtm.setIssueBackfillCheckpoint(25);
             rtm.setMergeRequestBackfillHighWaterMark(0);
             rtm.setMergeRequestBackfillCheckpoint(0);
-            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(rtm));
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(rtm));
 
             ConnectionSyncDetails details = backfillEnabledProvider().describe(ref, CONNECTION_ID);
 
@@ -292,7 +295,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReturnEmptyWhenNoMonitors() {
-            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of());
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of());
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
 
@@ -303,7 +307,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         void shouldMapSyncedRepositoryWithItemCount() {
             ConnectedProject monitor = monitor(1L, "group/synced-repo");
             monitor.setHistoricalBackfillSyncError("Historical issue backfill aborted");
-            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(monitor));
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(monitor));
 
             Project repo = new Project();
             repo.setNativeId(1L);
@@ -311,12 +316,10 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             repo.setPathWithNamespace("group/synced-repo");
             Instant syncedAt = Instant.now().minusSeconds(60);
             repo.setLastSyncAt(syncedAt);
-            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID))
-                    .thenReturn(List.of(repo));
+            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
 
             // Headline itemCount is issues + merge requests: 9 + 3 = 12.
-            when(counts.of(List.of(500L)))
-                    .thenReturn(Map.of(500L, new ScmResourceCounts(9, 3, 0, 0, 0, 0)));
+            when(counts.of(List.of(500L))).thenReturn(Map.of(500L, new ScmResourceCounts(9, 3, 0, 0, 0, 0)));
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
 
@@ -334,9 +337,9 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void shouldMapUnsyncedRepositoryAsPendingWithNullItemCount() {
             ConnectedProject monitor = monitor(2L, "group/new-repo");
-            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(monitor));
-            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID))
-                    .thenReturn(List.of());
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(monitor));
+            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of());
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
 
@@ -350,15 +353,15 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void shouldDefaultItemCountToZeroWhenRepositoryHasNoIssuesOrMrs() {
             ConnectedProject monitor = monitor(3L, "group/empty-repo");
-            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(monitor));
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(monitor));
 
             Project repo = new Project();
             repo.setNativeId(3L);
             ReflectionTestUtils.setField(repo, "id", 501L);
             repo.setPathWithNamespace("group/empty-repo");
             repo.setLastSyncAt(Instant.now());
-            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID))
-                    .thenReturn(List.of(repo));
+            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
             // No rows at all for the repository: it is absent from the lookup entirely.
             when(counts.of(List.of(501L))).thenReturn(Map.of());
 
@@ -370,17 +373,16 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void shouldReportAllSixEntityClassesWithCountsRollingUpToItemCount() {
             ConnectedProject monitor = monitor(4L, "group/full-repo");
-            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(monitor));
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(monitor));
 
             Project repo = new Project();
             repo.setNativeId(4L);
             ReflectionTestUtils.setField(repo, "id", 502L);
             repo.setPathWithNamespace("group/full-repo");
             repo.setLastSyncAt(Instant.now());
-            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID))
-                    .thenReturn(List.of(repo));
-            when(counts.of(List.of(502L)))
-                    .thenReturn(Map.of(502L, new ScmResourceCounts(9, 3, 13, 14, 15, 16)));
+            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
+            when(counts.of(List.of(502L))).thenReturn(Map.of(502L, new ScmResourceCounts(9, 3, 13, 14, 15, 16)));
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
 
@@ -405,7 +407,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             // phase, keyed by this monitor row — so the provider must read them rather than discard them.
             monitor.setIssuesSyncedAt(Instant.parse("2026-07-10T03:00:00Z"));
             monitor.setMergeRequestsSyncedAt(Instant.parse("2026-07-14T03:00:00Z"));
-            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(monitor));
+            when(connected.findAllByWorkspaceIdAndConnectionId(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(List.of(monitor));
 
             Project repo = new Project();
             repo.setNativeId(5L);
@@ -413,10 +416,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             repo.setPathWithNamespace("group/honest-repo");
             Instant repoSyncedAt = Instant.parse("2026-07-15T03:00:00Z");
             repo.setLastSyncAt(repoSyncedAt);
-            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID))
-                    .thenReturn(List.of(repo));
-            when(counts.of(List.of(503L)))
-                    .thenReturn(Map.of(503L, new ScmResourceCounts(9, 3, 13, 14, 15, 16)));
+            when(connected.findProjects(WORKSPACE_ID, CONNECTION_ID)).thenReturn(List.of(repo));
+            when(counts.of(List.of(503L))).thenReturn(Map.of(503L, new ScmResourceCounts(9, 3, 13, 14, 15, 16)));
 
             List<SyncResourceState> resources = provider.resources(ref, CONNECTION_ID);
             SyncResourceState resource = resources.get(0);

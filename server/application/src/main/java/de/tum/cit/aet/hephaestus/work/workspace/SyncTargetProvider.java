@@ -162,7 +162,8 @@ public class SyncTargetProvider implements RecentRepositoryReads {
     /** As {@link #find}. The running sync must be of the target's connection. */
     private Optional<Held> held(long syncTargetId) {
         var found = find(syncTargetId);
-        found.ifPresent(row -> SyncRunFence.requireTarget(row.target().scopeId(), row.target().connectionId()));
+        found.ifPresent(row ->
+                SyncRunFence.requireTarget(row.target().scopeId(), row.target().connectionId()));
         return found;
     }
 
@@ -187,7 +188,8 @@ public class SyncTargetProvider implements RecentRepositoryReads {
                 .filter(found -> found.target().scopeId().equals(scopeId)
                         && found.target().nativeId() == repositoryNativeId)
                 .orElse(null);
-        if (row == null) return new ReadersRead(scopeId, syncTargetId, repositoryNativeId, providerId, -1, Instant.EPOCH);
+        if (row == null)
+            return new ReadersRead(scopeId, syncTargetId, repositoryNativeId, providerId, -1, Instant.EPOCH);
         var batch = row.tool().capture(scopeId, providerId, row.target().connectionId(), syncTargetId);
         var read = batch.forRepository(repositoryNativeId);
         return read.syncTargetId() != null

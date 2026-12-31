@@ -213,8 +213,7 @@ class SyncTargetProviderTest extends BaseUnitTest {
                 .containsExactly(tuple(9L, null), tuple(12L, 4242L));
         assertThat(sessions.stream().flatMap(session -> session.syncTargets().stream()))
                 .extracting(SyncTarget::id, SyncTarget::scopeId)
-                .containsExactly(
-                        tuple(90L, 9L), tuple(120L, 12L));
+                .containsExactly(tuple(90L, 9L), tuple(120L, 12L));
     }
 
     @ParameterizedTest

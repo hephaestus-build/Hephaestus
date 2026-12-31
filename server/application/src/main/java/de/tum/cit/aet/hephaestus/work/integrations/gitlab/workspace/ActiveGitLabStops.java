@@ -72,12 +72,8 @@ public class ActiveGitLabStops {
     @Transactional
     public boolean stop(long workspaceId, long connectionId, long nativeId, @Nullable UUID receipt) {
         var source = held(workspaceId, connectionId);
-        source.ifPresent(active -> stops.stop(
-                workspaceId,
-                active.connectionId(),
-                active.serverUrl(),
-                nativeId,
-                receipt));
+        source.ifPresent(
+                active -> stops.stop(workspaceId, active.connectionId(), active.serverUrl(), nativeId, receipt));
         return source.isPresent();
     }
 
@@ -92,8 +88,7 @@ public class ActiveGitLabStops {
     public boolean stopAgain(long workspaceId, long connectionId, long nativeId) {
         var source =
                 recorded.find(workspaceId, connectionId).filter(named -> IntegrationKind.GITLAB.equals(named.kind()));
-        source.ifPresent(named -> stops.stop(
-                workspaceId, named.connectionId(), named.serverUrl(), nativeId, null));
+        source.ifPresent(named -> stops.stop(workspaceId, named.connectionId(), named.serverUrl(), nativeId, null));
         return source.isPresent();
     }
 
@@ -105,8 +100,7 @@ public class ActiveGitLabStops {
     @Transactional
     public boolean include(long workspaceId, long connectionId, long nativeId) {
         var source = held(workspaceId, connectionId);
-        source.ifPresent(active -> stops.include(
-                workspaceId, active.connectionId(), active.serverUrl(), nativeId));
+        source.ifPresent(active -> stops.include(workspaceId, active.connectionId(), active.serverUrl(), nativeId));
         return source.isPresent();
     }
 

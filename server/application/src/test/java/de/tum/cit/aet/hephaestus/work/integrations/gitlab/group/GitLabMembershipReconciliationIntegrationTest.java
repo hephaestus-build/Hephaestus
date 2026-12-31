@@ -31,8 +31,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -97,8 +97,8 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
-import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
@@ -794,7 +794,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         var running = CompletableFuture.supplyAsync(sync);
         deletion.commitAfter(
                 running,
-                () -> assertThat(running).as("the sync waits for the deleted row").isNotDone());
+                () -> assertThat(running)
+                        .as("the sync waits for the deleted row")
+                        .isNotDone());
         return running.get(30, SECONDS);
     }
 
@@ -803,8 +805,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         gitLab.members(COURSE, member(STUDENT, "student", 30));
         sync();
 
-        transactionTemplate.executeWithoutResult(status ->
-                handle(memberHandler, memberEvent(GitLabMemberEventDTO.EVENT_USER_REMOVE, null)));
+        transactionTemplate.executeWithoutResult(
+                status -> handle(memberHandler, memberEvent(GitLabMemberEventDTO.EVENT_USER_REMOVE, null)));
 
         assertThat(ways(course, STUDENT)).containsExactly("DIRECT DEVELOPER");
         assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
@@ -854,7 +856,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
         erase(STUDENT);
 
-        gitLab.members(COURSE, member(STUDENT, "student", 30), member(ASSISTANT, "assistant", 40), member(TA, "ta", 30));
+        gitLab.members(
+                COURSE, member(STUDENT, "student", 30), member(ASSISTANT, "assistant", 40), member(TA, "ta", 30));
         assertThat(sync().complete())
                 .as("the erased student is resolved and excluded, so the list stays complete")
                 .isTrue();
@@ -901,7 +904,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         disable(ASSISTANT);
 
         // GitLab lowers the assistant and lists a new member.
-        gitLab.members(COURSE, member(STUDENT, "student", 30), member(ASSISTANT, "assistant", 30), member(TA, "ta", 30));
+        gitLab.members(
+                COURSE, member(STUDENT, "student", 30), member(ASSISTANT, "assistant", 30), member(TA, "ta", 30));
         assertThat(sync().rootWhole()).isTrue();
 
         assertUnchangedAdmin(assistantAccount);
@@ -1278,8 +1282,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(projection.project(workspace.getId())).isEqualTo(Outcome.UNKNOWN);
 
         // A subgroup GitLab no longer lists. Another group has its path now, so GitLab has another or no project there.
-        for (String answer :
-                List.of(NO_GROUP, above(7999L, groupPage(TEAM_1, false)), groupPage(TEAM_1, false))) {
+        for (String answer : List.of(NO_GROUP, above(7999L, groupPage(TEAM_1, false)), groupPage(TEAM_1, false))) {
             gitLab.once(ofProject, projectPage(7101L, false));
             gitLab.once(ofGroup, answer);
             assertThat(projection.project(workspace.getId())).isEqualTo(Outcome.UNKNOWN);
@@ -1356,17 +1359,20 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             connections.save(connection);
         });
         gitLab.once(key, listed);
-        assertThat(projection.project(workspace.getId())).as("a connection change").isEqualTo(Outcome.STALE);
+        assertThat(projection.project(workspace.getId()))
+                .as("a connection change")
+                .isEqualTo(Outcome.STALE);
         assertThat(workspaceRoleOf(STUDENT)).isEmpty();
 
         gitLab.once(key, listed);
         assertThat(projection.project(workspace.getId())).isEqualTo(Outcome.APPLIED);
         assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
 
-        gitLab.whileAnswering(
-                key, () -> WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.ALL));
+        gitLab.whileAnswering(key, () -> WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.ALL));
         gitLab.once(key, projectPage(7101L, false));
-        assertThat(projection.project(workspace.getId())).as("a selection change").isEqualTo(Outcome.STALE);
+        assertThat(projection.project(workspace.getId()))
+                .as("a selection change")
+                .isEqualTo(Outcome.STALE);
         assertThat(workspaceRoleOf(STUDENT))
                 .as("a discarded read removes nobody")
                 .contains(WorkspaceRole.MEMBER);
@@ -1732,13 +1738,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             Runnable handling) {
         String username = user(nativeUserId).map(User::getLogin).orElse("person-" + nativeUserId);
         var profile = new GitLabUserLookup(
-                "gid://gitlab/User/" + nativeUserId,
-                username,
-                username,
-                null,
-                GITLAB_URL + "/" + username,
-                null,
-                null);
+                "gid://gitlab/User/" + nativeUserId, username, username, null, GITLAB_URL + "/" + username, null, null);
         GitLabRouteTestFixtures.handleMembership(
                 route,
                 projectAdmission
@@ -1779,8 +1779,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     private void disconnect(RepositoryMonitor monitor) {
-        transactionTemplate.executeWithoutResult(
-                status -> connectedProjects.remove(workspace.getId(), monitor.id()));
+        transactionTemplate.executeWithoutResult(status -> connectedProjects.remove(workspace.getId(), monitor.id()));
     }
 
     /** The workspace follows only the projects it connects, as an admin stores it. */
@@ -1864,9 +1863,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     private Connection activeConnection() {
-        return connections
-                .findActive(workspace.getId(), IntegrationKind.GITLAB)
-                .orElseThrow();
+        return connections.findActive(workspace.getId(), IntegrationKind.GITLAB).orElseThrow();
     }
 
     private ConnectionFencingToken currentGrant() {

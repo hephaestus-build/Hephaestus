@@ -21,8 +21,7 @@ enum JournalIdSequence {
     ACCOUNT("account", "accountId"),
     WORKSPACE("workspace", "workspaceId"),
     CONNECTION("connection", "connectionId"),
-    REPOSITORY(
-            "repository", "repositoryId", "public.tool_row_id_seq", List.of("github.repository", "gitlab.project")),
+    REPOSITORY("repository", "repositoryId", "public.tool_row_id_seq", List.of("github.repository", "gitlab.project")),
     REPOSITORY_MONITOR(
             "repository_to_monitor",
             "monitorId",

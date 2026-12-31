@@ -400,8 +400,7 @@ class GitLabEventPreparationTest {
                     .thenReturn(Optional.of(monitored));
             connects(GROUP + "/a");
 
-            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A))
-                    .thenReturn(Optional.of(monitored));
+            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(monitored));
             assertProjectAdmitted(workEvent(PROJECT_A, GROUP + "/a"));
             verify(projectSync, never()).fetchProject(anyLong(), anyString());
             verify(groupReads, never()).refreshGroupPath(anyLong());
@@ -412,8 +411,7 @@ class GitLabEventPreparationTest {
             String path = RENAMED_GROUP + "/a";
             Project project = repository(PROJECT_A, path);
             permittedRepositories.add(project);
-            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A))
-                    .thenReturn(Optional.of(project));
+            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(project));
             when(projects.findByProviderIdAndPathWithNamespace(PROVIDER_ID, path))
                     .thenReturn(Optional.of(project));
             connects(path);
@@ -481,8 +479,7 @@ class GitLabEventPreparationTest {
             Project stored = repository(PROJECT_A, GROUP + "/sub/new");
             when(projectSync.fetchProject(WORKSPACE_ID, GROUP + "/sub/new")).thenReturn(Optional.of(nested));
             when(projectSync.persistProject(eq(nested), anyLong(), any())).thenReturn(Optional.of(stored));
-            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A))
-                    .thenReturn(Optional.of(stored));
+            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(stored));
 
             assertProjectAdmitted(workEvent(PROJECT_A, GROUP + "/sub/new"));
             verify(repositoryMonitors).monitorAllowed(workspace, CONNECTION_ID, List.of(stored));
@@ -510,8 +507,7 @@ class GitLabEventPreparationTest {
             GitLabProjectResponse current = reported(PROJECT_A, GROUP + "/sub/current");
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A)).thenReturn(Optional.of(current));
             Project stored = repository(PROJECT_A, GROUP + "/sub/current");
-            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A))
-                    .thenReturn(Optional.of(stored));
+            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(stored));
             when(projectSync.persistProject(eq(current), anyLong(), any())).thenReturn(Optional.of(stored));
 
             assertProjectAdmitted(projectEvent("project_rename", PROJECT_A, GROUP + "/stale"));
@@ -522,7 +518,8 @@ class GitLabEventPreparationTest {
         void shouldStopPublicationWhenProjectEventConfirmsAccessLoss() {
             var own = monitor(60L);
             own.setNativeId(PROJECT_A);
-            when(connected.findByWorkspaceIdAndConnectionIdAndNativeId(WORKSPACE_ID, CONNECTION_ID, PROJECT_A)).thenReturn(Optional.of(own));
+            when(connected.findByWorkspaceIdAndConnectionIdAndNativeId(WORKSPACE_ID, CONNECTION_ID, PROJECT_A))
+                    .thenReturn(Optional.of(own));
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A))
                     .thenThrow(new RepositoryNotFoundOnGitProviderException("course/project"));
             assertProjectNotAdmitted(projectEvent("project_update", PROJECT_A, GROUP + "/a"));
@@ -553,8 +550,7 @@ class GitLabEventPreparationTest {
                                     Instant.EPOCH,
                                     Map.of(PROJECT_A, after),
                                     afterCredential));
-            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A))
-                    .thenReturn(Optional.of(project));
+            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(project));
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A))
                     .thenThrow(new RepositoryNotFoundOnGitProviderException("course/project"));
             when(observations.databaseTime()).thenReturn(Instant.EPOCH);
@@ -575,7 +571,8 @@ class GitLabEventPreparationTest {
         void shouldDisconnectAProjectMovedOutOfTheGroup() {
             ConnectedProject first = monitor(60L);
             first.setNativeId(PROJECT_A);
-            when(connected.findByWorkspaceIdAndConnectionIdAndNativeId(WORKSPACE_ID, CONNECTION_ID, PROJECT_A)).thenReturn(Optional.of(first));
+            when(connected.findByWorkspaceIdAndConnectionIdAndNativeId(WORKSPACE_ID, CONNECTION_ID, PROJECT_A))
+                    .thenReturn(Optional.of(first));
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A))
                     .thenReturn(Optional.of(reported(PROJECT_A, "elsewhere/a")));
             groupIsNowAt(GROUP);
@@ -653,7 +650,8 @@ class GitLabEventPreparationTest {
         private void monitored(long nativeId) {
             var own = monitor(60L);
             own.setNativeId(nativeId);
-            when(connected.findByWorkspaceIdAndConnectionIdAndNativeId(WORKSPACE_ID, CONNECTION_ID, nativeId)).thenReturn(Optional.of(own));
+            when(connected.findByWorkspaceIdAndConnectionIdAndNativeId(WORKSPACE_ID, CONNECTION_ID, nativeId))
+                    .thenReturn(Optional.of(own));
         }
 
         private void groupIsNowAt(String path) {
@@ -671,7 +669,8 @@ class GitLabEventPreparationTest {
         void shouldOnlyStopMonitoringAProjectGitLabReportsElsewhereOrAsDeleted() {
             var own = monitor(56L, GROUP + "/a");
             own.setNativeId(PROJECT_A);
-            when(connected.findByWorkspaceIdAndConnectionIdAndNativeId(WORKSPACE_ID, CONNECTION_ID, PROJECT_A)).thenReturn(Optional.of(own));
+            when(connected.findByWorkspaceIdAndConnectionIdAndNativeId(WORKSPACE_ID, CONNECTION_ID, PROJECT_A))
+                    .thenReturn(Optional.of(own));
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A))
                     .thenReturn(Optional.of(reported(PROJECT_A, "elsewhere/a")))
                     .thenReturn(Optional.of(reported(PROJECT_A, "elsewhere/a")))
@@ -694,14 +693,14 @@ class GitLabEventPreparationTest {
             var project = repository(PROJECT_A, path);
             var own = monitor(55L, path);
             own.setNativeId(PROJECT_A);
-            when(connected.findByWorkspaceIdAndConnectionIdAndNativeId(WORKSPACE_ID, CONNECTION_ID, PROJECT_A)).thenReturn(Optional.of(own));
+            when(connected.findByWorkspaceIdAndConnectionIdAndNativeId(WORKSPACE_ID, CONNECTION_ID, PROJECT_A))
+                    .thenReturn(Optional.of(own));
             var credential = new Credential(CONNECTION_ID, 1, 1, 1L);
             var read = new ReadersRead(WORKSPACE_ID, own.getId(), PROJECT_A, PROVIDER_ID, 1, Instant.EPOCH, credential);
             when(projectAdmission.beginRepositoryReads(any()))
                     .thenReturn(new RepositoryReads(
                             WORKSPACE_ID, PROVIDER_ID, Instant.EPOCH, Map.of(PROJECT_A, read), credential));
-            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A))
-                    .thenReturn(Optional.of(project));
+            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(project));
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A)).thenReturn(Optional.empty());
             when(observations.databaseTime()).thenReturn(Instant.EPOCH);
             when(projectSync.isPublicProjectMissing(ORIGIN + "/", PROJECT_A)).thenReturn(true);
@@ -844,7 +843,8 @@ class GitLabEventPreparationTest {
                 {"event_name":"user_remove_from_group","group_id":%d,"user_id":9}\
                 """;
             var maintainer = new GroupReads.ReportedGrant(MemberOrigin.DIRECT, 40, null, null);
-            when(groupReads.fetchMembership(WORKSPACE_ID, GROUP, GROUP_ID, 9L)).thenReturn(Optional.of(List.of(maintainer)));
+            when(groupReads.fetchMembership(WORKSPACE_ID, GROUP, GROUP_ID, 9L))
+                    .thenReturn(Optional.of(List.of(maintainer)));
             AtomicReference<GitLabEventPreparation.@Nullable ReportedMembership> seen = new AtomicReference<>();
 
             // A removal GitLab contradicts is handled as the access GitLab reports now.
@@ -863,8 +863,7 @@ class GitLabEventPreparationTest {
                     .thenReturn(Optional.of(new GitLabDescendantGroupResponse(
                             "gid://gitlab/Group/77", "other-group/team", "team", null, null, null, null)));
             assertProjectNotAdmitted(member.formatted(77L));
-            verify(groupReads, never())
-                    .fetchMembership(any(), eq("other-group/team"), anyLong(), anyLong());
+            verify(groupReads, never()).fetchMembership(any(), eq("other-group/team"), anyLong(), anyLong());
         }
     }
 
@@ -895,8 +894,7 @@ class GitLabEventPreparationTest {
             Project selected = repository(PROJECT_A, GROUP + "/selected");
             when(projects.findByProviderIdAndPathWithNamespace(PROVIDER_ID, GROUP + "/selected"))
                     .thenReturn(Optional.of(selected));
-            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A))
-                    .thenReturn(Optional.of(selected));
+            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(selected));
             installOriginalPermits();
             assertThat(admit(
                             WORKSPACE_ID,

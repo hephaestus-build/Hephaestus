@@ -19,9 +19,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTestEntities;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -32,8 +29,11 @@ import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTestEntities;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabCommitMergeRequestLinker;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabRepositoryFetch;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.dto.GitLabPushEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventPreparation;
@@ -440,9 +440,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
         lenient()
                 .when(projects.findByProviderIdAndPathWithNamespace(PROVIDER_ID, path))
                 .thenReturn(Optional.of(repository));
-        lenient()
-                .when(projects.findById(repository.getId()))
-                .thenReturn(Optional.of(repository));
+        lenient().when(projects.findById(repository.getId())).thenReturn(Optional.of(repository));
         lenient().when(routeWrites.admitRepository(ROUTE, repository)).thenReturn(true);
         lenient().when(routeWrites.holdActive(ROUTE)).thenReturn(true);
         return GitLabAdmissionTestFixtures.permit(projectAdmission, 7L, repository, 7L);

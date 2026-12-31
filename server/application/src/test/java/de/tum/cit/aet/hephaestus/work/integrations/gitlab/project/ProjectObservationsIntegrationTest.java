@@ -59,8 +59,9 @@ class ProjectObservationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .findActive(workspaceId, IntegrationKind.GITLAB)
                 .orElseThrow()
                 .getId();
-        transactions.executeWithoutResult(
-                status -> connectedProjects.add(workspaceId, connectionId, PATH, NATIVE_ID).orElseThrow());
+        transactions.executeWithoutResult(status -> connectedProjects
+                .add(workspaceId, connectionId, PATH, NATIVE_ID)
+                .orElseThrow());
         connectedId = connected
                 .findByWorkspaceIdAndConnectionIdAndNativeId(workspaceId, connectionId, NATIVE_ID)
                 .orElseThrow()
@@ -69,8 +70,8 @@ class ProjectObservationsIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldKeepTheNewestFeatureAccessAndForgetALevelThatIsNoLongerKnown() {
-        long project = Objects.requireNonNull(
-                        Objects.requireNonNull(projects.store(answer(), providerId, read())).project())
+        long project = Objects.requireNonNull(Objects.requireNonNull(projects.store(answer(), providerId, read()))
+                        .project())
                 .getId();
         var first = Instant.parse("2026-12-01T10:00:00Z");
 

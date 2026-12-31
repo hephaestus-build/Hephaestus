@@ -79,7 +79,9 @@ public final class GitLabAdmissionTestFixtures {
                 project.getNativeId(),
                 connectedProjectId);
         lenient().when(admission.capture(workspaceId, project)).thenReturn(Optional.of(read));
-        lenient().when(admission.capture(eq(workspaceId), eq(project.getId().longValue()), any())).thenReturn(Optional.of(read));
+        lenient()
+                .when(admission.capture(eq(workspaceId), eq(project.getId().longValue()), any()))
+                .thenReturn(Optional.of(read));
         grant(admission, read);
         return read;
     }
