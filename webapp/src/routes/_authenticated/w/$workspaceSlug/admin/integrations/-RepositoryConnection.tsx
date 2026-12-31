@@ -1,5 +1,5 @@
+import { PlusIcon } from "lucide-react";
 import { Fragment, useState } from "react";
-import { capitalise } from "@/lib/text";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 
@@ -7,31 +7,27 @@ import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 
 import { AddEntryForm } from "@/areas/connections/admin/integrations/AddEntryForm";
 import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
+import { AddProjectsDialog } from "@/areas/connections/admin/integrations/gitlab-projects/AddProjectsDialog";
 import { isActiveSyncJob } from "@/areas/connections/admin/integrations/sync-format";
 import { WorkspaceConnectionEntries } from "@/areas/connections/admin/integrations/WorkspaceConnectionEntries";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
 import { WorkspaceGitHubReconnect } from "@/areas/connections/admin/integrations/WorkspaceGitHubReconnect";
-import { WorkspaceGitLabProjectSelection } from "@/areas/connections/admin/integrations/WorkspaceGitLabProjectSelection";
 import { WorkspaceIntegrationErasing } from "@/areas/connections/admin/integrations/WorkspaceIntegrationErasing";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
-import { WorkspaceRepositoriesSettings } from "@/areas/connections/admin/integrations/WorkspaceRepositoriesSettings";
 import { WorkspaceRepositoryDisconnect } from "@/areas/connections/admin/integrations/WorkspaceRepositoryDisconnect";
 import {
 	SCM_CONNECTION_HEADING_ID,
 	WorkspaceRepositoryTokenSettings,
 } from "@/areas/connections/admin/integrations/WorkspaceRepositoryTokenSettings";
-import { WorkspaceStoppedGitLabProjects } from "@/areas/connections/admin/integrations/WorkspaceStoppedGitLabProjects";
-import { WorkspaceSyncResourcesTable } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
 import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { useRepositoryConnection } from "@/areas/connections/hooks/use-repository-connection";
 import {
 	LevelHeader,
 	type LevelHeaderProps,
 } from "@/components/patterns/details/drawer/LevelHeader";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { problemIsRetryable } from "@/lib/problem-detail";
-import { useSearchState } from "@/lib/search-params";
 
 import {
 	credentialConfirmation,
@@ -153,6 +149,57 @@ function GitHubRepositories({
 	);
 }
 
+const PROJECT = { one: "project", many: "projects" };
+
+/** Before Hephaestus reads each new project of the group, the admin says so. */
+const FOLLOW_NEW = {
+	title: "Add new projects from the group?",
+	description:
+		"From now on, Hephaestus adds the projects that it finds in the group, also projects created later. A project that you paused or removed is not added again. Members of the new projects join the workspace after the next sync.",
+	action: "Add new projects",
+};
+
+function GitLabProjects({
+	projects,
+}: {
+	projects: NonNullable<ReturnType<typeof useRepositoryConnection>["gitLabProjects"]>;
+}) {
+	return (
+		<>
+			<WorkspaceConnectionEntries
+				noun={PROJECT}
+				tool="GitLab"
+				state={projects.state}
+				entries={projects.entries}
+				newEntries={projects.newProjects && { ...projects.newProjects, confirm: FOLLOW_NEW }}
+				add={
+					<Button size="sm" onClick={() => projects.onAddOpenChange(true)}>
+						<PlusIcon data-icon="inline-start" />
+						Add projects
+					</Button>
+				}
+				pendingId={projects.pendingId}
+				onPause={projects.onPause}
+				onResume={projects.onResume}
+				onAct={projects.onAct}
+				ending={
+					projects.endingId === undefined
+						? undefined
+						: { nativeId: projects.endingId, state: projects.ending }
+				}
+				onEndingChange={projects.onEndingChange}
+				onEnd={projects.onEnd}
+			/>
+			<AddProjectsDialog
+				candidates={projects.available}
+				open={projects.addOpen}
+				onOpenChange={projects.onAddOpenChange}
+				onInclude={projects.onInclude}
+			/>
+		</>
+	);
+}
+
 export interface ConnectionLevelProps {
 	workspaceSlug: string;
 	/** Absent while a tool with one connection has none yet. */
@@ -169,11 +216,8 @@ export interface ConnectionLevelProps {
 export function RepositoryConnection({
 	workspaceSlug: slug,
 	connectionId: selectedId,
-	search,
 	header: level,
 }: ConnectionLevelProps) {
-	const { repository } = search;
-	const setSearch = useSearchState();
 	const [receipt, setReceipt] = useState<{ connectionId?: number; job?: SyncJob }>({});
 	const scm = useRepositoryConnection(slug, {
 		connectionId: selectedId,
@@ -210,7 +254,7 @@ export function RepositoryConnection({
 		}
 	}
 	const cleanupId = scm.cleanupConnectionId ?? selectedId;
-	const { label, hasConnection, gitHubRepositories } = scm;
+	const { label, hasConnection, gitHubRepositories, gitLabProjects } = scm;
 	// A token that must be replaced stands under the message that says so. A healthy one is a row
 	// after what the connection reads.
 	const tokenRequired = scm.reconnectsWithToken || scm.problem?.action === "REPLACE_TOKEN";
@@ -245,30 +289,6 @@ export function RepositoryConnection({
 
 				{scm.gitHubReconnectProps && <WorkspaceGitHubReconnect {...scm.gitHubReconnectProps} />}
 
-				{hasConnection && scm.kind !== "GITHUB" && (
-					<Card>
-						<CardHeader>
-							<CardTitle render={<h2>{capitalise(scm.scope.one)} sync status</h2>} />
-						</CardHeader>
-						<CardContent>
-							<WorkspaceSyncResourcesTable
-								{...scm.syncResourcesProps}
-								search={{
-									query: repository ?? "",
-									onChange: (query) => {
-										void setSearch(
-											(previous) => ({ ...previous, repository: query || undefined }),
-											{
-												replace: true,
-											},
-										);
-									},
-								}}
-							/>
-						</CardContent>
-					</Card>
-				)}
-
 				<Fragment key={connectionId}>
 					{gitHubRepositories && (
 						<GitHubRepositories
@@ -277,17 +297,7 @@ export function RepositoryConnection({
 						/>
 					)}
 
-					{scm.followsGitLabGroup && (
-						<WorkspaceGitLabProjectSelection {...scm.projectSelectionProps} />
-					)}
-
-					{scm.monitorsRepositories && (
-						<WorkspaceRepositoriesSettings {...scm.repositoriesSettingsProps} />
-					)}
-
-					{scm.followsGitLabGroup && (
-						<WorkspaceStoppedGitLabProjects {...scm.stoppedProjectsProps} />
-					)}
+					{gitLabProjects && <GitLabProjects projects={gitLabProjects} />}
 				</Fragment>
 
 				{!tokenRequired && token}

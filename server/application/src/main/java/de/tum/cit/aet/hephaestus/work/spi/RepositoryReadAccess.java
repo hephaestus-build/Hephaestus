@@ -57,9 +57,6 @@ public interface RepositoryReadAccess {
      */
     Set<Long> confirmedForAll(long workspaceId, Collection<Long> repositoryIds, Supplier<List<Long>> accountIds);
 
-    /** Monitor IDs on the named connection where all of these accounts may read a common feature. */
-    Set<Long> confirmedMonitors(long workspaceId, long connectionId, Supplier<List<Long>> accountIds);
-
     /** The workspace's monitored repositories that the account may read. */
     Set<Long> confirmedFor(long workspaceId, long accountId);
 }

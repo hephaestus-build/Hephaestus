@@ -110,7 +110,7 @@ The connection's page lists these repositories, and **Manage in GitHub** opens t
 For a **token-managed** workspace:
 
 1. Under **Admin**, open **Integrations**, then the organization or group.
-2. For GitHub, enter the full repository name in **Add a repository** under **Repositories**. For GitLab, enter the full project path in **Add a project** under **Manage projects**.
+2. For GitHub, enter the full repository name in **Add a repository** under **Repositories**. For GitLab, select **Add projects** under **Projects**, choose the projects, and add them.
 
 The first sync takes longer for large repositories and long histories.
 Webhooks and scheduled syncs collect later changes.
@@ -120,37 +120,36 @@ Webhooks and scheduled syncs collect later changes.
 You can change which projects of the GitLab group the workspace follows while the GitLab connection is active.
 
 1. Under **Admin**, open **Integrations**, then the GitLab group.
-2. Under **Projects to follow**, choose one option:
-   - **All projects in the group** adds each project that Hephaestus finds in the group at its next check. Select **Add new projects** to confirm.
-   - **Only the projects listed below** keeps the current projects and adds no new ones.
+2. Under **Projects**, turn **Include new projects** on or off.
+   - On: Hephaestus adds each project that it finds in the group at its next check. Select **Add new projects** to confirm.
+   - Off: the list stays as it is.
 
 Neither choice removes synced work or changes membership in GitLab.
-Stopped projects stay stopped.
+A project that you paused or removed is not added again by itself.
 Workspace members follow the new choice at the next sync.
-To change the list itself, use **Add a project** and [Stop monitoring](#stop-monitoring-a-repository).
 
-### Stop monitoring a repository
+### Stop reading a repository or project
 
-In a token-managed workspace, select **Remove…** on a GitHub repository under **Repositories**, or **Stop monitoring** on a GitLab project under **Manage projects**.
+In a token-managed workspace, select **Remove…** on a GitHub repository under **Repositories**.
+For GitLab, select **Pause** on the project under **Projects**.
 Nothing changes in GitHub or GitLab.
-Before you remove a GitHub repository, the dialog says what Hephaestus erases and what stays.
+Before you remove a repository or a project, the dialog says what Hephaestus erases and what stays.
 
-If two GitHub connections read the same repository, only one of them writes the reviews.
+If two connections of one tool read the same repository or project, only one of them writes the reviews.
 To change which one, select **Review from this connection** on the page of the other connection.
 
-A stopped GitLab project stays out of later discovery, webhooks, and syncs.
-The workspace keeps the work that Hephaestus already synced, and the project appears under **Stopped projects**.
-To resume it, add its current full path again.
-With **Selected projects**, people who had access only through that project leave the workspace at the next sync.
+A paused GitLab project stays out of later discovery, webhooks, and syncs.
+The workspace keeps the work that Hephaestus already synced.
+To continue, select **Resume**.
+If **Include new projects** is off, people who had access only through that project leave the workspace at the next sync.
 
-To remove the kept work of a stopped GitLab project, select **Remove synced work** under **Stopped projects**.
+To remove the kept work of a paused GitLab project, select **Remove…** on it.
 This needs an active GitLab connection.
-The project stays stopped.
 Practice reviews, feedback, and conversations about that work keep their usual retention.
 
 :::caution
 
-**Remove** on a GitHub repository and **Remove synced work** on a GitLab project remove the repository from this workspace.
+**Remove** on a GitHub repository or a GitLab project removes it from this workspace.
 If no other workspace monitors or keeps the same repository, Hephaestus deletes its mirrored data.
 An answer about the repository that a member already has [stays in that member's conversation](./privacy.mdx#your-conversation).
 
@@ -300,7 +299,7 @@ Create a separate token for this workspace instead.
 Hephaestus checks the new token with GitHub or GitLab first.
 If the token is refused, or cannot reach your group or repositories, the page says why and the stored token stays.
 A GitLab token must read at least one private project that your workspace monitors, or all of them if none is private.
-If a project was deleted in GitLab and stands in the way, [stop monitoring it](#stop-monitoring-a-repository) first.
+If a project was deleted in GitLab and stands in the way, [stop monitoring it](#stop-reading-a-repository-or-project) first.
 The same happens if another connection already uses the GitLab token.
 
 Your repositories and synced work stay.
@@ -340,7 +339,7 @@ The removal of feedback from your work waits, and continues after the resume.
 Its members cannot open it, and its data stays.
 Data still goes when its [retention period](/admin/data-retention) ends, or when a person deletes their own data.
 An admin's suspension does not keep a repository that someone removes from the GitHub App installation.
-It leaves the workspace at once, as with [Stop monitoring](#stop-monitoring-a-repository).
+It leaves the workspace at once, as with [removal by an admin](#stop-reading-a-repository-or-project).
 
 If someone deletes a message in Slack, Hephaestus still erases the stored text of the message.
 If someone deletes a channel in Slack, it erases what it stored of the channel.
@@ -466,11 +465,11 @@ Membership comes from GitHub or GitLab.
 ### A repository is missing
 
 For a GitHub App workspace, check the repository access of the app installation.
-For a token-managed workspace, check the list under **Repositories**, or under **Manage projects** for GitLab.
+For a token-managed workspace, check the list under **Repositories**, or under **Projects** for GitLab.
 
 ### A connection shows a sync error
 
-1. For repository errors, open **Integrations**, then the organization or group, then **Repositories**, or **Project sync status** for GitLab.
+1. For repository errors, open **Integrations**, then the organization or group, then **Repositories**, or **Projects** for GitLab.
 2. For Slack errors, open **Integrations**, then **Slack**.
 3. Read the last error of the affected resource.
 4. Check its access in the connected service.

@@ -136,7 +136,13 @@ export interface WorkspaceConnectionEntriesProps {
 	/** A tool that chooses the entries itself, with where to change the choice. */
 	chosenInTool?: { manageUrl?: string };
 	/** Present where an admin can change whether new entries are included. */
-	newEntries?: { included: boolean; pending: boolean; onChange: (included: boolean) => void };
+	newEntries?: {
+		included: boolean;
+		pending: boolean;
+		onChange: (included: boolean) => void;
+		/** Present where including new entries widens what the workspace reads, so it asks first. */
+		confirm?: { title: string; description: string; action: string };
+	};
 	/** The control that opens the choice of more entries. */
 	add?: ReactElement;
 	/** The entry whose pause, resume or removal is in flight. */
@@ -299,6 +305,12 @@ export function WorkspaceConnectionEntries({
 	onEnd,
 }: WorkspaceConnectionEntriesProps) {
 	const [query, setQuery] = useState("");
+	const [confirming, setConfirming] = useState(false);
+	// The question stands only while the server says that new entries are not included.
+	if (confirming && newEntries?.included !== false) {
+		setConfirming(false);
+	}
+	const widening = confirming ? newEntries : undefined;
 	const needle = query.trim().toLowerCase();
 	const shown =
 		needle === ""
@@ -387,6 +399,10 @@ export function WorkspaceConnectionEntries({
 							pending={newEntries.pending}
 							onCheckedChange={(included, details) => {
 								details.cancel();
+								if (included && newEntries.confirm !== undefined) {
+									setConfirming(true);
+									return;
+								}
 								newEntries.onChange(included);
 							}}
 						/>
@@ -394,6 +410,30 @@ export function WorkspaceConnectionEntries({
 				)}
 				{list}
 			</div>
+			<AlertDialog
+				open={widening !== undefined}
+				onOpenChange={(open) => {
+					if (!open && widening?.pending !== true) {
+						setConfirming(false);
+					}
+				}}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>{newEntries?.confirm?.title}</AlertDialogTitle>
+						<AlertDialogDescription>{newEntries?.confirm?.description}</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={widening?.pending}>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							pending={widening?.pending ?? false}
+							onClick={() => widening?.onChange(true)}
+						>
+							{newEntries?.confirm?.action}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 			<AlertDialog
 				open={ended !== undefined}
 				onOpenChange={(open) => {

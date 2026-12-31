@@ -3,15 +3,13 @@ import { useEffect, useRef } from "react";
 import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 
 import {
+	listConnectionProjectsQueryKey,
 	getConnectionSyncStatusOptions,
 	getIntegrationCatalogQueryKey,
 	getConnectionTokenStateQueryKey,
-	getRepositoriesToMonitorQueryKey,
 	getSlackScopesQueryKey,
-	getStoppedGitLabProjectsQueryKey,
 	getWorkspaceQueryKey,
 	listConnectionSyncJobsQueryKey,
-	listConnectionSyncResourcesQueryKey,
 	listFailedEventsQueryKey,
 	listAvailableConnectionChannelsQueryKey,
 	listConnectionChannelsQueryKey,
@@ -42,7 +40,6 @@ function readsOfSyncResult(workspaceSlug: string): ReadonlySet<string> {
 			listAvailableConnectionChannelsQueryKey({ path: connectionPath }),
 			listConnectionOptOutsQueryKey({ path: connectionPath }),
 			listConnectionSyncJobsQueryKey({ path: connectionPath }),
-			listConnectionSyncResourcesQueryKey({ path: connectionPath }),
 		].map(([key]) => key._id),
 	);
 }
@@ -83,12 +80,10 @@ export function useConnectionSyncStatus(workspaceSlug: string, connectionId: num
 			before.lastJobId !== lastJobId
 		) {
 			void invalidateWorkspaceReads(queryClient, workspaceSlug, readsOfSyncResult(workspaceSlug));
-			const monitoring = { path: { workspaceSlug }, query: { connectionId: statusConnectionId } };
 			void queryClient.invalidateQueries({
-				queryKey: getRepositoriesToMonitorQueryKey(monitoring),
-			});
-			void queryClient.invalidateQueries({
-				queryKey: getStoppedGitLabProjectsQueryKey(monitoring),
+				queryKey: listConnectionProjectsQueryKey({
+					path: { workspaceSlug, connectionId: statusConnectionId },
+				}),
 			});
 		}
 	}, [queryClient, workspaceSlug, statusConnectionId, lastJobId]);

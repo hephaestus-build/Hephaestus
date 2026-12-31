@@ -92,8 +92,6 @@ export function useOutlineIntegration(
 		connectionReads: [catalogQuery, connectionsQuery],
 		entry: catalogEntry,
 		// The page lists the collections itself, each with its state.
-		readsResources: false,
-		expectedClassKeys: ["documents"],
 		// A run mirrors collections and is where a rejected token shows up, so both refresh with it.
 		invalidateAlso: () => {
 			void queryClient.invalidateQueries({

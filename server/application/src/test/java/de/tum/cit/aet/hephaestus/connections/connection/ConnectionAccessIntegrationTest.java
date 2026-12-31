@@ -86,28 +86,6 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(CONNECTION + "/provider-resource-cleanup"),
             read(WORKSPACE + "/failed-events"),
             write(HttpMethod.POST, WORKSPACE + "/failed-events/{id}/replays", null),
-            new Operation(
-                    HttpMethod.POST,
-                    WORKSPACE + "/repositories",
-                    "?connectionId=1&nameWithOwner=acme/repository",
-                    null),
-            new Operation(
-                    HttpMethod.DELETE,
-                    WORKSPACE + "/repositories",
-                    "?connectionId=1&nameWithOwner=acme/repository",
-                    null),
-            new Operation(HttpMethod.GET, WORKSPACE + "/repositories/stopped", "?connectionId=1", null),
-            new Operation(
-                    HttpMethod.DELETE,
-                    WORKSPACE + "/repositories/stopped/{repositoryItemId}",
-                    "?connectionId=1&stopReceipt=" + UNKNOWN_ID,
-                    null),
-            new Operation(HttpMethod.GET, WORKSPACE + "/repositories/selection", "?connectionId=1", null),
-            new Operation(
-                    HttpMethod.PATCH,
-                    WORKSPACE + "/repositories/selection",
-                    "?connectionId=1",
-                    "{\"repositorySelection\": \"ALL\"}"),
             write(HttpMethod.PATCH, WORKSPACE + "/work/github/teams/{id}", "{\"hidden\": true}"),
             write(HttpMethod.PATCH, WORKSPACE + "/work/gitlab/groups/{id}", "{\"hidden\": true}"),
             read(CONNECTION + "/repositories"),
@@ -163,10 +141,6 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     HttpMethod.POST,
                     "/admin/person-data/erased-namespaces",
                     "{\"workspaceId\": 1, \"connectionIds\": [1]}"));
-
-    /** Reads of the workspace that every member has. */
-    private static final List<Operation> MEMBER =
-            List.of(new Operation(HttpMethod.GET, WORKSPACE + "/repositories", "?connectionId=1", null));
 
     /** Reads of a member that show only what the tool shows to that person. */
     private static final List<Operation> OWN_SIGHT = List.of(
@@ -258,7 +232,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldNameARoleForEveryOperationOfAConnection() {
         var named = new ArrayList<>(PROVIDER);
-        Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, MEMBER, OWN_SIGHT, ANYONE, SIGNED_IN, PERSONAL)
+        Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, OWN_SIGHT, ANYONE, SIGNED_IN, PERSONAL)
                 .flatMap(List::stream)
                 .map(Operation::name)
                 .forEach(named::add);
@@ -275,7 +249,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // The sign-in check answers before the operation, so no operation of the specification names this status.
         webTestClient = webTestClient.mutate().filters(List::clear).build();
 
-        assertThat(Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, MEMBER, OWN_SIGHT, SIGNED_IN, PERSONAL))
+        assertThat(Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, OWN_SIGHT, SIGNED_IN, PERSONAL))
                 .allSatisfy(operations ->
                         assertThat(answersOtherThan(401, signedOut, operations)).isEmpty());
     }
@@ -341,14 +315,9 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // The membership check answers before the operation, as the sign-in check does.
         webTestClient = webTestClient.mutate().filters(List::clear).build();
 
-        assertThat(Stream.of(WORKSPACE_ADMIN, MEMBER, OWN_SIGHT, PERSONAL))
+        assertThat(Stream.of(WORKSPACE_ADMIN, OWN_SIGHT, PERSONAL))
                 .allSatisfy(operations -> assertThat(answersOtherThan(404, bearer(outsiderToken), operations))
                         .isEmpty());
-    }
-
-    @Test
-    void shouldAdmitAMemberToTheReadsOfEveryMember() {
-        assertThat(answersOtherThan(200, bearer(memberToken), MEMBER)).isEmpty();
     }
 
     @Test

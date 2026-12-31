@@ -8,8 +8,6 @@ import {
 	getConnectionSyncStatusQueryKey,
 	listConnectionSyncJobsOptions,
 	listConnectionSyncJobsQueryKey,
-	listConnectionSyncResourcesOptions,
-	listConnectionSyncResourcesQueryKey,
 	triggerSyncJobMutation,
 	updateConnectionSyncJobMutation,
 } from "@/api/@tanstack/react-query.gen";
@@ -20,7 +18,6 @@ import {
 	type SyncTriggerType,
 } from "@/areas/connections/admin/integrations/sync-format";
 import type { WorkspaceSyncJobsTableProps } from "@/areas/connections/admin/integrations/WorkspaceSyncJobsTable";
-import type { WorkspaceSyncResourcesTableProps } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
 import type { WorkspaceSyncStatusHeaderProps } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { syncStatusOf, type SyncConnection } from "@/areas/connections/lib/live-connection";
 import { connectionScope } from "@/areas/connections/lib/settings";
@@ -31,10 +28,7 @@ import { useConnectionSyncStatus } from "./use-connection-sync-status";
 
 const JOBS_PAGE_SIZE = 10;
 
-export interface ConnectionSyncOptions extends Pick<
-	WorkspaceSyncResourcesTableProps,
-	"expectedClassKeys"
-> {
+export interface ConnectionSyncOptions {
 	entry: SyncConnection | undefined;
 	workspaceSlug: string;
 	/** Undefined while the provider's lookup has found no connection; every sync query waits on it. */
@@ -45,16 +39,14 @@ export interface ConnectionSyncOptions extends Pick<
 	connectionReads: Parameters<typeof combineReadFailures>[0];
 	/** What a cancelled run finishes before it stops, when that is not one resource. */
 	cancelsAfter?: string;
-	/** False where the level lists what the connection reads itself. */
-	readsResources?: boolean;
 	/** A detail route can follow the returned run in place of success toasts. */
 	onJobReceived?: (job: SyncJob, path: TriggerSyncJobData["path"]) => void;
-	/** Provider-owned queries a sync run also changes; invalidated together with status, jobs and resources. */
+	/** Provider-owned queries a sync run also changes; invalidated together with status and jobs. */
 	invalidateAlso?: () => void;
 }
 
 /**
- * The sync plane every integration shares: the unified status, the per-resource ledger, the paged
+ * The sync plane every integration shares: the unified status, the paged
  * job history, and the trigger and cancel that change them. Each provider hook finds its connection
  * its own way and composes this on top, so the polling cadence, the invalidation set and the toasts
  * are decided once.
@@ -66,9 +58,7 @@ export function useConnectionSync({
 	nextAction,
 	connectionReads,
 	entry,
-	expectedClassKeys,
 	cancelsAfter: cancelUnit,
-	readsResources = true,
 	onJobReceived,
 	invalidateAlso,
 }: ConnectionSyncOptions) {
@@ -85,15 +75,6 @@ export function useConnectionSync({
 	const { statusQuery, status: reading } = useConnectionSyncStatus(workspaceSlug, connectionId);
 	const status = syncStatusOf(entry, reading);
 	const hasActiveJob = status?.activeJob != null;
-
-	const resourcesOptions = listConnectionSyncResourcesOptions({ path });
-	const resourcesQuery = useQuery({
-		...resourcesOptions,
-		enabled: hasConnection && readsResources,
-		refetchInterval: syncPollInterval(hasActiveJob),
-	});
-	useQueryReadRefusal(resourcesOptions.queryKey, resourcesQuery.isError, resourcesQuery.error);
-	const resources = retainedRead(resourcesQuery);
 
 	const jobsOptions = listConnectionSyncJobsOptions({
 		path,
@@ -118,9 +99,6 @@ export function useConnectionSync({
 			invalidations.push(
 				queryClient.invalidateQueries({ queryKey: getConnectionSyncStatusQueryKey(keyPath) }),
 				queryClient.invalidateQueries({ queryKey: listConnectionSyncJobsQueryKey(keyPath) }),
-				queryClient.invalidateQueries({
-					queryKey: listConnectionSyncResourcesQueryKey(keyPath),
-				}),
 			);
 		}
 		invalidateAlso?.();
@@ -227,12 +205,6 @@ export function useConnectionSync({
 			void invalidateSyncActivity();
 		},
 		syncStatusHeaderProps,
-		syncResourcesProps: {
-			resources: resources.data ?? [],
-			state: resources.state,
-			entry,
-			expectedClassKeys,
-		} satisfies WorkspaceSyncResourcesTableProps,
 		jobHistoryProps: {
 			entry,
 			jobs: jobs.data?.content ?? [],

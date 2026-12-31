@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 
 import { test } from "node:test";
 
-import { definePractices, ensureProviderBudget, replaceScmToken } from "./e2e-setup.ts";
+import {
+	definePractices,
+	ensureProviderBudget,
+	includeTarget,
+	replaceScmToken,
+} from "./e2e-setup.ts";
 import { asRecord } from "./lib/json.ts";
 
 void test("E2E setup writes complete final definitions and preserves the optimistic version string", async () => {
@@ -66,6 +71,34 @@ void test("E2E setup leaves a GitHub App credential in place", async () => {
 		async () => assert.fail("GitHub setup must not replace the connection credential"),
 		{ workspaceSlug: "test", provider: "github", pat: "example" },
 	);
+});
+
+void test("E2E setup includes the target project unless the connection reads it already", async () => {
+	const target = { nativeId: "42", path: "group/project" };
+	const connection = "/workspaces/test/connections/7";
+	for (const [state, refusal] of [["reading"], ["paused"], [undefined], [undefined, "Not shown."]]) {
+		const writes: unknown[] = [];
+		const included = includeTarget(
+			async (method, path, body) => {
+				if (method === "POST") {
+					writes.push({ path, body });
+					return { results: [{ nativeId: "42", refusal }] };
+				}
+				return path === `${connection}/projects`
+					? { projects: state === undefined ? [] : [{ nativeId: "42", state }] }
+					: [{ id: 7, kind: "GITLAB", state: "ACTIVE" }];
+			},
+			{ workspaceSlug: "test", provider: "gitlab" },
+			target,
+		);
+		await (refusal === undefined ? included : assert.rejects(included, /Not shown\./u));
+		assert.deepEqual(
+			writes,
+			state === "reading"
+				? []
+				: [{ path: `${connection}/projects`, body: { projects: [target] } }],
+		);
+	}
 });
 
 void test("E2E setup chooses no limit only for an unchosen provider cap", async () => {
