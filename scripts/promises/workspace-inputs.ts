@@ -312,7 +312,7 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The workspace has no Outline connection or document revisions.":
 		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
 	"The connection of the workspace is to another tool, and only the tool of the address answers there.":
-		/\/connections\/\{connectionId\}\/collections\S* path connectionId$/u,
+		/\/connections\/\{connectionId\}\/(?:collections|repositories)\S* path connectionId$/u,
 	"The workspace has no Slack connection.":
 		/\/work\/slack\/(?:(?:threads|insights|memberships) query person|threads\/\{itemId\}(?:\/messages)? path itemId)$/u,
 	"The item of this suite is no submitted board.":

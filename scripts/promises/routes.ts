@@ -145,7 +145,9 @@ function without(values: readonly string[], text: string): string {
 		.replaceAll(/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gu, "it")
 		// A thing that the request made has another number and time than the one before.
 		.replaceAll(/(?<="\w*[iI]d":"?)\d+/gu, "it")
-		.replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/gu, "it");
+		.replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/gu, "it")
+		// The person's own conversation counts every change, also those of the other requests that run meanwhile.
+		.replaceAll(/(?<="position":)\d+/gu, "it");
 	for (const value of values) {
 		// The whole value only, and no number of its own: a short number is also a part of other numbers, or a count.
 		told = told.replaceAll(
