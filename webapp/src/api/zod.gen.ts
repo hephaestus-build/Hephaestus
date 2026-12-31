@@ -2958,11 +2958,6 @@ export const zMembershipRoleSource = z.enum(["PROVIDER", "PERSON"]);
 
 export const zMembershipWorkspaceRole = z.enum(["OWNER", "ADMIN", "MEMBER"]);
 
-export const zAssignRoleRequest = z.object({
-	accountId: z.string().regex(/^[1-9][0-9]*$/),
-	role: zMembershipWorkspaceRole,
-});
-
 export const zMemberRole = z.object({
 	role: zMembershipWorkspaceRole,
 });
@@ -6092,10 +6087,6 @@ export const zSetFeedbackModeRequest = z.object({
 	workCopyEnabled: z.boolean().nullish(),
 });
 
-export const zSetMemberHiddenRequest = z.object({
-	hidden: z.boolean(),
-});
-
 export const zSetMentoringPlanAudienceRequest = z.object({
 	accountIds: z
 		.array(z.string().regex(/[1-9][0-9]{0,17}/))
@@ -6489,8 +6480,6 @@ export const zSyncResourceCount = z.object({
 });
 
 export const zSyncResourceStateType = z.enum(["REPOSITORY", "CHANNEL", "COLLECTION"]);
-
-export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
 
 export const zTimeBucketSize = z.enum(["DAY", "WEEK", "MONTH"]);
 
@@ -8970,19 +8959,6 @@ export const zSyncResourceState = z.object({
 });
 
 /**
- * Lightweight summary of a team without member/repository details
- */
-export const zTeamSummary = z.object({
-	description: z.string().optional(),
-	hidden: z.boolean(),
-	id: z.int(),
-	organization: z.string().optional(),
-	parentId: z.int().optional(),
-	privacy: zTeamPrivacy.optional(),
-	reference: zProviderReference,
-});
-
-/**
  * A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. One
  * copy has one card.
  */
@@ -9061,15 +9037,6 @@ export const zTeamRef = z.object({
 	reference: zProviderReference,
 	requestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	requestedBy: zUserInfo.optional(),
-});
-
-export const zUserTeams = z.object({
-	email: z.string().optional(),
-	hidden: z.boolean().optional(),
-	id: z.int(),
-	login: z.string(),
-	reference: zProviderReference,
-	teams: z.array(zTeamSummary),
 });
 
 export const zWebVitalsNavigation = z.enum(["LOAD", "ROUTE"]);

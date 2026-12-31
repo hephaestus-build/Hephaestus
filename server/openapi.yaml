@@ -14493,55 +14493,6 @@ paths:
       summary: List workspace memberships
       tags:
       - membership
-  /workspaces/{workspaceSlug}/members/assign:
-    post:
-      operationId: assignMemberRole
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AssignRoleRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceMembership"
-          description: The member's role
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The change grants, demotes or removes an owner and the caller\
-            \ has not signed in recently (problem type step-up-required), or the caller\
-            \ cannot manage the role"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Assign a workspace role
-      tags:
-      - membership
   /workspaces/{workspaceSlug}/members/join-link:
     delete:
       operationId: revokeWorkspaceJoinLink
@@ -14770,192 +14721,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Appoint the owner of a workspace that has none
-      tags:
-      - membership
-  /workspaces/{workspaceSlug}/members/{accountId}:
-    delete:
-      operationId: removeMember
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: accountId
-        required: true
-        schema:
-          type: string
-          maximum: 9223372036854775807
-          pattern: "^[1-9][0-9]*$"
-      responses:
-        "204":
-          description: Membership removed
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The change grants, demotes or removes an owner and the caller\
-            \ has not signed in recently (problem type step-up-required), or the caller\
-            \ cannot manage the role"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Remove a workspace member
-      tags:
-      - membership
-    get:
-      operationId: getWorkspaceMembership
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: accountId
-        required: true
-        schema:
-          type: string
-          maximum: 9223372036854775807
-          pattern: "^[1-9][0-9]*$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceMembership"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read a workspace membership
-      tags:
-      - membership
-  /workspaces/{workspaceSlug}/members/{accountId}/hidden:
-    patch:
-      operationId: setMemberHidden
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: accountId
-        required: true
-        schema:
-          type: string
-          maximum: 9223372036854775807
-          pattern: "^[1-9][0-9]*$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SetMemberHiddenRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceMembership"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Change a member’s activity visibility
-      tags:
-      - membership
-  /workspaces/{workspaceSlug}/members/{accountId}/role-override:
-    delete:
-      description: Removes a person's decision about the member's role. The next sync
-        of the organization or group roster applies the provider's role. Refused for
-        an owner.
-      operationId: followProviderRole
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: accountId
-        required: true
-        schema:
-          type: string
-          maximum: 9223372036854775807
-          pattern: "^[1-9][0-9]*$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceMembership"
-          description: "The member, whose role the provider sets from the next sync"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The member is an owner, whose role is always set by a person"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Let the provider decide a member's role again
       tags:
       - membership
   /workspaces/{workspaceSlug}/mentoring-plans:
@@ -24155,43 +23920,6 @@ paths:
         \ roles and activities"
       tags:
       - Tools
-  /workspaces/{workspaceSlug}/users:
-    get:
-      operationId: getUsersWithTeams
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/UserTeams"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List workspace users and the teams they belong to
-      tags:
-      - workspace
   /workspaces/{workspaceSlug}/work/activity:
     get:
       operationId: getSourceActivity
@@ -26888,17 +26616,6 @@ components:
       - prompt
       - truncated
       - workflow
-    AssignRoleRequest:
-      type: object
-      properties:
-        accountId:
-          type: string
-          pattern: "^[1-9][0-9]*$"
-        role:
-          $ref: "#/components/schemas/MembershipWorkspaceRole"
-      required:
-      - accountId
-      - role
     AuthAuditAccount:
       type: object
       description: |-
@@ -45550,13 +45267,6 @@ components:
             \ workspace turned off."
       required:
       - feedbackMode
-    SetMemberHiddenRequest:
-      type: object
-      properties:
-        hidden:
-          type: boolean
-      required:
-      - hidden
     SetMentoringPlanAudienceRequest:
       type: object
       properties:
@@ -46436,11 +46146,6 @@ components:
       - REPOSITORY
       - CHANNEL
       - COLLECTION
-    TeamPrivacy:
-      type: string
-      enum:
-      - SECRET
-      - VISIBLE
     TeamRef:
       type: object
       description: "A team, by name"
@@ -46457,36 +46162,6 @@ components:
         requestedBy:
           $ref: "#/components/schemas/UserInfo"
       required:
-      - id
-      - reference
-    TeamSummary:
-      type: object
-      description: Lightweight summary of a team without member/repository details
-      properties:
-        description:
-          type: string
-          description: Description of the team
-        hidden:
-          type: boolean
-          description: Whether the team is hidden from workspace activity
-        id:
-          type: integer
-          format: int64
-          description: Unique identifier of the team
-        organization:
-          type: string
-          description: Organization the team belongs to
-        parentId:
-          type: integer
-          format: int64
-          description: "ID of the parent team, if this is a sub-team"
-        privacy:
-          $ref: "#/components/schemas/TeamPrivacy"
-          description: Privacy level of the team (SECRET or VISIBLE)
-        reference:
-          $ref: "#/components/schemas/ProviderReference"
-      required:
-      - hidden
       - id
       - reference
     TimeBucketSize:
@@ -47585,30 +47260,6 @@ components:
       required:
       - practiceFeedbackDeliveryEnabled
       - timeZone
-    UserTeams:
-      type: object
-      properties:
-        email:
-          type: string
-        hidden:
-          type: boolean
-        id:
-          type: integer
-          format: int64
-        login:
-          type: string
-        reference:
-          $ref: "#/components/schemas/ProviderReference"
-        teams:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamSummary"
-          uniqueItems: true
-      required:
-      - id
-      - login
-      - reference
-      - teams
     Value:
       type: object
       properties:

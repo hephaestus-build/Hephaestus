@@ -38,7 +38,6 @@ import type {
 	AdoptGroupResponse,
 	AdoptPracticeResponse,
 	AllowMyProductFeedbackPublicResponse,
-	AssignMemberRoleResponse,
 	BindPracticeGroupResponse,
 	CancelErasureResponse,
 	CancelReviewResponse,
@@ -72,7 +71,6 @@ import type {
 	EvidenceThread,
 	EvidenceUnavailable,
 	ExchangeClientSignInResponse,
-	FollowProviderRoleResponse,
 	GetAccountAiChoiceResponse,
 	GetActivityBySourceResponse,
 	GetActivityPeopleResponse,
@@ -148,7 +146,6 @@ import type {
 	GetWorkDurationsResponse,
 	GetWorkItemResponse,
 	GetWorkspaceJoinLinkResponse,
-	GetWorkspaceMembershipResponse,
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
 	IncludeConnectionCollectionsResponse,
@@ -254,7 +251,6 @@ import type {
 	ScheduleErasureResponse,
 	SetConversationVoteResponse,
 	SetGroupFeedbackModeResponse,
-	SetMemberHiddenResponse,
 	SetMentoringPlanAudienceResponse,
 	SetMentoringPlanContactResponse,
 	SetMentoringPlanStatusResponse,
@@ -3397,13 +3393,6 @@ export const listMembershipsResponseTransformer = async (
 	return data;
 };
 
-export const assignMemberRoleResponseTransformer = async (
-	data: any,
-): Promise<AssignMemberRoleResponse> => {
-	data = workspaceMembershipSchemaResponseTransformer(data);
-	return data;
-};
-
 const workspaceJoinLinkSchemaResponseTransformer = (data: any) => {
 	if (data.expiresAt) {
 		data.expiresAt = new Date(data.expiresAt);
@@ -3428,27 +3417,6 @@ export const replaceWorkspaceJoinLinkResponseTransformer = async (
 export const getOwnMembershipResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnMembershipResponse> => {
-	data = workspaceMembershipSchemaResponseTransformer(data);
-	return data;
-};
-
-export const getWorkspaceMembershipResponseTransformer = async (
-	data: any,
-): Promise<GetWorkspaceMembershipResponse> => {
-	data = workspaceMembershipSchemaResponseTransformer(data);
-	return data;
-};
-
-export const setMemberHiddenResponseTransformer = async (
-	data: any,
-): Promise<SetMemberHiddenResponse> => {
-	data = workspaceMembershipSchemaResponseTransformer(data);
-	return data;
-};
-
-export const followProviderRoleResponseTransformer = async (
-	data: any,
-): Promise<FollowProviderRoleResponse> => {
 	data = workspaceMembershipSchemaResponseTransformer(data);
 	return data;
 };

@@ -1389,20 +1389,6 @@ export const AskedSchema = {
 	required: ["args", "data", "parts", "people", "practices", "prompt", "truncated", "workflow"],
 } as const;
 
-export const AssignRoleRequestSchema = {
-	type: "object",
-	properties: {
-		accountId: {
-			type: "string",
-			pattern: "^[1-9][0-9]*$",
-		},
-		role: {
-			$ref: "#/components/schemas/MembershipWorkspaceRole",
-		},
-	},
-	required: ["accountId", "role"],
-} as const;
-
 export const AuthAuditAccountSchema = {
 	type: "object",
 	description:
@@ -24036,16 +24022,6 @@ export const SetFeedbackModeRequestSchema = {
 	required: ["feedbackMode"],
 } as const;
 
-export const SetMemberHiddenRequestSchema = {
-	type: "object",
-	properties: {
-		hidden: {
-			type: "boolean",
-		},
-	},
-	required: ["hidden"],
-} as const;
-
 export const SetMentoringPlanAudienceRequestSchema = {
 	type: "object",
 	properties: {
@@ -25073,11 +25049,6 @@ export const SyncResourceStateTypeSchema = {
 	enum: ["REPOSITORY", "CHANNEL", "COLLECTION"],
 } as const;
 
-export const TeamPrivacySchema = {
-	type: "string",
-	enum: ["SECRET", "VISIBLE"],
-} as const;
-
 export const TeamRefSchema = {
 	type: "object",
 	description: "A team, by name",
@@ -25099,43 +25070,6 @@ export const TeamRefSchema = {
 		},
 	},
 	required: ["id", "reference"],
-} as const;
-
-export const TeamSummarySchema = {
-	type: "object",
-	description: "Lightweight summary of a team without member/repository details",
-	properties: {
-		description: {
-			type: "string",
-			description: "Description of the team",
-		},
-		hidden: {
-			type: "boolean",
-			description: "Whether the team is hidden from workspace activity",
-		},
-		id: {
-			type: "integer",
-			format: "int64",
-			description: "Unique identifier of the team",
-		},
-		organization: {
-			type: "string",
-			description: "Organization the team belongs to",
-		},
-		parentId: {
-			type: "integer",
-			format: "int64",
-			description: "ID of the parent team, if this is a sub-team",
-		},
-		privacy: {
-			$ref: "#/components/schemas/TeamPrivacy",
-			description: "Privacy level of the team (SECRET or VISIBLE)",
-		},
-		reference: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-	},
-	required: ["hidden", "id", "reference"],
 } as const;
 
 export const TimeBucketSizeSchema = {
@@ -26423,36 +26357,6 @@ export const UserSettingsSchema = {
 		},
 	},
 	required: ["practiceFeedbackDeliveryEnabled", "timeZone"],
-} as const;
-
-export const UserTeamsSchema = {
-	type: "object",
-	properties: {
-		email: {
-			type: "string",
-		},
-		hidden: {
-			type: "boolean",
-		},
-		id: {
-			type: "integer",
-			format: "int64",
-		},
-		login: {
-			type: "string",
-		},
-		reference: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-		teams: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamSummary",
-			},
-			uniqueItems: true,
-		},
-	},
-	required: ["id", "login", "reference", "teams"],
 } as const;
 
 export const ValueSchema = {

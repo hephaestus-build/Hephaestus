@@ -651,11 +651,6 @@ export type Asked = {
 	workflow: string | null;
 };
 
-export type AssignRoleRequest = {
-	accountId: string;
-	role: MembershipWorkspaceRole;
-};
-
 /**
  * A human-readable account identity. <code>displayName</code>/<code>email</code> are null for deleted
  * accounts.
@@ -10795,10 +10790,6 @@ export type SetFeedbackModeRequest = {
 	workCopyEnabled?: boolean | null;
 };
 
-export type SetMemberHiddenRequest = {
-	hidden: boolean;
-};
-
 export type SetMentoringPlanAudienceRequest = {
 	/**
 	 * Everybody whom the plan is for. Leave it empty for the whole workspace
@@ -11404,8 +11395,6 @@ export type SyncResourceState = {
 
 export type SyncResourceStateType = "REPOSITORY" | "CHANNEL" | "COLLECTION";
 
-export type TeamPrivacy = "SECRET" | "VISIBLE";
-
 /**
  * A team, by name
  */
@@ -11417,37 +11406,6 @@ export type TeamRef = {
 	reference: ProviderReference;
 	requestedAt?: string;
 	requestedBy?: UserInfo;
-};
-
-/**
- * Lightweight summary of a team without member/repository details
- */
-export type TeamSummary = {
-	/**
-	 * Description of the team
-	 */
-	description?: string;
-	/**
-	 * Whether the team is hidden from workspace activity
-	 */
-	hidden: boolean;
-	/**
-	 * Unique identifier of the team
-	 */
-	id: number;
-	/**
-	 * Organization the team belongs to
-	 */
-	organization?: string;
-	/**
-	 * ID of the parent team, if this is a sub-team
-	 */
-	parentId?: number;
-	/**
-	 * Privacy level of the team (SECRET or VISIBLE)
-	 */
-	privacy?: TeamPrivacy;
-	reference: ProviderReference;
 };
 
 export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
@@ -12197,15 +12155,6 @@ export type UserSettings = {
 	 * The account's IANA time zone, such as Europe/Berlin. Hephaestus reads the dates in your conversation in it. Absent means UTC.
 	 */
 	timeZone: string | null;
-};
-
-export type UserTeams = {
-	email?: string;
-	hidden?: boolean;
-	id: number;
-	login: string;
-	reference: ProviderReference;
-	teams: Array<TeamSummary>;
 };
 
 export type Value = {
@@ -26036,44 +25985,6 @@ export type ListMembershipsResponses = {
 
 export type ListMembershipsResponse = ListMembershipsResponses[keyof ListMembershipsResponses];
 
-export type AssignMemberRoleData = {
-	body: AssignRoleRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/members/assign";
-};
-
-export type AssignMemberRoleErrors = {
-	/**
-	 * The change grants, demotes or removes an owner and the caller has not signed in recently (problem type step-up-required), or the caller cannot manage the role
-	 */
-	403: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AssignMemberRoleError = AssignMemberRoleErrors[keyof AssignMemberRoleErrors];
-
-export type AssignMemberRoleResponses = {
-	/**
-	 * The member's role
-	 */
-	200: WorkspaceMembership;
-};
-
-export type AssignMemberRoleResponse = AssignMemberRoleResponses[keyof AssignMemberRoleResponses];
-
 export type RevokeWorkspaceJoinLinkData = {
 	body?: never;
 	path: {
@@ -26298,157 +26209,6 @@ export type AppointWorkspaceOwnerResponses = {
 
 export type AppointWorkspaceOwnerResponse =
 	AppointWorkspaceOwnerResponses[keyof AppointWorkspaceOwnerResponses];
-
-export type RemoveMemberData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		accountId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/members/{accountId}";
-};
-
-export type RemoveMemberErrors = {
-	/**
-	 * The change grants, demotes or removes an owner and the caller has not signed in recently (problem type step-up-required), or the caller cannot manage the role
-	 */
-	403: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RemoveMemberError = RemoveMemberErrors[keyof RemoveMemberErrors];
-
-export type RemoveMemberResponses = {
-	/**
-	 * Membership removed
-	 */
-	204: void;
-};
-
-export type RemoveMemberResponse = RemoveMemberResponses[keyof RemoveMemberResponses];
-
-export type GetWorkspaceMembershipData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		accountId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/members/{accountId}";
-};
-
-export type GetWorkspaceMembershipErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetWorkspaceMembershipError =
-	GetWorkspaceMembershipErrors[keyof GetWorkspaceMembershipErrors];
-
-export type GetWorkspaceMembershipResponses = {
-	/**
-	 * OK
-	 */
-	200: WorkspaceMembership;
-};
-
-export type GetWorkspaceMembershipResponse =
-	GetWorkspaceMembershipResponses[keyof GetWorkspaceMembershipResponses];
-
-export type SetMemberHiddenData = {
-	body: SetMemberHiddenRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		accountId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/members/{accountId}/hidden";
-};
-
-export type SetMemberHiddenErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SetMemberHiddenError = SetMemberHiddenErrors[keyof SetMemberHiddenErrors];
-
-export type SetMemberHiddenResponses = {
-	/**
-	 * OK
-	 */
-	200: WorkspaceMembership;
-};
-
-export type SetMemberHiddenResponse = SetMemberHiddenResponses[keyof SetMemberHiddenResponses];
-
-export type FollowProviderRoleData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		accountId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/members/{accountId}/role-override";
-};
-
-export type FollowProviderRoleErrors = {
-	/**
-	 * The member is an owner, whose role is always set by a person
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type FollowProviderRoleError = FollowProviderRoleErrors[keyof FollowProviderRoleErrors];
-
-export type FollowProviderRoleResponses = {
-	/**
-	 * The member, whose role the provider sets from the next sync
-	 */
-	200: WorkspaceMembership;
-};
-
-export type FollowProviderRoleResponse =
-	FollowProviderRoleResponses[keyof FollowProviderRoleResponses];
 
 export type ListOwnMentoringPlansData = {
 	body?: never;
@@ -33579,41 +33339,6 @@ export type ListToolsResponses = {
 };
 
 export type ListToolsResponse = ListToolsResponses[keyof ListToolsResponses];
-
-export type GetUsersWithTeamsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/users";
-};
-
-export type GetUsersWithTeamsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetUsersWithTeamsError = GetUsersWithTeamsErrors[keyof GetUsersWithTeamsErrors];
-
-export type GetUsersWithTeamsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<UserTeams>;
-};
-
-export type GetUsersWithTeamsResponse =
-	GetUsersWithTeamsResponses[keyof GetUsersWithTeamsResponses];
 
 export type GetSourceActivityData = {
 	body?: never;

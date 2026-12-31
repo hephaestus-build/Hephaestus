@@ -245,7 +245,6 @@ export { allowMyProductFeedbackPublicMutation } from "./react-query/allowMyProdu
 export { appointWorkspaceOwnerMutation } from "./react-query/appointWorkspaceOwner.gen.js";
 export { approveHostPairingMutation } from "./react-query/approveHostPairing.gen.js";
 export { approveMcpConsentRequestMutation } from "./react-query/approveMcpConsentRequest.gen.js";
-export { assignMemberRoleMutation } from "./react-query/assignMemberRole.gen.js";
 export { assignModelMutation } from "./react-query/assignModel.gen.js";
 export {
 	authorizeMcpClientOptions,
@@ -332,7 +331,6 @@ export {
 } from "./react-query/exportReviewSarif.gen.js";
 export { fileAllSavedProductFeedbackMutation } from "./react-query/fileAllSavedProductFeedback.gen.js";
 export { fileSavedProductFeedbackMutation } from "./react-query/fileSavedProductFeedback.gen.js";
-export { followProviderRoleMutation } from "./react-query/followProviderRole.gen.js";
 export { forgetPersonalGoalMutation } from "./react-query/forgetPersonalGoal.gen.js";
 export {
 	getAccountAiChoiceOptions,
@@ -744,10 +742,6 @@ export {
 	getUserSettingsOptions,
 	getUserSettingsQueryKey,
 } from "./react-query/getUserSettings.gen.js";
-export {
-	getUsersWithTeamsOptions,
-	getUsersWithTeamsQueryKey,
-} from "./react-query/getUsersWithTeams.gen.js";
 export { getWorkCountsOptions, getWorkCountsQueryKey } from "./react-query/getWorkCounts.gen.js";
 export {
 	getWorkDurationsOptions,
@@ -760,10 +754,6 @@ export {
 	getWorkspaceJoinLinkOptions,
 	getWorkspaceJoinLinkQueryKey,
 } from "./react-query/getWorkspaceJoinLink.gen.js";
-export {
-	getWorkspaceMembershipOptions,
-	getWorkspaceMembershipQueryKey,
-} from "./react-query/getWorkspaceMembership.gen.js";
 export {
 	getWorkspacePasskeyPolicyOptions,
 	getWorkspacePasskeyPolicyQueryKey,
@@ -1199,7 +1189,6 @@ export { registerSlackChannelMutation } from "./react-query/registerSlackChannel
 export { releaseConnectionProviderResourceCleanupMutation } from "./react-query/releaseConnectionProviderResourceCleanup.gen.js";
 export { releaseOrphanProviderResourceCleanupMutation } from "./react-query/releaseOrphanProviderResourceCleanup.gen.js";
 export { releaseResearchDatasetMutation } from "./react-query/releaseResearchDataset.gen.js";
-export { removeMemberMutation } from "./react-query/removeMember.gen.js";
 export { removeMentoringPlanContactMutation } from "./react-query/removeMentoringPlanContact.gen.js";
 export { removeModelAssignmentMutation } from "./react-query/removeModelAssignment.gen.js";
 export { removePasskeyMutation } from "./react-query/removePasskey.gen.js";
@@ -1251,7 +1240,6 @@ export { setCatalogGroupStatusMutation } from "./react-query/setCatalogGroupStat
 export { setCatalogPracticeStatusMutation } from "./react-query/setCatalogPracticeStatus.gen.js";
 export { setConversationVoteMutation } from "./react-query/setConversationVote.gen.js";
 export { setGroupFeedbackModeMutation } from "./react-query/setGroupFeedbackMode.gen.js";
-export { setMemberHiddenMutation } from "./react-query/setMemberHidden.gen.js";
 export { setMentoringPlanAudienceMutation } from "./react-query/setMentoringPlanAudience.gen.js";
 export { setMentoringPlanContactMutation } from "./react-query/setMentoringPlanContact.gen.js";
 export { setMentoringPlanStatusMutation } from "./react-query/setMentoringPlanStatus.gen.js";

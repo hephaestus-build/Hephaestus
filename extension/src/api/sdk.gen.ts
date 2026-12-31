@@ -238,9 +238,6 @@ import type {
 	ApproveMcpConsentRequestData,
 	ApproveMcpConsentRequestErrors,
 	ApproveMcpConsentRequestResponses,
-	AssignMemberRoleData,
-	AssignMemberRoleErrors,
-	AssignMemberRoleResponses,
 	AssignModelData,
 	AssignModelErrors,
 	AssignModelResponses,
@@ -425,9 +422,6 @@ import type {
 	FileSavedProductFeedbackData,
 	FileSavedProductFeedbackErrors,
 	FileSavedProductFeedbackResponses,
-	FollowProviderRoleData,
-	FollowProviderRoleErrors,
-	FollowProviderRoleResponses,
 	ForgetPersonalGoalData,
 	ForgetPersonalGoalErrors,
 	ForgetPersonalGoalResponses,
@@ -785,9 +779,6 @@ import type {
 	GetUserSettingsData,
 	GetUserSettingsErrors,
 	GetUserSettingsResponses,
-	GetUsersWithTeamsData,
-	GetUsersWithTeamsErrors,
-	GetUsersWithTeamsResponses,
 	GetWorkCountsData,
 	GetWorkCountsErrors,
 	GetWorkCountsResponses,
@@ -805,9 +796,6 @@ import type {
 	GetWorkspaceJoinLinkData,
 	GetWorkspaceJoinLinkErrors,
 	GetWorkspaceJoinLinkResponses,
-	GetWorkspaceMembershipData,
-	GetWorkspaceMembershipErrors,
-	GetWorkspaceMembershipResponses,
 	GetWorkspacePasskeyPolicyData,
 	GetWorkspacePasskeyPolicyErrors,
 	GetWorkspacePasskeyPolicyResponses,
@@ -1199,9 +1187,6 @@ import type {
 	ReleaseResearchDatasetData,
 	ReleaseResearchDatasetErrors,
 	ReleaseResearchDatasetResponses,
-	RemoveMemberData,
-	RemoveMemberErrors,
-	RemoveMemberResponses,
 	RemoveMentoringPlanContactData,
 	RemoveMentoringPlanContactErrors,
 	RemoveMentoringPlanContactResponses,
@@ -1337,9 +1322,6 @@ import type {
 	SetGroupFeedbackModeData,
 	SetGroupFeedbackModeErrors,
 	SetGroupFeedbackModeResponses,
-	SetMemberHiddenData,
-	SetMemberHiddenErrors,
-	SetMemberHiddenResponses,
 	SetMentoringPlanAudienceData,
 	SetMentoringPlanAudienceErrors,
 	SetMentoringPlanAudienceResponses,
@@ -8824,28 +8806,6 @@ export const listMemberships = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
-/**
- * Assign a workspace role
- */
-export const assignMemberRole = <ThrowOnError extends boolean = false>(
-	options: Options<AssignMemberRoleData, ThrowOnError>,
-): RequestResult<AssignMemberRoleResponses, AssignMemberRoleErrors, ThrowOnError> =>
-	(options.client ?? client).post<AssignMemberRoleResponses, AssignMemberRoleErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/members/assign",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
 export const revokeWorkspaceJoinLink = <ThrowOnError extends boolean = false>(
 	options: Options<RevokeWorkspaceJoinLinkData, ThrowOnError>,
 ): RequestResult<RevokeWorkspaceJoinLinkResponses, RevokeWorkspaceJoinLinkErrors, ThrowOnError> =>
@@ -8967,92 +8927,6 @@ export const appointWorkspaceOwner = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
-	});
-
-/**
- * Remove a workspace member
- */
-export const removeMember = <ThrowOnError extends boolean = false>(
-	options: Options<RemoveMemberData, ThrowOnError>,
-): RequestResult<RemoveMemberResponses, RemoveMemberErrors, ThrowOnError> =>
-	(options.client ?? client).delete<RemoveMemberResponses, RemoveMemberErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/members/{accountId}",
-		...options,
-	});
-
-/**
- * Read a workspace membership
- */
-export const getWorkspaceMembership = <ThrowOnError extends boolean = false>(
-	options: Options<GetWorkspaceMembershipData, ThrowOnError>,
-): RequestResult<GetWorkspaceMembershipResponses, GetWorkspaceMembershipErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetWorkspaceMembershipResponses,
-		GetWorkspaceMembershipErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/members/{accountId}",
-		...options,
-	});
-
-/**
- * Change a member’s activity visibility
- */
-export const setMemberHidden = <ThrowOnError extends boolean = false>(
-	options: Options<SetMemberHiddenData, ThrowOnError>,
-): RequestResult<SetMemberHiddenResponses, SetMemberHiddenErrors, ThrowOnError> =>
-	(options.client ?? client).patch<SetMemberHiddenResponses, SetMemberHiddenErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/members/{accountId}/hidden",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Let the provider decide a member's role again
- *
- * Removes a person's decision about the member's role. The next sync of the organization or group roster applies the provider's role. Refused for an owner.
- */
-export const followProviderRole = <ThrowOnError extends boolean = false>(
-	options: Options<FollowProviderRoleData, ThrowOnError>,
-): RequestResult<FollowProviderRoleResponses, FollowProviderRoleErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		FollowProviderRoleResponses,
-		FollowProviderRoleErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/members/{accountId}/role-override",
-		...options,
 	});
 
 /**
@@ -13026,26 +12900,6 @@ export const listTools = <ThrowOnError extends boolean = false>(
 		url: "/workspaces/{workspaceSlug}/tools",
 		...options,
 	});
-
-/**
- * List workspace users and the teams they belong to
- */
-export const getUsersWithTeams = <ThrowOnError extends boolean = false>(
-	options: Options<GetUsersWithTeamsData, ThrowOnError>,
-): RequestResult<GetUsersWithTeamsResponses, GetUsersWithTeamsErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetUsersWithTeamsResponses, GetUsersWithTeamsErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/users",
-			...options,
-		},
-	);
 
 /**
  * List work by its latest activity in the selected range
