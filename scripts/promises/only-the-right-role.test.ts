@@ -36,6 +36,8 @@ const MEMBER_MAY = [
 	`PUT ${HERE}/onboarding/me/dismissal`,
 	`PUT ${HERE}/onboarding/me/get-started`,
 	`PUT ${HERE}/practices/feedback/{feedbackId}/response`,
+	// Only the author of the work and an admin. No member is the author of the unknown work that this test asks for.
+	`PUT ${HERE}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted`,
 	`PUT ${HERE}/slack/me/personal-context`,
 ];
 
