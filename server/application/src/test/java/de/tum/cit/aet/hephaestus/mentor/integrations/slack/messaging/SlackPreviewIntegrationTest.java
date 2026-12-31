@@ -199,7 +199,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(Map.of("CREATED", 1), Map.of("CREATED", 1));
         assertThat(Objects.requireNonNull(entry.facts()).replyCount()).isEqualTo(1);
         assertThat(Objects.requireNonNull(entry.facts()).participants()).isNull();
-        var teamOnly = new SourceActivityReader.Team(Set.of(account), Set.of(), Set.of());
+        var teamOnly = new SourceActivityReader.Team(Set.of(account), Set.of());
         assertThat(activity.activity(
                         new SourceActivityReader.Query(ws, account, range, false, source, null, 2, true, teamOnly)))
                 .extracting(SourceActivityReader.Entry::counts)
@@ -213,7 +213,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
                         null,
                         2,
                         false,
-                        new SourceActivityReader.Team(Set.of(), Set.of(), Set.of()))))
+                        new SourceActivityReader.Team(Set.of(), Set.of()))))
                 .isEmpty();
         var before = new SourceActivityReader.Position(sent, item.itemId());
         assertThat(activity.activity(new SourceActivityReader.Query(ws, account, range, false, null, before, 2)))

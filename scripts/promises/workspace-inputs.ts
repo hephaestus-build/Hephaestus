@@ -48,7 +48,7 @@ const KIND: Readonly<Record<string, string>> = {
 	slugs: "group",
 	source: "source",
 	sourceKey: "source",
-	team: "teamNameAtProvider",
+	team: "placeKey",
 	trialId: "trial",
 	turnId: "turn",
 	url: "address",
@@ -61,14 +61,14 @@ const KIND: Readonly<Record<string, string>> = {
 const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = [
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
 	[/^\/work\/gitlab\/groups\//u, { id: "groupAtProvider" }],
-	[/^\/work\/github\//u, { id: "teamAtProvider" }],
+	[/^\/work\/github\//u, { id: "groupAtProvider" }],
 	[
 		/^\/work\/(?:items|counts)$/u,
 		{
 			group: "groupAtProvider",
 			project: "projectRow",
 			repository: "projectRow",
-			team: "teamAtProvider",
+			team: "groupAtProvider",
 		},
 	],
 	[/^\/connections$/u, { connectionId: "reconnect" }],
@@ -112,7 +112,7 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 		},
 	],
 	[/^\/practices\/\{practiceSlug\}\/(?:workflow|use)$/u, { versionId: "practiceVersion" }],
-	[/^\/members$/u, { team: "teamAtProvider" }],
+	[/^\/members$/u, { team: "groupAtProvider" }],
 	[
 		/^\/host\//u,
 		{

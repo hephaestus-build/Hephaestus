@@ -137,7 +137,7 @@ class FigJamWorkReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         null,
                         10,
                         true,
-                        new SourceActivityReader.Team(Set.of(theirs), Set.of(), Set.of()))))
+                        new SourceActivityReader.Team(Set.of(theirs), Set.of()))))
                 .isEmpty();
         var events = entry.occurrences();
         var actor = Objects.requireNonNull(events.getFirst().actor());
