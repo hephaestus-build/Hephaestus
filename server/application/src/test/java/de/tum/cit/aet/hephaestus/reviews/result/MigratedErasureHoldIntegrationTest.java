@@ -32,8 +32,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
  * The server of this release reads a database whose upgrade met an open erasure. The earlier release withheld each
- * result of a job that the erasure froze. The upgrade drops the jobs. The person asked for the reviews: the results are
- * about somebody else, and no copy names the person.
+ * result of a job that the erasure froze. The upgrade drops the jobs. The person is an admin of the workspace who asked for
+ * reviews of a developer's work: the results are about the developer, and no copy names the admin.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -95,6 +95,9 @@ class MigratedErasureHoldIntegrationTest {
                 .as("erasure failure: %s", receipt.getFailureCode())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(receipt.getHeldResultsJson()).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE requested_by_id IS NOT NULL", Long.class))
+                .as("the erasure reached the reviews that the person asked for")
+                .isZero();
         assertThat(readable()).containsExactly(OF_A_COPIED_JOB, OF_ITS_JOB);
     }
 
@@ -120,10 +123,15 @@ class MigratedErasureHoldIntegrationTest {
                     INSERT INTO identity_provider (type, server_url)
                     SELECT 'GITHUB', 'https://github.com' WHERE NOT EXISTS (
                         SELECT FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com');
+                    INSERT INTO account (id, display_name, status) VALUES (981708, 'Asked', 'DELETING');
+                    INSERT INTO membership (workspace_id, account_id, role) VALUES (981700, 981708, 'ADMIN');
+                    UPDATE review SET requested_by_id = 981708
+                    WHERE id IN ('00000000-0000-4000-8000-000000981709', '00000000-0000-4000-8000-000000981710',
+                        '00000000-0000-4000-8000-000000981711');
                     INSERT INTO person_data_request (id, state, created_at, expires_at, version, counts_json,
                         completed_json, scope_json, selections_json)
                     SELECT '%1$s', 'ERASING', now(), now() + interval '1 day', 1, '{}', '{}', jsonb_build_object(
-                        'accountId', NULL, 'identities', jsonb_build_array(jsonb_build_object('providerId', id,
+                        'accountId', 981708, 'identities', jsonb_build_array(jsonb_build_object('providerId', id,
                             'subject', 'asked', 'teamId', NULL)),
                         'userIds', '[]'::jsonb, 'conversationIds', '[]'::jsonb, 'outlineDocumentIds', '[]'::jsonb,
                         'scmArtifactIds', '[]'::jsonb, 'derivedJobIds', '[]'::jsonb, 'names', '[]'::jsonb,
