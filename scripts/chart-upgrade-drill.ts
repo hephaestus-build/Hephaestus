@@ -284,7 +284,7 @@ async function removesLeftSandbox() {
 	}
 	const remove = async () =>
 		output("bash", ["-c", commands], {
-			env: { ...process.env, sandbox_namespace: SANDBOXES },
+			env: { ...process.env, sandbox_namespace: SANDBOXES, namespace: NAMESPACE, release: RELEASE },
 		});
 	const name = "upgrade-drill-left";
 	const claim = {
