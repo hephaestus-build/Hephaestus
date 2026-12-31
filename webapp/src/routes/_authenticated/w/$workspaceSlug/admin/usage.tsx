@@ -13,13 +13,13 @@ import {
 	monthOf,
 	USAGE_SEARCH_PARAMS,
 	usageSearchSchema,
-} from "@/areas/ai-models/admin/usage/usage-search";
-import { canStepForwardFrom, isCurrentMonthUtc } from "@/areas/ai-models/admin/usage/usage-utils";
+} from "@/areas/ai/admin/usage/usage-search";
+import { canStepForwardFrom, isCurrentMonthUtc } from "@/areas/ai/admin/usage/usage-utils";
 import {
 	type UsageView,
 	WorkspaceLlmUsagePage,
-} from "@/areas/ai-models/admin/usage/WorkspaceLlmUsagePage";
-import { WorkspaceSetOwnProviderBudgetDialog } from "@/areas/ai-models/admin/usage/WorkspaceSetOwnProviderBudgetDialog";
+} from "@/areas/ai/admin/usage/WorkspaceLlmUsagePage";
+import { WorkspaceSetOwnProviderBudgetDialog } from "@/areas/ai/admin/usage/WorkspaceSetOwnProviderBudgetDialog";
 import { useNow } from "@/hooks/use-now";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";

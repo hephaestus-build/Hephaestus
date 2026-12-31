@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
 import { outlineFilterSchema } from "@/areas/work/outline/outline-filter";
-import { choices } from "@/areas/work/work-address";
+import { choices, ids } from "@/areas/work/work-address";
 
 import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
 import type { Arrival } from "@/integrations/items/ArrivalTarget";
@@ -54,9 +54,14 @@ export const PERIOD_SEARCH_KEYS = ["range", "from", "to"] as const;
 export const WORK_SEARCH_DEFAULTS = periodSearchSchema.parse({});
 
 /** What the table of Work groups its rows by, as the address and the counts read name it. */
-export const WORK_GROUPS = ["type", "week"] as const;
+export const WORK_GROUPS = ["type", "week", "status"] as const;
 
 export type WorkGroup = (typeof WORK_GROUPS)[number];
+
+/** What a person is to stored work, as the reads of work name it. */
+export const WORK_ROLES = ["author", "assignee", "reviewer", "reviewed"] as const;
+
+export type WorkRole = (typeof WORK_ROLES)[number];
 
 /** Work reads its two tabs from one address: `?view=yours` is the reader's own. */
 export const workSearchSchema = periodSearchSchema.extend({
@@ -69,8 +74,12 @@ export const workSearchSchema = periodSearchSchema.extend({
 	type: choices,
 	status: choices,
 	place: choices,
+	// The ids of GitHub's repositories and of GitLab's projects. Each needs its tool: `queryOf`.
+	repository: ids,
+	project: ids,
 	// Only the workspace's view narrows to a person.
 	person: choices,
+	role: z.enum(WORK_ROLES).optional().catch(undefined),
 	// The filters of one tool. They leave the address with the tool: `toolSearch`.
 	...outlineFilterSchema.shape,
 	...detailStackSchema(WORK_STACK_KINDS).shape,

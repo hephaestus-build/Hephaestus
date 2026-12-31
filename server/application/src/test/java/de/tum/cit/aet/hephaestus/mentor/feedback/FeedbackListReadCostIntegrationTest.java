@@ -98,13 +98,15 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheKindAndLocationOfRemovedWorkAcrossPages() {
         long workspaceId = scenario.workspace().getId();
-        jdbc.sql("""
-                UPDATE item SET removed_at=:at
-                WHERE workspace_id=:ws AND id IN (SELECT item_id FROM feedback WHERE workspace_id=:ws)
+        assertThat(jdbc.sql("""
+                SELECT item_end(:ws,item_id,CAST(:at AS timestamptz)) FROM (SELECT DISTINCT item_id FROM feedback WHERE workspace_id=:ws) shown
                 """)
-                .param("at", Timestamp.from(AT.plusSeconds(60)))
-                .param("ws", workspaceId)
-                .update();
+                        .param("at", Timestamp.from(AT.plusSeconds(60)))
+                        .param("ws", workspaceId)
+                        .query(Boolean.class)
+                        .list())
+                .isNotEmpty()
+                .containsOnly(true);
         var filter = new FeedbackQueryFilter(
                 null,
                 null,

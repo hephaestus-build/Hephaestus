@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -413,10 +413,11 @@ void describe("ci-contract: images", () => {
 	void test(
 		"a fork's buildpack build produces an image without contacting the registry",
 		runnerStepsOnly,
-		async () => {
+		async (t) => {
 			const reusable = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
 			const shell = runScript(reusable, ["jobs", "build"], "Build with Buildpacks and CDS");
 			const directory = await mkdtemp(path.join(tmpdir(), "buildpacks-"));
+			t.after(async () => rm(directory, { recursive: true, force: true }));
 			await writeFile(path.join(directory, "hephaestus-application-1.0.0.jar"), "");
 			const calls = path.join(directory, "calls");
 			// The summary fails a build whose log names no Liberica JRE of the .java-version line.
@@ -777,7 +778,7 @@ function dockerHub(image: string): boolean {
 await test(
 	"a database job pulls the published PostgreSQL image, or builds it on the mirror's base",
 	runnerStepsOnly,
-	async () => {
+	async (t) => {
 		const action = parseDocument(
 			await readFile(".github/actions/postgres-image/action.yml", "utf8"),
 		);
@@ -810,6 +811,7 @@ await test(
 			["none", "false", [published, `pull ${mirrored}`, `build ${build}`]],
 		] as const) {
 			const directory = await mkdtemp(path.join(tmpdir(), "postgres-image-"));
+			t.after(async () => rm(directory, { recursive: true, force: true }));
 			const calls = path.join(directory, "calls");
 			for (const [tool, body] of [
 				[

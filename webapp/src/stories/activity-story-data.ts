@@ -95,7 +95,7 @@ export const mergedPullRequest = pullRequest(
 	},
 );
 
-type StoryPreset = Exclude<ActivityPreset, "all">;
+type StoryPreset = ActivityPreset;
 
 /** The span a preset counts, ending at the story's clock, as the server reads it. */
 export function spanOf(preset: StoryPreset): DateSpan {

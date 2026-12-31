@@ -1,6 +1,5 @@
-import type { IntegrationCatalogEntry, SlackMonitoredChannel } from "@/api/types.gen";
+import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { selectedConnection } from "@/areas/connections/lib/live-connection";
-import { isVisibleReference } from "@/lib/item-reference";
 
 import { providerGrammar } from "@/integrations/items/grammar";
 import {
@@ -22,15 +21,6 @@ const grammar = providerGrammar({ kinds: [] });
 /** Setup and instance records can identify a tool without identifying a connection. */
 export function setupSource(provider: string) {
 	return grammar.source({ provider });
-}
-
-/** Slack accepts a channel name without the #. A channel ID has no name to send. */
-export function slackRegistrationName({ reference }: SlackMonitoredChannel) {
-	if (!isVisibleReference(reference)) {
-		return;
-	}
-	const label = reference.nativeLabel;
-	return label?.startsWith("#") === true && label.length > 1 ? label.slice(1) : undefined;
 }
 
 export function scmSettings(provider: string | undefined) {

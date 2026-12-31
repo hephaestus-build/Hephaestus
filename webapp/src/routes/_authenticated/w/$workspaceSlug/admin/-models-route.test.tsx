@@ -21,7 +21,7 @@ import type {
 	WorkspaceLlmModel,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import { servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
+import { servedAlone } from "@/areas/ai/admin/workspace-llm/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";

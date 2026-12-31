@@ -1,5 +1,4 @@
 import { cn } from "cn";
-import type { SlackChannelCandidate } from "@/api/types.gen";
 import type { Register } from "@/integrations/define-integration";
 import { Counter } from "@/integrations/slack/components/Counter";
 import { External } from "@/integrations/slack/components/External";
@@ -23,7 +22,11 @@ export function channelInfo({
 	channelName,
 	privateChannel,
 	archived,
-}: Pick<SlackChannelCandidate, "channelName" | "privateChannel" | "archived">): ChannelInfo {
+}: {
+	channelName: string;
+	privateChannel?: boolean;
+	archived?: boolean;
+}): ChannelInfo {
 	const visibility = privateChannel === true ? "private" : "public";
 	return {
 		name: channelName,

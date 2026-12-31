@@ -188,8 +188,8 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         workspace = createWorkspace("feedback-tests", "Feedback tests", "feedback-org", AccountType.ORG, owner);
         developerId = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
         long fixtureItemId = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES"
-                        + " (?,'scm.pull_request',42,?) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES"
+                        + " (?,'scm.pull_request','GITHUB',42,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
                 Timestamp.from(AT)));
@@ -387,8 +387,8 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
      */
     protected Result laterResult(Result sibling, ResultOutcome outcome, Instant recordedAt) {
         long work = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES"
-                        + " (?,'scm.pull_request',?,?) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES"
+                        + " (?,'scm.pull_request','GITHUB',?,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
                 nextSourceId++,

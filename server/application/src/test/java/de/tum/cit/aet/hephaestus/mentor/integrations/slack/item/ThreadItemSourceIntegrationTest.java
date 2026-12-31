@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitored
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRows;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -191,6 +192,15 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ThreadReferences references;
 
+    @Autowired
+    private SlackThreadRows rows;
+
+    private @Nullable String details(long ws, long connection, String team, String ts) {
+        return rows.messages(ws, connection, team, "C1", ts, ts, "9999999999.000000", 1)
+                .getFirst()
+                .getDetails();
+    }
+
     @Test
     void shouldKeepDetailsOutOfThePinAndRejectObservationsThatPredateFileWithdrawal() {
         var fixture = fixture();
@@ -211,12 +221,12 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var monitor = new SlackMessageRepository.DetailsMonitor(team, "C1", connection, epoch, Instant.EPOCH, 0);
         var message = new SlackMessageRepository.ObservedMessage(ts, "U1", "First turn", null);
         assertThat(messages.replaceDetails(ws, monitor, message, details)).isOne();
-        assertThat(messages.details(ws, connection, team, "C1", ts)).hasSize(1);
+        assertThat(details(ws, connection, team, ts)).isNotNull();
         assertThat(source.pin(item, null).version()).isEqualTo(pin.version());
         assertThat(channels.invalidateDetails(ws, team, null)).isOne();
         assertThat(messages.clearFile(ws, team, "F1")).isOne();
         assertThat(messages.replaceDetails(ws, monitor, message, details)).isZero();
-        assertThat(messages.details(ws, connection, team, "C1", ts)).isEmpty();
+        assertThat(details(ws, connection, team, ts)).isNull();
         assertThat(messages.replaceDetails(
                         ws,
                         new SlackMessageRepository.DetailsMonitor(team, "C1", connection, epoch, Instant.EPOCH, 1),
@@ -225,7 +235,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isOne();
         assertThat(messages.applyEdit(ws, team, "C1", ts, "revised", Instant.now()))
                 .isOne();
-        assertThat(messages.details(ws, connection, team, "C1", ts)).isEmpty();
+        assertThat(details(ws, connection, team, ts)).isNull();
     }
 
     @Test
@@ -520,16 +530,20 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseTheHumanStandingWhenTheChannelConsentIsNoLongerActive() {
+    void shouldRefuseANewReviewAndTheHumanStandingWhenTheChannelConsentIsNoLongerActive() {
         var fixture = fixture();
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
+                .isTrue();
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isTrue();
         jdbc.update(
                 "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND"
                         + " slack_channel_id='C1'",
                 fixture.item().workspaceId());
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
+                .isFalse();
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isFalse();
     }
 

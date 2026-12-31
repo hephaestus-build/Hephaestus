@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
@@ -459,6 +460,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         owner.update("""
                 UPDATE review_item SET job_id=? WHERE workspace_id=? AND review_id=? AND item_id=?
                 """, job, workspace, result.getReviewId(), result.getItemId());
+        data.recordCustody(result, new HistoryCustody(true, false, List.of(), List.of(), List.of()));
         ReviewStepFixtures.copied(workspace, job, "[]", "[]");
         return new ReadResult(result.getId(), result.getReviewId(), job);
     }

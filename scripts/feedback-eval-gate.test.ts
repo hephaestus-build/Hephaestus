@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -241,8 +241,9 @@ void test("the report names the models that answered beside the name that the ru
 void test(
 	"the gate's report names the model of the answers that it scored",
 	runnerStepsOnly,
-	() => {
+	(t) => {
 		const root = mkdtempSync(path.join(tmpdir(), "feedback-eval-gate-"));
+		t.after(() => rmSync(root, { recursive: true, force: true }));
 		for (const directory of ["scripts/feedback-eval", "docker", "server/application"]) {
 			mkdirSync(path.dirname(path.join(root, directory)), { recursive: true });
 			symlinkSync(path.resolve(directory), path.join(root, directory));

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Absent;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Entries;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Failed;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Mode;
@@ -27,6 +28,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -116,6 +118,15 @@ class GrantedOutlineContentTest extends BaseUnitTest {
         var failed = (Failed) reader.catalog(GRANT, Mode.DELIVERY);
         assertThat(failed.temporary()).isEqualTo(temporary);
         assertThat(failed.reason()).isEqualTo("Outline answered with an error");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"503,true", "401,false", "403,false", "404,false"})
+    void shouldSayThatOutlineDidNotAnswerOnlyForAnOutage(int status, boolean outage) {
+        var reader = refusing(HttpStatus.valueOf(status), new AtomicInteger());
+
+        assertThat(reader.compare(GRANT, "reader", "doc", UUID.randomUUID(), UUID.randomUUID()))
+                .isInstanceOf(outage ? Failed.class : Absent.class);
     }
 
     private GrantedOutlineContent refusing(HttpStatus status, AtomicInteger calls) {

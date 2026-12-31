@@ -7,7 +7,8 @@ import { pageBridge } from "@/lib/page-tools/bridge";
 import { authClient } from "@/runtime/auth/auth-client";
 import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 import { dismissConfirmAccess } from "@/test/confirm-access";
-import { ok, serve, signInAgain } from "@/test/serve";
+import { connectionsOf } from "@/test/connections";
+import { failed, ok, serve, signInAgain } from "@/test/serve";
 import { toWire } from "@/test/to-wire";
 
 import {
@@ -17,8 +18,8 @@ import {
 	getWorkspaceQueryKey,
 	getStoppedGitLabProjectsQueryKey,
 	listConnectionSyncJobsQueryKey,
-	listSlackChannelsQueryKey,
 	readQueryKey,
+	listConnectionChannelsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	ConnectionDetail,
@@ -27,9 +28,9 @@ import type {
 	GitLabRepositorySelection,
 	GitLabStoppedProject,
 	IntegrationCatalogEntry,
-	SlackMonitoredChannel,
 	SyncJob,
 	Workspace,
+	ConnectionChannel,
 } from "@/api/types.gen";
 import { zGitLabRepositorySelection } from "@/api/zod.gen";
 import { DISCONNECT_EFFECTS } from "@/areas/connections/admin/integrations/disconnect-fixtures";
@@ -157,6 +158,9 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 				kind: entry.kind,
 				reference: entry.reference,
 			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections", () =>
+			HttpResponse.json(connectionsOf([toWire(entry)])),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/resources", () =>
 			HttpResponse.json([]),
@@ -352,7 +356,7 @@ describe("connecting another tool", () => {
 	it("drops the token when the catalog withdraws the offer", async () => {
 		const { entry } = mockConnection("GITHUB");
 		const catalog = serveRead("*/workspaces/acme/connections/catalog", [entry, offer("GITLAB")]);
-		serveRead("*/workspaces/providers", {
+		serveRead("*/api/tools", {
 			creationPolicy: "SELF_SERVICE",
 			available: [{ kind: "GITLAB", setupUrl: "https://gitlab.example.org" }],
 		});
@@ -374,7 +378,7 @@ describe("connecting another tool", () => {
 		const serverUrl = "https://gitlab.example.org";
 		const groupPath = "acme/lab";
 		serveRead("*/workspaces/acme/connections/catalog", rows);
-		serveRead("*/workspaces/providers", {
+		serveRead("*/api/tools", {
 			creationPolicy: "SELF_SERVICE",
 			available: [{ kind: "GITLAB", setupUrl: serverUrl }],
 		});
@@ -465,6 +469,40 @@ describe("connecting another tool", () => {
 		]) {
 			expect(request.url.href).not.toContain("sample-token");
 		}
+	});
+
+	it("keeps what was typed when GitLab refuses a token or fails, and runs the step again", async () => {
+		const { entry } = mockConnection("GITHUB", 42);
+		serveRead("*/workspaces/acme/connections/catalog", [entry, offer("GITLAB")]);
+		serveRead("*/api/tools", {
+			creationPolicy: "SELF_SERVICE",
+			available: [{ kind: "GITLAB", setupUrl: "https://gitlab.example.org" }],
+		});
+		const token = serve(
+			"post",
+			"*/workspaces/gitlab/token-validation",
+			failed(400, { detail: "GitLab does not accept this token." }),
+		);
+		const groups = serve("post", "*/workspaces/gitlab/groups", failed(503));
+		renderRouteAtWithRouter(addUrl("GITLAB"));
+		const user = userEvent.setup();
+		const input = await screen.findByLabelText("Access token", {}, ROUTE_RENDER_WAIT);
+		await user.type(input, "sample-token");
+		await press(user, "Validate token");
+		await screen.findByText("GitLab does not accept this token.");
+		expect(input).toHaveProperty("value", "sample-token");
+		expect(screen.getByRole("button", { name: "Next" })).toHaveProperty("disabled", true);
+
+		token.answer = ok({ username: "maintainer", userId: 1 });
+		await press(user, "Validate token");
+		await screen.findByText("Token valid");
+		await press(user, "Next");
+		await screen.findByText("Couldn’t load your groups");
+
+		groups.answer = ok({ content: [{ id: 12, name: "Lab", fullPath: "acme/lab" }] });
+		await press(user, "Next");
+		await screen.findByRole("radio", { name: /Lab/u });
+		expect(groups.requests).toHaveLength(2);
 	});
 });
 
@@ -1005,6 +1043,9 @@ describe("GitHub", () => {
 		// jsdom follows a hash change without loading a page.
 		const installation = new URL("#github-install", window.location.href).href;
 		server.use(
+			http.get("*/workspaces/acme/connections/7/repositories", () =>
+				HttpResponse.json({ chosenInGitHub: true, repositories: [] }),
+			),
 			http.get("*/workspaces/acme", async () => {
 				await workspaceRead.promise;
 				return HttpResponse.json(workspace);
@@ -1024,7 +1065,7 @@ describe("GitHub", () => {
 		);
 		renderRouteAtWithRouter(`${scmUrl}&status=success&tool=GITHUB`);
 		// jsdom's name drops the space before the new-tab words; Chromium keeps it, and the stories check it.
-		const manage = { name: /^Manage installation on GitHub/u };
+		const manage = { name: /^Manage in GitHub/u };
 		await screen.findByText("GitHub connected", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("link", manage)).toBeNull();
 		workspaceRead.resolve();
@@ -1295,7 +1336,7 @@ describe("a sync", () => {
 		const row = await screen.findByRole("link", { name: /acme-org/u }, ROUTE_RENDER_WAIT);
 		state.statusFailure = 403;
 		await refreshSync(queryClient);
-		await within(row).findByText("Couldn’t load sync status");
+		await within(row).findByText("Sync status not known");
 
 		state.statusFailure = undefined;
 		const stopping = { ...runningJob, cancelRequested: true };
@@ -1325,9 +1366,12 @@ function mockSlackConnection() {
 		disconnectEffects: DISCONNECT_EFFECTS.SLACK,
 	});
 	server.use(
-		http.get("*/workspaces/:workspaceSlug/slack/channels", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/slack/channels/opt-outs", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/slack/channels/candidates", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/channels", () =>
+			HttpResponse.json({ channels: [] }),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/opt-outs", () =>
+			HttpResponse.json([]),
+		),
 		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
 			HttpResponse.json({ missingScopes: [] }),
 		),
@@ -1335,34 +1379,40 @@ function mockSlackConnection() {
 	return entry;
 }
 
-const standupChannel: Wire<SlackMonitoredChannel> = {
-	id: "00000000-0000-4000-8000-000000000002",
-	slackChannelId: "C02ACTIVE002",
-	slackTeamId: "T0000000000",
+const standupChannel: Wire<ConnectionChannel> = {
+	nativeId: "C02ACTIVE002",
+	channelId: "2",
+	name: "team-standup",
 	reference: exampleWireReference({
 		provider: "SLACK",
 		kind: "chat.channel",
 		id: "C02ACTIVE002",
 		nativeLabel: "#team-standup",
 	}),
-	consentState: "ACTIVE",
+	state: "reading",
+	consent: "active",
 	consentAnnouncedAt: "2026-10-01T09:00:00Z",
-	pauseReason: null,
 	archived: false,
-	readersNotice: "NOT_POSTED",
-	readersNoticeAt: null,
-	createdAt: "2026-09-30T09:00:00Z",
+	readersNotice: "posted",
+	can: ["pause", "end"],
+	version: "2.1",
 };
-const designChannel: Wire<SlackMonitoredChannel> = {
+const designChannel: Wire<ConnectionChannel> = {
 	...standupChannel,
-	id: "00000000-0000-4000-8000-000000000003",
-	slackChannelId: "C03DESIGN03",
+	nativeId: "C03DESIGN03",
+	channelId: "3",
+	name: "team-design",
 	reference: exampleWireReference({
 		provider: "SLACK",
 		kind: "chat.channel",
 		id: "C03DESIGN03",
 		nativeLabel: "#team-design",
 	}),
+	state: "waiting",
+	consent: "pending",
+	consentAnnouncedAt: undefined,
+	can: ["activate", "end"],
+	version: "3.1",
 };
 
 function showsNoChannel() {
@@ -1447,85 +1497,84 @@ describe("Slack", () => {
 		expect(versions).toStrictEqual(['"4"']);
 	});
 
-	it("erases the channel that was confirmed, and shows no channel after a refusal or in another workspace", async () => {
+	it("removes the channel that was confirmed, and shows no channel after a refusal or in another workspace", async () => {
 		const entry = mockSlackConnection();
 		const catalog = serveRead("*/workspaces/acme/connections/catalog", [entry]);
-		// The list that Slack offers for a new channel can fail without the monitored channels.
-		serveRead("*/workspaces/acme/slack/channels/candidates", []).fail(503);
-		const channels = serveRead("*/workspaces/acme/slack/channels", [standupChannel, designChannel]);
+		const channels = serveRead("*/workspaces/acme/connections/7/channels", {
+			channels: [standupChannel, designChannel],
+		});
 		const firstRemoval = deferred();
+		const removals: unknown[] = [];
 		const changes: unknown[] = [];
-		const answersChange = (hold?: Promise<void>, options?: { once: boolean }) =>
-			http.patch(
-				"*/workspaces/acme/slack/channels/:channelId",
+		server.use(
+			http.get("*/workspaces/acme/connections/7/channels/:nativeId", () =>
+				HttpResponse.json({
+					channel: standupChannel,
+					ending: { removes: [], keeps: ["The messages stay in Slack."] },
+				}),
+			),
+			http.delete(
+				"*/workspaces/acme/connections/7/channels/:nativeId",
 				async ({ request, params }) => {
-					changes.push({ channel: params.channelId, body: await request.json() });
-					await hold;
-					return HttpResponse.json(standupChannel);
+					removals.push([params.nativeId, new URL(request.url).searchParams.get("version")]);
+					await firstRemoval.promise;
+					return new HttpResponse(null, { status: 204 });
 				},
-				options,
-			);
-		server.use(answersChange(firstRemoval.promise, { once: true }), answersChange());
-		const channelsKey = listSlackChannelsQueryKey(acme);
+			),
+			http.patch(
+				"*/workspaces/acme/connections/7/channels/:nativeId",
+				async ({ request, params }) => {
+					changes.push([params.nativeId, await request.json()]);
+					return HttpResponse.json({ ...designChannel, consent: "activating" });
+				},
+			),
+		);
+		const channelsKey = listConnectionChannelsQueryKey({
+			path: { ...acme.path, connectionId: 7 },
+		});
 		const { queryClient, router } = renderRouteAtWithRouter(slackUrl);
 		const user = userEvent.setup();
 		const openRemove = async (name: string) => {
-			await press(user, `Actions for #${name}`);
-			await user.click(await screen.findByRole("menuitem", { name: "Remove and erase…" }));
-			const title = {
-				name: /^Remove .*and erase its data\?$/u,
-			};
-			const dialog = await screen.findByRole("alertdialog", title);
-			expect(dialog.textContent).toContain(name);
-			return within(dialog).getByLabelText(/to confirm/u);
+			await press(user, `Remove… #${name}`);
+			const dialog = await screen.findByRole("alertdialog", { name: `Remove #${name}?` });
+			await within(dialog).findByText("The messages stay in Slack.");
 		};
 		try {
-			await user.type(await openRemove("team-standup"), "C02ACTIVE002");
-			await press(user, "Remove and erase");
+			await openRemove("team-standup");
+			await press(user, "Remove");
 			await screen.findByRole("button", { name: "Removing…" });
 			await user.keyboard("{Escape}");
 			screen.getByRole("alertdialog");
 
 			channels.fail(403);
 			await reread(queryClient, channelsKey);
-			await screen.findByText("You do not have access to the monitored channels");
+			await screen.findByText("You do not have access to the channels");
 			await confirmationCloses();
 			showsNoChannel();
 			channels.fail(503);
 			await reread(queryClient, channelsKey);
-			await screen.findByText("Couldn’t load the monitored channels");
+			await screen.findByText("Couldn’t load the channels");
 			showsNoChannel();
 
-			channels.answer([standupChannel, designChannel]);
+			channels.answer({ channels: [standupChannel, designChannel] });
 			await reread(queryClient, channelsKey);
-			const reopened = await openRemove("team-standup");
-			expect(reopened).toHaveProperty("value", "");
-			await user.type(reopened, "C02ACTIVE002");
-			// The first removal answers now. It does not close or empty the confirmation that was opened after it.
-			channels.answer([{ ...standupChannel, consentState: "REVOKED" }, designChannel]);
-			firstRemoval.resolve();
-			await screen.findByText("Revoked");
-			const stillOpen = within(screen.getByRole("alertdialog"));
-			expect(stillOpen.getByLabelText(/to confirm/u)).toHaveProperty("value", "C02ACTIVE002");
-			await press(user, "Cancel");
-			await confirmationCloses();
-
-			await user.type(await openRemove("team-design"), "C03DESIGN03");
-			await press(user, "Remove and erase");
-			await confirmationCloses();
-			expect(changes).toStrictEqual([
-				{ channel: "C02ACTIVE002", body: { consentState: "REVOKED" } },
-				{ channel: "C03DESIGN03", body: { consentState: "REVOKED" } },
-			]);
+			await screen.findByText("#team-design");
+			expect(screen.queryByRole("alertdialog")).toBeNull();
 		} finally {
 			firstRemoval.resolve();
 		}
+		expect(removals).toStrictEqual([["C02ACTIVE002", "2.1"]]);
+
+		await press(user, "Activate… #team-design");
+		await press(user, "Activate monitoring");
+		await waitFor(() => expect(changes).toStrictEqual([["C03DESIGN03", { consent: "active" }]]));
+		await confirmationCloses();
 
 		catalog.fail(403);
 		await reread(queryClient, catalogKey);
 		await screen.findByText("You do not have access to the Slack connection");
 		showsNoChannel();
-		expect(screen.queryByRole("button", { name: "Add channel" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Add channels" })).toBeNull();
 		catalog.fail(503);
 		await reread(queryClient, catalogKey);
 		await screen.findByText("Couldn’t load the Slack connection");
@@ -1535,7 +1584,7 @@ describe("Slack", () => {
 		await reread(queryClient, catalogKey);
 		await screen.findByText("#team-design");
 		await openInOtherWorkspace(router, 7);
-		await screen.findByText("No channels monitored yet", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("No channels yet", undefined, ROUTE_RENDER_WAIT);
 		showsNoChannel();
 	});
 });

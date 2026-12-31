@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO.PersonRefDTO;
 import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader.Event;
+import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader.History;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -47,12 +49,22 @@ class WorkActivity {
      * A question with its keys resolved for one reader. A null part narrows nothing.
      *
      * @param people keys of people
+     * @param measure the count that the activity belongs to
      */
     record Filter(
-            @Nullable Set<WorkTypes.Type> types, @Nullable Set<String> people) {}
+            @Nullable Set<WorkTypes.Type> types,
+            @Nullable Set<String> people,
+            @Nullable String measure) {}
 
-    /** @param person null if the tool does not say who did it */
-    record Row(Event event, String type, @Nullable String person) {
+    /**
+     * @param measure the count that the activity belongs to
+     * @param person null if the tool does not say who did it
+     */
+    record Row(
+            Event event,
+            String type,
+            String measure,
+            @Nullable String person) {
         long itemId() {
             return event.item().itemId();
         }
@@ -62,6 +74,7 @@ class WorkActivity {
             return switch (key) {
                 case "type" -> type;
                 case "person" -> person;
+                case "event" -> measure;
                 case "day" -> event.day().toString();
                 case "week" -> monday(event.day()).toString();
                 default -> throw new IllegalArgumentException("Activity has no " + key);
@@ -79,6 +92,7 @@ class WorkActivity {
      * @param before null if the period before was not asked
      * @param at the latest event, of the period before if the asked one has none
      * @param weeks the items of each week of the asked period. An item that was active in two weeks is in both
+     * @param days the same for each day
      */
     record Group(
             Map<String, String> by,
@@ -86,21 +100,26 @@ class WorkActivity {
             @Nullable Integer before,
             Instant at,
             List<Integer> weeks,
+            List<Integer> days,
             List<Latest> latest,
-            boolean automated) {}
+            boolean automated,
+            @Nullable PersonRefDTO person) {}
 
     static final Comparator<Latest> NEWEST =
             Comparator.comparing(Latest::at).thenComparingLong(Latest::itemId).reversed();
 
-    /** The key of a connection, as the list of tools gives it. A tool without a connection has its submissions. */
-    static String connection(Origin origin) {
-        var key = origin.sourceKey();
-        return key.contains(":") ? key : "connection:" + key;
-    }
-
     /** Whether the activity of this tool can be read. If not, an answer about it is incomplete and never zero. */
     public boolean covers(IntegrationKind tool) {
         return readers.stream().anyMatch(reader -> reader.covers(tool));
+    }
+
+    /** One reader covers a tool. */
+    public History historySince(long workspaceId, long accountId, IntegrationKind tool, Instant from) {
+        return readers.stream()
+                .filter(reader -> reader.covers(tool))
+                .findFirst()
+                .map(reader -> reader.historySince(workspaceId, accountId, from))
+                .orElse(History.UNKNOWN);
     }
 
     public Found read(long workspaceId, long accountId, Filter filter, Instant from, Instant to) {
@@ -131,7 +150,9 @@ class WorkActivity {
             var code = event.origin().provider() + ":" + event.item().kind().value();
             if ((codes != null && !codes.contains(code))
                     || (filter.people() != null && !filter.people().contains(person))) continue;
-            rows.add(new Row(event, types.key(code), person));
+            var measure = types.measure(event.origin().provider(), event.kind());
+            if (filter.measure() != null && !filter.measure().equals(measure)) continue;
+            rows.add(new Row(event, types.key(code), measure, person));
         }
         return new Found(rows, incomplete);
     }
@@ -148,6 +169,24 @@ class WorkActivity {
                 .datesUntil(end, Period.ofWeeks(1))
                 .map(week -> items(byWeek.getOrDefault(week, List.of())))
                 .toList();
+    }
+
+    private static List<Integer> days(List<Row> rows, LocalDate start, LocalDate end) {
+        var byDay =
+                rows.stream().collect(Collectors.groupingBy(row -> row.event().day()));
+        return start.datesUntil(end)
+                .map(day -> items(byDay.getOrDefault(day, List.of())))
+                .toList();
+    }
+
+    /** The rows are of one person, so the same account names them in each answer. */
+    private static @Nullable PersonRefDTO person(@Nullable String key, List<Row> rows) {
+        if (key == null) return null;
+        return rows.stream()
+                .map(row -> Objects.requireNonNull(row.event().actor()))
+                .min(Comparator.comparing(Person::key))
+                .map(account -> WorkItemPeople.ref(key, account))
+                .orElseThrow();
     }
 
     static int items(List<Row> rows) {
@@ -200,11 +239,13 @@ class WorkActivity {
                                     .max(Comparator.naturalOrder())
                                     .orElseThrow(),
                             weeks(current, start, end),
+                            days(current, start, end),
                             latest.stream().limit(WorkItemRowRepository.LATEST).toList(),
                             by.contains("person")
                                     && entry.getValue().stream()
                                             .map(row -> row.event().actor())
-                                            .allMatch(actor -> actor != null && actor.automated()));
+                                            .allMatch(actor -> actor != null && actor.automated()),
+                            person(entry.getKey().get("person"), entry.getValue()));
                 })
                 .sorted(Comparator.comparing(Group::at)
                         .reversed()

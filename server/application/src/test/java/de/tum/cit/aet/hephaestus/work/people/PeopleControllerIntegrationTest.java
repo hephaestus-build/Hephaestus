@@ -38,8 +38,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -213,6 +215,33 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldListWhoWroteStoredWorkAlsoWhenItIsClosedAndNobodyFromADeletedIssue() {
+        var author = persistUser("closed-author");
+        var commenter = persistUser("closed-commenter");
+        var assignee = persistUser("closed-assignee");
+        var deleted = persistUser("deleted-author");
+        openIssue(readable, author, 1);
+        openIssue(readable, deleted, 2);
+        long closed = Objects.requireNonNull(jdbc.queryForObject(
+                "UPDATE issue SET state = 'CLOSED' WHERE repository_id = ? AND number = 1 RETURNING id",
+                Long.class,
+                readable.getId()));
+        jdbc.update("UPDATE issue SET deleted_at = now() WHERE repository_id = ? AND number = 2", readable.getId());
+        jdbc.update(
+                "INSERT INTO issue_comment (native_id, provider_id, issue_id, author_id, body) VALUES (?, ?, ?, ?, 'Done')",
+                nativeIds.incrementAndGet(),
+                readable.getProviderId(),
+                closed,
+                commenter.getId());
+        jdbc.update("INSERT INTO issue_assignee (issue_id, user_id) VALUES (?, ?)", closed, assignee.getId());
+
+        // An assignee stands on open work only. What somebody wrote stays theirs after the issue closed.
+        assertThat(keys(read("/people", as(reader)), "$.content[*].key"))
+                .contains("github.account." + author.getId(), "github.account." + commenter.getId())
+                .doesNotContain("github.account." + assignee.getId(), "github.account." + deleted.getId());
+    }
+
+    @Test
     @WithAdminUser
     void shouldHideAPersonFromTheMembersUntilAnAdminShowsThemAgain() {
         var visitor = persistUser("visitor");
@@ -236,6 +265,57 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(keys(read("/people?hidden=true", admin), "$.content[*].key"))
                     .isEmpty();
         }
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldShowAHiddenPersonAgainThroughAnyAccountThatTheyLinked() {
+        connectSlack();
+        var visitor = persistUser("visitor");
+        openIssue(readable, visitor, 1);
+        link(visitor, IdentityProviderType.SLACK, "https://slack.com", "T-ONE");
+        var admin = TestAuthUtils.withCurrentUser();
+        String github = "github.account." + visitor.getId();
+        change(HttpMethod.PATCH, "/people/" + github, "{\"hidden\":true}", admin, 204);
+
+        var listed = keys(read("/people?hidden=true&member=false", admin), "$.content[*].key");
+        assertThat(listed).hasSize(2).contains(github);
+        String slack = listed.stream()
+                .filter(key -> key.startsWith("slack."))
+                .findFirst()
+                .orElseThrow();
+        change(HttpMethod.PATCH, "/people/" + slack, "{\"hidden\":false}", as(reader), 403);
+        change(HttpMethod.PATCH, "/people/" + slack, "{\"hidden\":false}", admin, 204);
+
+        assertThat(keys(read("/people?hidden=true", admin), "$.content[*].key")).isEmpty();
+        assertThat(keys(read("/people", as(reader)), "$.content[*].key")).contains(github);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldShowAgainSomebodyWhoLinkedOnlySlackAndSomebodyWhoLeft() {
+        connectSlack();
+        var admin = TestAuthUtils.withCurrentUser();
+        long onlySlack = Objects.requireNonNull(persistAccount("Only Slack").getId());
+        link(onlySlack, IdentityProviderType.SLACK, "https://slack.com", "T-ONE", "U-ONLY");
+        var contributor = Membership.ofContributor(workspace, onlySlack);
+        contributor.setHidden(true);
+        workspaceMembershipRepository.saveAndFlush(contributor);
+        var left = member("left");
+        change(HttpMethod.PATCH, person(left), "{\"hidden\":true}", admin, 204);
+        change(HttpMethod.DELETE, person(left) + "/membership", null, admin, 204);
+
+        // The list of the settings: each of its rows can show the person again.
+        var slack = keys(read("/people?hidden=true&member=false", admin), "$.content[*].key").stream()
+                .filter(key -> key.startsWith("slack."))
+                .toList();
+        assertThat(slack).hasSize(1);
+        change(HttpMethod.PATCH, "/people/" + slack.getFirst(), "{\"hidden\":false}", admin, 204);
+        assertThat(keys(read("/people?hidden=true", admin), "$.content[*].key"))
+                .containsExactly("github.account." + left.getId());
+
+        change(HttpMethod.PATCH, "/people/github.account." + left.getId(), "{\"hidden\":false}", admin, 204);
+        assertThat(keys(read("/people?hidden=true", admin), "$.content[*].key")).isEmpty();
     }
 
     @Test
@@ -412,6 +492,9 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(keys(tools, "$[?(@.key=='GITHUB')].placeKinds[*].code")).contains("TEAM", "REPOSITORY");
         assertThat(keys(tools, "$[*].connected")).isEmpty();
         assertThat(keys(tools, "$[?(@.key=='GITHUB')].types[*].key")).contains("github.pull_request");
+        assertThat(keys(tools, "$[*].updatedAt")).isEmpty();
+        assertThat(keys(tools, "$[*].importing")).isEmpty();
+        assertThat(keys(tools, "$[*].late")).isEmpty();
         assertThat(elevations(instanceAdmin)).isOne();
 
         jdbc.update("UPDATE workspace SET admin_passkey_required = TRUE WHERE id = ?", workspace.getId());
@@ -556,6 +639,51 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(keys(read("/tools", as(reader)), "$[?(@.connected==true)].key"))
                 .containsExactly("GITHUB");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldTellTheLastUpdateOfAToolFromItsOwnConnectionsOnly() {
+        long connection = connectionOf(workspace);
+        // The fixture can have asked for a first sync. It ends here without a result.
+        jdbc.update(
+                "UPDATE sync_job SET status = 'CANCELLED', finished_at = now() WHERE connection_id = ?", connection);
+        var elsewhere =
+                createWorkspace("elsewhere", "Elsewhere", "elsewhere", AccountType.ORG, persistUser("elsewhere-owner"));
+        connectActivitySource(elsewhere, ensureGitHubProvider());
+        long foreign = connectionOf(elsewhere);
+        jdbc.update("UPDATE sync_job SET status = 'CANCELLED', finished_at = now() WHERE connection_id = ?", foreign);
+        syncJob(elsewhere, foreign, "SUCCEEDED", Instant.parse("2026-01-01T00:00:00Z"));
+        syncJob(elsewhere, foreign, "RUNNING", null);
+
+        assertThat(github("updatedAt")).isEmpty();
+        assertThat(github("importing")).containsExactly(false);
+
+        // The newest update that reached its end counts, not a later one that failed.
+        syncJob(workspace, connection, "SUCCEEDED", Instant.parse("2026-02-01T00:00:00Z"));
+        syncJob(workspace, connection, "SUCCEEDED", Instant.parse("2026-03-01T00:00:00Z"));
+        syncJob(workspace, connection, "FAILED", Instant.parse("2026-04-01T00:00:00Z"));
+        syncJob(workspace, connection, "PENDING", null);
+
+        assertThat(github("updatedAt")).containsExactly("2026-03-01T00:00:00Z");
+        assertThat(github("importing")).containsExactly(true);
+        assertThat(github("late")).hasSize(1);
+    }
+
+    private List<Object> github(String field) {
+        return JsonPath.read(read("/tools", as(reader)), "$[?(@.key=='GITHUB')]." + field);
+    }
+
+    private long connectionOf(Workspace target) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM connection WHERE workspace_id = ? AND kind = 'GITHUB'", Long.class, target.getId()));
+    }
+
+    private void syncJob(Workspace target, long connection, String status, @Nullable Instant finishedAt) {
+        jdbc.update("""
+                INSERT INTO sync_job (workspace_id, connection_id, kind, type, trigger_source, status, finished_at)
+                VALUES (?, ?, 'GITHUB', 'RECONCILIATION', 'SCHEDULED', ?, ?)
+                """, target.getId(), connection, status, finishedAt == null ? null : Timestamp.from(finishedAt));
     }
 
     @Test
@@ -896,13 +1024,17 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void link(User user, IdentityProviderType type, String server, String team) {
+        link(accountId(user), type, server, team, "U-" + user.getId());
+    }
+
+    private void link(long account, IdentityProviderType type, String server, String team, String subject) {
         var provider = gitProviderRepository
                 .findByTypeAndServerUrl(type, server)
                 .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(type, server)));
         var link = new Identity();
-        link.setAccount(accountRepository.findById(accountId(user)).orElseThrow());
+        link.setAccount(accountRepository.findById(account).orElseThrow());
         link.setProviderId(Objects.requireNonNull(provider.getId()));
-        link.setProviderUserKey("U-" + user.getId());
+        link.setProviderUserKey(subject);
         link.setProviderTeamId(team);
         identities.save(link);
     }

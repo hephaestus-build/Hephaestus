@@ -1446,7 +1446,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
     private void reviewPullRequest(long sourceId) {
         jdbc.update(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,now()) ON CONFLICT DO NOTHING",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.pull_request','GITHUB',?,now()) ON CONFLICT DO NOTHING",
                 workspace.getId(),
                 sourceId);
         createReviewOn(Objects.requireNonNull(jdbc.queryForObject(

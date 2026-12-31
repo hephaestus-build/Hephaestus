@@ -37,7 +37,7 @@ class FigJamWorkApiIntegrationTest extends ToolWorkContract {
 
     @Override
     protected Set<String> missing() {
-        return Set.of("/work/figma/boards", "/work/figma/insights");
+        return Set.of();
     }
 
     @Override

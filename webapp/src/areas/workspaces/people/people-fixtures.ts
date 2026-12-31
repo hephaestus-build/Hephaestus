@@ -10,7 +10,7 @@ import {
 	type GitLabMemberships,
 	type GitLabStructure,
 } from "@/integrations/gitlab/people";
-import type { MembershipFact } from "@/integrations/places/people";
+import type { MembershipFact } from "@/integrations/people/structure";
 import { byProvider } from "@/integrations/registry";
 import { directoryData, type ToolStructure } from "./directory";
 

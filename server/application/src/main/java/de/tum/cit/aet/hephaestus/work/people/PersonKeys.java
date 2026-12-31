@@ -14,12 +14,14 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
 /**
  * The key of the person behind an account in a tool. One person has one key: a member's accounts carry the key of the
  * member, and an account that no member linked carries its own.
  */
+@NamedInterface("people")
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor

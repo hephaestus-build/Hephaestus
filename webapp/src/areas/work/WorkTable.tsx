@@ -19,7 +19,12 @@ import {
 import { useWorkGlyph } from "@/integrations/registry";
 import { formatNumber } from "@/lib/numbers";
 import type { WorkGroup } from "./activity/activity-search";
-import type { GroupCount, WorkTableGroup, WorkTableState } from "./work-table";
+import {
+	type GroupCount,
+	incompleteText,
+	type WorkTableGroup,
+	type WorkTableState,
+} from "./work-table";
 import { WorkList, type WorkListProps } from "./WorkList";
 
 type Links = Pick<WorkListProps, "itemLink">;
@@ -29,8 +34,6 @@ export interface WorkTableProps extends Links {
 	state: WorkTableState;
 	/** An action on the work of all groups, such as its copy as text. It leaves with the last group. */
 	action?: ReactNode;
-	/** The name of the one tool that the page shows. Without it the page shows the work of several. */
-	toolName?: string;
 }
 
 function Count({ count }: { count: GroupCount }) {
@@ -152,7 +155,7 @@ function GroupRow({
 }
 
 /** The work of the page in groups, in the order of the server. Expand a group to read its latest work. */
-export function WorkTable({ groupBy, options, state, action, toolName, itemLink }: WorkTableProps) {
+export function WorkTable({ groupBy, options, state, action, itemLink }: WorkTableProps) {
 	if (state.status !== "ready") {
 		return <WorkList state={state} />;
 	}
@@ -212,11 +215,7 @@ export function WorkTable({ groupBy, options, state, action, toolName, itemLink 
 			)}
 			{cut && <p className="text-sm text-muted-foreground">Only the first groups are shown.</p>}
 			{incomplete.length > 0 && (
-				<p className="text-sm text-muted-foreground">
-					{toolName === undefined
-						? "Some work can be missing, because not every tool answered in full."
-						: `Some work can be missing, because ${toolName} did not answer in full.`}
-				</p>
+				<p className="text-sm text-muted-foreground">{incompleteText(incomplete)}</p>
 			)}
 		</div>
 	);

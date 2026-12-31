@@ -43,6 +43,7 @@ final class PersonErasureAllStoresFixture {
             "calibration_file",
             "captured_work",
             "captured_version",
+            "slack_channel_member",
             "board_feedback",
             "feedback_plan",
             "send_intent",
@@ -274,6 +275,28 @@ final class PersonErasureAllStoresFixture {
                 CANARY);
         long connection = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM connection WHERE workspace_id=? AND kind='SLACK'", Long.class, workspace));
+        row(
+                "slack_monitored_channel",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "slack_team_id",
+                "T1",
+                "slack_channel_id",
+                "C2");
+        row(
+                "slack_channel_member",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "slack_team_id",
+                "T1",
+                "slack_channel_id",
+                "C2",
+                "slack_user_id",
+                "UTARGET");
         row(
                 "slack_personal_context_grant",
                 "workspace_id",
@@ -1693,7 +1716,7 @@ final class PersonErasureAllStoresFixture {
     /** A saved case with one file, about work that no erased person takes part in. */
     UUID seedCaseOf(long account, long workspace, PersonIdentity author, ObjectMapper mapper) {
         long item = Objects.requireNonNull(owner.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',?) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'scm.pull_request','GITHUB',?) RETURNING id",
                 Long.class,
                 workspace,
                 System.nanoTime()));

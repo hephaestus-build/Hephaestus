@@ -71,7 +71,7 @@ function pagePeriod(page: ActivityPeriod): ChartPeriod {
 		page.kind === "preset"
 			? PERIODS.find((period) => period !== "week" && CHART_PRESETS[period] === page.preset)
 			: undefined;
-	// The switch has no "All time" and no days of the reader's own choice.
+	// The switch has no days of the reader's own choice.
 	return named ?? "quarter";
 }
 

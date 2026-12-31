@@ -17,7 +17,7 @@ export const listWorkItemsQueryKey = (options: Options<ListWorkItemsData>) =>
 /**
  * List the work that a query selects and that you can open in its tool
  *
- * It needs a tool, a type, a status or a person. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.
+ * It needs a tool, a type, a repository or project, a team or group, a status, a person or words to search for. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.
  */
 export const listWorkItemsOptions = (options: Options<ListWorkItemsData>) =>
 	queryOptions<
@@ -45,7 +45,7 @@ export const listWorkItemsInfiniteQueryKey = (
 /**
  * List the work that a query selects and that you can open in its tool
  *
- * It needs a tool, a type, a status or a person. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.
+ * It needs a tool, a type, a repository or project, a team or group, a status, a person or words to search for. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.
  */
 export const listWorkItemsInfiniteOptions = (options: Options<ListWorkItemsData>) => {
 	const opts = infiniteQueryOptions<

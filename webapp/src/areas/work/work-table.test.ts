@@ -52,6 +52,24 @@ describe("groupsOfCounts", () => {
 		]);
 	});
 
+	it("names a status in the word of its type, and says when no tool has it", () => {
+		const groups = ["draft", "waiting"].map((status) => ({
+			by: { status },
+			query: `status=${status}&type=github.pull_request`,
+			latest: [],
+		}));
+		const words = new Map([["github.pull_request draft", "Draft"]]);
+		const table = groupsOfCounts(
+			{ groups },
+			{
+				by: "status",
+				listLink: () => ({ type: "a", key: null, props: {} }),
+				statusName: (type, status) => words.get(`${type} ${status}`),
+			},
+		);
+		expect(table.map(({ name }) => name)).toStrictEqual(["Draft", "Unknown status"]);
+	});
+
 	it("names a type that the web does not know by the noun of its work", () => {
 		const { table } = groupsOf("type", {
 			by: { type: "github.discussion" },

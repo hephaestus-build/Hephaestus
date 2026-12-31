@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { workSearchSchema } from "./activity/activity-search";
-import { groupLink, groupOf, queryOf, toolSearch } from "./work-pages";
+import { groupLink, groupOf, groupsOf, queryOf, toolSearch, typeSearch } from "./work-pages";
 
 const yours = workSearchSchema.parse({ view: "yours", range: "30d" });
 const workspace = workSearchSchema.parse({ view: "workspace" });
@@ -40,6 +40,14 @@ describe("the keys of the table in the address of Work", () => {
 		expect(type).toStrictEqual(["github.pull_request", "gitlab.merge_request"]);
 	});
 
+	it("read an id of a tool also when the router made a number of it", () => {
+		expect(workSearchSchema.parse({ repository: 19, project: ["7", 8] })).toMatchObject({
+			repository: ["19"],
+			project: ["7", "8"],
+		});
+		expect(workSearchSchema.parse({}).repository).toBeUndefined();
+	});
+
 	it("keep the choices that are keys when others are empty or too long", () => {
 		expect(workSearchSchema.parse({ place: ["", "org:17", "p".repeat(129)] }).place).toStrictEqual([
 			"org:17",
@@ -71,8 +79,17 @@ describe("the group of the table", () => {
 		expect(groupOf({})).toBe("type");
 		expect(groupOf(one)).toBe("week");
 		expect(groupOf({ type: ["github.pull_request", "github.issue"] })).toBe("type");
-		// The activity of a period has no status.
+		// The activity of a period has no status, no role and no repository.
 		expect(groupOf({ ...one, status: ["open"] })).toBe("type");
+		expect(groupOf({ ...one, role: "reviewed" })).toBe("type");
+		expect(groupOf({ ...one, tool: ["github"], repository: ["19"] })).toBe("type");
+	});
+
+	it("can be the status of one type, unless one status is chosen", () => {
+		expect(groupsOf(one)).toStrictEqual(["week", "type", "status"]);
+		expect(groupsOf({ ...one, status: ["open", "draft"] })).toStrictEqual(["type", "status"]);
+		expect(groupsOf({ ...one, status: ["open"] })).toStrictEqual(["type"]);
+		expect(groupOf({ by: "status" })).toBe("type");
 	});
 
 	it("is the one that the address names when its filters offer it", () => {
@@ -100,6 +117,25 @@ describe("the query of an address", () => {
 		});
 	});
 
+	it("names a person only on the view of everyone, and a role only with a person", () => {
+		const about = workSearchSchema.parse({ person: "member.7", role: "author" });
+		expect(queryOf({ ...about, view: "workspace" })).toStrictEqual({
+			person: ["member.7"],
+			role: "author",
+		});
+		expect(queryOf({ ...workspace, role: "author" })).toStrictEqual({});
+		expect(queryOf({ ...about, view: "yours" })).toStrictEqual({ role: "author" });
+	});
+
+	it("names a repository only under GitHub, and a project only under GitLab", () => {
+		const narrowed = workSearchSchema.parse({ repository: "19", project: ["7", "8"] });
+		const under = (...tool: string[]) => queryOf({ ...narrowed, tool });
+		expect(under("github")).toStrictEqual({ tool: ["github"], repository: ["19"] });
+		expect(under("gitlab")).toStrictEqual({ tool: ["gitlab"], project: ["7", "8"] });
+		expect(under("github", "gitlab")).toStrictEqual({ tool: ["github", "gitlab"] });
+		expect(queryOf(narrowed)).toStrictEqual({});
+	});
+
 	it("is empty for an address without filters", () => {
 		expect(queryOf(yours)).toStrictEqual({});
 	});
@@ -117,10 +153,18 @@ describe("the choice of a tool", () => {
 		});
 	});
 
+	it("keeps a role only under the tool of its type", () => {
+		const chosen = workSearchSchema.parse({ type: "github.issue", role: "assignee" });
+		expect(toolSearch(chosen, "github").role).toBe("assignee");
+		expect(toolSearch(chosen, "slack").role).toBeUndefined();
+	});
+
 	it("clears the filters of the last tool and closes its levels", () => {
 		const outline = workSearchSchema.parse({
 			collection: "3",
 			place: "org:17",
+			repository: "19",
+			project: "7",
 			detail: ["item:1"],
 		});
 		expect({ ...outline, ...toolSearch(outline, "github") }).toMatchObject({
@@ -128,9 +172,20 @@ describe("the choice of a tool", () => {
 			unresolved: undefined,
 			quietSince: undefined,
 			place: undefined,
+			repository: undefined,
+			project: undefined,
 			detail: undefined,
 		});
 	});
+});
+
+it("a choice of a type leaves the statuses and the group of the last one behind", () => {
+	expect(typeSearch("github.issue")).toStrictEqual({
+		type: ["github.issue"],
+		status: undefined,
+		by: undefined,
+	});
+	expect(typeSearch().type).toBeUndefined();
 });
 
 describe("the links of the Work page", () => {
