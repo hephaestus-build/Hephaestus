@@ -120,6 +120,45 @@ This also applies when a delete from `feedback` cascades to them.
 `ForeignKeyDirectionDatabaseTest` fails on a table without an owner, and on a new foreign key to a higher module.
 The lists in `server/application/src/test/resources/architecture/borders/` hold the keys that remain.
 
+## Schemas of Slack and Outline
+
+The tables of Slack are in the schema `slack`, and the tables of Outline are in the schema `outline`.
+All other tables are in `public`.
+
+- An entity names both, as in `@Table(name = "message", schema = "slack")`. SQL writes `slack.message`.
+- A list or a test names such a table with its schema. It names a table of `public` without a schema.
+- A constraint or an index keeps the name that it had in `public`, such as `sfk_slack_message_author`.
+- Only the integrations folder of the tool uses its tables. `ModuleBordersArchTest` checks SQL and JPQL.
+- A foreign key to such a table starts in the same schema. `ForeignKeyDirectionDatabaseTest` checks it.
+
+To move a table, write each statement on a line of its own, and name the schema in each:
+
+```sql
+ALTER TABLE public.slack_message SET SCHEMA slack;
+ALTER TABLE slack.slack_message RENAME TO message;
+ALTER SEQUENCE slack.slack_message_id_seq RENAME TO message_id_seq;
+```
+
+The move keeps the rows, rights, policies, triggers, constraints and indexes of the table.
+The sequence of an identity column moves with its table and keeps its name, so rename it too.
+The changelog immutability guard reads these lines when it compares `legacy-owner-policies.txt` with the base.
+
+A change set that creates a schema also gives the application role its rights there.
+It grants `USAGE` on the schema, and it sets the default privileges for tables, sequences and routines.
+`20261231235903-refactor-slack-and-outline-schemas.xml` shows the statements.
+Then add the schema to the lists in `deploy/chart/hephaestus/files/database-roles.sql`.
+That file moves the objects of a database that another role migrated to `hephaestus_owner`.
+`DatabaseRolesDatabaseTest` fails for a schema that the file does not know.
+
+The drift gate compares each schema in `--schemas` of the task `liquibaseDiff`.
+Add a new schema there, with one more `HIBERNATE` in `--reference-schemas`.
+The Hibernate extension of Liquibase reports each entity table in the one schema `HIBERNATE`.
+The gate thus matches a table by its name alone.
+
+- Give a table a name that no table of another schema has.
+- A draft from `vp run db:draft-changelog` names no schema. Add `schemaName` to each change of a table outside `public`.
+- The gate does not see a table in the wrong schema. An integration test does, because Hibernate validates the schema when the server starts.
+
 ## Personal-data map
 
 For a change to the [personal-data map](../admin/dsms/personal-data-map), `vp run check:affected` selects the server and documentation checks.

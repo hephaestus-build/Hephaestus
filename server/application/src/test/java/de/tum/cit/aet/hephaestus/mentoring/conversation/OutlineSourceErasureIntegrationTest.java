@@ -514,7 +514,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         schemaOwner.execute("CREATE FUNCTION " + BLOCK
                 + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'erasure blocked'; END $$");
         schemaOwner.execute(
-                "CREATE TRIGGER " + BLOCK + " BEFORE DELETE ON outline_document FOR EACH ROW WHEN (OLD.workspace_id = "
+                "CREATE TRIGGER " + BLOCK + " BEFORE DELETE ON outline.document FOR EACH ROW WHEN (OLD.workspace_id = "
                         + ws + ") EXECUTE FUNCTION " + BLOCK + "()");
         try {
             assertThatThrownBy(this::disconnect).hasStackTraceContaining("erasure blocked");

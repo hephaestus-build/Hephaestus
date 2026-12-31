@@ -394,7 +394,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                 new SlackThreadTestSupport(jdbc, sourceConnection.getId())
                         .seedChannel(workspace.getId(), "T99", "C-WITHDRAW", "ACTIVE");
                 yield Objects.requireNonNull(jdbc.queryForObject(
-                        "INSERT INTO slack_thread(workspace_id,connection_id,slack_team_id,slack_channel_id,slack_thread_ts,last_ts)"
+                        "INSERT INTO slack.thread(workspace_id,connection_id,slack_team_id,slack_channel_id,slack_thread_ts,last_ts)"
                                 + " VALUES (?,?,'T99','C-WITHDRAW','1700000000.000001','1700000000.000001') RETURNING id",
                         Long.class,
                         workspace.getId(),
@@ -538,12 +538,12 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         slack.seedMessage(other, "T2", "C-OTHER", ts, null, "Message");
 
         // Refuse the last delete, after the results, feedback and messages.
-        try (var _ = new RefusingTrigger("slack_thread", "DELETE", "id", claimed.thread())) {
+        try (var _ = new RefusingTrigger("slack.thread", "DELETE", "id", claimed.thread())) {
             assertThat(sweeper.sweepNow()).isOne();
             assertClaimedRows(claimed, true);
-            assertThat(jdbc.queryForList("SELECT id FROM slack_thread WHERE workspace_id=?", Long.class, other))
+            assertThat(jdbc.queryForList("SELECT id FROM slack.thread WHERE workspace_id=?", Long.class, other))
                     .isEmpty();
-            assertThat(jdbc.queryForList("SELECT id FROM slack_message WHERE workspace_id=?", Long.class, other))
+            assertThat(jdbc.queryForList("SELECT id FROM slack.message WHERE workspace_id=?", Long.class, other))
                     .isEmpty();
         }
 
@@ -612,7 +612,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
 
     private void assertClaimedRows(ClaimedInAChannel claimed, boolean kept) {
         assertThat(jdbc.queryForObject(
-                        "SELECT consent_state FROM slack_monitored_channel WHERE workspace_id=? AND slack_channel_id=?",
+                        "SELECT consent_state FROM slack.channel WHERE workspace_id=? AND slack_channel_id=?",
                         String.class,
                         workspace.getId(),
                         claimed.channel()))
@@ -622,12 +622,12 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
 
     private void assertThreadRows(ClaimedInAChannel claimed, boolean kept) {
         assertThat(jdbc.queryForList(
-                        "SELECT id FROM slack_message WHERE workspace_id=? AND slack_channel_id=?",
+                        "SELECT id FROM slack.message WHERE workspace_id=? AND slack_channel_id=?",
                         Long.class,
                         workspace.getId(),
                         claimed.channel()))
                 .hasSize(kept ? 1 : 0);
-        assertThat(jdbc.queryForList("SELECT id FROM slack_thread WHERE id=?", Long.class, claimed.thread()))
+        assertThat(jdbc.queryForList("SELECT id FROM slack.thread WHERE id=?", Long.class, claimed.thread()))
                 .hasSize(kept ? 1 : 0);
         assertThat(jdbc.queryForList("SELECT id FROM result WHERE id=?", UUID.class, claimed.result()))
                 .hasSize(kept ? 1 : 0);
@@ -700,7 +700,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         long source = SOURCE.incrementAndGet();
         String channel = "C-PAIR-" + source;
         long thread = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO slack_thread(workspace_id,slack_team_id,slack_channel_id,slack_thread_ts,last_ts)"
+                "INSERT INTO slack.thread(workspace_id,slack_team_id,slack_channel_id,slack_thread_ts,last_ts)"
                         + " VALUES (?,'T1',?,'1700000000.000001','1700000000.000001') RETURNING id",
                 Long.class,
                 workspace.getId(),

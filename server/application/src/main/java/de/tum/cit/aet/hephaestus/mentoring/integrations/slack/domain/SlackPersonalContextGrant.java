@@ -21,7 +21,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Entity
 @Table(
-        name = "slack_personal_context_grant",
+        name = "personal_context_grant",
+        schema = "slack",
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_slack_personal_context_grant_binding",

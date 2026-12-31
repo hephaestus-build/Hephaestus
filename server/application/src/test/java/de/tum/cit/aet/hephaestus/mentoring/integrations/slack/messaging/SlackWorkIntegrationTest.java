@@ -548,7 +548,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static void member(long ws, long connection, String team, String user) {
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
-                        "INSERT INTO slack_channel_member"
+                        "INSERT INTO slack.channel_member"
                                 + " (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_user_id)"
                                 + " VALUES (?, ?, ?, 'C1', ?)",
                         ws,

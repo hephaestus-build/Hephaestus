@@ -102,7 +102,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                         .getMessageCount())
                 .isOne();
         assertThat(jdbc.queryForObject(
-                        "SELECT text FROM slack_message WHERE workspace_id=? AND slack_team_id=?",
+                        "SELECT text FROM slack.message WHERE workspace_id=? AND slack_team_id=?",
                         String.class,
                         ws,
                         team))
@@ -204,11 +204,11 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         seedMessage(workspace, "C1", "100.1", "100.0", "other participant reply");
         seedMessage(otherWorkspace, "C1", "200.0", null, "same native user in another team");
         jdbc.update(
-                "UPDATE slack_message SET author_slack_user_id='UPRIVACYTARGET' WHERE workspace_id=? AND"
+                "UPDATE slack.message SET author_slack_user_id='UPRIVACYTARGET' WHERE workspace_id=? AND"
                         + " slack_ts='100.0'",
                 workspace);
         jdbc.update(
-                "UPDATE slack_message SET author_slack_user_id='UPRIVACYTARGET' WHERE" + " workspace_id=?",
+                "UPDATE slack.message SET author_slack_user_id='UPRIVACYTARGET' WHERE" + " workspace_id=?",
                 otherWorkspace);
         Long providerId = jdbc.queryForObject(
                 "INSERT INTO identity_provider(type,server_url,created_at) VALUES"
@@ -256,8 +256,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         });
         assertThat(projector.isMessageReadable(workspace, "C1", "1704067200.0")).isTrue();
         jdbc.update(
-                "UPDATE slack_monitored_channel SET consent_state='REVOKED' WHERE workspace_id=? AND"
-                        + " slack_channel_id='C1'",
+                "UPDATE slack.channel SET consent_state='REVOKED' WHERE workspace_id=? AND" + " slack_channel_id='C1'",
                 workspace);
         assertThat(projector.isMessageReadable(workspace, "C1", "1704067200.0")).isFalse();
         captured.clear();
@@ -273,7 +272,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         seedMessage(ws, "C1", "300.0", null, "root");
         seedMessage(ws, "C1", "300.5", "300.0", "Words before the edit");
         long edited = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM slack_message WHERE workspace_id = ? AND slack_ts = '300.5'", Long.class, ws));
+                "SELECT id FROM slack.message WHERE workspace_id = ? AND slack_ts = '300.5'", Long.class, ws));
         assertThat(messageRepository.eraseEditedText(ws, edited)).isEqualTo(1);
 
         assertThat(projector.threadReadability(ws, "T" + ws, "C1", "300.0"))
@@ -408,7 +407,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 .isZero();
 
         assertThat(jdbc.queryForObject(
-                        "SELECT text FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ? AND slack_ts ="
+                        "SELECT text FROM slack.message WHERE workspace_id = ? AND slack_channel_id = ? AND slack_ts ="
                                 + " ?",
                         String.class,
                         ws,
@@ -434,7 +433,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
 
         // The row stays a contentless tombstone: text NULL, deleted_at set.
         Map<String, @Nullable Object> row = jdbc.queryForMap(
-                "SELECT text, deleted_at FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ? AND"
+                "SELECT text, deleted_at FROM slack.message WHERE workspace_id = ? AND slack_channel_id = ? AND"
                         + " slack_ts = ?",
                 ws,
                 "C1",
@@ -490,7 +489,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         seedMessage(ws, "C1", "100.1", null, "Is the release out?");
         seedMessage(ws, "C1", "100.2", "100.1", "Words of the author who refuses");
         jdbc.update(
-                "UPDATE slack_message SET author_slack_user_id = 'U2' WHERE workspace_id = ? AND slack_ts = '100.2'",
+                "UPDATE slack.message SET author_slack_user_id = 'U2' WHERE workspace_id = ? AND slack_ts = '100.2'",
                 ws);
         seedMessage(ws, "C1", "100.3", "100.1", "Tomorrow morning.");
         var arriving = mock(SlackMessageRepository.class, delegatesTo(messageRepository));
@@ -522,7 +521,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         seedMessage(ws, "C1", "100.1", null, "Is the release out?");
         seedMessage(ws, "C1", "100.2", "100.1", "Words of the author who refuses");
         jdbc.update(
-                "UPDATE slack_message SET author_slack_user_id = 'U2' WHERE workspace_id = ? AND slack_ts = '100.2'",
+                "UPDATE slack.message SET author_slack_user_id = 'U2' WHERE workspace_id = ? AND slack_ts = '100.2'",
                 ws);
         var refusal = mock(SlackMessageRepository.class, delegatesTo(messageRepository));
         doAnswer(call -> {
@@ -624,7 +623,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
     private void seedTurnOf(long ws, String author, @Nullable Long accountId, String ts, String text) {
         seedMessage(ws, "C1", ts, "100.1", text);
         jdbc.update(
-                "UPDATE slack_message SET author_slack_user_id = ?, author_account_id = ? WHERE workspace_id = ? AND"
+                "UPDATE slack.message SET author_slack_user_id = ?, author_account_id = ? WHERE workspace_id = ? AND"
                         + " slack_ts = ?",
                 author,
                 accountId,
@@ -675,7 +674,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
 
         // A completed first window that left nothing unread closes the gap.
-        jdbc.update("UPDATE slack_monitored_channel SET last_history_synced_ts = '300.0' WHERE workspace_id = ?", ws);
+        jdbc.update("UPDATE slack.channel SET last_history_synced_ts = '300.0' WHERE workspace_id = ?", ws);
         channels.closeFirstHistoryWindow(ws, "C1", "300.0", null);
 
         assertThat(projector

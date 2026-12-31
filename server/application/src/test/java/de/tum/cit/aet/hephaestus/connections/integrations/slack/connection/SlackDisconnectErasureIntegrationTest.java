@@ -409,7 +409,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                         failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
         new SlackThreadTestSupport(jdbcTemplate, connection.getId()).seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
         jdbcTemplate.update("""
-                UPDATE slack_monitored_channel SET consent_announced_at = now(), ingest_after = to_timestamp(1699999999)
+                UPDATE slack.channel SET consent_announced_at = now(), ingest_after = to_timestamp(1699999999)
                 WHERE workspace_id = ?
                 """, workspaceId);
         when(slackMessageService.humanDisplayName(workspaceId, TEAM, "U1")).thenReturn(Optional.of("Ada"));
@@ -429,7 +429,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(eventState("EvNew")).isEqualTo("DONE");
         assertThat(jdbcTemplate.queryForList(
-                        "SELECT author_slack_user_id || ':' || text FROM slack_message WHERE workspace_id = ?",
+                        "SELECT author_slack_user_id || ':' || text FROM slack.message WHERE workspace_id = ?",
                         String.class,
                         workspaceId))
                 .containsExactly("U1:new words");
@@ -761,7 +761,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     void shouldApplyAQueuedDeletionOrEditToTheDataThatAReconnectKeeps(boolean deleted) {
         seedConversation();
         jdbcTemplate.update(
-                "UPDATE slack_monitored_channel SET consent_announced_at = now() WHERE workspace_id = ?", workspaceId);
+                "UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ?", workspaceId);
         String change = deleted
                 ? "\"subtype\":\"message_deleted\",\"deleted_ts\":\"" + TS + "\""
                 : "\"subtype\":\"message_changed\",\"message\":{\"ts\":\"" + TS
@@ -782,7 +782,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         reconnect();
 
         assertThat(jdbcTemplate.queryForMap(
-                        "SELECT text, deleted_at IS NOT NULL AS deleted FROM slack_message"
+                        "SELECT text, deleted_at IS NOT NULL AS deleted FROM slack.message"
                                 + " WHERE workspace_id = ? AND slack_ts = ?",
                         workspaceId,
                         TS))
@@ -842,7 +842,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         new SlackThreadTestSupport(jdbcTemplate)
                 .seedMessage(workspaceId, TEAM, CHANNEL, "1700000000.000200", TS, "a message of the member");
         jdbcTemplate.update(
-                "UPDATE slack_message SET author_account_id = ?, author_slack_user_id = 'UMEMBER' WHERE slack_ts = ?",
+                "UPDATE slack.message SET author_account_id = ?, author_slack_user_id = 'UMEMBER' WHERE slack_ts = ?",
                 memberId,
                 "1700000000.000200");
         uninstall(TEAM, "app_uninstalled", "EvRemoved");
@@ -990,7 +990,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         seed.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, "a message in the thread");
         seed.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{" + memberId + "}");
         Long threadId = jdbcTemplate.queryForObject(
-                "SELECT id FROM slack_thread WHERE workspace_id = ? AND slack_channel_id = ?",
+                "SELECT id FROM slack.thread WHERE workspace_id = ? AND slack_channel_id = ?",
                 Long.class,
                 workspaceId,
                 CHANNEL);
@@ -1012,7 +1012,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         // The thread is gone, and its item ended with it.
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM slack_thread WHERE workspace_id=?", Long.class, workspaceId))
+                        "SELECT count(*) FROM slack.thread WHERE workspace_id=?", Long.class, workspaceId))
                 .isZero();
         assertThat(jdbcTemplate.queryForList(
                         "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND kind='chat.thread'",

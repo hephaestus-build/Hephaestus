@@ -483,7 +483,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture();
         jdbc.update(
                 "UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id IN (SELECT author_account_id FROM"
-                        + " slack_message WHERE workspace_id=?)",
+                        + " slack.message WHERE workspace_id=?)",
                 fixture.item().workspaceId());
 
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
@@ -548,8 +548,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(source.permits(fixture.item(), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isTrue();
         jdbc.update(
-                "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND"
-                        + " slack_channel_id='C1'",
+                "UPDATE slack.channel SET consent_state='PAUSED' WHERE workspace_id=? AND" + " slack_channel_id='C1'",
                 fixture.item().workspaceId());
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
@@ -619,7 +618,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 .build());
         if (newerTurn) {
             jdbc.update(
-                    "UPDATE slack_thread SET last_ts='1700000002.000000', message_count=3 WHERE workspace_id=? AND"
+                    "UPDATE slack.thread SET last_ts='1700000002.000000', message_count=3 WHERE workspace_id=? AND"
                             + " id=?",
                     workspaceId,
                     threadId);
@@ -627,7 +626,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         ReviewedItemListener listener = AopTestUtils.getUltimateTargetObject(reviewedItems);
         listener.onReviewCompleted(new ReviewCompleted(review.getId(), workspaceId));
         String watermark = jdbc.queryForObject(
-                "SELECT last_reviewed_ts FROM slack_thread WHERE workspace_id=? AND id=?",
+                "SELECT last_reviewed_ts FROM slack.thread WHERE workspace_id=? AND id=?",
                 String.class,
                 workspaceId,
                 threadId);
@@ -637,7 +636,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(threads.advanceReviewWatermark(workspaceId, threadId, "1700000000.000000"))
                     .isZero();
             assertThat(jdbc.queryForObject(
-                            "SELECT last_reviewed_ts FROM slack_thread WHERE workspace_id=? AND id=?",
+                            "SELECT last_reviewed_ts FROM slack.thread WHERE workspace_id=? AND id=?",
                             String.class,
                             workspaceId,
                             threadId))
@@ -759,7 +758,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             var newer = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
                 channelConsent.transition(item.workspaceId(), "C1", ConsentState.ACTIVE, null);
                 jdbc.update(
-                        "UPDATE slack_message SET text='A revised second turn'"
+                        "UPDATE slack.message SET text='A revised second turn'"
                                 + " WHERE workspace_id=? AND slack_channel_id='C1' AND slack_ts='1700000001.000000'",
                         item.workspaceId());
                 var recorded = record(item, held.getOccurredAt().plusSeconds(1));
@@ -799,7 +798,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 var item = reviewableThread();
                 var recorded = record(item, clock.instant());
                 jdbc.update(
-                        "UPDATE slack_message SET text=NULL WHERE workspace_id=? AND slack_channel_id='C1'"
+                        "UPDATE slack.message SET text=NULL WHERE workspace_id=? AND slack_channel_id='C1'"
                                 + " AND slack_ts='1700000001.000000'",
                         item.workspaceId());
                 return recorded;
@@ -820,7 +819,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                     .containsExactly(recording.eventId());
 
             jdbc.update(
-                    "UPDATE slack_message SET text='Second turn' WHERE workspace_id=? AND"
+                    "UPDATE slack.message SET text='Second turn' WHERE workspace_id=? AND"
                             + " slack_channel_id='C1' AND slack_ts='1700000001.000000'",
                     recording.item().workspaceId());
             offer(recording);
@@ -873,7 +872,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 var item = reviewableThread();
                 var recorded = record(item, clock.instant());
                 jdbc.update(
-                        "UPDATE slack_message SET deleted_at=now(), text=NULL"
+                        "UPDATE slack.message SET deleted_at=now(), text=NULL"
                                 + " WHERE workspace_id=? AND slack_channel_id='C1'",
                         item.workspaceId());
                 return recorded;

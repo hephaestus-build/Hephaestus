@@ -148,7 +148,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             assertReviewPeopleSecurity();
             return;
         }
-        if (table.equals("slack_channel_member")) {
+        if (table.equals("slack.channel_member")) {
             // The workspace owns the rows. A person's request reads and deletes the rows of their Slack users, and
             // never writes.
             assertPolicies(

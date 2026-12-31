@@ -146,7 +146,7 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
     @Modifying
     @Transactional
     @Query(
-            value = "UPDATE slack_monitored_channel SET history_gap_ts = GREATEST(history_gap_ts, :gapTs) "
+            value = "UPDATE slack.channel SET history_gap_ts = GREATEST(history_gap_ts, :gapTs) "
                     + "WHERE workspace_id = :workspaceId AND slack_channel_id = :slackChannelId",
             nativeQuery = true)
     int recordHistoryGap(
@@ -161,7 +161,7 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
     @Modifying
     @Transactional
     @Query(
-            value = "UPDATE slack_monitored_channel SET history_gap_ts = CAST(:gapTs AS varchar) "
+            value = "UPDATE slack.channel SET history_gap_ts = CAST(:gapTs AS varchar) "
                     + "WHERE workspace_id = :workspaceId AND slack_channel_id = :slackChannelId "
                     + "AND last_history_synced_ts = :watermark",
             nativeQuery = true)
@@ -235,7 +235,7 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
      * when the row is gone.
      */
     @Query(
-            value = "SELECT id FROM slack_monitored_channel WHERE workspace_id = :workspaceId"
+            value = "SELECT id FROM slack.channel WHERE workspace_id = :workspaceId"
                     + " AND slack_channel_id = :channelId FOR SHARE",
             nativeQuery = true)
     Optional<Long> holdForWrite(@Param("workspaceId") long workspaceId, @Param("channelId") String channelId);
@@ -245,18 +245,18 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
      * a channel erasure locks its row first too.
      */
     @Query(
-            value = "SELECT id FROM slack_monitored_channel WHERE workspace_id = :workspaceId ORDER BY id FOR UPDATE",
+            value = "SELECT id FROM slack.channel WHERE workspace_id = :workspaceId ORDER BY id FOR UPDATE",
             nativeQuery = true)
     List<Long> lockByWorkspaceId(@Param("workspaceId") long workspaceId);
 
     /** The caller holds the channel lock. No team can inherit rows of a previous setup. */
     @Modifying
     @Query(value = """
-        DELETE FROM slack_monitored_channel
+        DELETE FROM slack.channel
         WHERE workspace_id=:workspaceId AND slack_channel_id=:channelId AND slack_team_id=:teamId
           AND connection_id IS NULL AND consent_state='REVOKED'
-          AND NOT EXISTS (SELECT 1 FROM slack_message WHERE workspace_id=:workspaceId AND slack_channel_id=:channelId)
-          AND NOT EXISTS (SELECT 1 FROM slack_thread WHERE workspace_id=:workspaceId AND slack_channel_id=:channelId)
+          AND NOT EXISTS (SELECT 1 FROM slack.message WHERE workspace_id=:workspaceId AND slack_channel_id=:channelId)
+          AND NOT EXISTS (SELECT 1 FROM slack.thread WHERE workspace_id=:workspaceId AND slack_channel_id=:channelId)
         """, nativeQuery = true)
     int discardUnbound(long workspaceId, String channelId, String teamId);
 

@@ -24,7 +24,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Entity
 @Table(
-        name = "slack_thread",
+        name = "thread",
+        schema = "slack",
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uk_slack_thread_tenant",

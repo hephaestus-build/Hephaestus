@@ -539,11 +539,11 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     void shouldEndAStoppedSlackConsentNoticeInItsChannel() {
         raise();
         jdbc.update(
-                "INSERT INTO slack_monitored_channel (workspace_id, slack_team_id, slack_channel_id, consent_state,"
+                "INSERT INTO slack.channel (workspace_id, slack_team_id, slack_channel_id, consent_state,"
                         + " created_at) VALUES (?, 'T-restore', 'C-restore', 'ACTIVATING', now())",
                 team.getId());
         long request = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, from_state, to_state)"
+                "INSERT INTO slack.channel_consent_event (workspace_id, slack_channel_id, from_state, to_state)"
                         + " VALUES (?, 'C-restore', 'PENDING', 'ACTIVATING') RETURNING id",
                 Long.class,
                 team.getId()));
@@ -558,12 +558,10 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
 
         assertThat(outcome(notice)).isEqualTo("UNPROVEN");
         assertThat(jdbc.queryForObject(
-                        "SELECT consent_state FROM slack_monitored_channel WHERE workspace_id = ?",
-                        String.class,
-                        team.getId()))
+                        "SELECT consent_state FROM slack.channel WHERE workspace_id = ?", String.class, team.getId()))
                 .isEqualTo("FAILED");
         assertThat(jdbc.queryForList(
-                        "SELECT to_state FROM slack_channel_consent_event WHERE workspace_id = ? ORDER BY id",
+                        "SELECT to_state FROM slack.channel_consent_event WHERE workspace_id = ? ORDER BY id",
                         String.class,
                         team.getId()))
                 .containsExactly("ACTIVATING", "FAILED");
