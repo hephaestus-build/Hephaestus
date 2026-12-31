@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -67,6 +68,7 @@ class GitLabActivity {
      * @param token the connection that this snapshot was admitted on
      * @param standing what the access of the reader rests on, whatever the version of the work is now
      * @param merge null for an issue
+     * @param issue null for a merge request
      */
     record Snapshot(
             GitLabWorkRepository.Origin origin,
@@ -77,7 +79,8 @@ class GitLabActivity {
             GitLabChanges.Life life,
             ConnectionFencingToken token,
             Standing standing,
-            @Nullable Merge merge) {}
+            @Nullable Merge merge,
+            IssueDetails.@Nullable Read issue) {}
 
     /**
      * @param checks the jobs of the pipeline that ran for the head, or null when none were read
@@ -171,9 +174,16 @@ class GitLabActivity {
         var accounts = new TreeSet<Long>(List.of(author.id()));
         var dependencies = new LinkedHashSet<String>();
         dependencies.add(SourceDependencies.writer(identity));
-        if (!issue) {
-            var provider = new IdentityProviderLookup.Provider(
-                    origin.providerId(), IdentityProviderType.GITLAB, active.origin());
+        var provider =
+                new IdentityProviderLookup.Provider(origin.providerId(), IdentityProviderType.GITLAB, active.origin());
+        IssueDetails.Read details = null;
+        ChangeDiscussion.Said said;
+        var writers = new LinkedHashSet<PersonIdentity>();
+        if (issue) {
+            details = changes.issue(source, provider, purpose).orElse(null);
+            if (details == null) return Optional.empty();
+            said = details.said();
+        } else {
             // GitLab can show a merge request to a person who may not read the code. Its checks run on that code.
             code = readers.proof(
                             workspace,
@@ -189,22 +199,25 @@ class GitLabActivity {
             merge = changes.read(item, source, revision, provider, purpose, issues, code)
                     .orElse(null);
             if (merge == null) return Optional.empty();
-            var writers = new LinkedHashSet<>(merge.said().writers());
+            said = merge.said();
             if (merge.changeAuthors() != null) writers.addAll(merge.changeAuthors());
             var linked = merge.issues();
             if (linked != null) {
                 writers.addAll(linked.writers());
                 for (var id : linked.related()) dependencies.add(SourceDependencies.item(workspace, id));
             }
-            for (var writer : writers) {
-                dependencies.add(SourceDependencies.writer(writer));
-                identities.accountFor(writer).ifPresent(accounts::add);
-            }
-            for (var id : merge.said().related()) dependencies.add(SourceDependencies.item(workspace, id));
-            for (var comment : merge.said().inline())
+        }
+        if (said != null) {
+            writers.addAll(said.writers());
+            for (var id : said.related()) dependencies.add(SourceDependencies.item(workspace, id));
+            for (var comment : said.inline())
                 dependencies.add(CommentErasure.key(workspace, item.itemId(), comment.nativeId()));
-            for (var comment : merge.said().general())
+            for (var comment : said.general())
                 dependencies.add(CommentErasure.generalKey(workspace, item.itemId(), comment.nativeId()));
+        }
+        for (var writer : writers) {
+            dependencies.add(SourceDependencies.writer(writer));
+            identities.accountFor(writer).ifPresent(accounts::add);
         }
         var views = people.findAll(accounts);
         for (var id : accounts) {
@@ -231,6 +244,7 @@ class GitLabActivity {
         dependencies.forEach(content::add);
         content.add(changes.digest(life));
         if (merge != null) content.add(changes.digest(merge));
+        if (details != null) content.add(changes.digest(details));
         String standing = ScmVersion.ofContentDigest(
                         // A copy holds the code and the linked issues only for a reader who may see them.
                         "gitlab.standing",
@@ -250,7 +264,8 @@ class GitLabActivity {
                 life,
                 active.fencingToken(),
                 new Standing(grant.expiresAt(), standing),
-                merge));
+                merge,
+                details));
     }
 
     boolean readsRepository() {

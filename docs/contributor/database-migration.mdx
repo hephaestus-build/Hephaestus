@@ -656,8 +656,8 @@ After each upgrade from 1.0.0 or later, the driver runs the release that the upg
    The previous release then passes readiness and the authenticated reads, and creates a workspace.
    It also binds a review model to the workspace of a seeded review, through its own API.
    The model points at an endpoint that nothing answers.
-   It runs no review, because a sandbox claims its own run and the upgrade job has no cluster.
-   [Claim of a queued review](#claim-of-a-queued-review) proves that claim.
+   It takes no review, because the upgrade job has no private runtime.
+   [Start of a queued review](#start-of-a-queued-review) proves that step.
 2. **Previous server on a partial schema.** An event trigger stops the candidate's migration of a copy at a DDL statement.
    The migration stops after about half of the new change sets.
    The previous release passes the same checks on that copy.
@@ -673,36 +673,40 @@ If the upgrade starts from a release [before 1.0.0](#before-100), the previous r
 The same applies if a migration guide entry of the candidate stops every role.
 The log gives the reason.
 
-#### Claim of a queued review
+#### Start of a queued review
 
-Hibernate does not validate native queries, such as the claim queries of the review queue.
-Thus, the chart upgrade drill proves that the previous release claims a queued review on the new schema
+Hibernate does not validate native queries, such as the queries that start a review.
+Thus, the chart upgrade drill proves that a release takes a queued review on the new schema
 (`chart-upgrade.yml`, `scripts/chart-upgrade-drill.ts`).
 It runs nightly, and on a pull request that changes the drill, its workflow or `scripts/kubernetes-cluster.ts`.
 A failed nightly run of the drill blocks a release ([Release management](./release-management.mdx)).
 
-1. After the rolling upgrade, `helm rollback` returns every role to the revision of the previous release.
-   An operator does the same when the new release fails after its migration.
-   The migration Job of the previous release runs again and applies nothing.
-2. The drill waits until no server of the candidate remains.
-3. It seeds one review from the candidate's `practice-native/result-parent.sql` fixture, with the developer of the reviewed work.
-4. A one-shot Pod of the previous release signs in an instance administrator.
-   It uses the API of the previous release to bind a review model to the workspace of the review.
-   The model has a NO_CHARGE price.
-   The model points at an endpoint that nothing answers.
-5. The drill pins the review method.
-   It queues the job and its run as the enqueue path of the candidate writes them.
-6. Within 10 minutes, the previous release must start the job.
-   Otherwise the drill fails.
-   It shows the state of the job and its run, and the diagnosis of a failed preparation.
-7. The drill rolls forward to the candidate and checks it again.
+After a rolling upgrade, the previous release takes the review.
+`helm rollback` returns every role to the revision of the previous release.
+An operator does the same when the new release fails after its migration.
+The migration Job of the previous release runs again and applies nothing.
+The drill waits until no server of the candidate remains.
 
-The start of the job is the last write of the claim.
-Before it, in one transaction, a sandbox of the previous release leases the run, and the claim locks the job and the review.
-The claim also reads the member's AI choice and the model routing, the budget and the model admission, and starts the review.
-After the start, the attempt fails because no provider holds the reviewed work.
-The drill does not check that end.
-If the upgrade starts from a release [before 1.0.0](#before-100), or the candidate's migration guide stops every role, the drill checks no claim.
+An upgrade from a release [before 1.0.0](#before-100) stops every role, and the previous release does not run on the new schema.
+The same applies if the candidate's migration guide stops every role.
+Then the candidate takes the review.
+
+1. The drill seeds one review from the candidate's `practice-native/result-parent.sql` fixture.
+2. A one-shot Pod of the release signs in an instance administrator.
+   It uses the API of the release to bind a review model to the workspace of the review.
+   The model has a NO_CHARGE price, and points at an endpoint that nothing answers.
+3. The drill adds the developer of the reviewed work.
+   It queues the run and its target as the server stores them.
+4. Within 10 minutes, the release must end the run at its evidence.
+   No provider holds the reviewed work, so the server cannot capture it.
+   If a query of the start fails, the run stays queued and the drill fails.
+   If the server refuses the access, the run ends at an earlier step and the drill fails.
+5. After a rolling upgrade, the drill rolls forward to the candidate and checks it again.
+
+The drill does not start the workflow in the private runtime.
+
+If the previous release stores personal goals, the drill also saves one before the upgrade.
+After the upgrade, the profile of the person must hold the same words.
 
 ## The 1.0 baseline
 

@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMethodVerifier;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -30,6 +31,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -38,12 +40,14 @@ import tools.jackson.databind.node.ObjectNode;
 @Tag("unit")
 class ReviewOperationsTest {
     private final RunAuthority authority = mock(RunAuthority.class);
+    private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
     private final PinnedEvidence evidence = mock(PinnedEvidence.class);
     private final StepDetails details = mock(StepDetails.class);
     private final RunHistory history = mock(RunHistory.class);
     private final RunOutcomes outcomes = mock(RunOutcomes.class);
     private final ReviewOperations operations = new ReviewOperations(
             authority,
+            transactions,
             mock(RuntimePackages.class),
             evidence,
             details,
@@ -218,9 +222,12 @@ class ReviewOperationsTest {
         assertThatThrownBy(() -> invoke(true, "detail", body)).hasMessage("stale");
     }
 
-    /** A paused channel, a consent that ended and an erasure each end the permission of the source. */
+    /**
+     * A paused channel, a new credential, a consent that ended and an erasure each end the permission of the source. The
+     * engine cannot tell the reason any more, so the refused call stores it.
+     */
     @Test
-    void shouldStoreNoAnswerWhenThePermissionOfItsSourceEndsWhileTheAnswerIsChecked() {
+    void shouldEndTheRunAsWithheldWhenThePermissionOfItsSourceEndsWhileTheAnswerIsChecked() {
         var target = new ReviewTarget(run, 3, 4, 6, null, null);
         var locked = new RunAuthority.Locked(review, run, List.of(target), Map.of(), Set.of(), Set.of());
         when(authority.held(eq(5L), eq(run.getRunId()), any()))
@@ -239,9 +246,12 @@ class ReviewOperationsTest {
 
         when(evidence.permits(locked.access(), review.getId(), run.getRunId(), pin))
                 .thenReturn(true, false);
+        when(transactions.writeOfWorkspace(eq(5L), any()))
+                .thenAnswer(i -> i.<Supplier<Object>>getArgument(1).get());
         assertThatThrownBy(() -> operations.invoke(locked.binding(), "close", body))
                 .hasMessage("denied");
         verify(evidence, times(2)).permits(locked.access(), review.getId(), run.getRunId(), pin);
-        verifyNoInteractions(outcomes);
+        verify(outcomes, never()).close(any(), any(), any());
+        verify(outcomes).fail(5, run.getRunId(), "WITHHELD");
     }
 }

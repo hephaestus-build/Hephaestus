@@ -27,13 +27,22 @@ export async function ownerPage(url: string, token: string, signal?: AbortSignal
 		page.searchParams.set("cursor", cursor);
 	}
 }
+/** The turn of a removed question goes with it, so the page shows the question without a status. */
+function statusOf(question: Record<string, unknown> | undefined): string {
+	if (question === undefined) {
+		return "MISSING";
+	}
+	return question.deleted === true && question.turnStatus == null
+		? "REMOVED"
+		: asString(question.turnStatus, "turn status");
+}
 export function history(rows: readonly Record<string, unknown>[], id: string) {
 	const entries = rows.filter((row) => row.turnId === id);
 	const question = entries.find((row) => row.kind === "USER");
 	const answers = entries.filter((row) => row.kind === "ANSWER" && row.deleted !== true);
 	return {
 		question,
-		status: question === undefined ? "MISSING" : asString(question.turnStatus, "turn status"),
+		status: statusOf(question),
 		entries: entries.length,
 		answers: answers.length,
 		answer: answers[0],
