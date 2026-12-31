@@ -1219,7 +1219,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             publisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(changed.data(), context));
         });
         assertThat(source.pin(item, null).version()).isNotEqualTo(prepared.version());
-        var unchanged = pulls.review(nativeReview.id());
+        var unchanged = pulls.review(Objects.requireNonNull(nativeReview.id()));
         assertThat(unchanged.commit()).isEqualTo(submittedCommit);
         assertThat(unchanged.body()).isEqualTo(nativeReview.body());
         assertThat(jdbc.queryForObject(
@@ -1771,7 +1771,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         // After the merge the approval is withdrawn as each provider stores it, and the same person approves again.
         transactions.executeWithoutResult(ignored -> {
-            pulls.withdraw(merged.approval().id(), merged.mergedAt().plusSeconds(300));
+            pulls.withdraw(
+                    Objects.requireNonNull(merged.approval().id()),
+                    merged.mergedAt().plusSeconds(300));
         });
         Instant reapprovedAt = merged.mergedAt().plusSeconds(600);
         var reapproval = approve(pullId, merged.approver(), reapprovedAt, "c".repeat(40));
@@ -6391,7 +6393,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var reviewer = fixture.reviewer();
             var review = pulls.comment(pull.getId(), reviewer, "Review this change");
             ref = writer.upsert(new ItemRegistration(
-                    workspace.getId(), ScmItemEvents.PULL_REQUEST_REVIEW, review.id(), ref.itemId()));
+                    workspace.getId(),
+                    ScmItemEvents.PULL_REQUEST_REVIEW,
+                    Objects.requireNonNull(review.id()),
+                    ref.itemId()));
             event = new ScmDomainEvent.ReviewSubmitted(pulls.data(review), context);
         } else {
             event = new ScmDomainEvent.PullRequestCreated(pull.data(), context);

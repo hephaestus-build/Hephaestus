@@ -334,13 +334,14 @@ final class ToolChanges {
     ScmEventPayload.ReviewData data(StoredReview review) {
         if (findById(review.changeId()).orElseThrow() instanceof OfGitLab(MergeRequest change))
             return GitLabPayloads.review(
-                    review.id(),
+                    Objects.requireNonNull(review.id()),
                     review.state(),
                     change,
                     Objects.requireNonNull(review.author()),
                     review.url(),
                     review.submittedAt());
-        return GitHubPayloads.reviewData(pullRequestReview(review.id())).orElseThrow();
+        return GitHubPayloads.reviewData(pullRequestReview(Objects.requireNonNull(review.id())))
+                .orElseThrow();
     }
 
     private ApprovalRepository approvals() {
