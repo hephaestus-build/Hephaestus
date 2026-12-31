@@ -2,10 +2,13 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Absent;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Compared;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Comparison;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Failed;
+import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineDocumentController.OutlineComparisonDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineWorkReader.Target;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,9 +34,14 @@ class OutlineHistory implements OutlineDocumentController.History {
         var target = documents.comparison(workspaceId, reader, itemId, from, to);
         if (target.isEmpty()) return Optional.empty();
         var asked = target.get();
-        var answer = content.compare(asked.grant(), asked.subject(), asked.document(), from, to);
-        // Only somebody who can still open both revisions learns that Outline did not answer.
-        if (!documents.comparison(workspaceId, reader, itemId, from, to).equals(target)) return Optional.empty();
+        Compared answer;
+        try {
+            answer = content.compare(asked.grant(), asked.subject(), asked.document(), from, to);
+        } catch (DeferredUntilException limited) {
+            if (lost(target, workspaceId, reader, itemId, from, to)) return Optional.empty();
+            throw limited;
+        }
+        if (lost(target, workspaceId, reader, itemId, from, to)) return Optional.empty();
         return switch (answer) {
             case Comparison pair ->
                 Optional.of(new OutlineComparisonDTO(
@@ -43,5 +51,10 @@ class OutlineHistory implements OutlineDocumentController.History {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_GATEWAY, "Outline did not answer. Try again in a few minutes.");
         };
+    }
+
+    /** Only somebody who can still open both revisions learns that Outline did not answer, or limits the calls. */
+    private boolean lost(Optional<Target> before, long workspaceId, long reader, long itemId, UUID from, UUID to) {
+        return !documents.comparison(workspaceId, reader, itemId, from, to).equals(before);
     }
 }

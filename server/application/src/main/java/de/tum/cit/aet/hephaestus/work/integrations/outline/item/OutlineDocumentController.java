@@ -125,7 +125,8 @@ public class OutlineDocumentController {
     @Operation(
             operationId = "getOutlineComparison",
             summary = "Compare two readable revisions of the same Outline document",
-            description = "Answers 502 if Outline did not answer.")
+            description = "Answers 502 if Outline did not answer. Answers 503 if Outline limits requests; Retry-After"
+                    + " says how many seconds to wait.")
     public ResponseEntity<OutlineComparisonDTO> getOutlineComparison(
             WorkspaceContext workspace, @PathVariable String itemId, @RequestParam UUID from, @RequestParam UUID to) {
         if (from.equals(to)) throw new EntityNotFoundException("Item", itemId);
