@@ -14,6 +14,9 @@ const questionForm = lazyComponent<RepeatQuestionDialogProps>(async () => {
 	return form.RepeatQuestionDialog;
 });
 
+/** Loads the form for a question ahead of its first use, so the press then opens it in the same pass. */
+export const loadQuestionForm = questionForm.preload;
+
 /** One write of the page. Absent where the reader may not do it. */
 export interface ReviewAction {
 	pending: boolean;
@@ -91,8 +94,8 @@ export function ReviewControls({ state, cancel, repeat }: ReviewControlsProps) {
 }
 
 /** A load that fails here is tried again by the press, which shows the failure. */
-function loadQuestionForm() {
-	void questionForm.preload().catch(() => undefined);
+function reachForQuestionForm() {
+	void loadQuestionForm().catch(() => undefined);
 }
 
 function RepeatWithQuestion({ repeat }: { repeat: RepeatAction }) {
@@ -110,8 +113,8 @@ function RepeatWithQuestion({ repeat }: { repeat: RepeatAction }) {
 				disabled={repeat.pending}
 				focusableWhenDisabled
 				aria-haspopup="dialog"
-				onPointerEnter={loadQuestionForm}
-				onFocus={loadQuestionForm}
+				onPointerEnter={reachForQuestionForm}
+				onFocus={reachForQuestionForm}
 				onClick={(_, { source }) => {
 					setTouch(source === "touch");
 					setUsed(true);

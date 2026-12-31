@@ -1,5 +1,6 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { questionFormLoader } from "./question-form-loader";
 import { ReviewControls } from "./ReviewControls";
 
 const action = () => ({ pending: false, run: fn() });
@@ -37,6 +38,7 @@ export const Running = meta.story({
 
 /** A review that failed has nothing to cancel. One press runs it again, and a question is a second choice. */
 export const Failed = meta.story({
+	loaders: [questionFormLoader],
 	args: { state: "failed" },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryByRole("button", { name: "Cancel review" })).not.toBeInTheDocument();
@@ -48,7 +50,7 @@ export const Failed = meta.story({
 		const dialog = within(await screen.findByRole("dialog", { name: "Run again with a question" }));
 		const field = dialog.getByRole("textbox", { name: "Question for the new review" });
 		await expect(field).toHaveAttribute("maxlength", "4000");
-		// The form loads after the press and has no trigger part: it takes focus and gives it back itself.
+		// The form has no trigger part: it takes focus and gives it back itself.
 		await waitFor(async () => expect(field).toHaveFocus());
 		await userEvent.type(field, "Is the arrival date tested?");
 		await userEvent.click(dialog.getByRole("button", { name: "Run again" }));
