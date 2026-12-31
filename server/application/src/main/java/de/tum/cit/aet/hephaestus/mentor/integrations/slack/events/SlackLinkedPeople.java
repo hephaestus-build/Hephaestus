@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.SlackMemberLists;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Collection;
 import java.util.List;
@@ -19,15 +20,12 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class SlackLinkedPeople {
+public class SlackLinkedPeople implements SlackMemberLists.LinkedPeople {
     private final SlackConversationIdentityResolver subjects;
     private final AccountIdentityQuery identities;
     private final Removals removals;
 
-    /**
-     * The people among these who use Hephaestus and linked this Slack account. A removal of one of them waits until the
-     * caller's transaction ends. Call it before the channel row is locked, because a removal takes the people first.
-     */
+    @Override
     public List<String> hold(String team, Collection<String> slackUserIds) {
         if (slackUserIds.isEmpty()) return List.of();
         long provider =

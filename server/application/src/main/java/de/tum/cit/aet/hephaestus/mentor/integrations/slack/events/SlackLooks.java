@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.integrations.slack.events;
 
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackMentorCopies;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
@@ -8,17 +9,23 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** What sessions wrote after they looked at the messages of a workspace. */
+/** Tells the sessions of a workspace what of its Slack they must forget. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class SlackLooks {
+public class SlackLooks implements SlackMentorCopies {
     private final SlackChannelConsentEventRepository consentEvents;
     private final ToolDisconnects mentors;
 
+    @Override
+    public void forgetTeam(long workspaceId, String team) {
+        mentors.forgetTool(workspaceId, team);
+    }
+
     /** Nothing says whose messages a look showed, so this ends what every session wrote since the first active channel. */
-    public void forget(long workspaceId) {
+    @Override
+    public void forgetLooks(long workspaceId) {
         consentEvents.findFirstActiveTime(workspaceId).ifPresent(since -> mentors.forgetLooks(workspaceId, since));
     }
 }

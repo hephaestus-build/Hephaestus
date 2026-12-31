@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitored
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.SlackMemberLists;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.List;
@@ -27,7 +28,7 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
-public class SlackChannelMemberService {
+public class SlackChannelMemberService implements SlackMemberLists {
     private final SlackChannelLocks locks;
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelMembers members;
@@ -35,11 +36,7 @@ public class SlackChannelMemberService {
     private final SlackParticipantConsentGate consent;
     private final MessageTeams teams;
 
-    /**
-     * Stores the whole answer of Slack. The caller holds the people ({@link SlackLinkedPeople#hold}) and then the channel row.
-     *
-     * @param askedAt before the first question to Slack
-     */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void store(SlackMonitoredChannel asked, List<String> linked, Instant askedAt) {
         var channel = locks.hold(asked.getWorkspaceId(), asked.getSlackChannelId())

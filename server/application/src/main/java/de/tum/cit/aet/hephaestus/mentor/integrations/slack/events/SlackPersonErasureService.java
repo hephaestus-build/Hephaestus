@@ -128,7 +128,7 @@ public class SlackPersonErasureService {
         if (subject != null) actions.eraseRecipient(workspaceId, subject);
         int messages = messagesBySlackId + messagesByAccountId;
         // Only a person who had messages here can be in a look.
-        if (messages > 0) looks.forget(workspaceId);
+        if (messages > 0) looks.forgetLooks(workspaceId);
         log.info(
                 "Slack person erasure: workspace={} account={} slackUser={} → messages={} threadsPruned={}"
                         + " derivedRows={} derivedLater={}",

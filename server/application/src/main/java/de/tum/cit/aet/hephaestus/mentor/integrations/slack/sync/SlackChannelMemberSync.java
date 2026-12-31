@@ -6,8 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelMemberService;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackLinkedPeople;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
@@ -33,8 +31,8 @@ public class SlackChannelMemberSync {
     private final SlackSyncWrites writes;
     private final SlackMonitoredChannelRepository channels;
     private final SlackMessageService slack;
-    private final SlackChannelMemberService members;
-    private final SlackLinkedPeople people;
+    private final SlackMemberLists members;
+    private final SlackMemberLists.LinkedPeople people;
     private final TransactionOperations transactions;
 
     public void readWorkspace(WorkspaceConnectionRef ref, BooleanSupplier cancelled) {

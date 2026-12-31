@@ -75,7 +75,7 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
             threads.pruneParticipant(workspaceId, slackTeamId, accountId);
         }
         // As the live opt-out. Every look in a restored session is from before now.
-        if (erased > 0) looks.forget(workspaceId);
+        if (erased > 0) looks.forgetLooks(workspaceId);
         feedback.eraseConversationFeedbackAboutUser(
                 workspaceId,
                 account.orElse(null),
