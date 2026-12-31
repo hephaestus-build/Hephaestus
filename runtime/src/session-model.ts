@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { grant, providerFailure, providerTimeoutMs, resolveModel } from "./models.ts";
-import { boundedText, javaRequest, sha, type Env, type SessionBinding } from "./transport.ts";
+import {
+	boundedText,
+	javaRequest,
+	sha,
+	within,
+	type Env,
+	type SessionBinding,
+} from "./transport.ts";
 
 const positive = z.int().positive();
 const chunk = z.object({
@@ -149,7 +156,10 @@ export function metered(
 			}
 			const dispatch = await javaRequest(env, binding, "dispatch", call, info);
 			authorized.parse(granted(dispatch, "Dispatch"));
-			const result = await complete(env, model, input, request.signal, call, res.maxOutput);
+			const result = await within(providerTimeoutMs, async (limit) => {
+				const signal = AbortSignal.any([request.signal, limit]);
+				return complete(env, model, input, signal, call, res.maxOutput);
+			});
 			const receipt = { ...info, ...result.receipt };
 			await storage.put(key, receipt);
 			await settle(receipt);
@@ -176,7 +186,7 @@ async function complete(
 		const response = await env.PROVIDER.fetch(model.url, {
 			method: "POST",
 			redirect: "manual",
-			signal: AbortSignal.any([signal, AbortSignal.timeout(providerTimeoutMs)]),
+			signal,
 			headers: {
 				"content-type": "application/json",
 				...(model.key === undefined ? {} : { authorization: `Bearer ${model.key}` }),
