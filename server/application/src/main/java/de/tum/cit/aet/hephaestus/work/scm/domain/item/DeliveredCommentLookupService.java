@@ -81,6 +81,7 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
                 if (ids.inline().contains(id)) inlineFeedback.add(id);
                 if (ids.inline().contains(id) || isAnswer(answer, comment.body())) inline.add(id);
             }
+            if (ids.reviews().isEmpty()) continue;
             stored.reviewsOf(pullRequestId).stream()
                     .map(StoredReview::nativeId)
                     .filter(ids.reviews()::contains)

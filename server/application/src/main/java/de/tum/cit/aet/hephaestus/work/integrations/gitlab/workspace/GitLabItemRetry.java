@@ -21,7 +21,9 @@ import lombok.NoArgsConstructor;
         schema = "gitlab",
         name = "item_retry",
         indexes =
-                @Index(name = "idx_item_retry_oldest", columnList = "connected_project_id, kind, last_attempt_at, iid"))
+                @Index(
+                        name = "idx_item_retry_oldest",
+                        columnList = "workspace_id, connected_project_id, kind, last_attempt_at, iid"))
 @IdClass(GitLabItemRetry.Key.class)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
