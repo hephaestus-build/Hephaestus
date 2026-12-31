@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -92,6 +93,7 @@ class RuntimeStartsTest {
                 mock(PinnedEvidence.class),
                 mock(RuntimeClient.class),
                 outcomes,
+                mock(EmergencyStop.class),
                 mock(KnownWork.class),
                 Clock.systemUTC(),
                 JsonMapper.builder().build());

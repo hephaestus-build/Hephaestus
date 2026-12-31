@@ -310,9 +310,8 @@ class WorkDoorTest extends BaseUnitTest {
     private void onABoard() {
         when(plans.picture(WS, ITEM)).thenReturn(picture());
         when(sends.repeated(WS, ITEM, "w1"))
-                .thenReturn(
-                        Optional.empty(),
-                        Optional.of(new Answer.Done<>(7L, intent(send(Intent.Kind.TELL, List.of(), List.of())))));
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(new Answer.Done<>(7L, intent(send(Intent.Kind.TELL, List.of(), List.of())))));
     }
 
     private Answer<Intent> onBoard(String action, Map<String, String> inputs) {
