@@ -1037,6 +1037,37 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(exportStatus(other)).isEqualTo("READY");
     }
 
+    /** The session can be newer than the restored database, which then has neither the message nor its thread. */
+    @Test
+    void shouldEndAgainWhatLookedAtTheThreadOfADeletedChannelMessageThatTheRestoreDoesNotHold() throws Exception {
+        String address = "mentor:" + workspace.getId() + "/" + ownerAccount;
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO session (address, workspace_id, account_id, state, created_at)"
+                                + " VALUES (?, ?, ?, 'OPEN', now())",
+                        address,
+                        workspace.getId(),
+                        ownerAccount);
+        var told = new ArrayList<String>();
+        doAnswer(call -> {
+                    var input = call.<JsonNode>getArgument(5).required("body");
+                    told.add(call.getArgument(2) + " " + input.required("kind").asString() + " "
+                            + input.required("from").asString() + " " + input.required("items"));
+                    return mapper.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
+                })
+                .when(beans.getBean(RuntimeClient.class))
+                .post(eq("event"), anyLong(), anyString(), anyString(), anyString(), any());
+
+        recover("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%d,"messageId":987654321,"change":"DELETED",
+                  "itemId":987654322,"postedAt":"2026-01-02T00:00:00Z",
+                  "copiesErasedThrough":"2026-01-03T00:05:00Z"}}]}
+                """.formatted(workspace.getId()));
+
+        assertThat(told).containsExactly("session:" + address + " uncopy 2026-01-02T00:00:00Z [\"987654322\"]");
+    }
+
     @Test
     void shouldEraseAgainASlackChannelThatARestoreBroughtBack() throws Exception {
         jdbc.update(

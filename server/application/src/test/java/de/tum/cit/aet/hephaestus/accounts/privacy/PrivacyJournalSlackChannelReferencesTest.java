@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -61,6 +62,24 @@ class PrivacyJournalSlackChannelReferencesTest extends BaseUnitTest {
                 "DELETED");
         assertThatCode(() -> PrivacyJournalReferences.validate(kind, stored)).doesNotThrowAnyException();
         assertThatCode(() -> PrivacyJournalReferences.validate(kind, placed)).doesNotThrowAnyException();
+
+        Map<String, Object> shown = new HashMap<>(stored);
+        shown.putAll(
+                Map.of("change", "DELETED", "itemId", 9L, "postedAt", ERASED_AT, "copiesErasedThrough", ERASED_AT));
+        assertThatCode(() -> PrivacyJournalReferences.validate(kind, shown)).doesNotThrowAnyException();
+        for (var wrong : List.of(Map.of("change", "EDITED"), Map.of("itemId", 0L))) {
+            var refused = new HashMap<>(shown);
+            refused.putAll(wrong);
+            assertThatThrownBy(() -> PrivacyJournalReferences.validate(kind, refused))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        for (String missing : List.of("messageId", "itemId", "postedAt", "copiesErasedThrough")) {
+            var part = new HashMap<>(shown);
+            part.remove(missing);
+            assertThatThrownBy(() -> PrivacyJournalReferences.validate(kind, part))
+                    .as(missing)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
 
         var both = new HashMap<>(placed);
         both.put("messageId", 5L);

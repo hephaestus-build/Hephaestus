@@ -157,9 +157,14 @@ public class ToolDisconnects {
         publishLooks(workspace, from, to, null);
     }
 
-    /** Ends what can repeat these items. What rests only on other items stays. */
-    public void forgetItems(long workspace, Set<Long> items, Instant from) {
+    /**
+     * Ends what can repeat these items. What rests only on other items stays.
+     *
+     * @return the end of the time, which a restore repeats with {@link #forgetItems(long, Set, Instant, Instant)}
+     */
+    public Instant forgetItems(long workspace, Set<Long> items, Instant from) {
         publishLooks(workspace, from, null, Set.copyOf(items));
+        return copies.until();
     }
 
     /** As {@link #forgetItems(long, Set, Instant)}, for a restore that repeats an erasure with its recorded time. */
