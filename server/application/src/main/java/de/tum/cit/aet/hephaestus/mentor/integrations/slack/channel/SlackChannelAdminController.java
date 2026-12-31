@@ -82,9 +82,7 @@ public class SlackChannelAdminController {
     @Operation(
             operationId = "listSlackChannelCandidates",
             summary = "List Slack channels available to add to monitoring")
-    @ApiResponse(
-            responseCode = "200",
-            description = "Each channel that Slack returned")
+    @ApiResponse(responseCode = "200", description = "Each channel that Slack returned")
     @ApiResponse(
             responseCode = "404",
             description = "The workspace does not exist, or the account cannot open it",

@@ -843,8 +843,8 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     private WebTestClient.ResponseSpec patchConsent(String channelId, ConsentState target, @Nullable String reason) {
         return channels(HttpMethod.PATCH, "/" + channelId)
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(
-                        new UpdateConnectionChannelRequestDTO(ConnectionChannelConsentTarget.valueOf(target.name()), reason))
+                .bodyValue(new UpdateConnectionChannelRequestDTO(
+                        ConnectionChannelConsentTarget.valueOf(target.name()), reason))
                 .exchange();
     }
 
