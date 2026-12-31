@@ -151,7 +151,8 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         boolean mentor = access.ownerKind().equals("mentor");
         var linked = merged.issues();
         if (linked != null) {
-            boolean confirmed = !mentor && linked.listUnread() && inventory.confirms(item.workspaceId(), admitted, linked);
+            boolean confirmed =
+                    !mentor && linked.listUnread() && inventory.confirms(item.workspaceId(), admitted, linked);
             result.add(change.issues(place, confirmed ? linked.withClosingConfirmed() : linked));
         }
         if (mentor) return result;

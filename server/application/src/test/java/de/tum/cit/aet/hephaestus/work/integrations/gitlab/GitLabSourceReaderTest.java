@@ -109,10 +109,11 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             items,
             rows,
             Clock.fixed(NOW, ZoneOffset.UTC),
-            new GitLabChanges(mergeRequests, stored, discussions, issueDetails, linked, items, permissions, catalog, mapper));
+            new GitLabChanges(
+                    mergeRequests, stored, discussions, issueDetails, linked, items, permissions, catalog, mapper));
     private final ScmSavedFiles savedFiles = mock();
-    private final GitLabSourceReader reader =
-            new GitLabSourceReader(activity, items, savedFiles, new ChangeSections(items, mapper), mock(), inventory, mapper);
+    private final GitLabSourceReader reader = new GitLabSourceReader(
+            activity, items, savedFiles, new ChangeSections(items, mapper), mock(), inventory, mapper);
 
     private void connect(String host) {
         connect(host, 5, 1);
@@ -460,8 +461,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
 
     @Test
     void saysHowTheWorkEndedAndNotWhoTheMergerIs() {
-        var changes =
-                new GitLabChanges(mergeRequests, stored, discussions, issueDetails, linked, items, permissions, catalog, mapper);
+        var changes = new GitLabChanges(
+                mergeRequests, stored, discussions, issueDetails, linked, items, permissions, catalog, mapper);
         var pull = new MergeRequest();
         hold(pull, StoredWork.State.CLOSED, NOW, user(56));
         assertThat(changes.life(3))

@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthrea
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemRows;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -187,7 +187,8 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         // A saved case keeps its version while the work goes on. Access that ended ends the use of the case.
         list(space, connected, place, Set.of(author.getNativeId()));
-        StoredWorkFixtures.change(jdbc, change, Map.of(gitlab ? "description" : "body", "The description says more now."));
+        StoredWorkFixtures.change(
+                jdbc, change, Map.of(gitlab ? "description" : "body", "The description says more now."));
         assertThat(items.currentVersion(item).orElseThrow().value()).isNotEqualTo(revision);
         assertThat(operations.permits(allowed, work, revision, snapshot.dependencies()))
                 .isFalse();
@@ -234,7 +235,8 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                         access.workspaceId(), fixture.item().itemId(), reply));
         assertThat(itemSources.commented(fixture.work().id()))
                 .singleElement()
-                .satisfies(copy -> assertThat(copy.getId()).isEqualTo(fixture.item().itemId()));
+                .satisfies(copy ->
+                        assertThat(copy.getId()).isEqualTo(fixture.item().itemId()));
         assertThat(answered.accounts()).contains(accountId(fixture.other()));
         assertThat(operations.permits(access, work, revision, answered.dependencies()))
                 .isTrue();

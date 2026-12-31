@@ -98,7 +98,8 @@ class EvidenceAdapter implements Evidence, ActionTargets {
                         found.manifest().kind(),
                         Objects.requireNonNull(found.item().connectionId()),
                         ScmItemEvents.PULL_REQUEST.value(),
-                        found.work().repository().nativeId() + "#" + found.work().number()));
+                        found.work().repository().nativeId() + "#"
+                                + found.work().number()));
     }
 
     @Override
@@ -108,7 +109,8 @@ class EvidenceAdapter implements Evidence, ActionTargets {
         long nativeId = Long.parseLong(key.group(1));
         int number = Integer.parseInt(key.group(2));
         return stored.monitored(workspaceId).stream()
-                .filter(row -> row.connectionId() == connectionId && row.repository().nativeId() == nativeId)
+                .filter(row ->
+                        row.connectionId() == connectionId && row.repository().nativeId() == nativeId)
                 .findFirst()
                 .flatMap(row -> stored.numbered(row.repository().id(), ScmItemEvents.PULL_REQUEST, number))
                 .flatMap(id -> items.findOnConnection(workspaceId, connectionId, ScmItemEvents.PULL_REQUEST, id))

@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient.IssueRef;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Standing;
 import java.time.Instant;
@@ -128,9 +128,20 @@ class GitLabClosingInventoryTest extends BaseUnitTest {
     private static LinkedIssues.Linked linked(int... closing) {
         var items = IntStream.of(closing)
                 .mapToObj(number -> new LinkedIssues.Item(
-                        number, true, "closesOnMerge", false, false, "Issue", StoredWork.State.OPEN, null, null, null, null))
+                        number,
+                        true,
+                        "closesOnMerge",
+                        false,
+                        false,
+                        "Issue",
+                        StoredWork.State.OPEN,
+                        null,
+                        null,
+                        null,
+                        null))
                 .toList();
-        return new LinkedIssues.Linked(items, List.of(), List.of(), List.of(), List.of(), List.of(UNREAD), List.of(), true);
+        return new LinkedIssues.Linked(
+                items, List.of(), List.of(), List.of(), List.of(), List.of(UNREAD), List.of(), true);
     }
 
     private static GitLabActivity.Snapshot current() {

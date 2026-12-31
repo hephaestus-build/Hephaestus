@@ -410,7 +410,8 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                             "SELECT project_id FROM gitlab.merge_request WHERE id=?",
                             Long.class,
                             scenario.item().getSourceId())));
-        String connected = type == IdentityProviderType.GITHUB ? "github.connected_repository" : "gitlab.connected_project";
+        String connected =
+                type == IdentityProviderType.GITHUB ? "github.connected_repository" : "gitlab.connected_project";
         jdbc.update(
                 "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                         + WorkspaceTestFixtures.withCurrentAccess(connected) + " WHERE workspace_id=?",

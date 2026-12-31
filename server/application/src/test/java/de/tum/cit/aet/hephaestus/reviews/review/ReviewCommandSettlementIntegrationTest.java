@@ -303,7 +303,8 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         String connected = isGitHub ? "github.connected_repository" : "gitlab.connected_project";
         jdbc.update(
                 "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
-                        + WorkspaceTestFixtures.withCurrentAccess(connected) + " WHERE workspace_id=? AND connection_id=?",
+                        + WorkspaceTestFixtures.withCurrentAccess(connected)
+                        + " WHERE workspace_id=? AND connection_id=?",
                 workspace.getId(),
                 connectionId);
         long item = scenario.item().getId();

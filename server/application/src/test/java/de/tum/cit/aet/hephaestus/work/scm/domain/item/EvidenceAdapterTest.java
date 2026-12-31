@@ -104,7 +104,8 @@ class EvidenceAdapterTest extends BaseUnitTest {
                         Objects.requireNonNull(IntegrationKind.of(type)), 5L, "scm.pull_request", "5151#23"));
         var repo = new StoredRepository(REPOSITORY, PROVIDER, 5151L, "group/project", null, null);
         doReturn(List.of(new ToolStoredRepositories.Monitored(1, 5, repo.path(), repo)))
-                .when(rows).monitored(WORKSPACE);
+                .when(rows)
+                .monitored(WORKSPACE);
         doReturn(Optional.of(WORK)).when(rows).numbered(REPOSITORY, ScmItemEvents.PULL_REQUEST, 23);
         var item = new ItemRef(WORKSPACE, ITEM, ScmItemEvents.PULL_REQUEST, WORK, PARENT, 5L, tool);
         when(index.findOnConnection(WORKSPACE, 5L, "scm.pull_request", WORK)).thenReturn(Optional.of(item));
