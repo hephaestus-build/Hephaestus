@@ -9,6 +9,8 @@ INSERT INTO public_usage_policy (id, public_usage_allowed) VALUES (1, TRUE)
 ON CONFLICT (id) DO UPDATE SET public_usage_allowed = TRUE;
 INSERT INTO silent_mode (id, engaged) VALUES (1, FALSE)
 ON CONFLICT (id) DO UPDATE SET engaged = FALSE;
+INSERT INTO emergency_stop (id, engaged) VALUES (1, FALSE)
+ON CONFLICT (id) DO UPDATE SET engaged = FALSE;
 INSERT INTO connection_public_address (id, public_address, provider_changes_held)
 VALUES (1, 'https://source.example.org', FALSE)
 ON CONFLICT (id) DO UPDATE SET public_address = EXCLUDED.public_address, provider_changes_held = FALSE;
@@ -50,8 +52,8 @@ export const conversationBindingsEnabled = `(
 	WHERE binding.workspace_id = workspace.id AND binding.purpose = 'CONVERSATION'
 )`;
 
-/** A clone must keep the original address and stop both sends and changes at providers. */
-export const restoreHolds = `SELECT engaged AND provider_changes_held
+/** A clone must keep the original address and stop its work, its sends and changes at providers. */
+export const restoreHolds = `SELECT engaged AND provider_changes_held AND (SELECT engaged FROM emergency_stop WHERE id = 1)
     AND public_address = 'https://source.example.org'
     FROM silent_mode JOIN connection_public_address USING (id) WHERE id = 1`;
 
