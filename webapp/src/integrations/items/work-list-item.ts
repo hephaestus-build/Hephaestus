@@ -17,7 +17,6 @@ export interface WorkListItem {
 	kind: string;
 	tool: string;
 	reference: VisibleReference;
-	place?: string;
 	draft?: boolean;
 	people: WorkPerson[];
 	openedAt?: Date;

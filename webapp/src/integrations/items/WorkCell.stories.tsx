@@ -11,7 +11,6 @@ const item = {
 	kind: merge.kind,
 	tool: "gitlab",
 	reference: merge,
-	place: "project.18",
 	people: [{ role: "reviewer", person: { key: "member.7", name: "Sam", account: sam } }],
 	lastEventAt: minutesBefore(35),
 } satisfies WorkListItem;
@@ -22,7 +21,6 @@ const meta = preview.meta({
 		column: fields.title("Merge request"),
 		item,
 		itemLink: (id) => <a href={`#work-${id}`} />,
-		placeLink: (key) => <a href={`#place-${key}`} />,
 		personLink: (key) => <a href={`#person-${key}`} />,
 	},
 });
@@ -61,10 +59,7 @@ export const MergeRequest = meta.story({
 			"href",
 			"#work-work-18",
 		);
-		await expect(canvas.getByRole("link", { name: "atlas/web" })).toHaveAttribute(
-			"href",
-			"#place-project.18",
-		);
+		await expect(canvas.getByText("atlas/web")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Sam" })).toHaveAttribute(
 			"href",
 			"#person-member.7",

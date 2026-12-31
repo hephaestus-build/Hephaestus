@@ -26,7 +26,7 @@ import { andList } from "@/lib/text";
 import { NoWork, StillImporting } from "./NoWork";
 import type { WorkItem, WorkCount, WorkItemPage } from "./work-reads";
 
-export interface WorkListProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
+export interface WorkListProps extends Pick<ItemLinks, "personLink"> {
 	itemLink?: (id: string, type: string | undefined, loadedIds: readonly string[]) => ReactElement;
 	state: PanelState<{ page: WorkItemPage; total?: WorkCount }>;
 	hidePlace?: boolean;

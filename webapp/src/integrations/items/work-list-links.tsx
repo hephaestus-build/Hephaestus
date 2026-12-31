@@ -24,15 +24,11 @@ export function workPeople(
 		));
 }
 /** Use the keys that came with this row. A tool login or project path is not a workspace address. */
-export function workListLinks(
-	item: WorkListItem | undefined,
-	{ personLink, placeLink }: ItemLinks,
-) {
+export function workListLinks(item: WorkListItem | undefined, { personLink }: ItemLinks) {
 	const roleLinks = (role: WorkPerson["role"]) => workPeople(item, role, personLink);
 	const reviewers = roleLinks("reviewer");
 	const assignees = roleLinks("assignee");
 	return {
-		place: item && hasText(item.place) ? placeLink?.(item.place) : undefined,
 		author: roleLinks("author")[0],
 		roles: (
 			<>
@@ -62,13 +58,7 @@ export function workMetadata(
 			: undefined;
 	const address = (name !== undefined || (hasText(number) && number !== title)) && (
 		<bdi dir="ltr">
-			{links.place && name !== undefined ? (
-				<InlineLink render={links.place} tone="inherit">
-					{name}
-				</InlineLink>
-			) : (
-				name
-			)}
+			{name}
 			{number !== title && number}
 		</bdi>
 	);

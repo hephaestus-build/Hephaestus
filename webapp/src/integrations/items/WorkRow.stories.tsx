@@ -107,7 +107,6 @@ const listed = {
 	tool: "github",
 	kind: pull.kind,
 	reference: openPull,
-	place: "github.repository.19",
 	draft: true,
 	people: [
 		{
@@ -135,20 +134,18 @@ const listed = {
 	lastEventAt: minutesBefore(5),
 } satisfies WorkListItem;
 const links = {
-	placeLink: (key: string) => <a href={`#place-${key}`} />,
 	personLink: (key: string) => <a href={`#person-${key}`} />,
 };
 export const InWorkList = meta.story({
 	args: { ...links, item: listed },
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByRole("link", { name: "atlas/web" })).toBeVisible();
+		await expect(await canvas.findByText(/^opened/u)).toBeVisible();
 		await expect(canvas.getByLabelText(/Draft/u)).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Save the last stop" })).toHaveAttribute(
 			"href",
 			"#work-work-18",
 		);
 		for (const [name, target] of [
-			["atlas/web", "place-github.repository.19"],
 			["Sam", "person-member.7"],
 			["Jo", "person-member.8"],
 			["Kit", "person-member.9"],
@@ -166,18 +163,14 @@ export const ListedMergeRequest = meta.story({
 			...listed,
 			tool: "gitlab",
 			reference: merge,
-			place: "gitlab.project.27",
 			draft: false,
 			people: [{ role: "author", person: { key: "member.7", name: "Sam", account: sam } }],
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByRole("link", { name: "atlas/web" })).toBeVisible();
+		await expect(await canvas.findByText(/^created/u)).toBeVisible();
 		await expect(canvas.getByRole("img", { name: "Merge request · Open" })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "atlas/web" })).toHaveAttribute(
-			"href",
-			"#place-gitlab.project.27",
-		);
+		await expect(canvas.getByText(/atlas\/web/u)).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
