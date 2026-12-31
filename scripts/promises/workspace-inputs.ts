@@ -65,7 +65,8 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[
 		/^\/work\/(?:items|counts)$/u,
 		{
-			group: "groupAtProvider",
+			// A subgroup, by the number of its row. The connected group itself has no such row.
+			group: "teamAtProvider",
 			project: "projectRow",
 			repository: "projectRow",
 			team: "teamAtProvider",

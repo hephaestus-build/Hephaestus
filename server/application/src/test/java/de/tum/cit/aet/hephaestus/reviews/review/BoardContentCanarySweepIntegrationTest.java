@@ -350,6 +350,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/work/slack/memberships",
                     "SlackMembershipsDTO: keys of people and accounts, and channel ids."),
+            Map.entry(
+                    W + "/practices/items/{itemId}/feedback-plan",
+                    "Refuses a board: a plan is for work that takes comments. FeedbackPlansTest covers who reads one."),
             Map.entry(W + "/work/sources", "Tool names for the current member."),
             Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
             Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),

@@ -28,7 +28,14 @@ import {
 	pointersTo,
 	writtenSince,
 } from "../state.ts";
-import { KEPT, personalTables, SHORT_LIVED, UNREADABLE, WITHOUT_A_ROW } from "./personal-tables.ts";
+import {
+	KEPT,
+	personalTables,
+	SHORT_LIVED,
+	UNREADABLE,
+	WITHOUT_A_ROW,
+	WRITTEN_LATER,
+} from "./personal-tables.ts";
 import { backUp, restore, startServer, stopServer } from "./server-process.ts";
 import { type Traces, twoPeople } from "./traces.ts";
 
@@ -118,6 +125,10 @@ void test("who is removed is gone, also after a stop and after a restore", async
 	const base = await everyRecord();
 	const { removed, other, sendAgain } = await twoPeople(base);
 	const { developer, colleague } = base.people;
+	await eventually(`rows in ${WRITTEN_LATER.join(", ")}`, async () => {
+		const written = await writtenSince(first);
+		return WRITTEN_LATER.every((table) => written.get(table) === true) ? true : undefined;
+	});
 	const before = await places(removed);
 	const others = await places(other);
 	const removedAccount = await accountOf(developer);

@@ -15,6 +15,7 @@ work.scm.context.SharedToolOwnWork#latestReviews -> PullRequestReviewRepository#
 work.integrations.github.GitHubActivity#current -> IssueRepository#findByIdWithRepository | HELD the indexed issue belongs to the repository admitted for this reader
 work.integrations.github.GitHubActivity#current -> PullRequestRepository#findById | HELD the indexed pull request belongs to the repository admitted for this reader
 work.integrations.github.GitHubActivity#current -> PullRequestReviewRepository#findById | HELD the review id comes from the admitted item on the same connection
+work.integrations.gitlab.GitLabChanges#life -> IssueRepository#findById | HELD the origin query over the workspace returned the work
 work.integrations.gitlab.GitLabChanges#read -> PullRequestRepository#findById | HELD the origin query over the workspace returned the merge request
 work.integrations.scm.ChangeDiscussion#read -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the admitted change names the pull request
 work.integrations.scm.ChangeDiscussion#read -> PullRequestReviewCommentRepository#findRecentWithContextByPullRequestId | HELD the admitted change names the pull request
