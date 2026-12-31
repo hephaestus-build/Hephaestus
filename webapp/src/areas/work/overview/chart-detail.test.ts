@@ -140,6 +140,7 @@ describe("chartDetailOf", () => {
 			"measures",
 			"openRequests",
 			"flows",
+			"reviewing",
 			"years",
 			"places",
 			"newcomers",

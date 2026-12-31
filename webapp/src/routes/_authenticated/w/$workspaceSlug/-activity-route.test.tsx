@@ -601,6 +601,13 @@ describe("Your activity", () => {
 	it("draws the last year of your own work", async () => {
 		serveGitHubRequests();
 		server.use(
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json({
+					...workspaceListItem("acme"),
+					hasScmIdentity: true,
+					ownActivitySources: ["17"],
+				}),
+			),
 			http.get("*/workspaces/acme/work/counts", ({ request }) => {
 				record(request);
 				return HttpResponse.json(yearCountsOf(request));
@@ -2322,6 +2329,17 @@ const YEAR_COUNTS = new Map<string | null, Wire<WorkCounts>>([
 /** The counts of the calendars, by type for the weeks and by day. Another count has no number. */
 const yearCountsOf = (request: Request) =>
 	YEAR_COUNTS.get(new URL(request.url).searchParams.get("by")) ?? NO_COUNT;
+/** Nine merged pull requests, seven of them with a review. Another count has no number. */
+const MERGED_COUNTS = new Map<string, Wire<WorkCounts>>([
+	["merged", { ...NO_COUNT, total: { count: 9, query: "merged" } }],
+	["merged first-review", { ...NO_COUNT, total: { count: 7, query: "reviewed" } }],
+]);
+const mergedCountsOf = (request: Request) => {
+	const { searchParams } = new URL(request.url);
+	const asked = [...searchParams.getAll("stage"), ...searchParams.getAll("measure")];
+	return MERGED_COUNTS.get(asked.join(" ")) ?? NO_COUNT;
+};
+
 /** What the calendars asked, without their days, which follow the clock. The table names no type. */
 const yearReadsOf = (reads: readonly URL[]) =>
 	reads
@@ -3209,7 +3227,7 @@ describe("Workspace activity", () => {
 		const week = within(weeks).getByRole("link", { name: /^21/u });
 		expect(within(weeks).getByRole("cell", { name: "6" })).not.toBeNull();
 		expect(listTargetOf(week)).toBe(
-			"type=github.pull_request&from=2026-09-21&to=2026-09-28&of=activity",
+			"of=activity&type=github.pull_request&from=2026-09-21&to=2026-09-28",
 		);
 		expect(yearReadsOf(readsOf("/work/counts"))).toStrictEqual([
 			{ of: "activity", type: ["github.pull_request"], person: [], by: "type" },
@@ -3243,8 +3261,39 @@ describe("Workspace activity", () => {
 				.map((read) => read.search)
 				.sort(),
 		).toStrictEqual([
-			"?type=github.pull_request&from=2026-09-01&to=2026-10-01&stage=merged&measure=first-review",
-			"?type=github.pull_request&from=2026-09-01&to=2026-10-01&stage=merged&measure=merge",
+			"?type=github.pull_request&stage=merged&from=2026-09-01&to=2026-10-01&measure=first-review",
+			"?type=github.pull_request&stage=merged&from=2026-09-01&to=2026-10-01&measure=merge",
+		]);
+	});
+
+	it("draws the share of merged work with a review from two counts, in the days of the page", async () => {
+		serveGitHubRequests();
+		server.use(
+			http.get("*/workspaces/acme/work/counts", ({ request }) => {
+				record(request);
+				return HttpResponse.json(mergedCountsOf(request));
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&from=2026-09-01&to=2026-09-30");
+		const reviewed = await screen.findByRole(
+			"link",
+			{ name: "7 Reviewed by a person" },
+			ROUTE_RENDER_WAIT,
+		);
+
+		expect(listTargetOf(reviewed)).toBe("reviewed");
+		expect(screen.getByText("Merged pull requests").textContent).toBe("Merged pull requests9");
+		// Seven with a review leave two without one.
+		expect(screen.getByText("No review by a person").closest("li")?.textContent).toBe(
+			"2 No review by a person",
+		);
+		expect(
+			readsOf("/work/counts")
+				.filter((read) => read.searchParams.has("stage"))
+				.map((read) => read.search),
+		).toStrictEqual([
+			"?type=github.pull_request&stage=merged&from=2026-09-01&to=2026-10-01",
+			"?type=github.pull_request&stage=merged&from=2026-09-01&to=2026-10-01&measure=first-review",
 		]);
 	});
 

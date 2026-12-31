@@ -61,6 +61,7 @@ import {
 import {
 	countedTypes,
 	requestTypesOf,
+	useCodeReviews,
 	useMergeTimes,
 	useOpenWorkCounts,
 	useYears,
@@ -181,7 +182,9 @@ export function WorkspaceActivity() {
 	const requestTypes = requestTypesOf(types);
 	const today = new Date(useNow());
 	const openWork = useOpenWorkCounts(workspaceSlug, requestTypes);
-	const mergeTimes = useMergeTimes(workspaceSlug, requestTypes, periodUtcDays(period, today));
+	const days = periodUtcDays(period, today);
+	const mergeTimes = useMergeTimes(workspaceSlug, requestTypes, days);
+	const reviews = useCodeReviews(workspaceSlug, requestTypes, days);
 	const years = useYears(workspaceSlug, types, { own: false, today });
 	// Each tool names its own counts, so the overview takes the words from the tools.
 	const artwork = useArtworks(selection.choices.map((source) => source.provider));
@@ -197,6 +200,7 @@ export function WorkspaceActivity() {
 		workType,
 		openWork: openWork.openWork,
 		flows: mergeTimes.flows,
+		reviewing: reviews.reviewing,
 		years: years.years,
 	});
 	const stackControls = useDetailStack();
@@ -381,6 +385,7 @@ export function WorkspaceActivity() {
 					overviewReads?.summary,
 					...openWork.reads,
 					...mergeTimes.reads,
+					...reviews.reads,
 					...years.reads,
 				])}
 				{...OVERVIEW_LINKS}
