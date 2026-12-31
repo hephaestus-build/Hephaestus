@@ -268,7 +268,7 @@ class ProductionSchemaContractIntegrationTest {
     @DisplayName("Production Liquibase schema applies cleanly and the JPA entities validate against it")
     void productionSchemaAppliesAndEntitiesValidate() {
         assertColumnExists("workspace", "account_login");
-        assertColumnExists("github.connected_repository", "generated_paths");
+        assertColumnExists("repository_to_monitor", "generated_paths");
         assertColumnExists("connection", "credentials_encrypted");
         assertColumnExists("slack.message", "author_account_id");
         assertColumnExists("slack.thread", "participant_account_ids");
@@ -322,12 +322,12 @@ class ProductionSchemaContractIntegrationTest {
     @MethodSource("invalidBaseBranches")
     void shouldRejectMalformedBaseBranches(String branches) {
         long workspaceId = insertWorkspace("base-branches-" + UUID.randomUUID());
-        long repositoryItem = insertRepositoryItem(workspaceId);
+        long repository = insertRepository(workspaceId);
         assertThatCode(() -> jdbcTemplate.update(
                         "INSERT INTO review_scope_repository "
                                 + "(workspace_id, item_id, base_branches) VALUES (?, ?, '[]'::jsonb)",
                         workspaceId,
-                        repositoryItem))
+                        repository))
                 .doesNotThrowAnyException();
 
         assertThatThrownBy(() -> jdbcTemplate.update(
@@ -335,22 +335,22 @@ class ProductionSchemaContractIntegrationTest {
                                 + "WHERE workspace_id = ? AND item_id = ?",
                         branches,
                         workspaceId,
-                        repositoryItem))
+                        repository))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_review_scope_repository_branches");
     }
 
     @Test
-    void repositoryCoverageCannotReferenceTheItemOfAnotherWorkspace() {
-        long ownerWorkspace = insertWorkspace("item-owner-" + UUID.randomUUID());
-        long targetWorkspace = insertWorkspace("item-target-" + UUID.randomUUID());
-        long repositoryItem = insertRepositoryItem(ownerWorkspace);
+    void repositoryCoverageCannotReferenceARepositoryOfAnotherWorkspace() {
+        long ownerWorkspace = insertWorkspace("monitor-owner-" + UUID.randomUUID());
+        long targetWorkspace = insertWorkspace("monitor-target-" + UUID.randomUUID());
+        long repository = insertRepository(ownerWorkspace);
 
         assertThatThrownBy(() -> jdbcTemplate.update(
                         "INSERT INTO review_scope_repository "
                                 + "(workspace_id, item_id, base_branches) VALUES (?, ?, '[]'::jsonb)",
                         targetWorkspace,
-                        repositoryItem))
+                        repository))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("sfk_review_scope_repository_item");
     }
@@ -359,10 +359,11 @@ class ProductionSchemaContractIntegrationTest {
         return Stream.of("\"main\"", "[1]", "[\"\"]", "[\"   \"]", "[\"" + "x".repeat(256) + "\"]");
     }
 
-    private long insertRepositoryItem(long workspaceId) {
+    /** A repository as an item of the workspace, which is what a review scope names. */
+    private long insertRepository(long workspaceId) {
         return Objects.requireNonNull(jdbcTemplate.queryForObject("""
-                INSERT INTO item (workspace_id, kind, source_tool, source_id, created_at)
-                VALUES (?, 'scm.repository', 'GITHUB', 4242, now()) RETURNING id
+                INSERT INTO item(workspace_id, kind, source_tool, source_id, created_at)
+                VALUES (?, 'scm.repository', 'GITHUB', 12345, now()) RETURNING id
                 """, Long.class, workspaceId));
     }
 

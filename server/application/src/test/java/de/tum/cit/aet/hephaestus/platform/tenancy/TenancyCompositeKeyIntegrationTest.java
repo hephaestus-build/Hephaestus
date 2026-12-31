@@ -36,16 +36,17 @@ class TenancyCompositeKeyIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRecognizeMirrorCollectionsButNotUnrelatedForeignKeys() {
-        assertThat(scopedTables.isSingleKeyColumn("label", "repository_id", false))
+        assertThat(scopedTables.isSingleKeyColumn("github.label", "repository_id", false))
                 .isTrue();
-        assertThat(scopedTables.isSingleKeyColumn("issue_blocking", "blocked_issue_id", true))
+        assertThat(scopedTables.isSingleKeyColumn("github.issue_blocking", "blocked_issue_id", true))
                 .isTrue();
-        assertThat(scopedTables.isSingleKeyColumn("issue", "author_id", true)).isFalse();
+        assertThat(scopedTables.isSingleKeyColumn("github.issue", "author_id", true))
+                .isFalse();
     }
 
     @Test
     void anEmbeddedIdAssociationReportsBothOfItsKeyColumns() {
-        assertThat(scopedTables.primaryKeyColumns("repository_collaborator"))
+        assertThat(scopedTables.primaryKeyColumns("github.repository_collaborator"))
                 .containsExactlyInAnyOrder("repository_id", "user_id");
     }
 
@@ -65,7 +66,7 @@ class TenancyCompositeKeyIntegrationTest extends BaseIntegrationTest {
     @Test
     void theStatementCollaboratorSyncEmitsIsAllowed() {
         // Verbatim from the production log that aborted `prompt-edu`'s collaborator sync.
-        String sql = "update repository_collaborator set permission=? where repository_id=? and \"user_id\"=?";
+        String sql = "update github.repository_collaborator set permission=? where repository_id=? and \"user_id\"=?";
         TenancyViolationReporter reporter = mock(TenancyViolationReporter.class);
         WorkspaceStatementInspector inspector =
                 new WorkspaceStatementInspector(scopedTables, reporter, mock(Counter.class));
@@ -79,13 +80,13 @@ class TenancyCompositeKeyIntegrationTest extends BaseIntegrationTest {
     void aWhereClauseThatIsNotTheKeyIsStillReported() {
         // The allowance is the whole key and nothing else. A non-key column alongside a key column
         // is the shape this rule must not accept, and the metamodel is what settles it.
-        String sql = "update repository_collaborator set permission=? where repository_id=? and permission=?";
+        String sql = "update github.repository_collaborator set permission=? where repository_id=? and permission=?";
         TenancyViolationReporter reporter = mock(TenancyViolationReporter.class);
         WorkspaceStatementInspector inspector =
                 new WorkspaceStatementInspector(scopedTables, reporter, mock(Counter.class));
 
         inspector.inspect(sql);
 
-        verify(reporter).report(sql, Set.of("repository_collaborator"));
+        verify(reporter).report(sql, Set.of("github.repository_collaborator"));
     }
 }

@@ -44,9 +44,9 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.ScmMirroredThreadStateQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -75,8 +75,8 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @Autowired
     private ConversationTurnClaims claims;
 
-    @MockitoBean
-    ScmMirroredThreadStateQuery mirroredThreads;
+    @MockitoBean(name = "scmMirroredThreadStateQuery")
+    MirroredThreadStateQuery mirroredThreads;
 
     @Autowired
     FeedbackHistoryQueryService history;

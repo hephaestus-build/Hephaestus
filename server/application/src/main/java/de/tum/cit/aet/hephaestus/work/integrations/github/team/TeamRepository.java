@@ -53,17 +53,6 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
      */
     List<Team> findAllByOrganizationIdAndProviderId(long organizationId, long providerId);
 
-    /** Which of these teams another organization than {@code organizationId} holds. */
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamHolder(t.nativeId, o.id, o.nativeId)
-        FROM Team t JOIN t.organization o
-        WHERE t.providerId = :providerId AND t.nativeId IN :nativeIds AND o.id <> :organizationId
-        """)
-    List<TeamHolder> findHeldByAnotherOrganization(
-            @Param("nativeIds") Collection<Long> nativeIds,
-            @Param("providerId") long providerId,
-            @Param("organizationId") long organizationId);
-
     /** Lock only the current holder of the exact key constrained by uk_team_organization_slug. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Team> findByOrganizationIdAndSlugAndProviderId(long organizationId, String slug, long providerId);
@@ -149,20 +138,9 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
         """, nativeQuery = true)
     void deleteSettingsOfTeamsWithoutOrganization(long workspaceId, Long[] teamIds);
 
-    /**
-     * Teams with their repository permissions. A team's memberships load in a second query
-     * ({@link #findWithMembershipsByOrganizationIdAndProviderId}) in the same transaction: one fetch of both
-     * collections returns a row for every pair of permission and membership.
-     */
-    @EntityGraph(attributePaths = {"organization", "repoPermissions", "repoPermissions.repository"})
-    List<Team> findWithRepoPermissionsByOrganizationIdAndProviderId(long organizationId, long providerId);
-
     /** Teams with their memberships, for the teams that the permission query already loaded. */
     @EntityGraph(attributePaths = {"memberships", "memberships.user"})
     List<Team> findWithMembershipsByOrganizationIdAndProviderId(long organizationId, long providerId);
-
-    @EntityGraph(attributePaths = {"organization", "repoPermissions", "repoPermissions.repository"})
-    Optional<Team> findWithRepoPermissionsById(Long id);
 
     @EntityGraph(attributePaths = {"memberships", "memberships.user"})
     Optional<Team> findWithMembershipsById(Long id);

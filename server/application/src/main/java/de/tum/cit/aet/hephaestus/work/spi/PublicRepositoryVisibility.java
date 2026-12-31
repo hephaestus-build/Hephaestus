@@ -10,8 +10,9 @@ import org.springframework.util.Assert;
  * that freshness rule (ADR 0093 decision 13).
  * A proof of a private repository's readers has the same bound.
  * A repository that turned private stops counting at once when a sync or a provider event records it, and otherwise once
- * its confirmation ages out. A confirmation also stops counting when the access that it was made with changes.
- * {@link ToolRepositoryAccess} of each tool reads the confirmation and compares it with {@link #maxAgeSeconds()}.
+ * its confirmation ages out. A confirmation also stops counting when the access that it was made with changes, which
+ * the views {@code github.repository_proof} and {@code gitlab.project_proof} decide. The SQL of each tool binds
+ * {@code :visibilityMaxAgeSeconds} to {@link #maxAgeSeconds()}.
  */
 @Component
 public class PublicRepositoryVisibility {

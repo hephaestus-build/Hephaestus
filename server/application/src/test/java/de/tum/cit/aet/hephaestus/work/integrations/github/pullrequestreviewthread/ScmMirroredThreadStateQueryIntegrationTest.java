@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -22,7 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * The thread state that a thread ref names, read from the pull and merge request mirror: a GitHub
+ * The thread state that a thread ref names, read from the stored work of each tool: a GitHub
  * review thread by its node id, a GitLab discussion by its global id. Only the threads of the workspace's own items
  * are read.
  */
@@ -79,8 +80,15 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(Map.of(theirThread, true));
     }
 
+    /** What both tools answer together, as the page of the feedback asks them. */
+    private Map<String, Boolean> resolved(long workspaceId, List<Long> itemIds, List<String> refs) {
+        var answer = new HashMap<String, Boolean>();
+        for (var tool : threads) answer.putAll(tool.resolved(workspaceId, itemIds, refs));
+        return answer;
+    }
+
     /** A pull or merge request in its own repository, indexed as an item of a new workspace. */
-    private record Work(long workspaceId, long itemId, long providerId, long pullRequestId, boolean gitLab) {}
+    private record Work(long workspaceId, long itemId, StoredWorkFixtures.Work stored) {}
 
     private Work work(IdentityProviderType type) {
         String unique = UUID.randomUUID().toString();
@@ -91,60 +99,35 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountType(AccountType.ORG);
         long workspaceId =
                 Objects.requireNonNull(workspaces.saveAndFlush(workspace).getId());
-        long providerId = Objects.requireNonNull(providers
-                .saveAndFlush(new IdentityProvider(type, "https://" + unique + ".example.com"))
-                .getId());
-        boolean gitLab = type == IdentityProviderType.GITLAB;
-        long repositoryId = Objects.requireNonNull(
-                jdbc.queryForObject(gitLab ? """
-                INSERT INTO gitlab.project(native_id,provider_id,name,path_with_namespace,archived,web_url,visibility)
-                VALUES (1,?,'repo',?,false,'https://example.com/repo','PUBLIC') RETURNING id
-                """ : """
-                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                  html_url,pushed_at,visibility)
-                VALUES (1,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC') RETURNING id
-                """, Long.class, providerId, "threads/" + unique));
-        long pullRequestId =
-                Objects.requireNonNull(jdbc.queryForObject(gitLab ? """
-                INSERT INTO gitlab.merge_request(native_id,provider_id,project_id,iid,created_at,state,title)
-                VALUES (1,?,?,1,now(),'opened','Work') RETURNING id
-                """ : """
-                INSERT INTO github.pull_request(native_id,provider_id,repository_id,number,created_at,state,comments_count,
-                  is_locked,merged,title,draft,additions,deletions,changed_files,commits)
-                VALUES (1,?,?,1,now(),'OPEN',0,false,false,'Work',false,0,0,0,0) RETURNING id
-                """, Long.class, providerId, repositoryId));
+        var provider = providers.saveAndFlush(new IdentityProvider(type, "https://" + unique + ".example.com"));
+        var place = StoredWorkFixtures.place(jdbc, provider, "threads/" + unique, 1, "PUBLIC");
+        var stored = StoredWorkFixtures.work(jdbc, place, true, 1, "Work", null);
         long itemId = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,now())"
-                        + " RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at)"
+                        + " VALUES (?,'scm.pull_request',?,?,now()) RETURNING id",
                 Long.class,
                 workspaceId,
-                pullRequestId));
-        return new Work(workspaceId, itemId, providerId, pullRequestId, gitLab);
+                type.name(),
+                stored.id()));
+        return new Work(workspaceId, itemId, stored);
     }
 
-    private void thread(Work work, @Nullable String threadRef, String state) {
-        if (work.gitLab()) {
+    private void thread(Work work, @Nullable String ref, String state) {
+        if (work.stored().place().gitHub())
+            jdbc.update(
+                    "INSERT INTO github.review_thread(native_id,provider_id,pull_request_id,node_id,state)"
+                            + " VALUES (?,?,?,?,?)",
+                    ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                    work.stored().place().providerId(),
+                    work.stored().id(),
+                    ref,
+                    state);
+        else
             jdbc.update(
                     "INSERT INTO gitlab.discussion(provider_id,merge_request_id,native_id,resolved) VALUES (?,?,?,?)",
-                    work.providerId(),
-                    work.pullRequestId(),
-                    threadRef,
+                    work.stored().place().providerId(),
+                    work.stored().id(),
+                    ref,
                     state.equals("RESOLVED"));
-            return;
-        }
-        jdbc.update(
-                "INSERT INTO github.review_thread(native_id,provider_id,pull_request_id,node_id,state) VALUES (?,?,?,?,?)",
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-                work.providerId(),
-                work.pullRequestId(),
-                threadRef,
-                state);
-    }
-
-    /** What the queries of both tools say together. */
-    private Map<String, Boolean> resolved(long workspaceId, List<Long> itemIds, List<String> threadRefs) {
-        var answers = new HashMap<String, Boolean>();
-        for (var tool : threads) answers.putAll(tool.resolved(workspaceId, itemIds, threadRefs));
-        return answers;
     }
 }

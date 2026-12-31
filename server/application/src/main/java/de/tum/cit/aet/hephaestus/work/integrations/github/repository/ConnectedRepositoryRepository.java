@@ -92,12 +92,6 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
             """)
     int chooseToAct(long workspaceId, long repositoryId, long connectionId);
 
-    boolean existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
-            Long workspaceId, Long connectionId, String nameWithOwner);
-
-    boolean existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCaseAndIdNot(
-            Long workspaceId, Long connectionId, String nameWithOwner, Long id);
-
     Optional<ConnectedRepository> findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
             Long workspaceId, Long connectionId, String nameWithOwner);
 
@@ -122,18 +116,6 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
         ORDER BY m.native_id, m.id FOR NO KEY UPDATE
         """, nativeQuery = true)
     List<ConnectedRepository> lockForGeneratedPaths(Long workspaceId, Set<Long> ids);
-
-    @Modifying
-    @Transactional
-    @WorkspaceAgnostic("Keyed by the sync target id of the sync run that records its own error")
-    @Query("UPDATE ConnectedRepository m SET m.recentSyncError = :error WHERE m.id = :id")
-    int updateRecentSyncError(@Param("id") Long id, @Param("error") @Nullable String error);
-
-    @Modifying
-    @Transactional
-    @WorkspaceAgnostic("Keyed by the sync target id of the sync run that records its own error")
-    @Query("UPDATE ConnectedRepository m SET m.historicalBackfillSyncError = :error WHERE m.id =" + " :id")
-    int updateHistoricalBackfillSyncError(@Param("id") Long id, @Param("error") @Nullable String error);
 
     @Modifying
     @Transactional

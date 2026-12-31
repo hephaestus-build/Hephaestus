@@ -35,18 +35,6 @@ class GuardTriggerTimingDatabaseTest {
                     "connection.connection_counts_repository_access",
                     "counts a change of the access by setting NEW.repository_access_generation"),
             Map.entry(
-                    "github.connected_repository.repository_proof_generation_changed",
-                    "sets NEW.proof_generation_at without a second write that can lock the connection"),
-            Map.entry(
-                    "gitlab.connected_project.project_proof_generation_changed",
-                    "sets NEW.proof_generation_at without a second write that can lock the connection"),
-            Map.entry(
-                    "github.connected_repository.repository_proof_change_time",
-                    "sets NEW.proof_changed_at without a second write that can lock the connection"),
-            Map.entry(
-                    "gitlab.connected_project.project_proof_change_time",
-                    "sets NEW.proof_changed_at without a second write that can lock the connection"),
-            Map.entry(
                     "membership.membership_join_ends_never_joined",
                     "clears the mark of a contributor who joins by setting NEW.never_joined"),
             Map.entry("membership.membership_last_left", "keeps when the member last left by setting NEW.last_left_at"),
@@ -66,77 +54,8 @@ class GuardTriggerTimingDatabaseTest {
                     "user.trg_user_keeps_erasure_tombstone",
                     "keeps an erased person's tombstone by setting NEW.login and clearing the profile"),
             Map.entry(
-                    "github.organization_member.trg_organization_member_skips_erased_user",
-                    "skips an erased person's row by returning NULL; no foreign key references the table"),
-            Map.entry(
-                    "gitlab.group_member.trg_group_member_skips_erased_user",
-                    "skips an erased person's row by returning NULL; no foreign key references the table"),
-            Map.entry(
-                    "github.team_member.trg_team_member_skips_erased_user",
-                    "skips an erased person's row by returning NULL; no foreign key references the table"),
-            Map.entry(
-                    "github.repository_collaborator.trg_repository_collaborator_skips_erased_user",
-                    "skips an erased person's row by returning NULL; no foreign key references the table"),
-            Map.entry(
-                    "gitlab.project_member.trg_project_member_skips_erased_user",
-                    "skips an erased person's row by returning NULL; no foreign key references the table"),
-            Map.entry(
-                    "github.issue_assignee.trg_issue_assignee_skips_erased_user",
-                    "skips an erased person's row by returning NULL; no foreign key references the table"),
-            Map.entry(
-                    "github.pull_request_assignee.trg_pull_request_assignee_skips_erased_user",
-                    "skips an erased person's row by returning NULL; no foreign key references the table"),
-            Map.entry(
-                    "gitlab.issue_assignee.trg_issue_assignee_skips_erased_user",
-                    "skips an erased person's row by returning NULL; no foreign key references the table"),
-            Map.entry(
-                    "gitlab.merge_request_assignee.trg_merge_request_assignee_skips_erased_user",
-                    "skips an erased person's row by returning NULL; no foreign key references the table"),
-            Map.entry(
                     "item_person.trg_item_person_skips_erased_user",
                     "skips an erased person's row by returning NULL; no foreign key references the table"),
-            Map.entry(
-                    "github.requested_reviewer.trg_requested_reviewer_skips_erased_user",
-                    "skips an erased person's row by returning NULL; no foreign key references the table"),
-            Map.entry(
-                    "gitlab.reviewer.trg_reviewer_skips_erased_user",
-                    "skips an erased person's row by returning NULL; no foreign key references the table"),
-            Map.entry(
-                    "gitlab.approval.trg_approval_skips_erased_user",
-                    "skips an erased person's row by returning NULL; no foreign key references the table"),
-            Map.entry(
-                    "github.pull_request.trg_pull_request_merger_skips_erased_user",
-                    "clears an erased merger by setting NEW.merged_by_id; no writer names an unchanged key column"),
-            Map.entry(
-                    "gitlab.merge_request.trg_merge_request_merge_user_skips_erased_user",
-                    "clears an erased merger by setting NEW.merge_user_id; no writer names an unchanged key column"),
-            Map.entry(
-                    "github.issue.trg_issue_closer_skips_erased_user",
-                    "clears an erased closer by setting NEW.closed_by_id; no writer names an unchanged key column"),
-            Map.entry(
-                    "github.pull_request.trg_pull_request_closer_skips_erased_user",
-                    "clears an erased closer by setting NEW.closed_by_id; no writer names an unchanged key column"),
-            Map.entry(
-                    "gitlab.issue.trg_issue_closer_skips_erased_user",
-                    "clears an erased closer by setting NEW.closed_by_id; no writer names an unchanged key column"),
-            Map.entry(
-                    "gitlab.merge_request.trg_merge_request_closer_skips_erased_user",
-                    "clears an erased closer by setting NEW.closed_by_id; no writer names an unchanged key column"),
-            Map.entry(
-                    "github.requested_reviewer.trg_requested_reviewer_requester_skips_erased_user",
-                    "clears an erased requester by setting NEW.requested_by_id; no foreign key references the table"),
-            Map.entry(
-                    "gitlab.reviewer.trg_reviewer_requester_skips_erased_user",
-                    "clears an erased requester by setting NEW.requested_by_id; no foreign key references the table"),
-            Map.entry(
-                    "github.requested_team.trg_requested_team_requester_skips_erased_user",
-                    "clears an erased requester by setting NEW.requested_by_id; no foreign key references the table"),
-            Map.entry(
-                    "github.review_thread.trg_review_thread_resolver_skips_erased_user",
-                    "clears an erased resolver by setting NEW.resolved_by_id; no writer names an unchanged key column"),
-            Map.entry(
-                    "gitlab.discussion.trg_discussion_resolver_skips_erased_user",
-                    "clears an erased resolver by setting NEW.resolved_by_id; no writer names an unchanged key column"),
             Map.entry(
                     "item_event.trg_item_event_actor_skips_erased_user",
                     "clears an erased actor by setting NEW.actor_user_id; no writer names an unchanged key column"),
@@ -150,29 +69,53 @@ class GuardTriggerTimingDatabaseTest {
                     "git_commit.trg_git_commit_keeps_erased",
                     "rewrites NEW: keeps the marks and clears what they stand for; no writer names an unchanged key column"),
             Map.entry(
+                    "github.comment.trg_comment_keeps_authored_text_erased",
+                    "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
+            Map.entry(
+                    "github.connected_repository.repository_proof_change_time",
+                    "sets NEW.proof_changed_at without a second write that can lock the connection"),
+            Map.entry(
+                    "github.connected_repository.repository_proof_generation_changed",
+                    "sets NEW.proof_generation_at without a second write that can lock the connection"),
+            Map.entry(
+                    "github.issue.trg_issue_closer_skips_erased_user",
+                    "clears an erased closer by setting NEW.closed_by_id"),
+            Map.entry(
                     "github.issue.trg_issue_keeps_authored_text_erased",
                     "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
             Map.entry(
-                    "github.pull_request.trg_pull_request_keeps_authored_text_erased",
-                    "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
-            Map.entry(
-                    "gitlab.issue.trg_issue_keeps_authored_text_erased",
-                    "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
-            Map.entry(
-                    "gitlab.merge_request.trg_merge_request_keeps_authored_text_erased",
-                    "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
+                    "github.issue_assignee.trg_issue_assignee_skips_erased_user",
+                    "skips an erased person's row by returning NULL"),
             Map.entry(
                     "github.milestone.trg_milestone_keeps_authored_text_erased",
                     "rewrites NEW: keeps the mark and redacts a marked row or an erased creator's text"),
             Map.entry(
-                    "gitlab.milestone.trg_milestone_keeps_authored_text_erased",
-                    "rewrites NEW: keeps the mark and redacts a marked row or an erased creator's text"),
+                    "github.organization_member.trg_organization_member_skips_erased_user",
+                    "skips an erased person's row by returning NULL"),
             Map.entry(
-                    "github.comment.trg_comment_keeps_authored_text_erased",
+                    "github.pull_request.trg_pull_request_closer_skips_erased_user",
+                    "clears an erased closer by setting NEW.closed_by_id"),
+            Map.entry(
+                    "github.pull_request.trg_pull_request_keeps_authored_text_erased",
                     "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
             Map.entry(
-                    "gitlab.note.trg_note_keeps_authored_text_erased",
-                    "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
+                    "github.pull_request.trg_pull_request_merger_skips_erased_user",
+                    "clears an erased merger by setting NEW.merged_by_id"),
+            Map.entry(
+                    "github.pull_request_assignee.trg_pull_request_assignee_skips_erased_user",
+                    "skips an erased person's row by returning NULL"),
+            Map.entry(
+                    "github.repository_collaborator.trg_repository_collaborator_skips_erased_user",
+                    "skips an erased person's row by returning NULL"),
+            Map.entry(
+                    "github.requested_reviewer.trg_requested_reviewer_requester_skips_erased_user",
+                    "clears an erased requester by setting NEW.requested_by_id"),
+            Map.entry(
+                    "github.requested_reviewer.trg_requested_reviewer_skips_erased_user",
+                    "skips an erased person's row by returning NULL"),
+            Map.entry(
+                    "github.requested_team.trg_requested_team_requester_skips_erased_user",
+                    "clears an erased requester by setting NEW.requested_by_id"),
             Map.entry(
                     "github.review.trg_review_keeps_authored_text_erased",
                     "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
@@ -180,8 +123,64 @@ class GuardTriggerTimingDatabaseTest {
                     "github.review_comment.trg_review_comment_keeps_authored_text_erased",
                     "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
             Map.entry(
+                    "github.review_thread.trg_review_thread_resolver_skips_erased_user",
+                    "clears an erased resolver by setting NEW.resolved_by_id"),
+            Map.entry(
+                    "github.team_member.trg_team_member_skips_erased_user",
+                    "skips an erased person's row by returning NULL"),
+            Map.entry(
+                    "gitlab.approval.trg_approval_skips_erased_user", "skips an erased person's row by returning NULL"),
+            Map.entry(
+                    "gitlab.connected_project.project_proof_change_time",
+                    "sets NEW.proof_changed_at without a second write that can lock the connection"),
+            Map.entry(
+                    "gitlab.connected_project.project_proof_generation_changed",
+                    "sets NEW.proof_generation_at without a second write that can lock the connection"),
+            Map.entry(
+                    "gitlab.discussion.trg_discussion_resolver_skips_erased_user",
+                    "clears an erased resolver by setting NEW.resolved_by_id"),
+            Map.entry(
+                    "gitlab.group_member.trg_group_member_skips_erased_user",
+                    "skips an erased person's row by returning NULL"),
+            Map.entry(
+                    "gitlab.issue.trg_issue_closer_skips_erased_user",
+                    "clears an erased closer by setting NEW.closed_by_id"),
+            Map.entry(
+                    "gitlab.issue.trg_issue_keeps_authored_text_erased",
+                    "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
+            Map.entry(
+                    "gitlab.issue_assignee.trg_issue_assignee_skips_erased_user",
+                    "skips an erased person's row by returning NULL"),
+            Map.entry(
+                    "gitlab.merge_request.trg_merge_request_closer_skips_erased_user",
+                    "clears an erased closer by setting NEW.closed_by_id"),
+            Map.entry(
+                    "gitlab.merge_request.trg_merge_request_keeps_authored_text_erased",
+                    "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
+            Map.entry(
                     "gitlab.merge_request.trg_merge_request_keeps_pipeline_erased",
-                    "clears the pipeline of a marked row by setting NEW.head_pipeline"));
+                    "rewrites NEW: clears the pipeline details of a marked row"),
+            Map.entry(
+                    "gitlab.merge_request.trg_merge_request_merge_user_skips_erased_user",
+                    "clears an erased merger by setting NEW.merge_user_id"),
+            Map.entry(
+                    "gitlab.merge_request_assignee.trg_merge_request_assignee_skips_erased_user",
+                    "skips an erased person's row by returning NULL"),
+            Map.entry(
+                    "gitlab.milestone.trg_milestone_keeps_authored_text_erased",
+                    "rewrites NEW: keeps the mark and redacts a marked row or an erased creator's text"),
+            Map.entry(
+                    "gitlab.note.trg_note_keeps_authored_text_erased",
+                    "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
+            Map.entry(
+                    "gitlab.project_member.trg_project_member_skips_erased_user",
+                    "skips an erased person's row by returning NULL"),
+            Map.entry(
+                    "gitlab.reviewer.trg_reviewer_requester_skips_erased_user",
+                    "clears an erased requester by setting NEW.requested_by_id"),
+            Map.entry(
+                    "gitlab.reviewer.trg_reviewer_skips_erased_user",
+                    "skips an erased person's row by returning NULL"));
 
     /** BEFORE (2) ROW (1) triggers that fire on UPDATE (16), on parent tables; a partition repeats its parent's. */
     private static final String BEFORE_UPDATE_ROW_TRIGGERS = """

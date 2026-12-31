@@ -370,34 +370,23 @@ class StoredTransitionQualificationTest {
                     "a review thread stays with its replies when its root comment is deleted",
                     """
                     INSERT INTO identity_provider(id,type,server_url) VALUES(997126,'GITHUB','https://github-997126.test');
-                    INSERT INTO repository(id,native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                            html_url,visibility)
+                    INSERT INTO github.repository(id,native_id,provider_id,name,name_with_owner,is_private,is_archived,
+                            is_disabled,html_url,visibility)
                         VALUES(997126,997126,997126,'repo','repo/w997126',false,false,false,'h','PUBLIC');
-                    INSERT INTO issue(id,issue_type,native_id,provider_id,repository_id,number,created_at,state,
-                            comments_count,is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits)
-                        VALUES(997126,'PULL_REQUEST',997126,997126,997126,1,now(),'OPEN',0,false,false,'Work',false,0,0,0,0);
-                    INSERT INTO pull_request_review_thread(id,native_id,provider_id,pull_request_id,state)
-                        VALUES(997126,997126,997126,997126,'UNRESOLVED');
-                    INSERT INTO pull_request_review_comment(id,native_id,provider_id,pull_request_id,thread_id,line,
+                    INSERT INTO github.pull_request(id,native_id,provider_id,repository_id,number,created_at,state,
+                            comments_count,is_locked,merged,title,draft,additions,deletions,changed_files,commits)
+                        VALUES(997128,997126,997126,997126,1,now(),'OPEN',0,false,false,'Work',false,0,0,0,0);
+                    INSERT INTO github.review_thread(id,native_id,provider_id,pull_request_id,state)
+                        VALUES(997126,997126,997126,997128,'UNRESOLVED');
+                    INSERT INTO github.review_comment(id,native_id,provider_id,pull_request_id,thread_id,line,
                             original_line,in_reply_to_id)
-                        VALUES(997126,997126,997126,997126,997126,1,1,NULL),(997127,997127,997126,997126,997126,1,1,997126);
-                    UPDATE pull_request_review_thread SET root_comment_id = 997126 WHERE id = 997126""",
-                    "DELETE FROM pull_request_review_comment WHERE id = 997126",
+                        VALUES(997126,997126,997126,997128,997126,1,1,NULL),(997127,997127,997126,997128,997126,1,1,997126);
+                    UPDATE github.review_thread SET root_comment_id = 997126 WHERE id = 997126""",
+                    "DELETE FROM github.review_comment WHERE id = 997126",
                     """
                     SELECT t.root_comment_id IS NULL AND c.id = 997127 AND c.in_reply_to_id IS NULL
-                    FROM pull_request_review_thread t JOIN pull_request_review_comment c ON c.thread_id = t.id
-                    WHERE t.id = 997126"""),
-            new StoredTransition(
-                    "a GitLab review loses its author when its native id becomes the erased one (#6209)",
-                    """
-                    INSERT INTO identity_provider(id,type,server_url)
-                        VALUES(997125,'GITLAB','https://gitlab-997125.test');
-                    INSERT INTO "user"(id,native_id,provider_id,login,avatar_url,html_url,type)
-                        VALUES(997125,997125,997125,'reviewer','a','h','USER');
-                    INSERT INTO pull_request_review(id,native_id,provider_id,author_id,state,is_dismissed)
-                        VALUES(997125,1997125,997125,997125,'COMMENTED',false)""",
-                    "UPDATE pull_request_review SET author_id = NULL, native_id = -id WHERE id = 997125",
-                    "SELECT author_id IS NULL AND native_id = -997125 FROM pull_request_review WHERE id = 997125"));
+                    FROM github.review_thread t JOIN github.review_comment c ON c.thread_id = t.id
+                    WHERE t.id = 997126"""));
 
     /** A stopped erasure with this selection, then a ready export, published under its owner's fence as the worker does. */
     private static String stoppedErasure(String selections) {
