@@ -402,7 +402,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     new ItemRegistration(id, ScmItemEvents.REPOSITORY, monitored.getId(), null), github);
             var pullItem =
                     items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId()));
-            var issueItem = items.upsert(new ItemRegistration(id, ScmItemEvents.ISSUE, issue.getId(), root.itemId()));
+            items.upsert(new ItemRegistration(id, ScmItemEvents.ISSUE, issue.getId(), root.itemId()));
             jdbc.update(
                     "INSERT INTO pull_request_closing_issue (pull_request_id, issue_id) VALUES (?,?)",
                     pull.getId(),
@@ -486,8 +486,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
             var projectItem =
                     items.importRoot(new ItemRegistration(id, ScmItemEvents.REPOSITORY, project.getId(), null), gitlab);
-            var mergeItem = items.upsert(
-                    new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, merge.getId(), projectItem.itemId()));
+            items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, merge.getId(), projectItem.itemId()));
             Function<UriBuilder, UriBuilder> allSources =
                     uri -> uri.queryParam("range", "30d").queryParam("repo", "source:*");
             for (String endpoint : List.of("/me", "/people")) {
@@ -561,7 +560,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         accountRepository.findById(accountId(otherAdmin)).orElseThrow(),
                         practice,
                         scenario.item());
-                var own = reviews.resultWithCustody(
+                reviews.resultWithCustody(
                         ownScenario,
                         ResultOutcome.MET,
                         now.minusSeconds(400),
@@ -1420,7 +1419,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -3L, monday.plusSeconds(1));
             everyMemberReads();
 
-            var range = new ActivityPeopleRangeParams("custom", DAY, monday.plusSeconds(1));
             var series = detail(ada, null, Set.of()).actionSeries();
             var issued = new ActivityActionDTO(ActivityKind.REVIEW_COMMENTED, 1);
             var discussion = new ActivityActionDTO(ActivityKind.COMMENTED, 1);
