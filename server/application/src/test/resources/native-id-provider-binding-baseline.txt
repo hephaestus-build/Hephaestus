@@ -47,4 +47,3 @@ src/main/resources/db/changelog/next/20261231235900-feat-runtime.xml | s.subject
 # src/main/java/de/tum/cit/aet/hephaestus/work/integrations/github/issuetype/IssueTypeRepository.java:14 OrganizationIdAndNativeId
 # The organization id is the key of our own row. That row has one provider, and (organization_id, native_id) is unique.
 src/main/java/de/tum/cit/aet/hephaestus/work/integrations/github/issuetype/IssueTypeRepository.java | OrganizationIdAndNativeId | db186c748f453597a562a5784fe0a2ae01f9a447714690623c9e41816c15697a
-

@@ -121,3 +121,8 @@ work.integrations.gitlab.GitLabClosingIssues#fetchMissing -> MergeRequestReposit
 work.integrations.gitlab.monitoring.GitLabPendingItemVersion#complete -> MergeRequestRepository#findWithProjectById | HELD the source id comes from an item of the workspace, and the read goes on only if that connection still admits the project
 work.scm.domain.item.ScmItemSourceAccess$Read#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
 work.scm.domain.item.ScmItemSourceAccess$Read#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
+work.integrations.github.GitHubActivity#current -> StoredWorkReader#issue | HELD the indexed issue belongs to the repository admitted for this reader
+work.integrations.gitlab.GitLabChanges#issue -> StoredWorkReader#issue | HELD the origin query over the workspace returned the issue
+work.integrations.scm.IssueDetails#said -> StoredWorkReader#discussion | HELD the caller admitted the issue and its connection
+work.integrations.scm.IssueDetails#said -> StoredWorkReader#messages | HELD the caller admitted the issue and its connection
+work.scm.domain.item.EvidenceAdapter#locate -> StoredWorkReader#numbered | CHECKED the workspace monitors the repository and the adapter checks the connection again on the item

@@ -35,7 +35,6 @@ const NAMES: Readonly<Record<string, string>> = {
 	practiceSlug: "practice",
 	practiceVersionId: "practiceVersion",
 	repositoryItemId: "repositoryItem",
-	run: "workRun",
 	reviewId: "review",
 	run: "workRun",
 	slug: "practice",
