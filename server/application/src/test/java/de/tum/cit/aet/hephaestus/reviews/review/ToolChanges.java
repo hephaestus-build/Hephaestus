@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -342,17 +341,9 @@ final class ToolChanges {
     }
 
     void rewriteReview(long id, String body) {
-        List<Note> starting = beans.getBean(NoteRepository.class).findStarting(List.of(id));
-        if (starting.isEmpty()) {
-            var review = pullRequestReview(id);
-            review.setBody(body);
-            beans.getBean(PullRequestReviewRepository.class).saveAndFlush(review);
-            return;
-        }
-        var note = starting.getFirst();
-        note.setBody(body);
-        note.setUpdatedAt(Instant.now());
-        beans.getBean(NoteRepository.class).saveAndFlush(note);
+        var review = pullRequestReview(id);
+        review.setBody(body);
+        beans.getBean(PullRequestReviewRepository.class).saveAndFlush(review);
     }
 
     PullRequestReview pullRequestReview(long id) {

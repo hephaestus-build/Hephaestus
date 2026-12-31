@@ -191,10 +191,12 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         membersOnly.setIssuesAccess(ProjectFeatureAccess.DISABLED);
         membersOnly.setMergeRequestsAccess(ProjectFeatureAccess.PRIVATE);
         projects.saveAndFlush(membersOnly);
+        featuresWereRead(membersOnly);
         var unknownFiles = project(ProjectVisibility.PUBLIC);
         unknownFiles.setIssuesAccess(ProjectFeatureAccess.DISABLED);
         unknownFiles.setRepositoryAccess(null);
         projects.saveAndFlush(unknownFiles);
+        featuresWereRead(unknownFiles);
         for (var project : List.of(membersOnly, unknownFiles)) {
             connect(workspace, project);
             completeMembers(project);
@@ -230,11 +232,15 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         project.setMergeRequestsAccess(ProjectFeatureAccess.ENABLED);
         project.setRepositoryAccess(ProjectFeatureAccess.ENABLED);
         project = projects.saveAndFlush(project);
-        // Without the time of this read, nobody gets access.
+        featuresWereRead(project);
+        return project;
+    }
+
+    /** Without the time of this read, nobody gets access. A save of the test's own copy takes the time away. */
+    private void featuresWereRead(Project project) {
         jdbc.update(
                 "UPDATE gitlab.project SET feature_access_read_at = statement_timestamp() WHERE id = ?",
                 project.getId());
-        return project;
     }
 
     private void connect(Workspace target, Project project) {
