@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,8 +35,12 @@ import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Saved;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Start;
 import de.tum.cit.aet.hephaestus.mentor.together.OnWork;
+import de.tum.cit.aet.hephaestus.mentor.together.OnWork.Asked;
+import de.tum.cit.aet.hephaestus.mentor.together.OnWork.Request;
 import de.tum.cit.aet.hephaestus.mentor.together.Picture;
 import de.tum.cit.aet.hephaestus.mentor.together.Place;
+import de.tum.cit.aet.hephaestus.mentor.together.RefusedRequests;
+import de.tum.cit.aet.hephaestus.mentor.together.RefusedRequests.Refusal;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Quote;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
 import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
@@ -45,6 +51,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -60,11 +67,13 @@ import tools.jackson.databind.node.MissingNode;
 class WorkDoorTest extends BaseUnitTest {
     private static final long WS = 11;
     private static final long ITEM = 22;
+    private static final Instant NOW = Instant.parse("2026-12-31T10:00:00Z");
     private static final Instant REVIEWED = Instant.parse("2026-12-30T10:00:00Z");
 
     private final PointsOnWork points = mock(PointsOnWork.class);
     private final ItemPlans plans = mock(ItemPlans.class);
     private final ItemSends sends = mock(ItemSends.class);
+    private final RefusedRequests refused = mock(RefusedRequests.class);
     private final DeclaredActions actions = mock(DeclaredActions.class);
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
     private final FeedbackGate gate = mock(FeedbackGate.class);
@@ -74,6 +83,7 @@ class WorkDoorTest extends BaseUnitTest {
             points,
             plans,
             sends,
+            refused,
             actions,
             reviews,
             gate,
@@ -81,7 +91,7 @@ class WorkDoorTest extends BaseUnitTest {
             mock(FeedbackDecisions.class),
             boards,
             mock(OwnerScope.class),
-            Clock.fixed(Instant.parse("2026-12-31T10:00:00Z"), ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final UUID review = UUID.randomUUID();
     private final EntryKey entry = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
@@ -165,6 +175,133 @@ class WorkDoorTest extends BaseUnitTest {
         refused(
                 say(send(Intent.Kind.TELL, List.of(entry), List.of()), Map.of("text", "words")),
                 "Hephaestus cannot read the work now");
+    }
+
+    @Test
+    void shouldSendTheFixedTextOnceWhenTheSessionDecidesToAnswerARefusedRequest() {
+        refusedRequest();
+        when(plans.has(WS, ITEM, "asked:GITHUB:44")).thenReturn(true);
+        when(gate.version(WS, ITEM)).thenReturn(Optional.of(new ItemVersion("now", null)));
+
+        door.answer(WS, ITEM, "asked:GITHUB:44", true);
+
+        assertThat(proposed().key()).isEqualTo("asked:GITHUB:44");
+        assertThat(proposed().inputs())
+                .isEqualTo(Map.of(
+                        "text",
+                        "Hephaestus did not start a review: no practice reviews this pull request.",
+                        "head",
+                        "now",
+                        "replyTo",
+                        "44"));
+
+        // The retry of a decision finds the send.
+        when(sends.find(WS, "asked:GITHUB:44"))
+                .thenReturn(
+                        Optional.of(new Saved(ITEM, intent(send(Intent.Kind.TELL, List.of(), List.of("thread:44"))))));
+        door.answer(WS, ITEM, "asked:GITHUB:44", true);
+
+        assertThat(door.asked(WS, ITEM).requests()).isEmpty();
+        verify(actions, times(1)).propose(any());
+        verify(refused, never()).leave(anyLong(), anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldSendNothingAndKeepItWhenTheSessionDecidesForNoAnswer() {
+        refusedRequest();
+
+        door.answer(WS, ITEM, "asked:GITHUB:44", false);
+
+        verify(refused).leave(eq(WS), eq(ITEM), any(), eq("Hephaestus may not comment on the work now"));
+        verify(sends, never()).send(anyLong(), anyLong(), any());
+        verify(actions, never()).propose(any());
+    }
+
+    @Test
+    void shouldKeepWhyTheAnswerCouldNotBeSent() {
+        refusedRequest();
+        when(plans.has(WS, ITEM, "asked:GITHUB:44")).thenReturn(true);
+        when(gate.version(WS, ITEM)).thenReturn(Optional.empty());
+
+        door.answer(WS, ITEM, "asked:GITHUB:44", true);
+
+        verify(refused).leave(eq(WS), eq(ITEM), any(), eq("Hephaestus cannot read the work now"));
+        verify(actions, never()).propose(any());
+    }
+
+    @Test
+    void shouldNotAnswerARequestThatIsTooOld() {
+        refusedRequest(NOW.minus(Duration.ofMinutes(30)));
+        when(refused.readWith(WS, ITEM)).thenReturn(Optional.of(5L));
+
+        assertThat(door.asked(WS, ITEM)).isEqualTo(new Asked(List.of(new Request("asked:GITHUB:44", false)), 5L));
+        // The session read the offer before the time was over.
+        door.answer(WS, ITEM, "asked:GITHUB:44", true);
+
+        verify(refused).leave(eq(WS), eq(ITEM), any(), eq("the request is too old for an answer"));
+        verify(actions, never()).propose(any());
+    }
+
+    @Test
+    void shouldHoldThePlanBeforeItLooksForAnEarlierAnswer() {
+        when(plans.has(WS, ITEM, "asked:GITHUB:44")).thenReturn(true);
+
+        say(send(Intent.Kind.TELL, List.of(), List.of("thread:44")), Map.of("text", "words"));
+
+        var order = inOrder(points, plans, sends);
+        order.verify(points).hold(eq(WS), any());
+        order.verify(plans).hold(WS, ITEM);
+        order.verify(sends).unanswered(WS, ITEM, "44");
+    }
+
+    @Test
+    void shouldRefuseATextToAPersonWhoseRequestGetsNoAnswer() {
+        when(plans.has(WS, ITEM, "asked:GITHUB:44")).thenReturn(true);
+        when(refused.left(WS, ITEM, "asked:GITHUB:44")).thenReturn(true);
+        lenient().when(sends.unanswered(WS, ITEM, "44")).thenReturn(true);
+
+        refused(
+                say(send(Intent.Kind.TELL, List.of(), List.of("thread:44")), Map.of("text", "words")),
+                "a text tells an entry of the plan, or it answers a person who asked and has no answer yet");
+    }
+
+    @Test
+    void shouldGiveTheFirstAnswerToTheSameTextThatWaitedForIt() {
+        var first = new Answer.Done<>(4L, intent(send(Intent.Kind.TELL, List.of(), List.of("thread:44"))));
+        when(plans.hold(WS, ITEM)).thenAnswer(_ -> {
+            when(sends.repeated(WS, ITEM, "w1")).thenReturn(Optional.of(first));
+            return 5L;
+        });
+
+        assertThat(say(send(Intent.Kind.TELL, List.of(), List.of("thread:44")), Map.of("text", "words")))
+                .isSameAs(first);
+
+        verify(actions, never()).propose(any());
+    }
+
+    @Test
+    void shouldOnlyShowARefusedRequestUntilTheSessionDecides() {
+        refusedRequest();
+        when(refused.readWith(WS, ITEM)).thenReturn(Optional.of(5L));
+
+        assertThat(door.asked(WS, ITEM)).isEqualTo(new Asked(List.of(new Request("asked:GITHUB:44", false)), 5L));
+
+        verify(sends, never()).send(anyLong(), anyLong(), any());
+        verify(refused, never()).leave(anyLong(), anyLong(), any(), any());
+        verify(actions, never()).propose(any());
+    }
+
+    private void refusedRequest() {
+        refusedRequest(NOW.minusSeconds(60));
+    }
+
+    private void refusedRequest(Instant at) {
+        lenient()
+                .when(refused.open(WS, ITEM))
+                .thenReturn(
+                        List.of(new Refusal("asked:GITHUB:44", "44", at, "no practice reviews this pull request.")));
+        lenient().when(sends.unanswered(WS, ITEM, "44")).thenReturn(true);
+        lenient().when(plans.hold(WS, ITEM)).thenReturn(5L);
     }
 
     @Test
