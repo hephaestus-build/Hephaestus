@@ -1,8 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -29,4 +36,179 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
             @Param("projectId") long projectId);
 
     boolean existsByWorkspaceIdAndConnectionIdAndNativeId(long workspaceId, long connectionId, long nativeId);
+
+    Optional<ConnectedProject> findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
+            long workspaceId, long connectionId, String pathWithNamespace);
+
+    /** The projects of this connection while it is the current source of its server. */
+    @NativeQuery("""
+            SELECT m.* FROM gitlab.connected_project m
+            JOIN public.workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+            WHERE m.workspace_id = :workspaceId AND m.connection_id = :connectionId
+            """)
+    List<ConnectedProject> findActive(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
+
+    @WorkspaceAgnostic("A correction of a commit reaches every workspace that connects its project, by GitLab's id")
+    @NativeQuery("""
+            SELECT m.* FROM gitlab.connected_project m
+            JOIN public.workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+            WHERE m.provider_id = :providerId AND m.native_id IN (:nativeIds)
+            """)
+    List<ConnectedProject> findActiveByNativeIds(
+            @Param("providerId") long providerId, @Param("nativeIds") Collection<Long> nativeIds);
+
+    interface CoveredRow {
+        long getConnectedProjectId();
+
+        long getConnectionId();
+
+        long getId();
+
+        long getNativeId();
+
+        long getProviderId();
+
+        String getPath();
+
+        @Nullable
+        String getDefaultBranch();
+
+        @Nullable
+        String getVisibility();
+
+        @Nullable
+        Instant getReadersListedAt();
+
+        @Nullable
+        String getIssuesAccess();
+
+        @Nullable
+        String getMergeRequestsAccess();
+
+        @Nullable
+        String getRepositoryAccess();
+
+        @Nullable
+        Instant getFeatureAccessReadAt();
+    }
+
+    /** The stored projects that the workspace's current sources cover at the path that GitLab reported last. */
+    @NativeQuery("""
+            SELECT m.id AS "connectedProjectId", m.connection_id AS "connectionId", p.id AS "id",
+                p.native_id AS "nativeId", p.provider_id AS "providerId", p.path_with_namespace AS "path",
+                p.default_branch AS "defaultBranch", p.visibility AS "visibility",
+                p.readers_listed_at AS "readersListedAt", p.issues_access AS "issuesAccess",
+                p.merge_requests_access AS "mergeRequestsAccess", p.repository_access AS "repositoryAccess",
+                p.feature_access_read_at AS "featureAccessReadAt"
+            FROM gitlab.connected_project m
+            JOIN public.workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+            JOIN gitlab.project p ON p.provider_id = m.provider_id AND p.native_id = m.native_id
+                AND p.path_with_namespace = m.path_with_namespace
+            WHERE m.workspace_id = :workspaceId
+            """)
+    List<CoveredRow> findCovered(@Param("workspaceId") long workspaceId);
+
+    /** Also through a connection that ended. */
+    @WorkspaceAgnostic("An instance-wide exclusion finds the workspaces to ask again, each under its own lock")
+    @Query("""
+            SELECT DISTINCT c.workspaceId FROM ConnectedProject c
+            WHERE c.providerId = :providerId AND c.nativeId = :nativeId ORDER BY c.workspaceId
+            """)
+    List<Long> findWorkspaceIds(@Param("providerId") long providerId, @Param("nativeId") long nativeId);
+
+    @WorkspaceAgnostic("The receiver fans out a verified event to each workspace that connects its project")
+    @NativeQuery("""
+            SELECT DISTINCT m.workspace_id FROM gitlab.connected_project m
+            JOIN public.workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+            WHERE m.path_with_namespace = :path ORDER BY m.workspace_id
+            """)
+    List<Long> findActiveWorkspaceIdsAt(@Param("path") String path);
+
+    /** The path does not count: a project can move before its row records the move. */
+    @WorkspaceAgnostic("A stored project is deleted only when no workspace connects it, so the deletion counts all")
+    @Query("""
+            SELECT count(c) FROM ConnectedProject c JOIN Project p
+                ON p.providerId = c.providerId AND p.nativeId = c.nativeId
+            WHERE p.id = :projectId
+            """)
+    long countForProject(@Param("projectId") long projectId);
+
+    @WorkspaceAgnostic("Keyed by a connected project that the caller already holds from its own workspace")
+    @NativeQuery("""
+            SELECT p.id FROM gitlab.connected_project m
+            JOIN public.workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+            JOIN gitlab.project p ON p.provider_id = m.provider_id AND p.native_id = m.native_id
+                AND p.path_with_namespace = m.path_with_namespace
+            WHERE m.id = :id
+            """)
+    Optional<Long> findCoveredProjectId(@Param("id") long id);
+
+    /** As {@link #findCoveredProjectId}, also at another path and after the connection ended. */
+    @WorkspaceAgnostic("Keyed by the connected project that is being removed")
+    @Query("""
+            SELECT p.id FROM ConnectedProject c JOIN Project p
+                ON p.providerId = c.providerId AND p.nativeId = c.nativeId
+            WHERE c.id = :id
+            """)
+    Optional<Long> findProjectId(@Param("id") long id);
+
+    @Query("""
+            SELECT DISTINCT p.id FROM ConnectedProject c JOIN Project p
+                ON p.providerId = c.providerId AND p.nativeId = c.nativeId
+            WHERE c.workspaceId = :workspaceId AND (:connectionId IS NULL OR c.connectionId = :connectionId)
+            """)
+    List<Long> findProjectIds(
+            @Param("workspaceId") long workspaceId, @Param("connectionId") @Nullable Long connectionId);
+
+    interface ReachRow {
+        long getProjectId();
+
+        String getPath();
+
+        long getConnectionId();
+
+        boolean getChosen();
+    }
+
+    /** The first row of each project is the connection that reviews and writes there. */
+    @NativeQuery("""
+            SELECT * FROM (
+                SELECT p.id AS "projectId", p.path_with_namespace AS "path", m.connection_id AS "connectionId",
+                    m.chosen_to_act AS "chosen", count(*) OVER (PARTITION BY p.id) AS connections
+                FROM gitlab.connected_project m
+                JOIN public.workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+                JOIN gitlab.project p ON p.provider_id = m.provider_id AND p.native_id = m.native_id
+                WHERE m.workspace_id = :workspaceId
+            ) reached WHERE connections > 1
+            ORDER BY "path", "projectId", "chosen" DESC, "connectionId"
+            """)
+    List<ReachRow> findReachedBySeveral(@Param("workspaceId") long workspaceId);
+
+    /** Also clears the choice of a connection that ended. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @NativeQuery("""
+            UPDATE gitlab.connected_project m SET chosen_to_act = false FROM gitlab.project p
+            WHERE m.workspace_id = :workspaceId AND p.id = :projectId
+                AND m.provider_id = p.provider_id AND m.native_id = p.native_id AND m.chosen_to_act
+            """)
+    int clearChosenToAct(@Param("workspaceId") long workspaceId, @Param("projectId") long projectId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @NativeQuery("""
+            UPDATE gitlab.connected_project m SET chosen_to_act = true FROM gitlab.project p
+            WHERE m.workspace_id = :workspaceId AND m.connection_id = :connectionId AND p.id = :projectId
+                AND m.provider_id = p.provider_id AND m.native_id = p.native_id
+            """)
+    int chooseToAct(
+            @Param("workspaceId") long workspaceId,
+            @Param("projectId") long projectId,
+            @Param("connectionId") long connectionId);
+
+    // Lock before dirtying any row. Hibernate flushes in primary key order, which can oppose the native id order of
+    // connection changes and reader removal.
+    @NativeQuery("""
+            SELECT m.* FROM gitlab.connected_project m WHERE m.workspace_id = :workspaceId AND m.id IN (:ids)
+            ORDER BY m.native_id, m.id FOR NO KEY UPDATE
+            """)
+    List<ConnectedProject> lockForGeneratedPaths(@Param("workspaceId") long workspaceId, @Param("ids") Set<Long> ids);
 }
