@@ -439,16 +439,16 @@ export function DocumentRevisions({
 	if (revisions.length === 0) {
 		return null;
 	}
-	const chronology = [...revisions].sort(chronological);
+	const newestFirst = revisions.toSorted(chronological).toReversed();
 	return (
-		<Surface register="native">
+		<Surface register="native" plain>
 			<section className="grid min-w-0 gap-2">
 				<Subheading className={styles.row}>
 					<History size={16} /> Revision history
 				</Subheading>
 				<ol className="space-y-2">
-					{chronology.map(({ id, author: editor, createdAt }, index) => {
-						const previous = chronology[index - 1];
+					{newestFirst.map(({ id, author: editor, createdAt }, index) => {
+						const previous = newestFirst[index + 1];
 						const open = selected === id;
 						return (
 							<li key={id} className="min-w-0">

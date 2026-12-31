@@ -31,7 +31,12 @@ export function ownDocument({ work, document }: OutlineDocumentPage): OwnItem {
 	);
 	return {
 		...work,
-		history: document.history,
+		// "Revision history" lists these revisions with their comparison.
+		history: document.history.filter(
+			({ kind, occurredAt }) =>
+				kind !== "REVISED" ||
+				!revisions.some(({ createdAt }) => createdAt.getTime() === occurredAt.getTime()),
+		),
 		partLabel: (anchor) =>
 			contents(text).find(({ words }) => anchor === `passage:${words}`)?.words ?? null,
 		detail: (level) => ({
