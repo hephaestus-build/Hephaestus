@@ -1971,8 +1971,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         private OpenWorkDTO adasOpenWork() {
             long source = WorkspaceTestFixtures.sourceId(workspace.getId());
             var repositories = monitoredScope().repositoryIds();
+            long account = accountId(ada);
             return Objects.requireNonNull(transactions.execute(ignored -> openWorkService.read(
                     workspace.getId(),
+                    account,
                     source,
                     repositories,
                     repositories,
