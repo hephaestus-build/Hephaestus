@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -107,7 +108,7 @@ public class GitHubPeopleController {
 
     @GetMapping("/repositories/{id}/access")
     @Operation(operationId = "listGitHubRepositoryAccess", summary = "List the known readers of a repository")
-    @Parameter(name = "q", in = ParameterIn.QUERY, description = "Search by name")
+    @Parameter(name = "q", in = ParameterIn.QUERY, description = "Search by name", schema = @Schema(type = "string"))
     public CursorPageDTO<GitHubAccessDTO> listGitHubRepositoryAccess(
             WorkspaceContext workspace,
             @PathVariable String id,

@@ -15,7 +15,7 @@ Do not keep a server of the previous release running after the migration. It rea
 Tell the admins of a workspace that used a practice repository:
 
 - A later change in the repository changes no practice. Edit the practices in **Practice setup**, or use an [MCP client](https://docs.hephaestus.build/admin/mcp-clients) to change many at once.
-- If a token-managed workspace monitors the repository only for its practices, [stop monitoring it](https://docs.hephaestus.build/user/workspace#stop-monitoring-a-repository).
+- If a token-managed workspace monitors the repository only for its practices, [stop monitoring it](https://docs.hephaestus.build/user/workspace#stop-reading-a-repository-or-project).
 - If a GitHub App workspace monitors the repository only for its practices, remove the repository from the [app installation on GitHub](https://docs.hephaestus.build/user/workspace#repositories).
 
 Remove these calls from scripts and MCP clients. The routes answer 404, and the tools are unknown:

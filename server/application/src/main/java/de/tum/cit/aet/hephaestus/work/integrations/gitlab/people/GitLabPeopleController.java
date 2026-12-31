@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -84,7 +85,7 @@ public class GitLabPeopleController {
 
     @GetMapping("/projects/{id}/members")
     @Operation(operationId = "listGitLabProjectMembers", summary = "List the members of a project")
-    @Parameter(name = "q", in = ParameterIn.QUERY, description = "Search by name")
+    @Parameter(name = "q", in = ParameterIn.QUERY, description = "Search by name", schema = @Schema(type = "string"))
     public CursorPageDTO<GitLabMemberDTO> listGitLabProjectMembers(
             WorkspaceContext workspace,
             @PathVariable String id,

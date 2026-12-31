@@ -35908,7 +35908,7 @@ export type ListGitHubRepositoryAccessData = {
 		/**
 		 * Search by name
 		 */
-		q?: unknown;
+		q?: string;
 	};
 	url: "/workspaces/{workspaceSlug}/work/github/repositories/{id}/access";
 };
@@ -36594,7 +36594,7 @@ export type ListGitLabProjectMembersData = {
 		/**
 		 * Search by name
 		 */
-		q?: unknown;
+		q?: string;
 	};
 	url: "/workspaces/{workspaceSlug}/work/gitlab/projects/{id}/members";
 };

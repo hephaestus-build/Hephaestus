@@ -26081,6 +26081,8 @@ paths:
       - description: Search by name
         in: query
         name: q
+        schema:
+          type: string
       responses:
         "200":
           content:
@@ -27136,6 +27138,8 @@ paths:
       - description: Search by name
         in: query
         name: q
+        schema:
+          type: string
       responses:
         "200":
           content:
