@@ -468,7 +468,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest i
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(connection);
         jdbc.update(
-                "INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
+                "INSERT INTO slack.channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
                         + " VALUES (?, 'C-ERASED', ?, now())",
                 workspace.getId(),
                 state);

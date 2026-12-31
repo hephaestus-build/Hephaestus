@@ -30,7 +30,8 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Immutable
 @Table(
-        name = "slack_channel_consent_event",
+        name = "channel_consent_event",
+        schema = "slack",
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_slack_channel_consent_event_tenant",

@@ -22,7 +22,7 @@ public class OutlineDocumentImportsAdapter implements SourceItems.DocumentImport
         // Another document adapter can use the same local numbers. A closed connection still owns its imports.
         return jdbc.query(
                 """
-                SELECT i.id FROM outline_document d JOIN item i
+                SELECT i.id FROM outline.document d JOIN item i
                   ON i.workspace_id=d.workspace_id AND i.source_id=d.id
                 WHERE i.source_tool='OUTLINE' AND i.kind='docs.document' AND d.id=ANY(:ids)
                 """, Map.of("ids", new SqlArrayValue("bigint", documentIds.toArray())), (row, index) -> row.getLong(1));

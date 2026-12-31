@@ -20,7 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores("slack_channel_member")
-@ErasesColumns("slack_channel_member.slack_user_id")
+@ErasesColumns("slack.channel_member.slack_user_id")
 public class SlackChannelMemberPersonDataCatalog implements PersonDataCatalog.MentorStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -39,7 +39,7 @@ public class SlackChannelMemberPersonDataCatalog implements PersonDataCatalog.Me
                         jdbc,
                         mapper,
                         "slack_channel_member",
-                        "slack_channel_member",
+                        "slack.channel_member",
                         SlackTeamUsers.ROW,
                         key,
                         key,

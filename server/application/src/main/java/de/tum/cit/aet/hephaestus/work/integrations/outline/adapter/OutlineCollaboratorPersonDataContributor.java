@@ -35,7 +35,7 @@ final class OutlineCollaboratorPersonDataContributor implements PersonDataCatalo
         return new PersonDataSelection(jdbc.query(
                 """
                 SELECT t.id, jsonb_agg(DISTINCT i.subject ORDER BY i.subject)::text
-                FROM outline_document t JOIN\s""" + OutlinePersonSubjects.ROWS + """
+                FROM outline.document t JOIN\s""" + OutlinePersonSubjects.ROWS + """
                   ON t.workspace_id=i."workspaceId" AND t.connection_id=i."connectionId"
                     AND jsonb_exists(t.collaborator_subjects,i.subject)
                 GROUP BY t.id ORDER BY t.id
@@ -66,7 +66,7 @@ final class OutlineCollaboratorPersonDataContributor implements PersonDataCatalo
                     """
                     SELECT jsonb_build_object('id',id,'workspaceId',workspace_id,'connectionId',connection_id,
                       'documentId',document_id,'collaboratorSubjects',CAST(:subjects AS jsonb))::text
-                    FROM outline_document WHERE id=:id
+                    FROM outline.document WHERE id=:id
                     """, parameters(key), (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1)))));
         return List.copyOf(rows);
     }
@@ -75,7 +75,7 @@ final class OutlineCollaboratorPersonDataContributor implements PersonDataCatalo
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         long rows = 0;
         for (var key : selection.rows()) rows += jdbc.update("""
-            UPDATE outline_document SET collaborator_subjects=(
+            UPDATE outline.document SET collaborator_subjects=(
               SELECT jsonb_agg(value) FROM jsonb_array_elements(collaborator_subjects)
               WHERE value NOT IN (SELECT value FROM jsonb_array_elements(CAST(:subjects AS jsonb)))),
               version=version+1

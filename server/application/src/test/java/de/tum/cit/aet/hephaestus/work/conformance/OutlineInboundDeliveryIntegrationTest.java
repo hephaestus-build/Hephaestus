@@ -152,7 +152,7 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
             @Override
             public void undo() {
                 jdbc.update(
-                        "UPDATE outline_document SET archived_at = NULL, outline_updated_at = NULL WHERE id = ?", row);
+                        "UPDATE outline.document SET archived_at = NULL, outline_updated_at = NULL WHERE id = ?", row);
             }
         };
     }

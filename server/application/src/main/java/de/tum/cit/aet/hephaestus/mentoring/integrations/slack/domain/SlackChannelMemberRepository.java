@@ -15,7 +15,7 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
         """;
 
     @NativeQuery("""
-        SELECT slack_user_id FROM slack_channel_member
+        SELECT slack_user_id FROM slack.channel_member
         WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND slack_team_id=:teamId
           AND slack_channel_id=:channelId
         ORDER BY slack_user_id
@@ -24,7 +24,7 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
 
     @Modifying
     @NativeQuery("""
-        INSERT INTO slack_channel_member (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_user_id)
+        INSERT INTO slack.channel_member (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_user_id)
         SELECT :workspaceId, :connectionId, :teamId, :channelId, u FROM unnest(CAST(:users AS text[])) u
         ON CONFLICT DO NOTHING
         """)
@@ -32,7 +32,7 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
 
     @Modifying
     @NativeQuery("""
-        DELETE FROM slack_channel_member
+        DELETE FROM slack.channel_member
         WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND slack_team_id=:teamId
           AND slack_channel_id=:channelId AND NOT slack_user_id = ANY(CAST(:users AS text[]))
         """)
@@ -40,22 +40,22 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
 
     @Modifying
     @NativeQuery("""
-        DELETE FROM slack_channel_member
+        DELETE FROM slack.channel_member
         WHERE workspace_id=:workspaceId AND slack_team_id=:teamId AND slack_channel_id=:channelId
           AND slack_user_id=:user
         """)
     void delete(long workspaceId, String teamId, String channelId, String user);
 
     @Modifying
-    @NativeQuery("DELETE FROM slack_channel_member WHERE workspace_id=:workspaceId AND slack_channel_id=:channelId")
+    @NativeQuery("DELETE FROM slack.channel_member WHERE workspace_id=:workspaceId AND slack_channel_id=:channelId")
     void deleteChannel(long workspaceId, String channelId);
 
     @Modifying
-    @NativeQuery("DELETE FROM slack_channel_member WHERE workspace_id=:workspaceId AND" + BOUND_PEOPLE)
+    @NativeQuery("DELETE FROM slack.channel_member WHERE workspace_id=:workspaceId AND" + BOUND_PEOPLE)
     void deleteBoundPeople(long workspaceId);
 
     @WorkspaceAgnostic("A person who unlinks Slack leaves the lists of every workspace")
     @Modifying
-    @NativeQuery("DELETE FROM slack_channel_member WHERE" + BOUND_PEOPLE)
+    @NativeQuery("DELETE FROM slack.channel_member WHERE" + BOUND_PEOPLE)
     void deleteBoundPeopleEverywhere();
 }

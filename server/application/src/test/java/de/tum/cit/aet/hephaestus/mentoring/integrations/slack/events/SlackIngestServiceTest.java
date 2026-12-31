@@ -410,7 +410,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
     @Test
     void eraseChannel_revokesConsentErasesDerivedFeedbackAndDeletesStoredContentPromptly() {
-        // The channel's thread ids are collected first (the derived practice rows are keyed by slack_thread.id).
+        // The channel's thread ids are collected first (the derived practice rows are keyed by slack.thread.id).
         when(threadRepository.findIdsByWorkspaceIdAndSlackChannelId(7L, "C1")).thenReturn(List.of(11L, 22L));
 
         var appender = new ListAppender<ILoggingEvent>();

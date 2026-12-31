@@ -34,7 +34,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Entity
 @Table(
-        name = "slack_participant_consent",
+        name = "participant_consent",
+        schema = "slack",
         check = @CheckConstraint(name = "ck_slack_consent_team", constraint = "btrim(slack_team_id)<>''"))
 @IdClass(SlackParticipantConsent.Id.class)
 @Getter

@@ -158,7 +158,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(connection);
         jdbc.update(
-                "INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
+                "INSERT INTO slack.channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
                         + " VALUES (?, ?, 'ACTIVE', now())",
                 workspaceId,
                 CHANNEL);
@@ -275,7 +275,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
     private void thread(SchemaRowSeeder rows, long id, String author, int everStored) {
         String ts = id + ".000001";
         rows.insert(
-                "slack_thread",
+                "slack.thread",
                 Map.of(
                         "id",
                         id,
@@ -288,7 +288,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                         "message_count",
                         everStored));
         rows.insert(
-                "slack_message",
+                "slack.message",
                 Map.of(
                         "id",
                         id,

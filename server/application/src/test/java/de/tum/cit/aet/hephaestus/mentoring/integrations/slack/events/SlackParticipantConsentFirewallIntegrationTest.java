@@ -242,7 +242,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
             messageRepository.insertIfAbsent(workspaceId, TEAM, CHANNEL, ts, null, ALLOWED_USER, null, "Stored");
         jdbcTemplate.update(
                 """
-            INSERT INTO slack_participant_consent (workspace_id,slack_team_id,slack_user_id,ingestion_opted_out,decided_at)
+            INSERT INTO slack.participant_consent (workspace_id,slack_team_id,slack_user_id,ingestion_opted_out,decided_at)
             VALUES (?,?,?,true,?), (?,'TOTHER',?,true,?)
             """,
                 workspaceId,
@@ -312,7 +312,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 () -> tx.executeWithoutResult(status -> {
                     // The eraser waits for the event without already holding the rows the handler can still write.
                     assertThat(jdbcTemplate.queryForList(
-                                    "SELECT id FROM slack_message WHERE workspace_id=? AND slack_channel_id=? AND"
+                                    "SELECT id FROM slack.message WHERE workspace_id=? AND slack_channel_id=? AND"
                                             + " slack_ts=? FOR UPDATE NOWAIT",
                                     Long.class,
                                     workspaceId,
@@ -324,7 +324,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM provider_event WHERE id=?", Long.class, event))
                 .isZero();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM slack_message WHERE workspace_id=? AND slack_channel_id=? AND slack_ts=?",
+                        "SELECT count(*) FROM slack.message WHERE workspace_id=? AND slack_channel_id=? AND slack_ts=?",
                         Long.class,
                         workspaceId,
                         CHANNEL,
@@ -538,7 +538,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "200.1"))
                 .isTrue();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT edited_at FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ? AND"
+                        "SELECT edited_at FROM slack.message WHERE workspace_id = ? AND slack_channel_id = ? AND"
                                 + " slack_ts = ?",
                         Timestamp.class,
                         workspaceId,
@@ -549,7 +549,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         StoredEventHandling.dispatch(
                 inbox, delivery, 1, Instant.now(), attempt -> ingestService.editMessage(TEAM, CHANNEL, edit, attempt));
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT edited_at FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ? AND"
+                        "SELECT edited_at FROM slack.message WHERE workspace_id = ? AND slack_channel_id = ? AND"
                                 + " slack_ts = ?",
                         Timestamp.class,
                         workspaceId,
@@ -633,7 +633,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         assertThat(consentGate().ingestionAllowed(workspaceId, TEAM, OPTED_OUT_USER))
                 .isFalse();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM slack_participant_consent WHERE workspace_id=? AND slack_user_id=?",
+                        "SELECT count(*) FROM slack.participant_consent WHERE workspace_id=? AND slack_user_id=?",
                         Long.class,
                         workspaceId,
                         ALLOWED_USER))

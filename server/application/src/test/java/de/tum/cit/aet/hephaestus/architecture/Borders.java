@@ -20,7 +20,8 @@ import java.util.stream.Collectors;
 
 /**
  * The uses across the borders of {@link TargetModules} that must go, one file for each module below
- * {@code architecture/borders}. A line names the other module and a class or a table. A table also has a kind of use.
+ * {@code architecture/borders}. A line names the other module and a class or a table. A table also has a kind of use,
+ * and the table of a tool has its schema, as {@code slack.message}.
  * A test compares only the lines of its kinds. {@code scripts/check-module-borders.ts} compares the files
  * with the base of a pull request.
  */
@@ -29,7 +30,7 @@ final class Borders {
     private static final Path FOUND = Path.of("build/architecture/borders");
     private static final String MARKER = "# debt: shrink-only";
     private static final Pattern LINE =
-            Pattern.compile("\\w+ \\w+(?: (?:reads|writes|database-reads|database-writes|key))?");
+            Pattern.compile("\\w+ (?:\\w+\\.)?\\w+(?: (?:reads|writes|database-reads|database-writes|key))?");
 
     private Borders() {}
 

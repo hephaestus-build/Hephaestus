@@ -17,7 +17,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores("slack_personal_context_grant")
-@ErasesColumns("slack_personal_context_grant.slack_user_id")
+@ErasesColumns("slack.personal_context_grant.slack_user_id")
 public class SlackPersonalContextPersonDataCatalog implements PersonDataCatalog.MentorStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -28,7 +28,7 @@ public class SlackPersonalContextPersonDataCatalog implements PersonDataCatalog.
                 jdbc,
                 mapper,
                 "slack_personal_context_grant",
-                "slack_personal_context_grant",
+                "slack.personal_context_grant",
                 "t.account_id = :account",
                 "id,workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at,revoked_at",
                 "id",

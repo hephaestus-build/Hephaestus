@@ -12,7 +12,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface OutlineWorkRepository extends Repository<OutlineDocument, Long> {
     String IMPORTED = """
-        FROM outline_document d JOIN item i ON i.workspace_id=d.workspace_id
+        FROM outline.document d JOIN item i ON i.workspace_id=d.workspace_id
           AND i.source_id=d.id AND i.source_tool='OUTLINE' AND i.kind='docs.document'
           AND i.parent_id IS NULL AND i.removed_at IS NULL
         """;
@@ -171,7 +171,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
     @NativeQuery(
             "SELECT d.id,CASE WHEN d.content_hash IS NOT NULL THEN d.body_markdown END, place.icon, place.color, d.document_id, place.reader_subject "
                     + IMPORTED + """
- JOIN outline_collection place ON place.workspace_id=d.workspace_id AND place.id=d.reader_registration
+ JOIN outline.collection place ON place.workspace_id=d.workspace_id AND place.id=d.reader_registration
  """ + SELECTED
                     + " AND d.id=:#{#snapshot.documentId()} AND d.version=:#{#snapshot.version()}"
                     + " AND d.outline_revision=:#{#snapshot.revision()}")
@@ -228,7 +228,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
     @NativeQuery("""
         SELECT root.id AS root_item,r.id AS root_doc,r.connection_id,r.version AS root_version,r.outline_revision,
                link.item_id,link.document_id,link.version,link.parent
-        FROM item root JOIN outline_document r ON r.workspace_id=root.workspace_id
+        FROM item root JOIN outline.document r ON r.workspace_id=root.workspace_id
           AND r.id=root.source_id
         CROSS JOIN LATERAL (
           SELECT i.id AS item_id,d.id AS document_id,d.version,
