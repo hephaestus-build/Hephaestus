@@ -562,18 +562,33 @@ with_tunnel app_sql -c 'SHOW default_transaction_read_only' \
     printf 'Erasure requests that are not finished: %s\n' "$open_erasures" >&2
     exit 1
   fi
+  waiting_events=$(with_tunnel app_sql -At -c "SELECT count(*) FROM event_publication
+    WHERE completion_date IS NULL AND listener_id IN (
+      'de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion.billTakenBack(de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents\$AttemptTakenBack)',
+      'de.tum.cit.aet.hephaestus.conversation.ConversationSlackReplies.changed(de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents\$EntryChanged)');")
+  if [[ "$waiting_events" != 0 ]]; then
+    printf 'Conversation events that are not finished: %s\n' "$waiting_events" >&2
+    exit 1
+  fi
 )
 ```
 
 Require `on` from `SHOW`.
 Require zero rows from the query.
-The last part of the block fails and prints the number of open requests if there is one.
+The last part of the block fails and prints the number of open requests, or of waiting conversation events.
 If a check fails, stop before the dump or migration.
 
 For [external PostgreSQL](./external-database#connect-the-release), connect `psql` directly to the configured database as the app role.
 Set `PGOPTIONS='-c default_transaction_read_only=on'` for that session.
 Run the same `SHOW` and `SELECT` statements with `-v ON_ERROR_STOP=1`.
-Require a count of zero.
+Run the two `count(*)` statements of the block too, and require zero from each.
+
+Only the previous release can remove the Slack action keys after a redaction, and record the cost of a withdrawn attempt.
+If conversation events wait, let the previous release finish them.
+If its servers have stopped, start them again with user access closed.
+If an event fails again, correct the cause or ask the maintainers for help.
+Do not delete the event or mark it complete.
+Then stop the writers and repeat the checks.
 
 #### Verify that all writers have stopped
 

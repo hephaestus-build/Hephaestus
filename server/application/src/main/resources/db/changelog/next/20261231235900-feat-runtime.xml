@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798604671463-0" author="hephaestus">
-        <comment>Before the first change, stop if a Slack reply has not ended, if an unfinished erasure withholds a result only through a job that goes, if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
+        <comment>Before the first change, stop if a conversation event needs the previous release, if a Slack reply has not ended, if an unfinished erasure withholds a result only through a job that goes, if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL row_security = off;
 DO $$
@@ -10,7 +10,16 @@ DECLARE
     too_large bigint;
     largest integer;
     replies bigint;
+    events bigint;
 BEGIN
+    -- Only the previous release can remove the Slack action keys after a redaction and settle a withdrawn attempt.
+    SELECT count(*) INTO events FROM public.event_publication WHERE completion_date IS NULL AND listener_id IN (
+        'de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies.changed(de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents$EntryChanged)',
+        'de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion.billTakenBack(de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents$AttemptTakenBack)');
+    IF events > 0 THEN
+        RAISE EXCEPTION 'Some conversation events still wait for the previous release (%). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and let the events end.', events;
+    END IF;
+
     -- A later step keeps the place of each Slack reply. It cannot know the receipt of a reply that has not ended.
     SELECT count(*) INTO replies FROM public.agent_action
     WHERE kind = 'SLACK_POST' AND starts_with(idempotency_key, 'slack_reply:')
