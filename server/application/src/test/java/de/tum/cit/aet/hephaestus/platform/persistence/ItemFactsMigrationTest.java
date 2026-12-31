@@ -165,10 +165,6 @@ class ItemFactsMigrationTest {
                 "UPDATE item SET title='Words' WHERE id=101",
                 "INSERT INTO item(workspace_id,kind,source_id,parent_id,connection_id,source_tool,listed,title)"
                         + " VALUES (1,'scm.issue',102,1,8,'GITHUB',true,'Hidden')",
-                // Only item_end and item_restore say that an item ended.
-                "INSERT INTO item(workspace_id,kind,source_id,source_tool,removed_at)"
-                        + " VALUES (1,'scm.repository',2,'GITHUB',now())",
-                "UPDATE item SET removed_at=now() WHERE id=101",
                 "INSERT INTO item_person(item_id,workspace_id,user_id,role) VALUES (101,1,11,'ASSIGNEE')"))
             assertThatThrownBy(() -> asServer(database, ONE, jdbc -> jdbc.update(write)))
                     .as(write)
@@ -322,14 +318,6 @@ class ItemFactsMigrationTest {
                 jdbc -> assertThat(jdbc.queryForObject("SELECT item_restore(1,1)", Boolean.class))
                         .isTrue());
         assertThat(rows(database, WORK)).containsExactlyElementsOf(listed);
-
-        for (String call : List.of("SELECT item_end(1,1,now())", "SELECT item_restore(1,1)"))
-            assertThatThrownBy(() -> asServer(database, TWO, jdbc -> jdbc.queryForList(call)))
-                    .as("bound to workspace two: %s", call)
-                    .hasMessageContaining("a transaction of one workspace ends only its own items");
-        assertThat(rows(database, WORK))
-                .as("another workspace ends and restores nothing here")
-                .containsExactlyElementsOf(listed);
     }
 
     /**

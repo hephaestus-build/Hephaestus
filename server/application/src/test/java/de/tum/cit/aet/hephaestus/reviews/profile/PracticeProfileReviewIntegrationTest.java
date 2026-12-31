@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.profile;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
@@ -50,6 +51,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -89,6 +91,12 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    OwnerScope owners;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     Scenario scenario;
 
@@ -416,16 +424,19 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         UUID review = result.getReviewId();
         UUID run = UUID.randomUUID();
         UUID target = UUID.randomUUID();
-        jdbc.update("""
-            INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,queued_at,last_position)
-            VALUES (?,?,?,'{}','[]',now(),0)
-            """, workspace, review, run);
-        jdbc.update("""
-            INSERT INTO review_target(id,workspace_id,review_id,run_id,practice_version_id,practice_id,item_id,
-                person_account_id,role,closed_at,result_id)
-            SELECT ?,workspace_id,review_id,?,practice_version_id,practice_id,item_id,?,'AUTHOR',now(),id
-            FROM result WHERE workspace_id=? AND id=?
-            """, target, run, author.getId(), workspace, result.getId());
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspace);
+            jdbc.update("""
+                INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,queued_at,last_position)
+                VALUES (?,?,?,'{}','[]',now(),0)
+                """, workspace, review, run);
+            jdbc.update("""
+                INSERT INTO review_target(id,workspace_id,review_id,run_id,practice_version_id,practice_id,item_id,
+                    person_account_id,role,closed_at,result_id)
+                SELECT ?,workspace_id,review_id,?,practice_version_id,practice_id,item_id,?,'AUTHOR',now(),id
+                FROM result WHERE workspace_id=? AND id=?
+                """, target, run, author.getId(), workspace, result.getId());
+        });
         String stop = "/my-reviews/" + review + "/runs/" + run + "/stop";
         String again = "/my-reviews/" + review + "/runs/" + run + "/targets/" + target + "/again";
         String unknown = "/my-reviews/" + UUID.randomUUID() + "/runs/" + UUID.randomUUID();
