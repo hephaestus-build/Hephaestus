@@ -172,10 +172,10 @@ class StoredRefusalDatabaseTest {
             new Refusal(
                     "a channel with a collection's team access proof",
                     """
-                    INSERT INTO slack_monitored_channel(id,workspace_id,slack_team_id,slack_channel_id)
+                    INSERT INTO slack.channel(id,workspace_id,slack_team_id,slack_channel_id)
                     VALUES(978120,978001,'T978001','C978120')""",
                     """
-                    UPDATE slack_monitored_channel
+                    UPDATE slack.channel
                     SET visibility_class='PROVIDER_TEAM',proof_state='PROVEN',proof_reason='OPEN_TO_TEAM',
                         readers_synced_at=now()
                     WHERE id=978120""",

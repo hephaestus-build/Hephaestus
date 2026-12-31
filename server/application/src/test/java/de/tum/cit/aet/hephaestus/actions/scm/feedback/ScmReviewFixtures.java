@@ -90,9 +90,13 @@ public final class ScmReviewFixtures {
                     developer,
                     Timestamp.from(at));
             var root = new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, issue.repositoryId(), null);
-            var repository = connectionId == null ? items.upsert(root) : items.importRoot(root, connectionId);
-            var item = items.upsert(
-                    new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.id(), repository.itemId()));
+            long repositoryId = connectionId == null
+                    ? retired(root, at)
+                    : items.importRoot(root, connectionId).itemId();
+            var child = new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.id(), repositoryId);
+            long itemId = connectionId == null
+                    ? retired(child, at)
+                    : items.upsert(child).itemId();
             long practiceId = sequence("practice");
             long versionId = sequence("practice_version");
             String slug = "fixture-" + UUID.randomUUID();
@@ -144,8 +148,8 @@ public final class ScmReviewFixtures {
                             + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM',?,'REQUEST',?,'COMPLETE',0,?,?,?,?, '{}'::jsonb,'ITEM_REVISION','PERSONAL')",
                     review,
                     workspaceId,
-                    item.itemId(),
-                    item.itemId(),
+                    itemId,
+                    itemId,
                     workspaceId,
                     version,
                     developer,
@@ -167,8 +171,8 @@ public final class ScmReviewFixtures {
                     workspaceId,
                     review,
                     practiceId,
-                    item.itemId(),
-                    item.itemId(),
+                    itemId,
+                    itemId,
                     workspaceId,
                     version);
             String quote = issue.body() == null || issue.body().isBlank() ? issue.title() : issue.body();
@@ -182,8 +186,8 @@ public final class ScmReviewFixtures {
                     review,
                     practiceId,
                     versionId,
-                    item.itemId(),
-                    item.itemId(),
+                    itemId,
+                    itemId,
                     workspaceId,
                     version,
                     developer,
@@ -193,7 +197,7 @@ public final class ScmReviewFixtures {
                             + " VALUES (?,?,?,?,?,'AUTHOR','trackable-steps')",
                     problem,
                     workspaceId,
-                    item.itemId(),
+                    itemId,
                     practiceId,
                     developer);
             jdbc.update(
@@ -213,7 +217,7 @@ public final class ScmReviewFixtures {
                     workspaceId,
                     result,
                     problem,
-                    item.itemId(),
+                    itemId,
                     version,
                     "inputs/context/description.md",
                     "inputs/context/description.md",
@@ -227,9 +231,25 @@ public final class ScmReviewFixtures {
                     workspaceId,
                     review,
                     practiceId,
-                    item.itemId());
-            return new Recorded(review, result, problem, item.itemId(), developer);
+                    itemId);
+            return new Recorded(review, result, problem, itemId, developer);
         }));
+    }
+
+    /** A receipt can outlive the import. The upgrade retired both the unbound repository and its issues. */
+    private long retired(ItemRegistration item, Instant at) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO item(workspace_id, kind, source_id, parent_id, created_at, removed_at)
+                VALUES (?, ?, ?, ?, ?, ?) RETURNING id
+                """,
+                Long.class,
+                item.workspaceId(),
+                item.kind().value(),
+                item.sourceId(),
+                item.parentId(),
+                Timestamp.from(at),
+                Timestamp.from(at)));
     }
 
     private void delivered(

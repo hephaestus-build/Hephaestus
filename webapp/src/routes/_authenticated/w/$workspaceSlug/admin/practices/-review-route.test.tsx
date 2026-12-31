@@ -1286,3 +1286,197 @@ it("starts with fresh choices when switching between cached workspaces", async (
 	await change("other");
 	expect(screen.queryByText("1 practice selected")).toBeNull();
 });
+
+const selectHygiene = async () => {
+	await userEvent.click(
+		await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT),
+	);
+	await userEvent.click(screen.getByRole("button", { name: "Select all 2 practices in Hygiene" }));
+};
+
+const change = async (item: string) => {
+	await userEvent.click(screen.getByRole("button", { name: "Change selected practices" }));
+	await userEvent.click(await screen.findByRole("menuitem", { name: item }));
+	return screen.findByRole("alertdialog");
+};
+
+const openPastWork = () => renderRouteAt("/w/acme/admin/practices/review?section=past-work");
+
+describe("feedback mode, changes to many at once", () => {
+	it("saves nothing when the reader cancels Automatic for the workspace or a group", async () => {
+		const writes: string[] = [];
+		stubWorkspace([
+			http.patch("*/workspaces/:workspaceSlug/*", ({ request }) => {
+				writes.push(request.url);
+				return HttpResponse.json({ status: 503 }, { status: 503 });
+			}),
+			http.get("*/workspaces/:workspaceSlug/practice-settings", () =>
+				HttpResponse.json({ ...fixture.practiceSettings, defaultFeedbackMode: "OFF" }),
+			),
+		]);
+		renderRouteAt("/w/acme/admin/practices/review");
+		const ladder = await screen.findByRole(
+			"radiogroup",
+			{ name: "Workspace feedback mode" },
+			ROUTE_RENDER_WAIT,
+		);
+
+		await userEvent.click(within(ladder).getByRole("radio", { name: "Automatic" }));
+		const dialog = await screen.findByRole("alertdialog");
+		await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		expect(writes).toStrictEqual([]);
+	});
+
+	it("keeps sending feedback usable when the practices cannot be read", async () => {
+		const sending = stubSending(feedbackSettings());
+		stubWorkspace([
+			...sending.handlers,
+			http.get("*/workspaces/:workspaceSlug/practices", () =>
+				HttpResponse.json({ status: 500 }, { status: 500 }),
+			),
+		]);
+		renderRouteAt("/w/acme/admin/practices/review");
+
+		await screen.findByText("We could not load the practices", {}, ROUTE_RENDER_WAIT);
+		await userEvent.click(screen.getByRole("switch", { name: "Send feedback" }));
+
+		await waitFor(() => expect(sending.patches).toHaveLength(1));
+	});
+
+	it("asks once for all selected practices before they send by themselves", async () => {
+		const writes: unknown[] = [];
+		stubWorkspace([
+			http.patch(
+				"*/workspaces/:workspaceSlug/practices/:practiceSlug/feedback-mode",
+				async ({ request }) => {
+					writes.push(await request.json());
+					return HttpResponse.json(fixture.practices[0]);
+				},
+			),
+		]);
+		renderRouteAt("/w/acme/admin/practices/review");
+		await selectHygiene();
+
+		const dialog = await change("Automatic");
+		expect(writes).toStrictEqual([]);
+		await userEvent.click(within(dialog).getByRole("button", { name: "Send automatically" }));
+
+		await waitFor(() => expect(writes).toHaveLength(2), ROUTE_RENDER_WAIT);
+	});
+
+	it("needs a reason before it leaves practices to people", async () => {
+		stubWorkspace([]);
+		renderRouteAt("/w/acme/admin/practices/review");
+		await selectHygiene();
+
+		const dialog = await change("People");
+		const confirm = within(dialog).getByRole("button", { name: "Let people review them" });
+		expect(confirm.hasAttribute("disabled")).toBe(true);
+		await userEvent.type(within(dialog).getByRole("textbox"), "Taught in class.");
+
+		expect(confirm.hasAttribute("disabled")).toBe(false);
+	});
+});
+
+describe("reviews of past work", () => {
+	const batches = "*/workspaces/:workspaceSlug/practices/review-batches";
+	const listing = (...content: ReturnType<typeof reviewBatch>[]) =>
+		http.get(batches, ({ request }) =>
+			HttpResponse.json(
+				new URL(request.url).searchParams.get("origin") === "BACKFILL"
+					? { content, totalElements: content.length + 1 }
+					: { content: [] },
+			),
+		);
+
+	it("claims no history and starts nothing while the first read fails", async () => {
+		stubWorkspace([http.get(batches, () => HttpResponse.json({ status: 500 }, { status: 500 }))]);
+		openPastWork();
+
+		await screen.findByText("We could not load reviews of past work", {}, ROUTE_RENDER_WAIT);
+
+		const estimate = screen.getByRole("button", { name: "Estimate this review" });
+		expect(estimate.hasAttribute("disabled")).toBe(true);
+		expect(screen.queryByText("No past work reviewed yet")).toBeNull();
+	});
+
+	it("lets an estimate that matched no work only be discarded", async () => {
+		const batch = reviewBatch({ estimatedItems: 0, estimatedCostUsd: null });
+		const writes: unknown[] = [];
+		stubWorkspace([
+			listing(batch),
+			http.all(`${batches}/:batchId/*`, async ({ request }) => {
+				writes.push([await request.json(), request.headers.get("If-Match")]);
+				return HttpResponse.json({ ...batch, status: "CANCELLED" });
+			}),
+		]);
+		openPastWork();
+
+		const discard = await screen.findByRole(
+			"button",
+			{ name: "Discard estimate" },
+			ROUTE_RENDER_WAIT,
+		);
+		screen.getByText("Unknown");
+		expect(screen.getByRole("button", { name: "Nothing to review" }).hasAttribute("disabled")).toBe(
+			true,
+		);
+		await userEvent.click(discard);
+
+		await screen.findByText("Review of past work stopped", {}, ROUTE_RENDER_WAIT);
+		expect(writes).toStrictEqual([[{ status: "CANCELLED" }, batch.etag]]);
+	});
+
+	it.each([
+		["PAUSED_BY_ADMIN", /A workspace admin paused this review/u],
+		["BUDGET_EXHAUSTED", /monthly AI budget/u],
+		["REVIEW_MODEL_UNBOUND", /no review model that can run/u],
+		["WORKSPACE_UNAVAILABLE", /Practice reviews are off/u],
+	] as const)("says why a review paused for %s waits", async (pauseReason, why) => {
+		stubWorkspace([listing(reviewBatch({ status: "PAUSED", pauseReason }))]);
+		openPastWork();
+
+		await screen.findByText(why, {}, ROUTE_RENDER_WAIT);
+		screen.getByRole("button", { name: "Resume" });
+	});
+
+	it("counts what a running review could not read, and says when a pause was refused", async () => {
+		const batch = reviewBatch({
+			status: "RUNNING",
+			submittedCount: 40,
+			failedCount: 2,
+			skippedCount: 3,
+		});
+		stubWorkspace([
+			listing(batch),
+			http.all(`${batches}/:batchId/*`, () => HttpResponse.json({ status: 412 }, { status: 412 })),
+		]);
+		openPastWork();
+
+		await userEvent.click(await screen.findByRole("button", { name: "Pause" }, ROUTE_RENDER_WAIT));
+
+		screen.getByText(/2 could not be read, so were not reviewed/u);
+		screen.getByText("3 skipped. 3 with no recorded reason.");
+		await screen.findByText("We could not update this review of past work");
+	});
+
+	it("separates a stopped review from a finished one and names what it leaves out", async () => {
+		stubWorkspace([
+			listing(
+				reviewBatch({ status: "COMPLETED", submittedCount: 5, failedCount: 1 }),
+				reviewBatch({ id: "b", status: "CANCELLED", submittedCount: 1 }),
+			),
+		]);
+		openPastWork();
+
+		await screen.findByText(
+			/^Reviewed 5 code changes\. 1 could not be read/u,
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		screen.getByText("Stopped after reviewing 1 code change.");
+		screen.getByText(/1 older review is not listed/u);
+	});
+});

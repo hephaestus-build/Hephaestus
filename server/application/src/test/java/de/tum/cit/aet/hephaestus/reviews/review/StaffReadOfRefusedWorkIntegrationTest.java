@@ -182,7 +182,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
     @CsvSource({"CLOUD", "NO_AI"})
     void shouldFindNoFactsOfAThreadThatIsGoneOrNoLongerConnected(Given choice) {
         var removed = thread(choice, true);
-        jdbc.update("UPDATE slack_message SET deleted_at=now() WHERE workspace_id=?", workspace(removed));
+        jdbc.update("UPDATE slack.message SET deleted_at=now() WHERE workspace_id=?", workspace(removed));
         assertThat(facts(removed)).as("removed").startsWith("404");
 
         var disconnected = thread(choice, true);
@@ -190,8 +190,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         assertThat(facts(disconnected)).as("disconnected").startsWith("404");
 
         var paused = thread(choice, true);
-        jdbc.update(
-                "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=?", workspace(paused));
+        jdbc.update("UPDATE slack.channel SET consent_state='PAUSED' WHERE workspace_id=?", workspace(paused));
         assertThat(facts(paused)).as("a paused channel").startsWith("404");
     }
 

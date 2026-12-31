@@ -58,6 +58,7 @@ export function WorkPersonFilter({
 			search={{
 				query,
 				onQueryChange: setQuery,
+				found: found.map(({ value }) => value),
 				onLoadMore: people.hasNextPage
 					? () => {
 							void people.fetchNextPage();

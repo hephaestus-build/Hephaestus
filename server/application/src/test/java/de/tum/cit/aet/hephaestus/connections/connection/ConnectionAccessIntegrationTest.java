@@ -179,7 +179,17 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(WORKSPACE + "/work/gitlab/groups"),
             read(WORKSPACE + "/work/gitlab/groups/{id}/members"),
             read(WORKSPACE + "/work/gitlab/projects"),
-            new Operation(HttpMethod.GET, WORKSPACE + "/work/gitlab/memberships", "?person=member.1", null));
+            new Operation(HttpMethod.GET, WORKSPACE + "/work/gitlab/memberships", "?person=member.1", null),
+            read(WORKSPACE + "/work/slack/channels"),
+            read(WORKSPACE + "/work/slack/channels/{channelId}/members"),
+            new Operation(HttpMethod.GET, WORKSPACE + "/work/slack/memberships", "?person=member.1", null),
+            read(WORKSPACE + "/work/slack/threads"),
+            read(WORKSPACE + "/work/slack/threads/{itemId}"),
+            read(WORKSPACE + "/work/slack/threads/{itemId}/messages"),
+            read(WORKSPACE + "/work/slack/insights"),
+            read(WORKSPACE + "/work/figma/boards"),
+            read(WORKSPACE + "/work/figma/boards/{itemId}"),
+            read(WORKSPACE + "/work/figma/insights"));
 
     /** What the page for a new workspace shows before a person signs in. */
     private static final List<Operation> ANYONE = List.of(read("/tools"));

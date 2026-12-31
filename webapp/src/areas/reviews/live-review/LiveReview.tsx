@@ -13,10 +13,8 @@ import {
 	type Selection,
 	type WorkflowRun,
 } from "./live-review";
-import { PostedQuestion, type SettleAction } from "./PostedQuestion";
 import { ReviewControls, type RepeatAction, type ReviewAction } from "./ReviewControls";
 import { ReviewDetail } from "./ReviewDetail";
-import { ReviewedParts } from "./ReviewedParts";
 import { ReviewGlance } from "./ReviewGlance";
 import { ReviewResults } from "./ReviewResults";
 import { WorkflowRuns } from "./WorkflowRuns";
@@ -48,8 +46,6 @@ export interface LiveReviewProps {
 	reconnecting?: boolean;
 	cancel?: ReviewAction;
 	repeat?: RepeatAction;
-	/** Present for a reader who may say whether an unconfirmed comment is on the work. */
-	settle?: SettleAction;
 	checkActions?: (check: Check) => ReactNode;
 	workflowLink?: (run: WorkflowRun, name: ReactNode) => ReactNode;
 }
@@ -67,7 +63,6 @@ export function LiveReview({
 	reconnecting = false,
 	cancel,
 	repeat,
-	settle,
 	checkActions,
 	workflowLink,
 }: LiveReviewProps) {
@@ -108,9 +103,6 @@ export function LiveReview({
 					)
 				}
 			/>
-			{review.unconfirmed?.map((comment) => (
-				<PostedQuestion key={comment.id} work={review.work} comment={comment} settle={settle} />
-			))}
 			{reconnecting && (
 				<p role="status" className="text-sm text-muted-foreground">
 					Reconnecting…
@@ -171,15 +163,6 @@ export function LiveReview({
 								checkActions={checkActions}
 							/>
 						</section>
-					)}
-					{review.parts.length > 0 && (
-						<Section
-							title={review.partsLabel}
-							level={2}
-							className={cn(open && "@max-5xl/review:hidden")}
-						>
-							<ReviewedParts review={review} selected={selected} onSelect={onSelect} />
-						</Section>
 					)}
 				</div>
 			</div>

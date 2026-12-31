@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Outline — the server host. Its webhook subscription is a row ({@code ConnectionWebhooks}). Which
  * collections are mirrored is NOT config: the
- * {@code outline_collection} registry is the single source of truth, populated post-connect
+ * {@code outline.collection} registry is the single source of truth, populated post-connect
  * through the admin surface.
  *
  * <p>{@code serverUrl} is validated against the SSRF guard before any request is made.

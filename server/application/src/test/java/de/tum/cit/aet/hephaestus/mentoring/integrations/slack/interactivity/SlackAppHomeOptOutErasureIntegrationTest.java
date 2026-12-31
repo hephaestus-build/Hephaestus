@@ -38,19 +38,18 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackEventFixture;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackConversationService;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackLooks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.onboarding.SlackAppHomeService;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -267,8 +266,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                                 contextFence,
                                 events,
                                 resolver,
-                                mock(SlackChannelConsentEventRepository.class),
-                                mock(ToolDisconnects.class)),
+                                mock(SlackLooks.class)),
                         removals,
                         resolver,
                         mock(SlackChannelMembers.class)),
@@ -496,8 +494,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 contextFence,
                 events,
                 racing,
-                mock(SlackChannelConsentEventRepository.class),
-                mock(ToolDisconnects.class));
+                mock(SlackLooks.class));
 
         try {
             transactions.executeWithoutResult(status -> erasure.onOptOutResultErasure(
@@ -725,7 +722,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
     private void insertMessage(String slackTs, long authorAccountId, String authorSlackUserId) {
         jdbcTemplate.update(
-                "INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts,"
+                "INSERT INTO slack.message (workspace_id, slack_team_id, slack_channel_id, slack_ts,"
                         + " author_slack_user_id, author_account_id, ingested_at) VALUES (?, ?, ?, ?, ?, ?, now())",
                 workspaceId,
                 TEAM,
@@ -737,7 +734,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
     private void insertUnlinkedMessage(String slackTs, String authorSlackUserId) {
         jdbcTemplate.update(
-                "INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts,"
+                "INSERT INTO slack.message (workspace_id, slack_team_id, slack_channel_id, slack_ts,"
                         + " author_slack_user_id, author_account_id, ingested_at) VALUES (?, ?, ?, ?, ?, NULL, now())",
                 workspaceId,
                 TEAM,
@@ -756,7 +753,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         }
         arr.append('}');
         jdbcTemplate.update(
-                "INSERT INTO slack_thread (workspace_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts,"
+                "INSERT INTO slack.thread (workspace_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts,"
                         + " last_ts, message_count, participant_account_ids, created_at) VALUES (?, ?, ?, ?, ?, ?, 1,"
                         + " ?::bigint[], now())",
                 workspaceId,
@@ -767,7 +764,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 "1700000000.000000",
                 arr.toString());
         Long id = jdbcTemplate.queryForObject(
-                "SELECT id FROM slack_thread WHERE workspace_id = ? AND slack_channel_id = ? AND slack_thread_ts = ?",
+                "SELECT id FROM slack.thread WHERE workspace_id = ? AND slack_channel_id = ? AND slack_thread_ts = ?",
                 Long.class,
                 workspaceId,
                 CHANNEL,
@@ -778,7 +775,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
     private List<Long> participantIds(long threadId) {
         Long[] ids = jdbcTemplate.queryForObject(
-                "SELECT participant_account_ids FROM slack_thread WHERE id = ?",
+                "SELECT participant_account_ids FROM slack.thread WHERE id = ?",
                 (rs, n) -> (Long[]) rs.getArray(1).getArray(),
                 threadId);
         return List.of(ids);
@@ -804,7 +801,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 reviews,
                 assignments,
                 reviewItems,
-                items,
+                jdbcTemplate,
                 practiceResultRepository,
                 workspaceId,
                 practice,

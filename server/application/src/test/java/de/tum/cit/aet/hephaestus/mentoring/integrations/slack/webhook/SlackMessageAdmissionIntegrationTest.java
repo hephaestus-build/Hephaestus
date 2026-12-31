@@ -363,7 +363,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         accept(channelDelivery("EvUnlisted", "CUNLISTED", message(SlackTs.ofInstant(Instant.now()))));
         assertThat(deliveries("EvUnlisted")).isZero();
         // The channel can have consent in another Slack team only.
-        jdbc.update("UPDATE slack_monitored_channel SET slack_team_id = 'TOTHER' WHERE slack_channel_id = 'CACTIVE'");
+        jdbc.update("UPDATE slack.channel SET slack_team_id = 'TOTHER' WHERE slack_channel_id = 'CACTIVE'");
         accept(channelDelivery("EvOtherTeam", "CACTIVE", message(SlackTs.ofInstant(Instant.now()))));
         assertThat(deliveries("EvOtherTeam")).isZero();
     }
@@ -371,8 +371,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     @Test
     void shouldStoreNoChannelMessageAndNoEditWhenItsAuthorOptedOut() throws Exception {
         seedChannel("CSHARED", ConsentState.ACTIVE);
-        jdbc.update(
-                "UPDATE slack_monitored_channel SET consent_announced_at = now() WHERE slack_channel_id = 'CSHARED'");
+        jdbc.update("UPDATE slack.channel SET consent_announced_at = now() WHERE slack_channel_id = 'CSHARED'");
         String before = SlackTs.ofInstant(Instant.now().minusSeconds(60));
         decisions.decide(workspaceId, TEAM, ACTOR, true, Instant.now().minusSeconds(30));
         String after = SlackTs.ofInstant(Instant.now());
@@ -546,8 +545,8 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         var pausing = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.update("UPDATE slack_monitored_channel SET consent_state = 'PAUSED'"
-                        + " WHERE slack_channel_id = 'CPAUSING'"));
+                () -> jdbc.update(
+                        "UPDATE slack.channel SET consent_state = 'PAUSED'" + " WHERE slack_channel_id = 'CPAUSING'"));
 
         // The webhook answers 503 for a database failure, and Slack sends the delivery again.
         var refused = CompletableFuture.runAsync(() -> accept(event));
@@ -578,7 +577,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldKeepOnlyWhichMessageWasDeletedInAChannelThatOnceHadConsent() throws Exception {
         String ts = SlackTs.ofInstant(Instant.now());
         seedChannel("CONCE", ConsentState.PAUSED);
-        jdbc.update("UPDATE slack_monitored_channel SET consent_announced_at = now() WHERE slack_channel_id = 'CONCE'");
+        jdbc.update("UPDATE slack.channel SET consent_announced_at = now() WHERE slack_channel_id = 'CONCE'");
         seedChannel("CNEVER", ConsentState.PENDING);
 
         accept(channelDelivery("EvOnceDelete", "CONCE", deletion(ts)));
@@ -608,8 +607,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
             seedChannel(channelId, ConsentState.ACTIVE);
             new SlackThreadTestSupport(jdbc).seedMessage(workspaceId, TEAM, channelId, ts, null, "private words");
         }
-        jdbc.update(
-                "UPDATE slack_monitored_channel SET consent_announced_at = now() WHERE workspace_id = ?", workspaceId);
+        jdbc.update("UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ?", workspaceId);
         accept(channelDelivery("EvWaitsForTheResume", "CGONE", message(SlackTs.ofInstant(Instant.now()))));
         assertThat(state("EvWaitsForTheResume")).isEqualTo("QUEUED");
         problems.report(connectionId, workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, false);
@@ -629,13 +627,12 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(state("EvMessageDeleted")).isEqualTo("DONE");
         assertThat(deliveries("EvWaitsForTheResume")).isZero();
         assertThat(jdbc.queryForList(
-                        "SELECT text FROM slack_message WHERE workspace_id = ? AND text IS NOT NULL",
+                        "SELECT text FROM slack.message WHERE workspace_id = ? AND text IS NOT NULL",
                         String.class,
                         workspaceId))
                 .isEmpty();
         assertThat(jdbc.queryForObject(
-                        "SELECT consent_state FROM slack_monitored_channel WHERE slack_channel_id = 'CGONE'",
-                        String.class))
+                        "SELECT consent_state FROM slack.channel WHERE slack_channel_id = 'CGONE'", String.class))
                 .isEqualTo("REVOKED");
     }
 
@@ -658,7 +655,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(deliveries("EvJoinedCNEVERLISTED")).isZero();
         assertThat(deliveries("EvJoinedCREVOKED")).isZero();
         assertThat(jdbc.queryForList(
-                        "SELECT slack_channel_id || ' ' || consent_state FROM slack_monitored_channel"
+                        "SELECT slack_channel_id || ' ' || consent_state FROM slack.channel"
                                 + " WHERE workspace_id = ?",
                         String.class,
                         workspaceId))
@@ -684,8 +681,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
 
         assertThat(deliveries("EvJoined")).isZero();
         assertThat(jdbc.queryForObject(
-                        "SELECT consent_state FROM slack_monitored_channel WHERE slack_channel_id = 'CJOINING'",
-                        String.class))
+                        "SELECT consent_state FROM slack.channel WHERE slack_channel_id = 'CJOINING'", String.class))
                 .isEqualTo("REVOKED");
     }
 

@@ -197,8 +197,6 @@ it("gives a check its outcome, and its problems with their place", () => {
 		},
 		{ id: "run/other", practice: "2", state: "running", problems: [] },
 	]);
-	// The page has no list of parts yet, so a problem opens none.
-	expect(checks[0]?.problems[0]?.part).toBeUndefined();
 	expect(checks[1]?.outcome).toBeUndefined();
 });
 
@@ -281,7 +279,6 @@ it("keeps the open check, step or run in the address", () => {
 		expect(selectionAt(data, selectionAddress(selected))).toStrictEqual(selected);
 	}
 	expect(selectionAt(data, { step: "gone/1" })).toBeUndefined();
-	expect(selectionAt(data, { part: "src/overnight.ts" })).toBeUndefined();
 	expect(selectionAddress(undefined)).toStrictEqual({});
 
 	expect(recordsOf(built, { kind: "check", id: "run/mine" })).toStrictEqual(["answer"]);

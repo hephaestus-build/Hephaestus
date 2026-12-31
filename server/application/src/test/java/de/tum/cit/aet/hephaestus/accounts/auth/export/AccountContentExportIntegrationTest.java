@@ -100,7 +100,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 VALUES (?,?,'Write tests first',1,?,1)
                 """, account, UUID.randomUUID(), workspace);
         owner.update("""
-                INSERT INTO slack_personal_context_grant
+                INSERT INTO slack.personal_context_grant
                     (workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at)
                 VALUES (?,?,?,'TGRANT','UUNLINKED',1,1,now())
                 """, workspace, account, connection.getId());

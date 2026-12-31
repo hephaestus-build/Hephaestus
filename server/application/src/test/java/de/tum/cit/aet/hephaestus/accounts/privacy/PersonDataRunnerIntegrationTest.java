@@ -174,7 +174,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("look-" + UUID.randomUUID()))
                 .getId());
         jdbc.update(
-                "INSERT INTO slack_thread (workspace_id, slack_channel_id, slack_thread_ts, first_ts, last_ts,"
+                "INSERT INTO slack.thread (workspace_id, slack_channel_id, slack_thread_ts, first_ts, last_ts,"
                         + " message_count, participant_account_ids) VALUES (?, 'C1', '1.0', '1.0', '1.0', 0,"
                         + " ARRAY[?]::bigint[])",
                 workspaceId,
@@ -418,14 +418,14 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("thread-" + UUID.randomUUID()))
                 .getId());
         jdbc.update(
-                "INSERT INTO slack_thread(workspace_id,slack_team_id,slack_channel_id,slack_thread_ts,first_ts,last_ts,message_count,participant_account_ids) VALUES (?, 'T1','C1','1.0','1.0','1.0',1,'{}')",
+                "INSERT INTO slack.thread(workspace_id,slack_team_id,slack_channel_id,slack_thread_ts,first_ts,last_ts,message_count,participant_account_ids) VALUES (?, 'T1','C1','1.0','1.0','1.0',1,'{}')",
                 workspaceId);
         insertMessage(subject, "1.0");
         var late = new Step("late");
         late.afterFirstErase = () -> {
             insertMessage(subject, "2.0");
             jdbc.update(
-                    "UPDATE slack_thread SET message_count=1,first_ts='2.0',last_ts='2.0' WHERE workspace_id=? AND slack_team_id='T1' AND slack_channel_id='C1'",
+                    "UPDATE slack.thread SET message_count=1,first_ts='2.0',last_ts='2.0' WHERE workspace_id=? AND slack_team_id='T1' AND slack_channel_id='C1'",
                     workspaceId);
         };
         var erasure = service(
@@ -444,12 +444,12 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForObject(
-                        "SELECT message_count=0 AND first_ts IS NULL AND last_ts IS NULL FROM slack_thread WHERE workspace_id=? AND slack_team_id='T1' AND slack_channel_id='C1'",
+                        "SELECT message_count=0 AND first_ts IS NULL AND last_ts IS NULL FROM slack.thread WHERE workspace_id=? AND slack_team_id='T1' AND slack_channel_id='C1'",
                         Boolean.class,
                         workspaceId))
                 .isTrue();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM slack_message WHERE workspace_id=? AND author_slack_user_id=?",
+                        "SELECT count(*) FROM slack.message WHERE workspace_id=? AND author_slack_user_id=?",
                         Long.class,
                         workspaceId,
                         subject))
@@ -458,7 +458,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
 
     private void insertMessage(String subject, String ts) {
         jdbc.update(
-                "INSERT INTO slack_message(workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,ingested_at) VALUES (?,'T1','C1',?,'1.0',?,'text',now())",
+                "INSERT INTO slack.message(workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,ingested_at) VALUES (?,'T1','C1',?,'1.0',?,'text',now())",
                 workspaceId,
                 ts,
                 subject);
@@ -476,7 +476,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                                 personId);
                     default ->
                         jdbc.queryForObject(
-                                "SELECT ?=ANY(participant_account_ids) FROM slack_thread WHERE workspace_id=?",
+                                "SELECT ?=ANY(participant_account_ids) FROM slack.thread WHERE workspace_id=?",
                                 Boolean.class,
                                 personId,
                                 workspaceId);
@@ -506,7 +506,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 jdbc.update("UPDATE account SET time_zone='Europe/Berlin', version=version+1 WHERE id=?", personId);
             default ->
                 jdbc.update(
-                        "UPDATE slack_thread SET participant_account_ids=ARRAY[?]::bigint[] WHERE workspace_id=?",
+                        "UPDATE slack.thread SET participant_account_ids=ARRAY[?]::bigint[] WHERE workspace_id=?",
                         personId,
                         workspaceId);
         }

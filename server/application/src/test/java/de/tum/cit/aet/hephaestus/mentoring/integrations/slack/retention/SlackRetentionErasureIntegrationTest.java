@@ -133,7 +133,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     // A reply can still arrive after the unlocked check and after the workspace lock, before the channel lock.
     @ParameterizedTest
-    @ValueSource(strings = {"from slack_thread ", "ORDER BY id FOR SHARE"})
+    @ValueSource(strings = {"from slack.thread ", "ORDER BY id FOR SHARE"})
     void shouldKeepAThreadThatGetsAReplyBetweenTheTwoRetentionReads(String pauseAfter) {
         long ws = workspace.getId();
         new SlackThreadTestSupport(jdbcTemplate).seedChannel(ws, "T1", "C1", "ACTIVE");
@@ -206,10 +206,10 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(practiceResultRepository.findById(prObs)).isPresent();
 
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM slack_message WHERE slack_ts = 'agedmsg.1'", Long.class))
+                        "SELECT count(*) FROM slack.message WHERE slack_ts = 'agedmsg.1'", Long.class))
                 .isZero();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM slack_message WHERE slack_ts = 'freshmsg.1'", Long.class))
+                        "SELECT count(*) FROM slack.message WHERE slack_ts = 'freshmsg.1'", Long.class))
                 .isEqualTo(1L);
     }
 
@@ -218,7 +218,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     void shouldEraseTheAgedThreadOfAPausedChannelThatSlackDoesNotFind() {
         long ws = workspace.getId();
         new SlackThreadTestSupport(jdbcTemplate).seedChannel(ws, "T1", "C1", "PAUSED");
-        jdbcTemplate.update("UPDATE slack_monitored_channel SET pause_reason='NOT_FOUND' WHERE workspace_id=?", ws);
+        jdbcTemplate.update("UPDATE slack.channel SET pause_reason='NOT_FOUND' WHERE workspace_id=?", ws);
         Instant written = Instant.now().minus(Duration.ofDays(60));
         String root = tsOf(written);
         long thread = insertThread("C1", root, root);
@@ -228,7 +228,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(slackThreadRepository.findById(thread)).isEmpty();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM slack_message WHERE workspace_id=?", Long.class, ws))
+                        "SELECT count(*) FROM slack.message WHERE workspace_id=?", Long.class, ws))
                 .isZero();
     }
 
@@ -248,7 +248,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         slackRetentionSweeper.sweepNow();
 
         assertThat(jdbcTemplate.queryForList(
-                        "SELECT slack_ts FROM slack_message WHERE workspace_id = ?", String.class, workspace.getId()))
+                        "SELECT slack_ts FROM slack.message WHERE workspace_id = ?", String.class, workspace.getId()))
                 .containsExactly("freshmsg.1");
     }
 
@@ -307,7 +307,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         }
         arr.append('}');
         jdbcTemplate.update(
-                "INSERT INTO slack_thread (workspace_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts,"
+                "INSERT INTO slack.thread (workspace_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts,"
                         + " last_ts, message_count, participant_account_ids, created_at) VALUES (?, ?, ?, ?, ?, ?, 1,"
                         + " ?::bigint[], now())",
                 workspaceId,
@@ -318,7 +318,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
                 "1700000000.000000",
                 arr.toString());
         Long id = jdbcTemplate.queryForObject(
-                "SELECT id FROM slack_thread WHERE workspace_id = ? AND slack_channel_id = ? AND slack_thread_ts = ?",
+                "SELECT id FROM slack.thread WHERE workspace_id = ? AND slack_channel_id = ? AND slack_thread_ts = ?",
                 Long.class,
                 workspaceId,
                 channelId,
@@ -329,7 +329,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     private List<Long> participantIds(long threadId) {
         Long[] ids = jdbcTemplate.queryForObject(
-                "SELECT participant_account_ids FROM slack_thread WHERE id = ?",
+                "SELECT participant_account_ids FROM slack.thread WHERE id = ?",
                 (rs, n) -> (Long[]) rs.getArray(1).getArray(),
                 threadId);
         return List.of(ids);
@@ -337,7 +337,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     private void insertMessage(String slackTs, String slackThreadTs, Instant ingestedAt) {
         jdbcTemplate.update(
-                "INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, slack_thread_ts,"
+                "INSERT INTO slack.message (workspace_id, slack_team_id, slack_channel_id, slack_ts, slack_thread_ts,"
                         + " ingested_at) VALUES (?, ?, ?, ?, ?, ?)",
                 workspace.getId(),
                 "T1",
@@ -369,7 +369,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
                 reviews,
                 assignments,
                 reviewItems,
-                items,
+                jdbcTemplate,
                 practiceResultRepository,
                 workspace.getId(),
                 practice,

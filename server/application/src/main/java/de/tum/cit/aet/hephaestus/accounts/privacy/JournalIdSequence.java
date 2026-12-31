@@ -28,7 +28,7 @@ enum JournalIdSequence {
             "public.tool_row_id_seq",
             List.of("github.connected_repository", "gitlab.connected_project")),
     ITEM("item", "itemId"),
-    SLACK_MESSAGE("slack_message", "messageId"),
+    SLACK_MESSAGE("slack_message", "messageId", "slack.message_id_seq", List.of("slack.message")),
     CONSENT_DECISION("consent_decision", "consentId"),
     LOGIN_PROVIDER("login_provider", "loginProviderId");
 

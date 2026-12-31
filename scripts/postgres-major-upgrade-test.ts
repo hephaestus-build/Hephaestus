@@ -541,6 +541,11 @@ async function assertReleaseRuns(image: string, label: string): Promise<void> {
 			"SPRING_PROFILES_ACTIVE=e2e",
 			"--env",
 			"SPRING_LIQUIBASE_ENABLED=false",
+			// Only a release with sandboxes reads the name. It refuses to start without one, also when its agent is off.
+			"--env",
+			"AGENT_ENABLED=false",
+			"--env",
+			`HEPHAESTUS_SANDBOX_KUBERNETES_NAMESPACE=${runId}`,
 			...databaseEnvironment("app"),
 			image,
 		);

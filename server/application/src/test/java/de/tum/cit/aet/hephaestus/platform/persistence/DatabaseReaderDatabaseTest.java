@@ -156,6 +156,9 @@ class DatabaseReaderDatabaseTest {
             var asReader = jdbc(connection);
             assertThat(asReader.queryForObject("SELECT kind FROM public.item WHERE id = ?", String.class, ITEM_ID))
                     .isEqualTo("github.issue");
+            assertThat(asReader.queryForList("SELECT id, state, merged_at FROM github.pull_request UNION ALL"
+                            + " SELECT id, state, merged_at FROM gitlab.merge_request"))
+                    .isNotNull();
             assertThat(asReader.queryForObject(
                             "SELECT count(*) FROM public.agent_run WHERE state = 'QUEUED'", Long.class))
                     .isNotNull();
@@ -357,7 +360,10 @@ class DatabaseReaderDatabaseTest {
                 "SELECT detail FROM public.review_item",
                 "SELECT api_key FROM public.workspace_llm_connection",
                 "SELECT base_url FROM public.llm_connection",
-                "SELECT title FROM public.issue",
+                "SELECT title FROM github.issue",
+                "SELECT body FROM github.pull_request",
+                "SELECT description FROM gitlab.merge_request",
+                "SELECT count(*) FROM gitlab.note",
                 "SELECT summary FROM public.result",
                 "SELECT warrants FROM public.result",
                 "SELECT about_account_id FROM public.result",
@@ -438,6 +444,10 @@ class DatabaseReaderDatabaseTest {
         String previous = password;
         String next = "reader-" + UUID.randomUUID();
         int nextDays = daysOfAccess + 1;
+        // A grant of an earlier release that moved with its table: the next setup takes it back.
+        try (Connection connection = connect(INSTALLED)) {
+            jdbc(connection).execute("GRANT SELECT (title) ON github.issue TO hephaestus_reader");
+        }
         ExecResult again = runReader(lastDay(nextDays), next);
         assertThat(again.getExitCode()).as(again.getStderr()).isZero();
         password = next;

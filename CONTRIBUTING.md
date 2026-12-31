@@ -181,7 +181,7 @@ Leave the scope out if none fits.
 **Valid pull request titles:**
 
 - `fix(connections): a workspace holds one Outline connection`
-- `feat(mentor): each answer says what Hephaestus used`
+- `feat(mentoring): each answer says what Hephaestus used`
 - `fix(webapp): feedback list no longer jumps while it loads`
 - `refactor(server): reviews read practices through a published query`
 - `fix(deploy): the PostgreSQL upgrade reserves disk space for each database`

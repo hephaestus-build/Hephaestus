@@ -72,6 +72,14 @@ class JournalIdSequenceTest {
         assertThat(named(Map.of("itemId", UUID.randomUUID()))).isEmpty();
     }
 
+    /** A stored fact names the sequence of the Slack messages by the name that their table had. */
+    @Test
+    void shouldKeepTheStoredNameOfASequenceWhenItsTableMovedToTheSchemaOfItsTool() {
+        assertThat(JournalIdSequence.SLACK_MESSAGE.table()).isEqualTo("slack_message");
+        assertThat(JournalIdSequence.SLACK_MESSAGE.sequence()).isEqualTo("slack.message_id_seq");
+        assertThat(JournalIdSequence.ACCOUNT.sequence()).isEqualTo("public.account_id_seq");
+    }
+
     @Test
     void shouldKeepTheHighestMarkOfEachSequence() {
         Map<JournalIdSequence, Long> highest = new EnumMap<>(JournalIdSequence.class);

@@ -95,6 +95,141 @@ it("keeps the way back from a later page that is empty", async () => {
 	await screen.findByText("No runs on this page.");
 	expect(screen.getByRole("button", { name: "Previous" })).toHaveProperty("disabled", false);
 });
+/** Opens a run at its one closed step and shows `value` as the detail that the step kept. */
+async function openKeptDetail(value: string) {
+	const step = {
+		position: 1,
+		kind: "progress",
+		operation: "read",
+		node: "source",
+		path: ["source", "0"],
+		at: end,
+		state: "finished",
+		attempts: [],
+		ids: [],
+		sourcePath: [],
+		detailId: "read-one",
+		attempt: 1,
+	};
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/:id", () =>
+			HttpResponse.json({ ...review, runs: [summary], outcomes: [] }),
+		),
+		http.post("*/workspaces/acme/calibration/workflow", () =>
+			HttpResponse.json({ ...view, graph, version: "420" }),
+		),
+		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [step] })),
+		http.get("*/workspaces/acme/runs/:run/steps/read-one", () =>
+			HttpResponse.json({ state: "available", value }),
+		),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(route);
+	await userEvent.click(
+		await screen.findByRole("rowheader", { name: /Check practices/u }, ROUTE_RENDER_WAIT),
+	);
+	await userEvent.click(await screen.findByRole("button", { name: "Read sources" }));
+}
+const readRecord = (query: object, receipt: object, pages?: object[]) =>
+	JSON.stringify({
+		kind: "read",
+		input: query,
+		output: { receipt: { query, status: "complete", ...receipt }, pages },
+	});
+it.each([
+	[
+		"a record it cannot read",
+		JSON.stringify({ kind: "other" }),
+		["These details are unavailable."],
+	],
+	["plain text", "No changed files.", ["No changed files."]],
+	[
+		"a read that got only a part",
+		readRecord(
+			{ op: "source", scope: "change" },
+			{ status: "unavailable", scanned: 1, omitted: [{ source: "diff", reason: "UNKNOWN" }] },
+		),
+		[
+			"Changed files",
+			"1 file",
+			"Read status · unavailable",
+			"diff · The reason is unavailable.",
+			"The text of this read was not kept.",
+		],
+	],
+	[
+		"a read with no passage",
+		readRecord({ op: "history", path: "a.ts" }, { status: "partial" }, []),
+		["Read the history of a.ts", "Read status · partial", "No passages recorded."],
+	],
+	[
+		"a search",
+		readRecord(
+			{ op: "search", pattern: "Retry", scope: "tests", glob: "*.ts" },
+			{ matches: 0 },
+			[],
+		),
+		["Search for “Retry” in *.ts", "No matches."],
+	],
+	["a list", readRecord({ op: "list", root: "src" }, {}, []), ["List files in src"]],
+	["references", readRecord({ op: "references", symbol: "retry" }, {}, []), ["Find uses of retry"]],
+	[
+		"an answer without a judgment",
+		JSON.stringify({
+			kind: "agent",
+			output: "Plain answer",
+			rejections: [{ attempt: 1, reason: "The quote is not in the file.", field: "evidence.0" }],
+		}),
+		[
+			"The full record of this answer was not kept.",
+			"Plain answer",
+			"Rejected answers",
+			"evidence.0",
+		],
+	],
+	[
+		"the turns of an answer",
+		JSON.stringify({
+			kind: "agent",
+			turns: [
+				{ instructions: "Check.", rejected: { reason: "No severity.", field: "severity" } },
+				{ instructions: "Read.", read: { op: "list", root: "src" } },
+				{ instructions: "Judge.", answer: "Met." },
+				{ instructions: "Judge again." },
+			],
+		}),
+		[
+			"Turn 1 · Answer refused",
+			"Turn 2 · List files in src",
+			"Turn 3 · Answer",
+			"Turn 4 · No usable reply",
+		],
+	],
+	[
+		"a quoted line from no kept passage",
+		JSON.stringify({
+			kind: "agent",
+			prompt: "Check.",
+			input: { evidence: [] },
+			output: {
+				kind: "result",
+				judgment: {
+					summary: "The retry has no limit.",
+					outcome: "COULD_NOT_DETERMINE",
+					problems: [
+						{ quotes: [{ source: "x", revision: "r", from: 1, to: 2, quote: "while (true)" }] },
+					],
+				},
+			},
+		}),
+		["The retry has no limit.", "while (true)", "Instructions"],
+	],
+])("shows the kept detail of a step for %s", async (_name, value, shown) => {
+	await openKeptDetail(value);
+	for (const text of shown) {
+		await screen.findByText(text, { exact: false }, ROUTE_RENDER_WAIT);
+	}
+});
 it("loads every page of steps and opens the stored detail from the recorded version", async () => {
 	const step = {
 		position: 1,
@@ -483,12 +618,18 @@ it("keeps Guidance in the same session through a stop and resume", async () => {
 	expect(commands).toMatchObject([{ sessionId, text }, { sessionId }, { sessionId }]);
 });
 
+const refused = () => HttpResponse.json({ status: 500 }, { status: 500 });
+
 it("reads personal steps from the member route without an admin request", async () => {
 	const memberRun = `/w/acme/my-reviews/${review.id}/runs/${run}`;
-	const trace = {
+	/** Whether each read of the run offered to stop it. */
+	const offers: boolean[] = [];
+	let progress = { status: "RUNNING", stopping: false };
+	let stopped = false;
+	const trace = () => ({
 		review,
 		item: review.item,
-		live: { ...review.live, status: "RUNNING" },
+		live: { ...review.live, ...progress },
 		events: [],
 		results: [],
 		runs: [summary],
@@ -503,32 +644,36 @@ it("reads personal steps from the member route without an admin request", async 
 				reason: "INVALID_ANSWER",
 			},
 		],
-	};
+	});
 	const endpoint = `*/workspaces/acme/my-reviews/${review.id}/runs/${run}`;
 	const cursors: (string | null)[] = [];
 	const repeated = "b9de9d01-715d-4c5a-acdd-6cffb15268f0";
-	let stopped = false;
 	server.use(
+		// The first cancel and the first repeat are refused, and the reader presses again.
+		http.post(`${endpoint}/stop`, refused, { once: true }),
+		http.post(`${endpoint}/targets/mine/again`, refused, { once: true }),
 		http.post(`${endpoint}/stop`, () => {
 			stopped = true;
+			progress = { status: "RUNNING", stopping: true };
 			return new HttpResponse(null, { status: 204 });
 		}),
 		http.post(`${endpoint}/targets/mine/again`, () => HttpResponse.json({ reviewId: repeated })),
-		http.get(`${endpoint}/page`, () =>
-			HttpResponse.json({
+		http.get(`${endpoint}/page`, () => {
+			offers.push(!stopped);
+			return HttpResponse.json({
 				canStop: !stopped,
 				availability: "available",
 				graph: {
 					name: "Test workflow",
 					sequence: [{ id: "change", label: "Read changes", kind: "read", body: [] }],
 				},
-			}),
-		),
+			});
+		}),
 
 		...personalHandlers(),
-		http.get(`*/workspaces/acme/my-reviews/${review.id}`, () => HttpResponse.json(trace)),
+		http.get(`*/workspaces/acme/my-reviews/${review.id}`, () => HttpResponse.json(trace())),
 		http.get("*/workspaces/acme/my-reviews", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/acme/practices/items/:item/own-trace", () => HttpResponse.json(trace)),
+		http.get("*/workspaces/acme/practices/items/:item/own-trace", () => HttpResponse.json(trace())),
 		http.get("*/workspaces/acme/my-reviews/:review/calls", () =>
 			HttpResponse.json({ reviewId: review.id, calls: [], workflows: [], contentState: "SHOWN" }),
 		),
@@ -607,14 +752,34 @@ it("reads personal steps from the member route without an admin request", async 
 	await waitFor(() => expect(cursors).toStrictEqual([null, "1", "2", "4"]));
 	await userEvent.click(screen.getByRole("button", { name: "Close details" }));
 	expect(screen.queryByText("Read the personal record.")).toBeNull();
+	await userEvent.click(check);
+	await userEvent.click(await screen.findByRole("button", { name: "Run again" }));
+	await screen.findByText("Couldn’t start this check.");
+	await userEvent.click(screen.getByRole("button", { name: "Run again" }));
+	const next = await screen.findByRole("link", { name: "Open new review" });
+	expect(next.getAttribute("href")).toBe(`/w/acme/reviews/${repeated}`);
 	await userEvent.click(screen.getByRole("button", { name: "Cancel review" }));
 	const confirm = within(await screen.findByRole("alertdialog", { name: "Cancel review?" }));
 	await userEvent.click(confirm.getByRole("button", { name: "Cancel review" }));
+	await screen.findByText("Couldn’t cancel the review.");
+	await userEvent.click(screen.getByRole("button", { name: "Cancel review" }));
+	await userEvent.click(
+		within(await screen.findByRole("alertdialog", { name: "Cancel review?" })).getByRole("button", {
+			name: "Cancel review",
+		}),
+	);
 	await waitFor(() => expect(stopped).toBe(true));
-	await userEvent.click(check);
-	await userEvent.click(await screen.findByRole("button", { name: "Run again" }));
-	const next = await screen.findByRole("link", { name: "Open new review" });
-	expect(next.getAttribute("href")).toBe(`/w/acme/reviews/${repeated}`);
+	// The button keeps the focus after the run no longer offers to stop, and Run again takes it at the end.
+	live?.emit("changed", "refresh");
+	await waitFor(() => expect(offers).toContain(false));
+	await waitFor(() =>
+		expect(document.activeElement).toBe(screen.getByRole("button", { name: "Canceling…" })),
+	);
+	progress = { status: "CANCELED", stopping: false };
+	live?.emit("changed", "refresh");
+	await waitFor(() =>
+		expect(document.activeElement).toBe(screen.getByRole("button", { name: "Run again" })),
+	);
 });
 
 it("turns automatic adoption off and offers no conditions to choose", async () => {

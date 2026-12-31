@@ -349,7 +349,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         var document = document(connect(FORMER, TEAM));
         var elsewhere = document(connect(PRESENT, TEAM));
         for (String other : List.of("created_by_subject", "updated_by_subject", "collaborator_subjects")) {
-            if (!other.equals(named)) jdbc.update("UPDATE outline_document SET " + other + " = NULL");
+            if (!other.equals(named)) jdbc.update("UPDATE outline.document SET " + other + " = NULL");
         }
         long person = signedIn("Person", former, "");
         assertThat(projected(document, withoutTeam(document))).as("no answer").isTrue();

@@ -158,7 +158,7 @@ BEGIN
     PERFORM pg_advisory_xact_lock(hashtextextended('github.number:' || NEW.repository_id || ':' || NEW.number, 0));
     IF TG_TABLE_NAME = 'issue' THEN SELECT EXISTS (SELECT FROM github.pull_request w WHERE w.repository_id = NEW.repository_id AND w.number = NEW.number) INTO taken;
     ELSE SELECT EXISTS (SELECT FROM github.issue w WHERE w.repository_id = NEW.repository_id AND w.number = NEW.number) INTO taken; END IF;
-    IF taken THEN RAISE unique_violation USING MESSAGE = 'The other table of issues and pull requests already has this number', CONSTRAINT = 'number_names_one_thing'; END IF;
+    IF taken THEN RAISE EXCEPTION 'The other table of issues and pull requests already has this number' USING ERRCODE = 'unique_violation', CONSTRAINT = 'number_names_one_thing'; END IF;
     RETURN NEW;
 END $$;
 CREATE TRIGGER trg_issue_number_names_one_thing BEFORE INSERT OR UPDATE OF repository_id, number ON issue FOR EACH ROW EXECUTE FUNCTION github.number_names_one_thing();
@@ -854,9 +854,23 @@ DO $$ DECLARE k record; BEGIN
     LOOP RAISE EXCEPTION '%: % rows to move, % moved. Restore the backup first, and report this.', k.name, k.before, k.after; END LOOP; END $$;
 DROP TABLE github.moved_count, github.leaving, github.twice;
 
--- 7 Rights of what is new. What moved keeps its own.
+-- 7 An erasure that is open at the upgrade may name the stores that went, and a server refuses a store that it does not know. The stores of the new tables
+-- have no receipt yet, so the next pass of the request selects and erases their rows.
+ALTER TABLE public.person_data_request DISABLE TRIGGER trg_person_data_request_reselected_exports;
+DO $$ DECLARE went text[] := ARRAY['activity_event', 'issue', 'issue_assignee', 'issue_closer', 'issue_comment', 'issue_merger', 'milestone', 'organization', 'organization_membership',
+        'pull_request_requested_reviewers', 'pull_request_review', 'pull_request_review_comment', 'pull_request_review_thread', 'repository', 'repository_collaborator',
+        'requested_reviewer_requester', 'requested_team_requester', 'resource_reader', 'team', 'team_inherited_member', 'team_membership', 'team_repository_permission']; BEGIN
+    UPDATE public.person_data_request SET selections_json = (selections_json::jsonb - went)::text, counts_json = (counts_json::jsonb - went)::text,
+        completed_json = (completed_json::jsonb - went)::text
+    WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND (jsonb_exists_any(selections_json::jsonb, went) OR jsonb_exists_any(counts_json::jsonb, went) OR jsonb_exists_any(completed_json::jsonb, went));
+END $$;
+ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_reselected_exports;
+
+-- 8 Rights of what is new. What moved keeps its own.
 GRANT SELECT, INSERT, UPDATE, DELETE ON github.pull_request, github.pull_request_label, github.pull_request_assignee TO hephaestus_app;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA github FROM PUBLIC;
+-- A database that the administrator migrates gives no default rights, so each function names the application here.
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA github TO hephaestus_app;
 REVOKE EXECUTE ON FUNCTION github.item_sources(bigint[]) FROM hephaestus_app;
 DO $$ DECLARE t regclass; BEGIN
     FOR t IN SELECT c.oid FROM pg_class c WHERE c.relkind = 'r' AND c.relnamespace = 'github'::regnamespace LOOP EXECUTE format('ANALYZE %s', t); END LOOP; END $$;

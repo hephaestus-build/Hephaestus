@@ -514,7 +514,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         schemaOwner.execute("CREATE FUNCTION " + BLOCK
                 + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'erasure blocked'; END $$");
         schemaOwner.execute(
-                "CREATE TRIGGER " + BLOCK + " BEFORE DELETE ON outline_document FOR EACH ROW WHEN (OLD.workspace_id = "
+                "CREATE TRIGGER " + BLOCK + " BEFORE DELETE ON outline.document FOR EACH ROW WHEN (OLD.workspace_id = "
                         + ws + ") EXECUTE FUNCTION " + BLOCK + "()");
         try {
             assertThatThrownBy(this::disconnect).hasStackTraceContaining("erasure blocked");
@@ -641,7 +641,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     private ItemIndexService index;
 
     @Test
-    void shouldEraseTheWithdrawnToolsContributionWithoutErasingTheSameNumberOnOutline() {
+    void shouldEraseTheWithdrawnToolsContributionWithoutErasingTheNumberOfOutline() {
         var wiki = document("Plan");
         index.importRoot(new ItemRegistration(ws, DocumentEvents.DOCUMENT, wiki.getId(), null), connection.getId());
         var peer = answerReadingArchive(List.of(wiki), readCall(FILE), "Published.");
@@ -660,6 +660,8 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                 QuillroomConnection.SERVER,
                 QuillroomConnection.SERVER));
         var source = new WorkspaceConnectionRef(QuillroomConnection.KIND, ws, null, id);
+        // Within a workspace, a document number names one document of all tools.
+        long withdrawn = wiki.getId() + 1;
         long item = Objects.requireNonNull(schemaOwner.queryForObject(
                 """
                 WITH added AS (
@@ -671,7 +673,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                 Long.class,
                 ws,
                 DocumentEvents.DOCUMENT.value(),
-                wiki.getId(),
+                withdrawn,
                 source.kind().name(),
                 id));
         assertThat(schemaOwner.update("""
@@ -682,8 +684,8 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                 """, Long.toString(item), ws, mixed.turn()))
                 .isEqualTo(1);
         for (int attempt = 0; attempt < 2; attempt++)
-            transactions.executeWithoutResult(status -> modules.forEach(
-                    module -> module.eraseDocuments(source, List.of(wiki.getId()), ItemErasure.Reason.REMOVED_HERE)));
+            transactions.executeWithoutResult(status -> modules.forEach(module ->
+                    module.eraseDocuments(source, List.of(wiki.getId(), withdrawn), ItemErasure.Reason.REMOVED_HERE)));
         assertThat(redacted(peer.answer(), peer.toolResult(), mixed.answer(), mixed.toolResult()))
                 .containsExactly(false, false, true, true);
         tombstone(wiki);

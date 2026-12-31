@@ -84,7 +84,7 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         var after = reads.measure(() -> items.atUrl(target.workspaceId(), url));
         assertThat(after.value()).contains(target);
         assertThat(after.cost()).isEqualTo(before.cost());
-        assertThat(after.sql()).noneMatch(sql -> sql.contains("slack_thread") || sql.contains("outline_document"));
+        assertThat(after.sql()).noneMatch(sql -> sql.contains("slack.thread") || sql.contains("outline.document"));
         assertThat(items.atUrl(target.workspaceId(), "https://github.com/unknown/project/pull/5"))
                 .isEmpty();
         assertThat(items.atUrl(data.scenario().workspace().getId(), url)).isEmpty();

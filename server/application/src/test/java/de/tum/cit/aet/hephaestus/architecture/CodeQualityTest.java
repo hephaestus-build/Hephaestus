@@ -467,6 +467,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "MentorRuntime", // The client of the runtime exists only with its address; without it a call
                     // answers 503.
                     "MentorCallbacks", // Slack replies are optional on the server.
+                    "SlackManifest", // The discussion is server-only, and it needs the registry that includes this
+                    // manifest.
                     "SlackMessageContent", // Slack and account-link blocks are optional on the server.
                     "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
                     // send ends without its adapter, so the queue settles the open command itself

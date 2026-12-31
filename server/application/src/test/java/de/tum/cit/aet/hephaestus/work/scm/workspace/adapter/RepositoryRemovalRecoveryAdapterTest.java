@@ -91,6 +91,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         when(items.find(1L, 8L))
                 .thenReturn(Optional.of(new IndexedItem(root, false, owner)))
                 .thenReturn(Optional.of(new IndexedItem(root, true, owner)));
+        reads(owner, root);
         when(stops.stopAgain(1L, owner, 5L)).thenReturn(true);
 
         for (int attempt = 0; attempt < 2; attempt++)
@@ -100,6 +101,45 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         verify(monitors, times(2)).find(1L, owner, 5L);
         verify(events, times(2)).publishEvent(new RepositoryMonitoringChangedEvent(1L, owner, List.of(4L)));
         verifyNoMoreInteractions(stops, monitors, events);
+    }
+
+    /** The peer reads the project alone after the first replay. The second one must not stop it for the peer. */
+    @Test
+    void shouldReplayOnlyOnTheRecordedGroupWhenBothGroupsReadTheItem() {
+        sameServer();
+        var before = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 4L, null, 2L, "GITLAB");
+        var after = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 4L, null, 3L, "GITLAB");
+        when(items.find(1L, 8L))
+                .thenReturn(Optional.of(new IndexedItem(before, false, 2L)))
+                .thenReturn(Optional.of(new IndexedItem(after, false, 3L)));
+        reads(2L, before);
+        reads(3L, before);
+        when(stops.stopAgain(1L, 2L, 5L)).thenReturn(true);
+
+        for (int attempt = 0; attempt < 2; attempt++)
+            assertThat(recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, 2L)).isTrue();
+
+        verify(stops, times(2)).stopAgain(1L, 2L, 5L);
+        verify(events, times(2)).publishEvent(new RepositoryMonitoringChangedEvent(1L, 2L, List.of(4L)));
+        verifyNoMoreInteractions(stops, events);
+    }
+
+    @Test
+    void shouldBlockRecoveryWhenAnOldFactNamesNoneOfTheGroupsThatReadTheItem() {
+        sameServer();
+        var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 4L, null, 3L, "GITLAB");
+        when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false, 3L)));
+        reads(2L, root);
+        reads(3L, root);
+        stillIndexed();
+
+        assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null));
+        verifyNoInteractions(stops, events, unused);
+    }
+
+    private void reads(long connectionId, ItemRef item) {
+        when(items.findOnConnection(1L, connectionId, ScmItemEvents.REPOSITORY.value(), 4L))
+                .thenReturn(Optional.of(item));
     }
 
     @Test
@@ -123,7 +163,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     @Test
     void shouldBlockRecoveryWhenAnAmbiguousProjectStillHasWork() {
         sameServer();
-        when(items.isIndexed(1L, ScmItemEvents.REPOSITORY.value(), 4L)).thenReturn(true);
+        stillIndexed();
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null));
         verifyNoInteractions(stops, monitors, events, unused);
@@ -146,6 +186,10 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, 2L));
         verify(stops).stopAgain(1L, 2L, 5L);
         verifyNoInteractions(monitors, events, unused);
+    }
+
+    private void stillIndexed() {
+        when(items.isIndexed(1L, ScmItemEvents.REPOSITORY.value(), 4L)).thenReturn(true);
     }
 
     private void sameServer() {

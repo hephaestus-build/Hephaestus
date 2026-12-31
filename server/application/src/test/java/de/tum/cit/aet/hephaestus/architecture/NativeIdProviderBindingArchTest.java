@@ -239,7 +239,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
                 .as("the pinned Outline person guard")
                 .isTrue();
         List<Violation> violations = new ArrayList<>();
-        String query = "SELECT d.id FROM outline_document d WHERE d.workspace_id = :workspaceId "
+        String query = "SELECT d.id FROM outline.document d WHERE d.workspace_id = :workspaceId "
                 + OutlineDocumentRepository.PERSON_PROJECTION_GUARD;
         scan(Path.of("fixture"), 1, query, violations);
         assertThat(violations).isEmpty();

@@ -259,12 +259,11 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             SlackMessageService transport, OutboundEgressGuard guard, Workspaces summaries) {
         var beans = new StaticListableBeanFactory(Map.of("slack", transport));
         return new SlackMessageContent(
-                mock(AgentActions.class),
-                mock(FeedbackCopyLocations.class),
                 beans.getBeanProvider(SlackMessageService.class),
                 replies,
                 messages,
-                completion,
+                new SlackMessageEnds(
+                        mock(AgentActions.class), mock(FeedbackCopyLocations.class), messages, completion, mapper),
                 linkHosts,
                 mapper,
                 summaries,
@@ -1170,7 +1169,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var channelRows = new SlackThreadTestSupport(jdbc);
         channelRows.seedChannel(workspace.getId(), "T1", channel, "ACTIVE");
         jdbc.update(
-                "INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
+                "INSERT INTO slack.channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
                         + " VALUES (?, ?, 'ACTIVE', now())",
                 workspace.getId(),
                 channel);
@@ -1200,7 +1199,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(replies.delivery(workspace.getId(), key(delivered)))
                 .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
         assertThat(replies.delivery(workspace.getId(), key(queued))).isEqualTo(ConversationEntry.SlackDelivery.PENDING);
-        assertThat(tablesHolding(words)).contains("conversation_entry", "provider_event", "slack_message");
+        assertThat(tablesHolding(words)).contains("conversation_entry", "provider_event", "slack.message");
 
         context.getBean(SlackChannelErasure.class).erase(workspace.getId(), channel, Instant.now());
 
