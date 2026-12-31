@@ -618,6 +618,8 @@ it("keeps Guidance in the same session through a stop and resume", async () => {
 	expect(commands).toMatchObject([{ sessionId, text }, { sessionId }, { sessionId }]);
 });
 
+const refused = () => HttpResponse.json({ status: 500 }, { status: 500 });
+
 it("reads personal steps from the member route without an admin request", async () => {
 	const memberRun = `/w/acme/my-reviews/${review.id}/runs/${run}`;
 	const trace = {
@@ -644,6 +646,9 @@ it("reads personal steps from the member route without an admin request", async 
 	const repeated = "b9de9d01-715d-4c5a-acdd-6cffb15268f0";
 	let stopped = false;
 	server.use(
+		// The first cancel and the first repeat are refused, and the reader presses again.
+		http.post(`${endpoint}/stop`, refused, { once: true }),
+		http.post(`${endpoint}/targets/mine/again`, refused, { once: true }),
 		http.post(`${endpoint}/stop`, () => {
 			stopped = true;
 			return new HttpResponse(null, { status: 204 });
@@ -745,9 +750,18 @@ it("reads personal steps from the member route without an admin request", async 
 	await userEvent.click(screen.getByRole("button", { name: "Cancel review" }));
 	const confirm = within(await screen.findByRole("alertdialog", { name: "Cancel review?" }));
 	await userEvent.click(confirm.getByRole("button", { name: "Cancel review" }));
+	await screen.findByText("Couldn’t cancel the review.");
+	await userEvent.click(screen.getByRole("button", { name: "Cancel review" }));
+	await userEvent.click(
+		within(await screen.findByRole("alertdialog", { name: "Cancel review?" })).getByRole("button", {
+			name: "Cancel review",
+		}),
+	);
 	await waitFor(() => expect(stopped).toBe(true));
 	await userEvent.click(check);
 	await userEvent.click(await screen.findByRole("button", { name: "Run again" }));
+	await screen.findByText("Couldn’t start this check.");
+	await userEvent.click(screen.getByRole("button", { name: "Run again" }));
 	const next = await screen.findByRole("link", { name: "Open new review" });
 	expect(next.getAttribute("href")).toBe(`/w/acme/reviews/${repeated}`);
 });
