@@ -49,8 +49,10 @@ const queries = [
 	      ON reply.conversation_id = child.id AND reply.workspace_id = child.workspace_id
 	    WHERE child.parent_entry_id = e.id AND child.workspace_id = e.workspace_id AND reply.redacted_at IS NULL
 	) AS cleared FROM public.conversation_entry e
-	-- Two questions of one person with the same place and time: nothing says which one Slack means, so neither gets it.
-	LEFT JOIN LATERAL (SELECT p.place FROM (SELECT ${place("e")} AS place) p WHERE NOT EXISTS (
+	-- A place that the question recorded stays. A place taken from the main conversation is a guess: when another
+	-- question of the person has the same place and time, nothing says which one Slack means, so the guess gets none.
+	LEFT JOIN LATERAL (SELECT p.place FROM (SELECT ${place("e")} AS place) p
+	  WHERE (e.slack_post_team_id IS NOT NULL AND e.slack_post_channel_id IS NOT NULL) OR NOT EXISTS (
 	    SELECT 1 FROM public.conversation_entry o
 	    WHERE o.workspace_id = e.workspace_id AND o.account_id = e.account_id AND o.id <> e.id
 	      AND ${question("o")} AND o.slack_ts = e.slack_ts AND ${place("o")} = p.place)) asked ON true`,
@@ -159,6 +161,7 @@ export async function transferConversations(client: Client) {
 	if (source.rows[0].records !== String(total)) {
 		throw new Error("Conversation record count mismatch");
 	}
-	// A question from Slack without a place can be changed or deleted only in Hephaestus itself.
+	// A question from Slack without a place can be changed or deleted only in Hephaestus itself, and a disconnect of
+	// Slack does not remove it.
 	return { owners: rows.length, records: total, slackQuestionsWithoutPlace: unplaced.questions };
 }
