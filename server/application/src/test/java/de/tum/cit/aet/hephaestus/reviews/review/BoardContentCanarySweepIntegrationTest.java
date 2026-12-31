@@ -1118,7 +1118,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
         for (long reader : List.of(member, removed)) identity(reader);
         var standing = standing(course, plain, scenario);
-        answer(ws, plain, TWIN);
         memberships.leave(ws, removed);
 
         String group = "canary-group";
