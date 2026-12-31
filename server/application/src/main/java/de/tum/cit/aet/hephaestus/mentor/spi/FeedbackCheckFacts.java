@@ -14,18 +14,4 @@ public record FeedbackCheckFacts(
         boolean incorrectBasis,
         boolean currentVersion,
         boolean approvalCurrent,
-        boolean writeStarted) {
-    FeedbackCheckFacts notCurrent() {
-        return new FeedbackCheckFacts(
-                admittedRolloutRevision,
-                evaluatedRolloutRevision,
-                inScope,
-                evidenceAllowed,
-                modelAllowed,
-                deliveryEnabled,
-                incorrectBasis,
-                false,
-                approvalCurrent,
-                writeStarted);
-    }
-}
+        boolean writeStarted) {}

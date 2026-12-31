@@ -287,7 +287,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @Test
     void shouldKeepInstanceSilencePrivateWhenASealedReviewHasMissingResults() {
         aboutTheDeveloper("LEGACY");
-        workflowStore.write(
+        EarlierFeedback.write(
+                context,
                 workspace.getId(),
                 reviewId,
                 List.of(withheld(
@@ -314,7 +315,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldLookTheSameToAReaderOfTheWorkWhenAResultIsKeptBackAsWhenEverythingWasMet(String keptBack) {
         aboutTheDeveloper("LEGACY");
         if (keptBack.equals("by the writer")) {
-            workflowStore.write(
+            EarlierFeedback.write(
+                    context,
                     workspace.getId(),
                     reviewId,
                     List.of(withheld(
@@ -382,7 +384,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @Test
     void shouldNotCountAgainAFailedTextOnTheWorkWhenTheRestOfTheReviewIsLost() {
         double before = settled("on_work", "not_written");
-        workflowStore.write(
+        EarlierFeedback.write(
+                context,
                 workspace.getId(),
                 reviewId,
                 List.of(withheld(

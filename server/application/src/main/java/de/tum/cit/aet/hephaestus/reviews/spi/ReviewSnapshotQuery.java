@@ -16,9 +16,6 @@ public interface ReviewSnapshotQuery {
 
     record KindAndOrigin(ReviewKind kind, ReviewOrigin origin) {}
 
-    /** Whether a comment on this work requested the review. The composer never receives the comment or its address. */
-    boolean requestedByComment(long workspaceId, UUID reviewId, long itemId);
-
     /**
      * What a seal reads of a review before it holds the review's lock: its kind, origin and work. It
      * loads no entity, so the seal's first load of the review is the locked one. Empty while {@link #find} would be.

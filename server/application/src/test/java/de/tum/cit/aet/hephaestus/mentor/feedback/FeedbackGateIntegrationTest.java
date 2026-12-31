@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -52,8 +51,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
-import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -135,9 +132,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Autowired
     WorkspaceQueries workspaceQueries;
-
-    @Autowired
-    Results holds;
 
     @Autowired
     WebTestClient webTestClient;
@@ -459,27 +453,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                         .get(piece.getId()))
                 .extracting(FeedbackCheck::reason)
                 .isEqualTo(FeedbackStopReason.WORK_AND_PRACTICE_CHANGED);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"false,false,WORK_CHANGED", "true,false,WORK_AND_PRACTICE_CHANGED", "false,true,WORK_CHANGED"})
-    void shouldKeepAWorkChangeThatOnlyTheHoldSaw(
-            boolean changedPractice, boolean replaced, FeedbackStopReason expected) {
-        var result = result();
-        supportOnWorkFeedback(result);
-        var piece = Objects.requireNonNull(supportedFeedback);
-        summary(piece, FeedbackCopyState.PLANNED);
-        if (changedPractice) changePractice();
-        if (replaced) {
-            var other = result();
-            bind(piece, other);
-            replace(other);
-        }
-
-        prepare(piece, new Results.Held.Lapsed(NoLongerHolds.WORK_CHANGED));
-
-        assertThat(deliveryOf(piece)).isEqualTo("WITHHELD:" + expected);
-        assertThat(storedCompositionCheck(piece).facts().currentVersion()).isFalse();
     }
 
     @Test
@@ -1452,7 +1425,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         return onWork;
     }
 
-    /** Preparation leaves an emptied result to the gate, which refuses a migrated result for its version. */
+    /** The gate refuses a migrated result for its version, whether or not it still names a practice version. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRefuseAMigratedResultWhetherOrNotItsTextWasCleared(boolean pinned) {
@@ -1461,7 +1434,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         workState(Map.of("state", "OPEN", "draftStatus", "NOT_DRAFT"));
         Feedback captured = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         bind(captured, result);
-        prepare(captured, new Results.Held.Emptied());
+        prepare(captured);
         assertThat(deliveryOf(captured)).isEqualTo("READY:-");
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
@@ -1471,76 +1444,15 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                     pinned,
                     result.getId());
         });
-        for (var held : List.of(new Results.Held.Stands(), new Results.Held.Emptied())) {
-            Feedback migrated = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
-            bind(migrated, result);
-            prepare(migrated, held);
-            assertThat(deliveryOf(migrated)).isEqualTo("WITHHELD:REVIEWED_VERSION_CHANGED");
-        }
+        Feedback migrated = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        bind(migrated, result);
+        prepare(migrated);
+        assertThat(deliveryOf(migrated)).isEqualTo("WITHHELD:REVIEWED_VERSION_CHANGED");
     }
 
-    /**
-     * A result is marked and replaced before the hold. The copy that rests on it names the mark, and the newer result
-     * stops the other copy, although its own result stands.
-     */
-    @Test
-    void shouldSendNoCopyWhenAResultIsMarkedAndReplacedBeforeTheHold() {
-        long ws = workspace.getId();
-        Result standing = resultWithStateFilter("state", "open");
-        Result fallen = resultWithStateFilter("state", "open");
-        supportOnWorkFeedback(standing);
-        Feedback onWork = Objects.requireNonNull(supportedFeedback);
-        bind(onWork, fallen);
-        var ids = List.of(standing.getId(), fallen.getId());
-        when(authorization.permitsForNewDelivery(eq(ws), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
-                .thenReturn(Set.copyOf(ids));
-        summary(onWork, FeedbackCopyState.PLANNED);
-        lineNote(onWork);
-        trace(onWork, Map.of("SUMMARY:0", standing.getId(), "LINE_NOTE:1", fallen.getId()));
-        assertThat(check().allowed()).isTrue();
-        markIncorrect(fallen.getId());
-        replace(fallen);
-
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            var held = holds.hold(ws, ids);
-            delivery.prepared(
-                    feedback.findById(onWork.getId()).orElseThrow(),
-                    OnWorkCopyDeadline.of(Instant.now()),
-                    held.values());
-        });
-
-        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, onWork.getId()))
-                .extracting(FeedbackCopy::getState, FeedbackCopy::getStopReason)
-                .containsExactly(
-                        tuple(FeedbackCopyState.WITHHELD, FeedbackStopReason.REVIEWED_VERSION_CHANGED),
-                        tuple(FeedbackCopyState.WITHHELD, FeedbackStopReason.RESULT_MARKED_INCORRECT));
-        assertThat(deliveryOf(onWork)).isEqualTo("WITHHELD:REVIEWED_VERSION_CHANGED");
-        assertThat(sendsOf(onWork)).isEmpty();
-    }
-
-    private void lineNote(Feedback parent) {
-        UUID id = FeedbackIds.copy(parent.getId(), FeedbackCopyKind.LINE_NOTE, 1);
-        copies.saveAndFlush(FeedbackCopy.builder()
-                .id(id)
-                .workspaceId(workspace.getId())
-                .feedbackId(parent.getId())
-                .kind(FeedbackCopyKind.LINE_NOTE)
-                .position(1)
-                .state(FeedbackCopyState.PLANNED)
-                .body("Cover the failure case.")
-                .path("src/A.java")
-                .startLine(10)
-                .endLine(10)
-                .side(CitationSide.NEW)
-                .writeKey(id.toString())
-                .writeMarker(FeedbackTestMarkers.copyMarker(id))
-                .createdAt(AT)
-                .build());
-    }
-
-    private void prepare(Feedback row, Results.Held... held) {
-        delivery.prepared(
-                feedback.findById(row.getId()).orElseThrow(), OnWorkCopyDeadline.of(Instant.now()), List.of(held));
+    private void prepare(Feedback row) {
+        EarlierFeedback.prepared(
+                context, feedback.findById(row.getId()).orElseThrow(), OnWorkCopyDeadline.of(Instant.now()));
     }
 
     private String deliveryOf(Feedback row) {

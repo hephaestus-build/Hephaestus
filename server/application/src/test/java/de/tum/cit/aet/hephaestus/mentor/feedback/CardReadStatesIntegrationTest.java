@@ -175,7 +175,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         copy(onWork, FeedbackCopyKind.FILE_NOTE, 2, FeedbackCopyState.PLANNED);
         bind(onWork, result);
         Instant deadline = AT.plus(Duration.ofHours(2));
-        sendQueue.queueBySeal(onWork, deadline);
+        queueWithDeadline(onWork, deadline);
 
         var card = read(page);
 
@@ -197,7 +197,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         String quoted = "Close the reader.\n\n```java\nopen(path);\n```";
         jdbc.update("UPDATE feedback SET body=? WHERE id=?", quoted, onWork.getId());
         jdbc.update("UPDATE feedback_copy SET body=? WHERE feedback_id=? AND kind='LINE_NOTE'", quoted, onWork.getId());
-        sendQueue.queueBySeal(onWork, AT.plus(Duration.ofHours(2)));
+        queueWithDeadline(onWork, AT.plus(Duration.ofHours(2)));
 
         var words = read(page).path("words");
 
@@ -218,7 +218,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED);
         bind(onWork, result);
         Instant deadline = AT.plus(Duration.ofHours(2));
-        sendQueue.queueBySeal(onWork, deadline);
+        queueWithDeadline(onWork, deadline);
 
         var card = read(page);
 
@@ -227,6 +227,11 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(card.path("words").path("summary").isMissingNode()).isTrue();
         assertThat(card.path("words").path("notes").isEmpty()).isTrue();
         assertThat(card.path("problems").isEmpty()).isTrue();
+    }
+
+    private void queueWithDeadline(Feedback onWork, Instant deadline) {
+        sendQueue.queue(onWork, FeedbackSendAction.POST, FeedbackSendState.PENDING);
+        EarlierFeedback.expiresAt(jdbc, onWork, deadline);
     }
 
     @Test

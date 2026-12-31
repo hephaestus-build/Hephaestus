@@ -117,19 +117,6 @@ public class FeedbackSendQueue {
     }
 
     /**
-     * Queues the automatic send when a review ends. Returns false if the work has no delivery target.
-     * If the first write has not started by {@code deadline}, the outbox records the expiry and withholds the copies.
-     * An action held for restore reconciliation uses {@code RESTORE_HELD}.
-     */
-    @Transactional
-    public boolean queueBySeal(Feedback row, Instant deadline) {
-        var target = workTarget(row);
-        if (target.isEmpty()) return false;
-        enqueue(row, FeedbackSendAction.POST, deadline, target);
-        return true;
-    }
-
-    /**
      * Queues another try to take back the comments that rest on a result marked as incorrect. It leaves the other
      * comments alone. The caller holds the lock of the feedback and found no send that waits or runs.
      */
