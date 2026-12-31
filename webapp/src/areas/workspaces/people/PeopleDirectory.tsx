@@ -26,17 +26,18 @@ import type { LibraryAdapter } from "@/integrations/define-integration";
 import { personLevel, structureLevel } from "@/integrations/levels/level-kinds";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
 import { PersonRow } from "@/integrations/levels/PersonRow";
+import { StructurePicture } from "@/integrations/levels/StructurePicture";
 import { StructureRow } from "@/integrations/levels/StructureRow";
 import { useWorkTrail } from "@/integrations/levels/work-trail";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { WorkLevelStack } from "@/integrations/levels/WorkLevelStack";
-import { allPlaces, type PeoplePlace } from "@/integrations/places/people";
-import { Where, StructurePicture } from "@/integrations/places/Where";
+import { allStructures, type Structure } from "@/integrations/people/structure";
 import type { LoadState } from "@/lib/panel-state";
 import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/lib/workspace-roles";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 import { MembersNotVisible, membershipDetails } from "./membership-details";
 import { peopleKinds, peopleStack } from "./people-address";
+import { StructureFilter } from "./StructureFilter";
 
 const PersonDrawer = lazyRouteComponent(async () => import("./PersonDrawer"), "PersonDrawer");
 const PersonPage = lazyRouteComponent(async () => import("./PersonPage"), "PersonPage");
@@ -77,17 +78,17 @@ export interface DirectoryEntry {
 		login: string;
 		host?: string;
 		href?: string;
-		places: string[];
+		structures: string[];
 		automated: boolean;
 		automatedBy?: PersonAutomatedBy;
 	}[];
 }
 export interface DirectoryData {
-	places: PeoplePlace[];
+	structures: Structure[];
 	people: DirectoryEntry[];
 }
 export interface DirectoryView {
-	place?: string;
+	structure?: string;
 	person?: string;
 	q?: string;
 }
@@ -95,10 +96,10 @@ interface Props {
 	/** What a workspace admin can set on a person. */
 	adminControls?: (person: DirectoryEntry) => ReactNode;
 	/** What a workspace admin can set on a team or group. */
-	setup?: (place: PeoplePlace) => ReactNode;
+	setup?: (structure: Structure) => ReactNode;
 	retryRef?: React.Ref<HTMLButtonElement>;
 	personStates?: ReadonlyMap<string, LoadState>;
-	placeRoster: (placeKey: string) => ReactNode;
+	structureRoster: (key: string) => ReactNode;
 	visiblePeople?: DirectoryEntry[];
 	state?: LoadState;
 	data: DirectoryData;
@@ -108,35 +109,41 @@ interface Props {
 	workspaceSlug: string;
 }
 
-function Places({ places, entry }: { places: PeoplePlace[]; entry: DirectoryEntry }) {
-	const shown = places.slice(0, 4);
+function ChildStructures({
+	structures,
+	entry,
+}: {
+	structures: Structure[];
+	entry: DirectoryEntry;
+}) {
+	const shown = structures.slice(0, 4);
 	return (
-		<div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @min-[18rem]/places:grid-cols-[repeat(2,minmax(0,1fr))_1.75rem] @min-[29rem]/places:grid-cols-[repeat(3,minmax(0,1fr))_1.75rem] @min-[39rem]/places:grid-cols-[repeat(4,minmax(0,1fr))_1.75rem]">
-			{shown.map((place, index) => {
-				const membership = place.members.find((member) => member.person === entry.id);
-				const child = place.children.find((candidate) =>
-					entry.accounts.some((account) => account.places.includes(candidate.key)),
+		<div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @min-[18rem]/structures:grid-cols-[repeat(2,minmax(0,1fr))_1.75rem] @min-[29rem]/structures:grid-cols-[repeat(3,minmax(0,1fr))_1.75rem] @min-[39rem]/structures:grid-cols-[repeat(4,minmax(0,1fr))_1.75rem]">
+			{shown.map((structure, index) => {
+				const membership = structure.members.find((member) => member.person === entry.id);
+				const child = structure.children.find((candidate) =>
+					entry.accounts.some((account) => account.structures.includes(candidate.key)),
 				);
 				const secondary = membership?.roleName ?? child?.name;
 				return (
 					<div
-						key={place.key}
+						key={structure.key}
 						className={cn(
 							"min-w-0 only:col-span-full",
 							[
 								undefined,
-								"hidden @min-[18rem]/places:block",
-								"hidden @min-[29rem]/places:block",
-								"hidden @min-[39rem]/places:block",
+								"hidden @min-[18rem]/structures:block",
+								"hidden @min-[29rem]/structures:block",
+								"hidden @min-[39rem]/structures:block",
 							][index],
 						)}
 					>
 						<StructureRow
-							structure={place}
+							structure={structure}
 							link={
 								<WorkLevelLink
-									level={structureLevel(place.key)}
-									aria-label={`${place.tool.name} ${place.name}`}
+									level={structureLevel(structure.key)}
+									aria-label={`${structure.tool.name} ${structure.name}`}
 								/>
 							}
 							detail={secondary}
@@ -144,31 +151,31 @@ function Places({ places, entry }: { places: PeoplePlace[]; entry: DirectoryEntr
 					</div>
 				);
 			})}
-			{places.length > 1 && (
+			{structures.length > 1 && (
 				<InlineLink
 					tone="muted"
 					size="xs"
 					render={<WorkLevelLink level={personLevel(entry.id)} />}
 					className={cn(
 						"shrink-0",
-						places.length === 2 && "@min-[18rem]/places:hidden",
-						places.length === 3 && "@min-[29rem]/places:hidden",
-						places.length === 4 && "@min-[39rem]/places:hidden",
+						structures.length === 2 && "@min-[18rem]/structures:hidden",
+						structures.length === 3 && "@min-[29rem]/structures:hidden",
+						structures.length === 4 && "@min-[39rem]/structures:hidden",
 					)}
 				>
-					<span className="@min-[18rem]/places:hidden">+{places.length - 1}</span>
-					{places.length > 2 && (
-						<span className="hidden @min-[18rem]/places:inline @min-[29rem]/places:hidden">
-							+{places.length - 2}
+					<span className="@min-[18rem]/structures:hidden">+{structures.length - 1}</span>
+					{structures.length > 2 && (
+						<span className="hidden @min-[18rem]/structures:inline @min-[29rem]/structures:hidden">
+							+{structures.length - 2}
 						</span>
 					)}
-					{places.length > 3 && (
-						<span className="hidden @min-[29rem]/places:inline @min-[39rem]/places:hidden">
-							+{places.length - 3}
+					{structures.length > 3 && (
+						<span className="hidden @min-[29rem]/structures:inline @min-[39rem]/structures:hidden">
+							+{structures.length - 3}
 						</span>
 					)}
-					{places.length > 4 && (
-						<span className="hidden @min-[39rem]/places:inline">+{places.length - 4}</span>
+					{structures.length > 4 && (
+						<span className="hidden @min-[39rem]/structures:inline">+{structures.length - 4}</span>
 					)}
 					<span className="sr-only"> more memberships for {entry.name}</span>
 				</InlineLink>
@@ -185,7 +192,7 @@ export function PeopleDirectory({
 	setup,
 	retryRef,
 	personStates,
-	placeRoster,
+	structureRoster,
 	visiblePeople,
 	state,
 	data,
@@ -194,25 +201,25 @@ export function PeopleDirectory({
 	onChange,
 	workspaceSlug,
 }: Props) {
-	const places = allPlaces(data.places);
-	const selected = places.find((place) => place.key === view.place);
+	const structures = allStructures(data.structures);
+	const selected = structures.find((structure) => structure.key === view.structure);
 	const subject = data.people.find((entry) => entry.id === view.person);
-	const definition = selected?.tool.people?.places.get(selected.kind);
-	const choose = (place?: string) => onChange({ ...view, place, person: undefined });
+	const definition = selected?.tool.people?.structures.get(selected.kind);
+	const choose = (structure?: string) => onChange({ ...view, structure, person: undefined });
 	const back = () => onChange({ ...view, person: undefined });
 	const rows = visiblePeople ?? data.people;
-	const invalid = view.place !== undefined && !selected;
-	const path = selected && places.find((place) => place.children.includes(selected));
+	const invalid = view.structure !== undefined && !selected;
+	const path = selected && structures.find((structure) => structure.children.includes(selected));
 	const search = useSearch({ strict: false });
 	const stack = peopleStack(search);
 	const controls = useDetailStack();
 	const current = stack[0]?.kind === "person" ? stack[0].id : undefined;
 	const peopleById = new Map(data.people.map((person) => [person.id, person]));
-	const placeByKey = new Map(places.map((place) => [place.key, place]));
+	const structureByKey = new Map(structures.map((structure) => [structure.key, structure]));
 	const labelOf = (entry: PeopleEntry) =>
 		entry.kind === "person"
 			? (peopleById.get(entry.id)?.name ?? "Person")
-			: (placeByKey.get(entry.id)?.name ?? "Unavailable");
+			: (structureByKey.get(entry.id)?.name ?? "Unavailable");
 	const { trail, backTo } = useWorkTrail(peopleKinds);
 	const levels = (
 		<WorkLevelStack
@@ -222,30 +229,35 @@ export function PeopleDirectory({
 			labelOf={labelOf}
 			trail={trail.map((entry) => {
 				const person = entry.kind === "person" ? peopleById.get(entry.id) : undefined;
-				const place = entry.kind === "structure" ? placeByKey.get(entry.id) : undefined;
+				const structure = entry.kind === "structure" ? structureByKey.get(entry.id) : undefined;
 				return {
 					label: labelOf(entry),
 					personal: entry.kind === "person",
 					mark: person ? (
 						<PersonAvatar person={person} size="sm" />
 					) : (
-						place && <StructurePicture structure={place} />
+						structure && <StructurePicture structure={structure} />
 					),
 				};
 			})}
 			onBackTo={backTo}
 			levels={{
 				structure: (entry, at) => {
-					const place = placeByKey.get(entry.id);
+					const structure = structureByKey.get(entry.id);
 					return (
 						<Suspense fallback={<LoadingDrawer nested={at.nested} title="Membership" />}>
 							<StructureDrawer
-								setup={place?.tool.people?.places.get(place.kind)?.hides === true && setup?.(place)}
+								setup={
+									structure?.tool.people?.structures.get(structure.kind)?.hides === true &&
+									setup?.(structure)
+								}
 								{...at}
-								structure={place}
+								structure={structure}
 								onSelect={choose}
-								places={places}
-								roster={place?.membersVisible === true ? placeRoster(place.key) : undefined}
+								structures={structures}
+								roster={
+									structure?.membersVisible === true ? structureRoster(structure.key) : undefined
+								}
 							/>
 						</Suspense>
 					);
@@ -253,7 +265,7 @@ export function PeopleDirectory({
 				person: (entry, at) => {
 					const person = peopleById.get(entry.id);
 					const parent = at.context.structure;
-					const context = parent === undefined ? undefined : placeByKey.get(parent);
+					const context = parent === undefined ? undefined : structureByKey.get(parent);
 					const index = at.nested || subject ? -1 : rows.findIndex((row) => row.id === entry.id);
 					return (
 						<Suspense fallback={<LoadingDrawer nested={at.nested} title="Person" />}>
@@ -262,7 +274,7 @@ export function PeopleDirectory({
 								{...at}
 								person={person}
 								state={personStates?.get(entry.id)}
-								places={data.places}
+								structures={data.structures}
 								selected={context ?? selected}
 								previous={rows[index - 1]}
 								next={index >= 0 ? rows[index + 1] : undefined}
@@ -282,7 +294,7 @@ export function PeopleDirectory({
 					<PersonPage
 						access={subject && adminControls?.(subject)}
 						person={subject}
-						places={data.places}
+						structures={data.structures}
 						selected={selected}
 						state={personStates?.get(view.person)}
 						onBack={back}
@@ -298,11 +310,16 @@ export function PeopleDirectory({
 				<div
 					className={cn(
 						"grid items-start gap-5",
-						data.places.length > 0 && "@3xl/where:grid-cols-[13rem_minmax(0,1fr)] @5xl/where:gap-9",
+						data.structures.length > 0 &&
+							"@3xl/where:grid-cols-[13rem_minmax(0,1fr)] @5xl/where:gap-9",
 					)}
 				>
-					{data.places.length > 0 && (
-						<Where places={data.places} value={view.place} onChange={choose} />
+					{data.structures.length > 0 && (
+						<StructureFilter
+							structures={data.structures}
+							value={view.structure}
+							onChange={choose}
+						/>
 					)}
 					{invalid ? (
 						<div className="space-y-3">
@@ -364,7 +381,7 @@ export function PeopleDirectory({
 							) : (
 								<>
 									<FilterToolbar
-										hasFilter={view.q !== undefined || view.place !== undefined}
+										hasFilter={view.q !== undefined || view.structure !== undefined}
 										onReset={() => onChange({})}
 									>
 										<SearchInput
@@ -446,11 +463,11 @@ function AccountLine({
 }
 
 function peopleColumns(
-	selected: PeoplePlace | undefined,
+	selected: Structure | undefined,
 	rows: DirectoryEntry[],
 	showWorkspaceRole: boolean,
 ) {
-	const view = selected?.tool.people?.places.get(selected.kind);
+	const view = selected?.tool.people?.structures.get(selected.kind);
 	const columns =
 		selected && view
 			? view.columns.filter((column) =>
@@ -459,8 +476,9 @@ function peopleColumns(
 			: [];
 	const all = selected === undefined;
 	const roles = all && showWorkspaceRole && rows.some((row) => row.workspaceRole !== undefined);
-	const hasPlaces =
-		selected !== undefined && allPlaces(selected.children).some((child) => child.membersVisible);
+	const hasChildren =
+		selected !== undefined &&
+		allStructures(selected.children).some((child) => child.membersVisible);
 	const membership = columns.length > 0;
 	const widths = all
 		? [
@@ -472,9 +490,9 @@ function peopleColumns(
 				{
 					width: null,
 					className: cn(
-						(hasPlaces || membership) && "w-[48%]",
-						hasPlaces && "@2xl/people:w-[32%]",
-						!hasPlaces && "@2xl/people:w-auto",
+						(hasChildren || membership) && "w-[48%]",
+						hasChildren && "@2xl/people:w-[32%]",
+						!hasChildren && "@2xl/people:w-auto",
 					),
 				},
 				...columns.map((column) => ({
@@ -482,16 +500,16 @@ function peopleColumns(
 					className: "hidden @2xl/people:table-column",
 				})),
 			];
-	if (hasPlaces || membership) {
+	if (hasChildren || membership) {
 		widths.push({
 			width: null,
 			className: cn(
-				!hasPlaces && "@2xl/people:hidden",
-				columns.length > 1 && hasPlaces && "@2xl/people:w-[25%]",
+				!hasChildren && "@2xl/people:hidden",
+				columns.length > 1 && hasChildren && "@2xl/people:w-[25%]",
 			),
 		});
 	}
-	return { view, columns, all, roles, hasPlaces, membership, widths };
+	return { view, columns, all, roles, hasChildren, membership, widths };
 }
 
 export function PeopleTable({
@@ -509,7 +527,7 @@ export function PeopleTable({
 	query?: string;
 	rows: DirectoryEntry[];
 	showWorkspaceRole?: boolean;
-	selected?: PeoplePlace;
+	selected?: Structure;
 	current?: string;
 	more?: MorePages;
 }) {
@@ -545,7 +563,7 @@ export function PeopleTable({
 			</>
 		);
 	}
-	const { view, columns, all, roles, hasPlaces, membership, widths } = peopleColumns(
+	const { view, columns, all, roles, hasChildren, membership, widths } = peopleColumns(
 		selected,
 		rows,
 		showWorkspaceRole,
@@ -583,9 +601,9 @@ export function PeopleTable({
 								{column.title}
 							</TableHead>
 						))}
-						{(hasPlaces || membership) && (
-							<TableHead scope="col" className={cn("px-1", !hasPlaces && "@2xl/people:hidden")}>
-								{hasPlaces ? (view?.children ?? "Memberships") : "Membership"}
+						{(hasChildren || membership) && (
+							<TableHead scope="col" className={cn("px-1", !hasChildren && "@2xl/people:hidden")}>
+								{hasChildren ? (view?.children ?? "Memberships") : "Membership"}
 							</TableHead>
 						)}
 					</TableRow>
@@ -593,13 +611,13 @@ export function PeopleTable({
 				<TableBody data-agent-hidden>
 					{rows.map((entry) => {
 						const member = selected?.members.find((candidate) => candidate.person === entry.id);
-						const visible = (place: PeoplePlace): PeoplePlace[] =>
-							entry.accounts.some((account) => account.places.includes(place.key))
-								? [place]
-								: place.children.flatMap(visible);
+						const visible = (structure: Structure): Structure[] =>
+							entry.accounts.some((account) => account.structures.includes(structure.key))
+								? [structure]
+								: structure.children.flatMap(visible);
 						const children = selected?.children.flatMap(visible) ?? [];
 						const accounts = entry.accounts.filter(
-							(account) => !selected || account.places.includes(selected.key),
+							(account) => !selected || account.structures.includes(selected.key),
 						);
 						return (
 							<TableRow key={entry.id} variant={entry.id === current ? "highlighted" : "default"}>
@@ -635,16 +653,16 @@ export function PeopleTable({
 										{member && selected && column.text(member, selected)}
 									</TableCell>
 								))}
-								{(hasPlaces || membership) && (
-									<TableCell className={cn("px-1", !hasPlaces && "@2xl/people:hidden")}>
+								{(hasChildren || membership) && (
+									<TableCell className={cn("px-1", !hasChildren && "@2xl/people:hidden")}>
 										{selected && member && (
 											<div className="flex flex-wrap gap-x-3 wrap-anywhere whitespace-normal empty:hidden @2xl/people:hidden">
 												{membershipDetails(selected, member)}
 											</div>
 										)}
-										{hasPlaces && (
-											<div className="@container/places">
-												<Places places={children} entry={entry} />
+										{hasChildren && (
+											<div className="@container/structures">
+												<ChildStructures structures={children} entry={entry} />
 											</div>
 										)}
 									</TableCell>
@@ -660,8 +678,8 @@ export function PeopleTable({
 							...(all ? [{ width: "w-28", className: "hidden @md/people:table-cell" }] : []),
 							...(roles ? ["w-20"] : []),
 							...columns.map(() => ({ width: "w-20", className: "hidden @2xl/people:table-cell" })),
-							...(hasPlaces || membership
-								? [{ width: "w-28", className: cn(!hasPlaces && "@2xl/people:hidden") }]
+							...(hasChildren || membership
+								? [{ width: "w-28", className: cn(!hasChildren && "@2xl/people:hidden") }]
 								: []),
 						]}
 						rows={LOADING_MORE_ROWS}

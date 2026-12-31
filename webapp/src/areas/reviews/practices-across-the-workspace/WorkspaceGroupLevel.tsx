@@ -1,5 +1,5 @@
 import type { WorkspaceGroupSplit } from "@/api/types.gen";
-import { NoSuchGroup } from "@/areas/reviews/practice-profile/practice-profile-blocks";
+import { NoSuchGroup } from "@/areas/reviews/standing/practice-profile-blocks";
 import { StandingBasisNote } from "@/areas/reviews/vocabulary/StandingBasisNote";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";

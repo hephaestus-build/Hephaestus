@@ -9,7 +9,10 @@ import {
 	searchMessagesInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { saveNote, removeNote, archiveOrReopen, openConversation } from "@/api/sdk.gen";
-import { MentorActivityPage, type ActivityEntry } from "@/areas/mentor/activity/MentorActivityPage";
+import {
+	MentorActivityPage,
+	type ActivityEntry,
+} from "@/areas/mentoring/activity/MentorActivityPage";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";

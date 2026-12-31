@@ -11,7 +11,7 @@ import {
 	factsOf,
 	parseStructureKey,
 	type PeopleReads,
-} from "@/integrations/places/people";
+} from "@/integrations/people/structure";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { gitlabMemberships, groupKey, groupPlaces, projectWork } from "./people";
 

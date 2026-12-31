@@ -1,33 +1,33 @@
 import type { InputController } from "@ui-sdk/core/input";
 import { useState } from "react";
 
-import { ConversationComposer } from "@/areas/mentor/conversation/ConversationComposer";
+import { ConversationComposer } from "@/areas/mentoring/conversation/ConversationComposer";
 import {
 	ConversationMessage,
 	type MessageAuthor,
-} from "@/areas/mentor/conversation/ConversationMessage";
+} from "@/areas/mentoring/conversation/ConversationMessage";
 import {
 	ConversationTimeline,
 	type ConversationTimelineState,
 	type ThreadActions,
-} from "@/areas/mentor/conversation/ConversationTimeline";
-import { ConversationTimelineSkeleton } from "@/areas/mentor/conversation/ConversationTimelineSkeleton";
-import { Greeting } from "@/areas/mentor/conversation/Greeting";
-import { ThreadGone } from "@/areas/mentor/conversation/ThreadPanel";
-import { liveTurnOf } from "@/areas/mentor/conversation/timeline-rows";
+} from "@/areas/mentoring/conversation/ConversationTimeline";
+import { ConversationTimelineSkeleton } from "@/areas/mentoring/conversation/ConversationTimelineSkeleton";
+import { Greeting } from "@/areas/mentoring/conversation/Greeting";
+import { ThreadGone } from "@/areas/mentoring/conversation/ThreadPanel";
+import { liveTurnOf } from "@/areas/mentoring/conversation/timeline-rows";
 import {
 	type ConversationActions,
 	useConversationActions,
 	useConversationThread,
 	useConversationTimeline,
 	useMarkConversationRead,
-} from "@/areas/mentor/hooks/use-conversation";
+} from "@/areas/mentoring/hooks/use-conversation";
 import {
 	mainConversationDraftKey,
 	useHasDraft,
 	writeDraft,
-} from "@/areas/mentor/lib/composer-drafts";
-import { type AskedSubject, chooseSubject } from "@/areas/mentor/lib/question-subject";
+} from "@/areas/mentoring/lib/composer-drafts";
+import { type AskedSubject, chooseSubject } from "@/areas/mentoring/lib/question-subject";
 import { RemovableToken } from "@/components/patterns/results/RemovableToken";
 import { Marker, MarkerContent } from "@/components/ui/marker";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
