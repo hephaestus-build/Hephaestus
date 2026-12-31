@@ -16,6 +16,7 @@ import type {
 	SlackUserPreferences,
 	ConnectionDetail,
 	ConnectionChannel,
+	ConnectionSummary,
 	ConnectionRepositoryList,
 	ConnectionSyncStatus,
 	ConnectionCollection,
@@ -533,7 +534,7 @@ const gitLabIntegrations = integrations.map((entry) =>
 		: entry,
 );
 
-const INTEGRATION_FAMILY: Record<string, string> = {
+const INTEGRATION_FAMILY: Record<string, ConnectionSummary["family"]> = {
 	SLACK: "MESSAGING",
 	OUTLINE: "DOCUMENTATION",
 };
