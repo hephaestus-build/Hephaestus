@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.time.Instant;
@@ -64,6 +65,7 @@ class WorkDoorTest extends BaseUnitTest {
     private final DeclaredActions actions = mock(DeclaredActions.class);
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
     private final FeedbackGate gate = mock(FeedbackGate.class);
+    private final Evidence evidence = mock(Evidence.class);
     private final WorkDoor door = new WorkDoor(
             points,
             plans,
@@ -71,6 +73,7 @@ class WorkDoorTest extends BaseUnitTest {
             actions,
             reviews,
             gate,
+            evidence,
             mock(FeedbackDecisions.class),
             mock(OwnerScope.class),
             Clock.fixed(Instant.parse("2026-12-31T10:00:00Z"), ZoneOffset.UTC));
@@ -141,11 +144,22 @@ class WorkDoorTest extends BaseUnitTest {
     void shouldAnswerAPersonWhoAskedAndHasNoAnswer() {
         when(plans.has(WS, ITEM, "asked:GITHUB:44")).thenReturn(true);
         when(sends.unanswered(WS, ITEM, "44")).thenReturn(true);
-        when(gate.version(WS, ITEM)).thenReturn(Optional.of(new ItemVersion("now", null)));
+        when(gate.version(WS, ITEM)).thenReturn(Optional.of(new ItemVersion("version now", null)));
+        when(evidence.place(WS, ITEM, "version now", null)).thenReturn(Optional.of(place(null, "now")));
 
         say(send(Intent.Kind.TELL, List.of(), List.of("thread:44")), Map.of("text", "words"));
 
         assertThat(proposed().inputs()).isEqualTo(Map.of("text", "words", "head", "now", "replyTo", "44"));
+    }
+
+    @Test
+    void shouldSendNothingWhenTheVersionNamesNoCommit() {
+        allowed();
+        when(evidence.place(WS, ITEM, "version reviewed", "def")).thenReturn(Optional.of(place("def", null)));
+
+        refused(
+                say(send(Intent.Kind.TELL, List.of(entry), List.of()), Map.of("text", "words")),
+                "Hephaestus cannot read the work now");
     }
 
     @Test
@@ -244,7 +258,19 @@ class WorkDoorTest extends BaseUnitTest {
                 .thenReturn(new Points(Map.of(entry, new Point(said, "Handles errors")), Map.of()));
         when(reviews.target(WS, review))
                 .thenReturn(Optional.of(new DeliveryTarget(
-                        ITEM, "abc", "def", ReviewOrigin.EVENT, ReviewKind.ITEM, MissingNode.getInstance())));
+                        ITEM,
+                        "version reviewed",
+                        "def",
+                        ReviewOrigin.EVENT,
+                        ReviewKind.ITEM,
+                        MissingNode.getInstance())));
+        lenient()
+                .when(evidence.place(WS, ITEM, "version reviewed", "def"))
+                .thenReturn(Optional.of(place("def", "abc")));
+    }
+
+    private static Evidence.Place place(@Nullable String base, @Nullable String head) {
+        return new Evidence.Place(8, "GITHUB", "https://github.com", "a/b#7", 9, base, head);
     }
 
     private void saved() {

@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -68,6 +69,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     private final DeclaredActions actions;
     private final FeedbackReviews reviews;
     private final FeedbackGate gate;
+    private final Evidence evidence;
     private final FeedbackDecisions decisions;
     private final OwnerScope owners;
     private final Clock clock;
@@ -168,10 +170,13 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
         Map<String, String> given = new LinkedHashMap<>(inputs);
         given.keySet().removeAll(SERVER_INPUTS);
         if (comments) {
-            var version = version(workspaceId, itemId, newest).orElse(null);
-            if (version == null) return no(workspaceId, itemId, send, "Hephaestus cannot read the work now");
-            given.put(HEAD, version.value());
-            if (version.baseVersion() != null) given.put(BASE, version.baseVersion());
+            var place = version(workspaceId, itemId, newest)
+                    .flatMap(version -> evidence.place(workspaceId, itemId, version.value(), version.baseVersion()))
+                    .orElse(null);
+            if (place == null || place.head() == null)
+                return no(workspaceId, itemId, send, "Hephaestus cannot read the work now");
+            given.put(HEAD, place.head());
+            if (place.base() != null) given.put(BASE, place.base());
             if (request != null) given.put(REPLY_TO, request);
         }
         var saved = sends.send(workspaceId, itemId, request == null ? send : answering(send, request));
