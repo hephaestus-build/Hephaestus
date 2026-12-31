@@ -7,7 +7,7 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRo
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkDetailRepository.ChangeRow;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkDetailRepository.IssueRow;
-import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRows.WorkRow;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRepository.WorkRow;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.AskedReviewer;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Change;

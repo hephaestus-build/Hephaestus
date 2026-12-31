@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRepository.WorkRow;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Comment;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Person;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Work;
@@ -86,47 +87,6 @@ final class GitHubOwnWorkRows {
 
         @Nullable
         String getAuthorType();
-    }
-
-    /** The columns of {@link #ISSUE_COLUMNS} and {@link #CHANGE_COLUMNS}. */
-    interface WorkRow extends AuthorRow {
-        long getId();
-
-        boolean getChange();
-
-        int getNumber();
-
-        @Nullable
-        String getTitle();
-
-        @Nullable
-        String getHtmlUrl();
-
-        long getRepositoryId();
-
-        @Nullable
-        String getRepository();
-
-        @Nullable
-        String getState();
-
-        @Nullable
-        Boolean getDraft();
-
-        @Nullable
-        Boolean getMerged();
-
-        @Nullable
-        Instant getCreatedAt();
-
-        @Nullable
-        Instant getUpdatedAt();
-
-        @Nullable
-        Instant getClosedAt();
-
-        @Nullable
-        Instant getMergedAt();
     }
 
     interface CommentRow extends AuthorRow {

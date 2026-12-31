@@ -12,9 +12,9 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRo
 import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRows.SUBMITTED;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRepository.WorkRow;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRows.CommentRow;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRows.CommitRow;
-import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRows.WorkRow;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import java.time.Instant;
 import java.util.List;

@@ -4,6 +4,8 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRo
 import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRows.work;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRepository.Latest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRepository.Weeks;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationUserCounts;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery.AssignedIssue;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery.RequestedReview;
@@ -41,9 +43,7 @@ class GitHubOwnWork implements ToolOwnWork {
                 reader.providerId(),
                 users,
                 ids(reader.repositories(Feature.CHANGES)),
-                twoWeeksAgo,
-                weekAgo,
-                now);
+                new Weeks(twoWeeksAgo, weekAgo, now));
         return new ConversationUserCounts(
                 changes.getOpen(),
                 changes.getMerged(),
@@ -123,6 +123,7 @@ class GitHubOwnWork implements ToolOwnWork {
         long provider = reader.providerId();
         Long[] users = ids(reader.userIds());
         Long[] changes = ids(reader.repositories(Feature.CHANGES));
+        var latest = new Latest(since, rowLimit);
         return new Activity(
                 rows.findActiveChanges(workspaceId, provider, users, since, workLimit).stream()
                         .map(GitHubOwnWorkRows::work)
@@ -136,13 +137,7 @@ class GitHubOwnWork implements ToolOwnWork {
                         .toList(),
                 rows
                         .findWrittenComments(
-                                workspaceId,
-                                provider,
-                                users,
-                                changes,
-                                ids(reader.repositories(Feature.ISSUES)),
-                                since,
-                                rowLimit)
+                                workspaceId, provider, users, changes, ids(reader.repositories(Feature.ISSUES)), latest)
                         .stream()
                         .map(row -> new WrittenComment(
                                 work(row), null, row.getCommentAt(), row.getCommentUrl(), row.getBody()))
@@ -153,8 +148,7 @@ class GitHubOwnWork implements ToolOwnWork {
                                 provider,
                                 users,
                                 ids(reader.repositories(Feature.CHANGES, Feature.FILES)),
-                                since,
-                                rowLimit)
+                                latest)
                         .stream()
                         .map(row -> new WrittenComment(
                                 work(row), row.getPath(), row.getCommentAt(), row.getCommentUrl(), row.getBody()))
