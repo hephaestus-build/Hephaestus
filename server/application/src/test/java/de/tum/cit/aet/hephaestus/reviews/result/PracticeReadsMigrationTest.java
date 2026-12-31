@@ -60,6 +60,13 @@ class PracticeReadsMigrationTest {
         execute(database, resource("seed"));
         execute(database, resource("expect"));
         assertThat(stored(database, 978863)).isEqualTo(stored(database, 978864));
+        // The rule for file extensions arrives after the change set that the other test stops at.
+        assertThat(column(database, """
+                SELECT extension.names || ' ' || public.practice_definition_complete(
+                    jsonb_set(v.definition, '{reads,extensions}', extension.names::jsonb))
+                FROM practice_version v, (VALUES ('[".ts"]'), ('["ts"]')) extension(names)
+                WHERE v.id = 978864
+                """)).containsExactlyInAnyOrder("[\".ts\"] true", "[\"ts\"] false");
     }
 
     private static String resource(String part) throws Exception {

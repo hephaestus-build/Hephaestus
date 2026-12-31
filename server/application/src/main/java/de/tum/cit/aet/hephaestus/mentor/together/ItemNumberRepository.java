@@ -26,4 +26,8 @@ interface ItemNumberRepository extends Repository<ItemNumber, Long> {
 
     @Query("SELECT h FROM ItemNumber h WHERE h.workspaceId = :workspaceId AND h.itemId = :itemId")
     Optional<ItemNumber> find(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+
+    @Modifying
+    @Query("DELETE FROM ItemNumber x WHERE x.workspaceId = :workspaceId")
+    void deleteOf(@Param("workspaceId") long workspaceId);
 }
