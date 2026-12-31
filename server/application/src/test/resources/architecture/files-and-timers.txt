@@ -15,23 +15,23 @@ disk de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCitableTexts | Source 
 disk de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention | Source copies and repository files.
 disk de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager | Source copies and repository files.
 disk de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots | Source copies and repository files.
-thread de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelToolChoiceTests | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.ai.catalog.LlmModelToolChoiceTests | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.connections.connection.CredentialReadabilityConfiguration | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.actions.action.ActionExecutor | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.actions.action.RestoreChecks | This process owns the worker or its executor.
-thread de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications | This process owns the worker or its executor.
-thread de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationEventEmitter | This process owns the worker or its executor.
-thread de.tum.cit.aet.hephaestus.mentor.integrations.slack.interactivity.SlackInteractivityHandler | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLedgerNotifications | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.mentoring.conversation.web.ConversationEventEmitter | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.mentoring.integrations.slack.interactivity.SlackInteractivityHandler | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.reviews.runtime.RunUpdates | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep | This process owns the worker or its executor.
 timer de.tum.cit.aet.hephaestus.accounts.auth.provider.FigmaApp | A deadline for one call.
 timer de.tum.cit.aet.hephaestus.accounts.auth.provider.OidcDiscovery | A deadline for one call.
-timer de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway | A deadline for one call.
+timer de.tum.cit.aet.hephaestus.ai.proxy.LlmModelProbeGateway | A deadline for one call.
 timer de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer | Each handler renews its claimed event.
 timer de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderReads | The deadline and the retry waits of one read.
 timer de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubGraphQlClients | A deadline for one call.

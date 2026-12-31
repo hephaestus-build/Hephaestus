@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.ai.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.CaseFiles;

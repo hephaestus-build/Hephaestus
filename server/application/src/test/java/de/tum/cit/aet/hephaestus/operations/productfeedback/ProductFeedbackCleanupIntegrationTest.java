@@ -33,7 +33,7 @@ import de.tum.cit.aet.hephaestus.actions.notification.email.CapturingMailTestCon
 import de.tum.cit.aet.hephaestus.actions.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.actions.notification.preferences.UpdateNotificationPreferencesDTO;
 import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssues;
-import de.tum.cit.aet.hephaestus.aimodels.contract.ReportDraftCleanup;
+import de.tum.cit.aet.hephaestus.ai.contract.ReportDraftCleanup;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackCleanupActionDTO;
