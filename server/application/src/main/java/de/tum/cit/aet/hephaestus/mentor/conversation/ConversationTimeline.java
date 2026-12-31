@@ -103,7 +103,8 @@ public class ConversationTimeline {
                 active,
                 threads,
                 entries.findLatestAnswerAt(workspaceId, main.getId()),
-                main.getLastReadAt());
+                main.getLastReadAt(),
+                0);
     }
 
     /** A page of the main conversation's messages before {@code cursor}, or the newest page. */
@@ -358,6 +359,7 @@ public class ConversationTimeline {
                         ? ConversationTurn.FailureReason.of(turn.getFailureCause())
                         : null,
                 turn.getCreatedAt(),
-                turn.getFinishedAt());
+                turn.getFinishedAt(),
+                0);
     }
 }

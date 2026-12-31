@@ -7,11 +7,11 @@ import type {
 import { readSourceContent } from "@/areas/practices/admin/practice-editor/read-source-content";
 import {
 	appliesWhenLines,
+	fileExtensionsLine,
 	readSourceLabel,
 	reviewOnLines,
 	READ_NEED_LABELS,
 	reviewedByLines,
-	scanLines,
 } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { PracticeGuideMarkdown } from "@/areas/practices/practice-guidance/PracticeGuideMarkdown";
 import { PracticeIntro } from "@/areas/practices/practice-guidance/PracticeIntro";
@@ -34,7 +34,6 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { Separator } from "@/components/ui/separator";
 import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
-import { ITEM_KIND } from "@/lib/item-kinds";
 
 export interface WorkspacePracticeDefinitionPreviewProps {
 	slug: string;
@@ -87,9 +86,8 @@ export function WorkspacePracticeDefinitionPreview({
 	const anyEventLabel = (name: string) =>
 		options.itemTypes.flatMap((type) => type.events).find((event) => event.name === name)?.label ??
 		name;
-	const { guidance, script, scan } = definition;
+	const { guidance, script } = definition;
 	const hasScript = script !== null && !workflowPackage;
-	const scanSupported = itemType?.scanSupported === true;
 
 	return (
 		<div className="space-y-6">
@@ -152,6 +150,9 @@ export function WorkspacePracticeDefinitionPreview({
 										})}
 									</li>
 								))}
+								{definition.reads.extensions && (
+									<li>{fileExtensionsLine(definition.reads.extensions)}</li>
+								)}
 							</ul>
 						</DescriptionListRow>
 					)}
@@ -161,13 +162,6 @@ export function WorkspacePracticeDefinitionPreview({
 							{describeCatalogWorkflow(workflowPackage, definition.reviewedBy.by)}
 						</DescriptionListRow>
 					)}
-					<DescriptionListRow label="Repository reviews">
-						{scanSupported || scan !== null || kind === ITEM_KIND.repository ? (
-							<Lines lines={scanLines(scan, kind)} />
-						) : (
-							"Repository reviews do not cover this kind of work"
-						)}
-					</DescriptionListRow>
 					{version !== undefined && (
 						<DescriptionListRow label="Version">Version {version}</DescriptionListRow>
 					)}

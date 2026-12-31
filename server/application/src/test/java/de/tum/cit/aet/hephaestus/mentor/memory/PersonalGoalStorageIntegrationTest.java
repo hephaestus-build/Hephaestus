@@ -91,7 +91,7 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheGoalAndGiveItToNoOtherWorkspaceWhenItsWorkspaceIsPurged() {
+    void shouldKeepTheGoalWithoutItsWorkspaceWhenTheWorkspaceIsPurged() {
         Account account = accounts.save(new Account("Goal owner"));
         long owner = Objects.requireNonNull(account.getId());
         // The person-data write fence admits a conversation only for an account with an identity.
@@ -105,8 +105,6 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
         var tx = new TransactionTemplate(transactions);
         var workspace = workspaces.save(TestEntities.activeWorkspace("goal-purge"));
         long purged = Objects.requireNonNull(workspace.getId());
-        long other = Objects.requireNonNull(
-                workspaces.save(TestEntities.activeWorkspace("goal-other")).getId());
         tx.executeWithoutResult(status -> {
             owners.ofJob(owner);
             jdbc.update(
@@ -116,9 +114,6 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
                     UUID.randomUUID(),
                     words,
                     purged);
-            assertThat(goals.goalForAnswer(owner, purged))
-                    .hasValueSatisfying(goal -> assertThat(goal.words()).isEqualTo(words));
-            assertThat(goals.goalForAnswer(owner, other)).isEmpty();
         });
         var conversation = conversations.findOrCreateMain(Objects.requireNonNull(workspace.getId()), owner);
 
@@ -133,15 +128,14 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
         assertThat(kept).containsExactly(words);
         tx.executeWithoutResult(status -> {
             owners.ofJob(owner);
-            assertThat(goals.goalForAnswer(owner, other)).isEmpty();
             // The export keeps the words, and names no workspace that is gone.
             assertThat(goals.goalForExport(owner)).isEqualTo(new PersonalGoalExportAdapter.Goal(words, null));
         });
     }
 
-    /** The previous release writes only the words and the revision, and its page says that no answer uses them. */
+    /** The previous release writes only the words and the revision, so its words belong to no workspace. */
     @Test
-    void shouldGiveNoAnswerTheWordsThatThePreviousReleaseSavedOverAChosenWorkspace() {
+    void shouldTieWordsOfThePreviousReleaseToNoWorkspace() {
         long owner =
                 Objects.requireNonNull(accounts.save(new Account("Goal owner")).getId());
         long chosen = Objects.requireNonNull(
@@ -158,7 +152,8 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
         });
         tx.executeWithoutResult(status -> {
             owners.ofJob(owner);
-            assertThat(goals.goalForAnswer(owner, chosen)).isPresent();
+            assertThat(goals.goalForExport(owner))
+                    .isNotEqualTo(new PersonalGoalExportAdapter.Goal("Ask earlier", null));
         });
 
         tx.executeWithoutResult(status -> {
@@ -168,7 +163,6 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
 
         tx.executeWithoutResult(status -> {
             owners.ofJob(owner);
-            assertThat(goals.goalForAnswer(owner, chosen)).isEmpty();
             assertThat(goals.goalForExport(owner)).isEqualTo(new PersonalGoalExportAdapter.Goal("Written there", null));
         });
     }

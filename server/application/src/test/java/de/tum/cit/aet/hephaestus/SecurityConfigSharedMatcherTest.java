@@ -139,7 +139,11 @@ class SecurityConfigSharedMatcherTest extends BaseUnitTest {
         var cors = config.corsConfigurationSource().getCorsConfiguration(request);
         assertThat(cors).isNotNull();
         assertThat(cors.getExposedHeaders())
-                .containsExactlyInAnyOrder("X-Request-Id", "X-Conversation-Scope-Epoch", HttpHeaders.RETRY_AFTER);
+                .containsExactlyInAnyOrder(
+                        "X-Request-Id",
+                        "X-Conversation-Scope-Epoch",
+                        "X-Conversation-Position",
+                        HttpHeaders.RETRY_AFTER);
     }
 
     @Test

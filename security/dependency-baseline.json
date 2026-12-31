@@ -1,48 +1,32 @@
 {
-	"docker/agents/pi/pnpm-lock.yaml": {
-		"envPackages": 0,
-		"packages": 142,
-		"importers": {
-			".": {
-				"direct": {
-					"prod": 2,
-					"dev": 1
-				},
-				"transitive": {
-					"prod": 121,
-					"all": 142
-				}
-			}
-		}
-	},
 	"docker/agents/practice-scripts/pnpm-lock.yaml": {
 		"envPackages": 0,
-		"packages": 49,
+		"packages": 6,
 		"importers": {
 			".": {
 				"direct": {
-					"prod": 6,
+					"prod": 3,
 					"dev": 0
 				},
 				"transitive": {
-					"prod": 49,
-					"all": 49
+					"prod": 6,
+					"all": 6
 				}
 			}
 		}
 	},
 	"pnpm-lock.yaml": {
 		"envPackages": 15,
-		"packages": 1797,
+		"packages": 1804,
 		"importers": {
 			".": {
 				"direct": {
 					"prod": 0,
-					"dev": 46
+					"dev": 43
 				},
 				"transitive": {
 					"prod": 0,
-					"all": 872
+					"all": 688
 				}
 			},
 			"docs": {
@@ -51,8 +35,8 @@
 					"dev": 10
 				},
 				"transitive": {
-					"prod": 648,
-					"all": 793
+					"prod": 646,
+					"all": 791
 				}
 			},
 			"evals": {
@@ -85,6 +69,16 @@
 					"all": 201
 				}
 			},
+			"runtime": {
+				"direct": {
+					"prod": 5,
+					"dev": 8
+				},
+				"transitive": {
+					"prod": 214,
+					"all": 259
+				}
+			},
 			"scripts/api-generator": {
 				"direct": {
 					"prod": 0,
@@ -97,12 +91,12 @@
 			},
 			"webapp": {
 				"direct": {
-					"prod": 21,
+					"prod": 26,
 					"dev": 42
 				},
 				"transitive": {
-					"prod": 200,
-					"all": 966
+					"prod": 215,
+					"all": 981
 				}
 			}
 		}

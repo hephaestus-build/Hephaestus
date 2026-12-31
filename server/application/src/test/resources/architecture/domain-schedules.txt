@@ -1,13 +1,10 @@
 # debt: shrink-only
 # Domain methods with @Scheduled. Remove the entry when the method no longer schedules work.
-de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService.tick | Terminal jobs need a completion pass even when no new job arrives.
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService.runRetention | The retention pass removes stale job data independently of job execution.
-de.tum.cit.aet.hephaestus.reviews.scan.ScanDriver.tick | Active scans need a periodic pass to enumerate and advance their files.
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sampleDeadlineMargin | The retention alert needs a deadline sample between deletion passes.
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweep | Expired conversation entries need removal even for inactive accounts.
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweepCopies | Stored copies have a separate deletion pass and time budget.
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.run | The pass opens the requests of board reviews and ends overdue board work.
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.tick | The runner claims due review attempts when slots become available.
+de.tum.cit.aet.hephaestus.mentor.together.QuietClock.endWhatIsOver | A quiet time ends by the clock, also when nothing else happens on the item.
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper.sweep | Results for ended versions need cleanup without another review.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDeliveryFreshness.sample | The delivery alert needs the age of the oldest waiting item.
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.ConversationFeedbackTtlSweeper.sweep | Conversation feedback expires even when the conversation stays idle.
@@ -21,3 +18,5 @@ de.tum.cit.aet.hephaestus.operations.productfeedback.FilingService.measureWaitin
 de.tum.cit.aet.hephaestus.operations.productfeedback.FollowService.followDue | Filed feedback needs a follow-up check after the initial write.
 de.tum.cit.aet.hephaestus.operations.productfeedback.IssueRemoval.announceDue | Pending cleanup announcements must reach the operator after a retry.
 de.tum.cit.aet.hephaestus.operations.productfeedback.RoutingService.routeAnswered | Answered routing requests need processing even without another submission.
+de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass.tick | A waiting occasion needs a start when its quiet window ends or a publication was lost.
+de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeStarts.dispatch | A stored run needs a start after a refusal or an outage of the runtime.

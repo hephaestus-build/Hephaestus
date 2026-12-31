@@ -39,7 +39,7 @@ class GitLabPendingItemVersionTest extends BaseUnitTest {
     private final Repository repository = new Repository();
 
     private void pending() {
-        var item = new ItemRef(1L, 2L, ScmItemEvents.PULL_REQUEST, 3L, 4L, null, 5L, "GITLAB");
+        var item = new ItemRef(1L, 2L, ScmItemEvents.PULL_REQUEST, 3L, 4L, 5L, "GITLAB");
         when(items.find(1L, 2L)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false, 5L)));
         when(events.unresolved(1L, 2L))
                 .thenReturn(List.of(

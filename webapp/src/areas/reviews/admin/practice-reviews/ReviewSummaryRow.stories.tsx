@@ -29,7 +29,7 @@ const completed = review("11111111-1111-1111-1111-111111111111");
 const conversation = review("33333333-3333-3333-3333-333333333333");
 const running = review("aaaaaaaa-8888-8888-8888-888888888888");
 const failed = review("bbbbbbbb-8888-8888-8888-888888888888");
-const scan = review("dddddddd-9999-9999-9999-999999999999");
+const partial = review("dddddddd-9999-9999-9999-999999999999");
 const requested: ReviewSummary = {
 	...completed,
 	id: "11111111-2222-2222-2222-222222222222",
@@ -184,8 +184,8 @@ export const Failed = meta.story({
 	},
 });
 
-export const PartialScan = meta.story({
-	args: { review: scan },
+export const Partial = meta.story({
+	args: { review: partial },
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText("Partial")).toHaveLength(2);
 		// The badge explains itself to a keyboard as well, its stop reason after its sentence.

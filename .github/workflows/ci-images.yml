@@ -8,18 +8,14 @@ name: CI / Build images
 on:
   workflow_call:
     inputs:
-      review-engine:
-        description: Review engine build packaged in the server
-        type: string
-        required: true
       server:
         type: boolean
         default: false
         description: "Build the server image with Cloud Native Buildpacks from the executable JAR in application-artifact"
-      agent:
+      runtime:
         type: boolean
         default: false
-        description: "Build the agent image (a docker/docker-bake.hcl target)"
+        description: "Build the runtime image (a docker/docker-bake.hcl target)"
       postgres:
         type: boolean
         default: false
@@ -69,8 +65,8 @@ on:
         required: false
         type: string
         default: "true"
-      agent_images_changed:
-        description: "Whether agent image files changed (or should build for other reasons)"
+      runtime_image_changed:
+        description: "Whether runtime image files changed (or should build for other reasons)"
         required: false
         type: string
         default: "true"
@@ -103,7 +99,7 @@ env:
   GIT_HTTP_LOW_SPEED_TIME: 60
   # Every image that this workflow can build, as in reusable-docker-build.yml. Each job selects the
   # images whose input is true.
-  IMAGE_NAMES: '["server","agent","postgres"]'
+  IMAGE_NAMES: '["server","runtime","postgres"]'
   INPUTS: ${{ toJSON(inputs) }}
   # The version and revision labels of the images: reusable-docker-build.yml says why it is this commit.
   IMAGE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -115,7 +111,7 @@ jobs:
     if: >-
       ${{ !cancelled() && contains(fromJSON(inputs.platforms), 'linux/amd64') && (
         (inputs.server && !contains(fromJSON(inputs.reuse-images), 'server')) ||
-        (inputs.agent && !contains(fromJSON(inputs.reuse-images), 'agent')) ||
+        (inputs.runtime && !contains(fromJSON(inputs.reuse-images), 'runtime')) ||
         (inputs.postgres && !contains(fromJSON(inputs.reuse-images), 'postgres'))) }}
     timeout-minutes: 45
     # Each platform builds natively on its own runner; no emulation.
@@ -300,7 +296,6 @@ jobs:
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         env:
           DOCKER_BUILD_RECORD_UPLOAD: false
-          REVIEW_ENGINE: ${{ inputs.review-engine }}
           REGISTRY: ${{ inputs.registry }}
           PLATFORM_PAIR: ${{ steps.prep.outputs.platform_pair }}
           PUBLISH: ${{ inputs.publish }}
@@ -335,7 +330,7 @@ jobs:
           IMAGES: ${{ steps.prep.outputs.images }}
           # Only the digests: the full bake metadata carries provenance records too large for the
           # environment of a process.
-          AGENT_DIGEST: ${{ steps.bake.outputs.metadata && fromJSON(steps.bake.outputs.metadata)['agent']['containerimage.digest'] || '' }}
+          RUNTIME_DIGEST: ${{ steps.bake.outputs.metadata && fromJSON(steps.bake.outputs.metadata)['runtime']['containerimage.digest'] || '' }}
           POSTGRES_DIGEST: ${{ steps.bake.outputs.metadata && fromJSON(steps.bake.outputs.metadata).postgres['containerimage.digest'] || '' }}
           BUILDPACKS_DIGEST: ${{ steps.build-buildpacks.outputs.digest }}
           BUILDPACKS_OUTCOME: ${{ steps.build-buildpacks.outcome }}
@@ -346,7 +341,7 @@ jobs:
           for name in $(jq -r '.[]' <<< "$IMAGES"); do
             case "$name" in
               server) digest=$BUILDPACKS_DIGEST outcome=$BUILDPACKS_OUTCOME ;;
-              agent) digest=$AGENT_DIGEST outcome=$BAKE_OUTCOME ;;
+              runtime) digest=$RUNTIME_DIGEST outcome=$BAKE_OUTCOME ;;
               postgres) digest=$POSTGRES_DIGEST outcome=$BAKE_OUTCOME ;;
               *) digest='' outcome='' ;;
             esac
@@ -371,7 +366,7 @@ jobs:
     if: >-
       ${{ !cancelled() && contains(fromJSON(inputs.platforms), 'linux/arm64') && (
         (inputs.server && !contains(fromJSON(inputs.reuse-images), 'server')) ||
-        (inputs.agent && !contains(fromJSON(inputs.reuse-images), 'agent')) ||
+        (inputs.runtime && !contains(fromJSON(inputs.reuse-images), 'runtime')) ||
         (inputs.postgres && !contains(fromJSON(inputs.reuse-images), 'postgres'))) }}
     timeout-minutes: 45
     # Each platform builds natively on its own runner; no emulation.
@@ -391,7 +386,7 @@ jobs:
     if: >-
       inputs.dockerfile_images == 'true' && inputs.should_skip != 'true' && inputs.publish && github.event_name == 'pull_request' &&
       (inputs.application_server_changed != 'true' ||
-       inputs.agent_images_changed != 'true' ||
+       inputs.runtime_image_changed != 'true' ||
        inputs.postgres_image_changed != 'true')
     timeout-minutes: 15
     runs-on: ubuntu-latest
@@ -416,7 +411,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APPLICATION_SERVER_CHANGED: ${{ inputs.application_server_changed }}
-          AGENT_IMAGES_CHANGED: ${{ inputs.agent_images_changed }}
+          RUNTIME_IMAGE_CHANGED: ${{ inputs.runtime_image_changed }}
           POSTGRES_IMAGE_CHANGED: ${{ inputs.postgres_image_changed }}
           PR_NUMBER: ${{ github.event.number }}
           ALIAS_BASE: ${{ inputs.alias_base }}
@@ -463,5 +458,5 @@ jobs:
           }
 
           [ "$APPLICATION_SERVER_CHANGED" = "true" ] || tag_image server
-          [ "$AGENT_IMAGES_CHANGED" = "true" ] || tag_image agent
+          [ "$RUNTIME_IMAGE_CHANGED" = "true" ] || tag_image runtime
           [ "$POSTGRES_IMAGE_CHANGED" = "true" ] || tag_image postgres

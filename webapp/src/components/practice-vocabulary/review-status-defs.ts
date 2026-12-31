@@ -48,8 +48,7 @@ export const REVIEW_STATUS_DEFS = {
 		label: "Queued",
 		icon: ClockIcon,
 		badgeVariant: "secondary",
-		description:
-			"Waiting to start: for capacity, for room for its sandbox, for the workspace’s AI budget, or for a retry.",
+		description: "Waiting to start: for capacity or for a retry.",
 	},
 	RUNNING: {
 		label: "Running",
@@ -76,7 +75,7 @@ export const REVIEW_STATUS_DEFS = {
 		description: "It stopped on an error. Observations it recorded before then still stand.",
 	},
 	CANCELLED: {
-		label: "Cancelled",
+		label: "Canceled",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
 		description: "It was stopped before it finished.",
@@ -121,7 +120,7 @@ export const OWN_REVIEW_STATUS_DEFS = {
 		description: "The review stopped before it finished. What it recorded up to then still stands.",
 	},
 	CANCELLED: {
-		label: "Cancelled",
+		label: "Canceled",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
 		description: "The review was stopped before it finished.",
@@ -135,7 +134,6 @@ export const OWN_REVIEW_STATUS_DEFS = {
  */
 export const PARTIAL_REVIEW_SCOPE = {
 	ITEM: "Its observations and feedback cover only the practices it reviewed.",
-	SCAN: "Its observations cover only the work it reached.",
 	TRIAL: "The trial report includes only the answers Hephaestus accepted.",
 } satisfies Record<string, string>;
 
@@ -156,9 +154,9 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	PROCESSING_FAILED: "Processing the review’s output failed.",
 	PERSON_DATA_ERASED: "A person’s data was erased.",
 	STALE_ROLLOUT_REVISION: "Review settings changed while it waited.",
-	CANCELLED_BY_ADMIN: "A workspace admin cancelled it.",
+	CANCELLED_BY_ADMIN: "A workspace admin canceled it.",
 	REPLACED: "A newer review of the work measures what this one did not.",
-	LEGACY_FAILURE: "It was cancelled before Hephaestus recorded why.",
+	LEGACY_FAILURE: "It was canceled before Hephaestus recorded why.",
 	EXECUTION_INCOMPLETE: "The review did not record an observation for every selected practice.",
 	COMPOSITION_UNCONFIRMED:
 		"The observations are kept, but we could not confirm where the feedback went.",
@@ -173,17 +171,10 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 		"Practice reviews were turned off while it ran, so it stopped. A later review can measure the rest.",
 	RESULT_WITHHELD: "Its candidate observations were withheld.",
 	READINESS_REFUSED: "Something the review needs was not ready.",
-	SUSPECT_LISTING: "The file listing changed too much to trust, so files were not removed.",
 	BUDGET: "The review’s budget was used up.",
-	USAGE_UNVERIFIABLE: "We could not verify the cost of earlier model calls, so the review stopped.",
 	DEADLINE: "The review did not finish before its deadline.",
-	CANCELLED: "It was cancelled.",
-	ENUMERATION_FAILED: "Listing the repository’s files failed.",
-	ENUMERATION_LIMIT: "The repository has more files than one review can list.",
-	NO_SCAN_PRACTICES: "No practice is set up to review repositories.",
-	MODEL_CHANGED: "The assigned AI model changed while it ran.",
+	CANCELLED: "It was canceled.",
 	MODEL_UNAVAILABLE: "The assigned AI model was unavailable.",
-	ERROR: "It stopped on an error.",
 	LEGACY_SCOPE_UNKNOWN: "It ran before Hephaestus recorded what it covered.",
 	ENGINE_CHANGED: "Hephaestus was updated before the review finished.",
 	CONTRACT_CHANGED: "Hephaestus was upgraded while it waited, so it stopped.",
@@ -356,7 +347,7 @@ export const REVIEW_JOB_STATUS_DEFS: StatusDefs<ReviewJobStatus> = {
 		description: "It ran past the time it is allowed and was stopped.",
 	},
 	CANCELLED: {
-		label: "Cancelled",
+		label: "Canceled",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
 		description: "It was stopped before it finished.",

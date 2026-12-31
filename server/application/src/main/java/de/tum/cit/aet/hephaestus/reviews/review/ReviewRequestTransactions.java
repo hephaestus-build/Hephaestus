@@ -22,6 +22,13 @@ public class ReviewRequestTransactions {
 
     private final OwnerScope owners;
 
+    private final ReviewOccasionRepository occasions;
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean maintenanceBarrierLifted() {
+        return occasions.maintenanceBarrierLifted();
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void lockItem(long workspaceId, long itemId) {
         items.lock(workspaceId, itemId);
@@ -45,6 +52,13 @@ public class ReviewRequestTransactions {
     /** A write to rows that the database lets only their workspace write, such as the people of a review. */
     @Transactional
     public <T> T writeOfWorkspace(long workspaceId, Supplier<T> unit) {
+        owners.ofWorkspaceJob(workspaceId);
+        return unit.get();
+    }
+
+    /** A purge can already have an account owner. Keep its writes and the publication in that outer transaction. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public <T> T readOfWorkspace(long workspaceId, Supplier<T> unit) {
         owners.ofWorkspaceJob(workspaceId);
         return unit.get();
     }

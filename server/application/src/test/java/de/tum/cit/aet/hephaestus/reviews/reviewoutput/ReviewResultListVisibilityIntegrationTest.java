@@ -7,7 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -49,7 +50,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
     private ResultMarkService marks;
 
     @Autowired
-    private ProblemRepository problems;
+    private SightingRepository sightings;
 
     @Autowired
     private ReviewResultListRepository listRows;
@@ -86,7 +87,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
         var visible = data.operationalResult(scenario, ResultOutcome.NOT_MET, at);
         var hidden = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(1));
         var foreign = data.operationalResult(data.scenario(), ResultOutcome.NOT_MET, at);
-        data.mark(foreign, ResultMarkKind.ACCEPTED, Objects.requireNonNull(foreign.getDeveloperId()));
+        data.mark(foreign, ResultMarkKind.ACCEPTED, Objects.requireNonNull(foreign.getAboutAccountId()));
         var retired = data.mark(visible, ResultMarkKind.INCORRECT, account);
         marks.remove(ws, visible.getId(), retired.getId(), account, "Corrected the review decision");
         data.mark(visible, ResultMarkKind.ACCEPTED, account);
@@ -118,9 +119,10 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
         assertThat(shown.problems()).singleElement().satisfies(problem -> {
             assertThat(problem.summary()).isEqualTo("A recorded problem");
             assertThat(problem.id())
-                    .isEqualTo(problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(ws, visible.getId())
+                    .isEqualTo(sightings
+                            .findSeen(ws, List.of(visible.getId()))
                             .getFirst()
-                            .getId());
+                            .getProblemId());
         });
         assertThat(shown.problemCount()).isEqualTo(1);
         assertThat(shown.acceptedAt()).isEqualTo(at);
@@ -252,7 +254,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("review", result.getReviewId())
                 .param("item", result.getItemId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("at", Timestamp.from(result.getRecordedAt()))
                 .param("state", state.name())
                 .param("delivered", state == FeedbackState.DELIVERED ? Timestamp.from(result.getRecordedAt()) : null)
@@ -260,10 +262,10 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
                 .update();
         basis(result, id, null, 0);
         if (duplicateBasis) {
-            var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(
-                            result.getWorkspaceId(), result.getId())
+            var problem = sightings
+                    .findSeen(result.getWorkspaceId(), List.of(result.getId()))
                     .getFirst();
-            basis(result, id, problem.getId(), 1);
+            basis(result, id, problem.getProblemId(), 1);
         }
         return id;
     }
@@ -278,7 +280,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
                 .param("feedback", feedbackId)
                 .param("result", result.getId())
                 .param("problem", problemId)
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("ordinal", ordinal)
                 .update();
     }

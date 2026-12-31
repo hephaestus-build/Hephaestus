@@ -1,0 +1,94 @@
+package de.tum.cit.aet.hephaestus.reviews.runtime;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
+
+@Entity
+@Table(
+        name = "review_assignment",
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_review_assignment_review",
+                    columnNames = {"workspace_id", "review_id", "run_id"}),
+            @UniqueConstraint(
+                    name = "uk_review_assignment_run",
+                    columnNames = {"workspace_id", "run_id"})
+        },
+        indexes = {
+            @Index(name = "idx_review_assignment_pending", columnList = "workspace_id,start_ack_at,queued_at"),
+            @Index(name = "idx_review_assignment_job", columnList = "workspace_id,job_id"),
+            @Index(name = "idx_review_assignment_earlier", columnList = "workspace_id,earlier_run_id")
+        })
+@Getter
+@NoArgsConstructor
+class ReviewRun {
+    @Id
+    @Column(name = "run_id")
+    private UUID runId;
+
+    @Column(name = "workspace_id", nullable = false)
+    private long workspaceId;
+
+    @Column(name = "review_id", nullable = false)
+    private UUID reviewId;
+
+    private @Nullable UUID jobId;
+
+    /** The run of the same workflow on the same item that this one continues. Chosen once, when the run is created. */
+    @Column(name = "earlier_run_id", updatable = false)
+    private @Nullable UUID earlierRunId;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "workflow_version", columnDefinition = "jsonb", nullable = false)
+    private JsonNode version;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb", nullable = false)
+    private JsonNode dependencies;
+
+    @Column(nullable = false)
+    private Instant queuedAt;
+
+    private @Nullable Instant startAckAt;
+    private @Nullable Instant lastStartAttemptAt;
+    private @Nullable Instant endedAt;
+    private long lastPosition;
+
+    ReviewRun(
+            long workspace, UUID review, JsonNode version, JsonNode dependencies, @Nullable UUID earlier, Instant now) {
+        this.runId = UUID.randomUUID();
+        this.workspaceId = workspace;
+        this.reviewId = review;
+        this.version = version;
+        this.dependencies = dependencies;
+        this.earlierRunId = earlier;
+        this.queuedAt = now;
+    }
+
+    void acknowledge(Instant now) {
+        if (startAckAt == null) startAckAt = now;
+    }
+
+    void record(long position, boolean end, Instant now) {
+        RuntimeProtocol.require(endedAt == null, "stale");
+        acknowledge(now);
+        lastPosition = position;
+        if (end) endedAt = now;
+    }
+
+    boolean permits(JsonNode candidate) {
+        return version.equals(candidate) || dependencies.valueStream().anyMatch(candidate::equals);
+    }
+}

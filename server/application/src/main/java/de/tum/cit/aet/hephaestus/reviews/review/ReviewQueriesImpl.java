@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueState;
@@ -12,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Session;
 import org.hibernate.query.NativeQuery;
@@ -24,11 +22,12 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ReviewQueriesImpl implements ReviewQueries {
     private final ReviewPracticeFilters practices;
-    private final AgentRuns runs;
+    private final OwnerScope owners;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -78,8 +77,9 @@ public class ReviewQueriesImpl implements ReviewQueries {
             case ATTEMPT -> {}
             case NO_RESULT ->
                 where.append(
-                        " AND r.id IS NULL AND m.reason IS DISTINCT FROM 'EARLIER_RESULT' AND (m.state='WITHHELD' OR p.status IN ('FAILED','WITHHELD')"
-                                + " OR q.status IN ('COMPLETE','PARTIAL','FAILED','CANCELLED'))");
+                        " AND r.id IS NULL AND m.reason IS DISTINCT FROM 'EARLIER_RESULT' AND (m.state='WITHHELD' OR"
+                                + " p.status IN ('FAILED','WITHHELD') OR q.status IN"
+                                + " ('COMPLETE','PARTIAL','FAILED','CANCELLED'))");
             case INCORRECT ->
                 where.append(" AND EXISTS (SELECT 1 FROM result_mark mark WHERE mark.workspace_id=r.workspace_id"
                         + " AND mark.result_id=r.id AND mark.kind='INCORRECT' AND mark.removed_at IS NULL)");
@@ -95,7 +95,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
                 JOIN review_practice p ON p.workspace_id=q.workspace_id AND p.review_id=q.id
                 LEFT JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
                 LEFT JOIN result r ON r.workspace_id=m.workspace_id AND r.review_id=q.id
-                  AND r.practice_id=p.practice_id AND r.item_id=m.item_id AND\s""" + BoardAudience.STAFF_RESULT
+                  AND r.practice_id=p.practice_id AND r.item_id=m.item_id AND
+                """ + BoardAudience.STAFF_RESULT
                 + where + " AND q.audience='OPERATIONAL' AND q." + ReviewRepository.REVIEWED_WORK
                 + " ORDER BY q.created_at"
                 + (filter.sort() == ReviewListSort.OLDEST ? " ASC,q.id ASC" : " DESC,q.id DESC")
@@ -150,12 +151,15 @@ public class ReviewQueriesImpl implements ReviewQueries {
                     "statuses",
                     filter.status().stream().map(Enum::name).toList());
         }
-        UUID[] heldRuns = null;
         if (filter.queueState() != null) {
-            where.append(" AND EXISTS(SELECT 1 FROM review_job j WHERE j.workspace_id=q.workspace_id AND"
-                    + " j.review_id=q.id AND " + queueStatePredicate(filter.queueState()) + ")");
-            // The waits belong to Agent Runs, so it says which runs the budget holds.
-            if (filter.queueState() != ReviewQueueState.RUNNING) heldRuns = runs.queuedHeld(ws, AgentRunHold.BUDGET);
+            owners.ofWorkspaceJob(ws);
+            where.append("""
+                     AND EXISTS(SELECT 1 FROM review_assignment a LEFT JOIN run_event e ON e.workspace_id=a.workspace_id
+                        AND e.run_id=a.run_id AND e.position=a.last_position
+                        WHERE a.workspace_id=q.workspace_id AND a.review_id=q.id AND a.ended_at IS NULL
+                        AND (a.start_ack_at IS NULL OR coalesce(e.event->'progress'->>'state'='waiting',false))=:waiting)
+                    """);
+            params.put("waiting", filter.queueState() == ReviewQueueState.WAITING);
         }
         if (attempts) {
             practices.bySlug(ws, filter.practiceSlug(), filter.groupSlug(), "p.practice_id", where, params);
@@ -170,30 +174,13 @@ public class ReviewQueriesImpl implements ReviewQueries {
             practices.bySlug(ws, filter.practiceSlug(), filter.groupSlug(), "r.practice_id", basis, params);
             where.append(" AND " + basis + ")");
         }
-        return new Selection(where.toString(), params, heldRuns);
+        return new Selection(where.toString(), params);
     }
 
-    @SuppressWarnings("ArrayRecordComponent") // Never compared.
-    private record Selection(String where, Map<String, Object> params, UUID @Nullable [] heldRuns) {
-        /** The held runs go apart: {@code setProperties} would spread an array over one parameter for each element. */
+    private record Selection(String where, Map<String, Object> params) {
         <T> NativeQuery<T> query(Session session, String sql, Class<T> type) {
-            var query = session.createNativeQuery(sql, type).setProperties(params);
-            return heldRuns == null ? query : query.setParameter("heldRuns", heldRuns, UUID[].class);
+            return session.createNativeQuery(sql, type).setProperties(params);
         }
-    }
-
-    /**
-     * The queue's own split of a job, as {@code ReviewRuntimeRepository#queueCountsAt} counts it, so a
-     * figure of the queue and the list it opens agree. The held runs are a subquery, which PostgreSQL
-     * reads once and hashes: it would parse and search an array again for each job. Without
-     * {@code IS TRUE} it would join the subquery, expect ten runs and look up each job on its own.
-     */
-    static String queueStatePredicate(ReviewQueueState state) {
-        return switch (state) {
-            case WAITING -> "j.status='QUEUED' AND j.run_id NOT IN (SELECT unnest(CAST(:heldRuns AS uuid[])))";
-            case HELD -> "j.status='QUEUED' AND (j.run_id IN (SELECT unnest(CAST(:heldRuns AS uuid[])))) IS TRUE";
-            case RUNNING -> "j.status='RUNNING'";
-        };
     }
 
     private static void add(

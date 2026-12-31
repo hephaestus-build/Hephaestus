@@ -29,10 +29,7 @@ function withSchedule(settings: ReactNode) {
 	return (
 		<div className="max-w-3xl space-y-8">
 			{settings}
-			<WorkspacePracticeReviewSchedule
-				{...NoSchedules.composed.args}
-				workspaceSlug={configured.workspaceSlug}
-			/>
+			<WorkspacePracticeReviewSchedule {...NoSchedules.composed.args} />
 		</div>
 	);
 }

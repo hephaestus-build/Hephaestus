@@ -114,7 +114,6 @@ const metadata = {
 	identities: sessions.length,
 	driver: process.env.COURSE_SSE === "1" ? "typed-typescript-sse" : "k6-poll",
 	users: Number(process.env.COURSE_USERS ?? "40"),
-	turnAdmission: process.env.CAPACITY_TURN_ADMISSION ?? null,
 	toolMode: process.env.CAPACITY_TOOL_MODE ?? "mixed-read",
 };
 await writeFile(path.join(directory, "run.json"), JSON.stringify(metadata, null, 2));

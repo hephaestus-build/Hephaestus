@@ -34,6 +34,10 @@ public class OwnerScope {
     /** Binds only the workspace of an admitted operation. A board requires its own transaction. */
     public void ofWorkspaceJob(long workspace) {
         requireTransaction();
+        bindWorkspace(workspace);
+    }
+
+    private void bindWorkspace(long workspace) {
         String scope = jdbc.queryForObject("""
             SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_board() IS NULL
                             AND COALESCE(public.current_owner_workspace(), ?) = ?
@@ -42,6 +46,44 @@ public class OwnerScope {
         if (scope == null) {
             throw new IllegalStateException("Workspace owner scope could not be set.");
         }
+    }
+
+    /**
+     * Binds the workspace, or keeps the binding of a transaction that already carries it. The narrower binding of a
+     * board stays: the step never switches the owner.
+     */
+    public void keepWorkspaceJob(long workspace) {
+        requireTransaction();
+        Long bound = jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class);
+        if (bound == null || bound != workspace) bindWorkspace(workspace);
+    }
+
+    /**
+     * Runs one step of a maintenance transaction that spans workspaces, such as the removal of an item that two of them
+     * import. The step keeps the locks and the rollback of its transaction: a second transaction would wait for them.
+     * Write the pending changes of the entities before the step and at its end, because each write needs its own owner.
+     * An account or a board never changes its workspace.
+     */
+    public void inWorkspaceJob(long workspace, Runnable step) {
+        requireTransaction();
+        Long previous = jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class);
+        if (previous != null && previous == workspace) {
+            step.run();
+            return;
+        }
+        String scope = jdbc.queryForObject("""
+            SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_board() IS NULL
+                        THEN pg_catalog.set_config('hephaestus.owner_workspace', ?::text, true) END
+            """, String.class, workspace);
+        if (scope == null) {
+            throw new IllegalStateException("Workspace owner scope could not be set.");
+        }
+        step.run();
+        // A failed step rolls the transaction back, and the setting with it.
+        jdbc.queryForObject(
+                "SELECT pg_catalog.set_config('hephaestus.owner_workspace', ?, true)",
+                String.class,
+                previous == null ? "" : previous.toString());
     }
 
     /**

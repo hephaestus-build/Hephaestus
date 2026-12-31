@@ -78,11 +78,11 @@ public class ReviewBatch {
     @Column(name = "schedule_id")
     private @Nullable UUID scheduleId;
 
-    @Column(name = "from_at")
-    private @Nullable Instant fromAt;
+    @Column(name = "from_at", nullable = false)
+    private Instant fromAt;
 
-    @Column(name = "to_at")
-    private @Nullable Instant toAt;
+    @Column(name = "to_at", nullable = false)
+    private Instant toAt;
 
     @Default
     @Enumerated(EnumType.STRING)
@@ -94,9 +94,6 @@ public class ReviewBatch {
     @Enumerated(EnumType.STRING)
     @Column(name = "pause_reason", length = 32)
     private @Nullable ReviewBatchPauseReason pauseReason;
-
-    @Column(name = "budget_usd", precision = 18, scale = 6)
-    private @Nullable BigDecimal budgetUsd;
 
     @Default
     @ColumnDefault("0")
@@ -173,11 +170,6 @@ public class ReviewBatch {
     /** Every selected target was offered. */
     public void complete(Instant now) {
         end(ReviewBatchStatus.COMPLETED, now);
-    }
-
-    /** A scheduled batch spent its verified fixed cap: a normal end, not a pause. */
-    public void exhaustBudget(Instant now) {
-        end(ReviewBatchStatus.BUDGET_EXHAUSTED, now);
     }
 
     public void cancel(Instant now) {

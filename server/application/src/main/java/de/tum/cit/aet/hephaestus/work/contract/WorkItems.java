@@ -18,23 +18,19 @@ public interface WorkItems {
     /** Includes removed items. An unknown id or an id from another workspace has no row. */
     List<Stored> items(long workspaceId, Set<Long> itemIds);
 
+    /** Every item of these kinds in the workspace, also a removed one. */
+    List<Long> idsOfKinds(long workspaceId, Set<String> kinds);
+
     record Stored(
             long id,
             String kind,
-            @Nullable Long sourceId,
+            Long sourceId,
             @Nullable Long parentId,
-            @Nullable String path,
             @Nullable Instant removedAt,
             @Nullable Long connectionId,
             @Nullable String sourceTool) {
-        public Stored(
-                long id,
-                String kind,
-                @Nullable Long sourceId,
-                @Nullable Long parentId,
-                @Nullable String path,
-                @Nullable Instant removedAt) {
-            this(id, kind, sourceId, parentId, path, removedAt, null, null);
+        public Stored(long id, String kind, Long sourceId, @Nullable Long parentId, @Nullable Instant removedAt) {
+            this(id, kind, sourceId, parentId, removedAt, null, null);
         }
     }
 
@@ -44,7 +40,7 @@ public interface WorkItems {
     List<Long> activeRepositoryIds(long workspaceId, long sourceId);
 
     /** Active items in id order, optionally restricted to events in the half-open interval. */
-    List<Long> scopeItems(long workspaceId, String kind, @Nullable Instant from, @Nullable Instant to, int limit);
+    List<Long> scopeItems(long workspaceId, String kind, Instant from, Instant to, int limit);
 
     Event event(long workspaceId, long itemId, UUID eventId);
 

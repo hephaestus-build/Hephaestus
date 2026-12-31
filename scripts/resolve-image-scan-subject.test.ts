@@ -361,11 +361,11 @@ void test("the builds hand their digests to the scan and the publication as they
 				expandExpressions(publication.getIn(["env", "BUILT_DIGESTS"]), { inputs }),
 			) as unknown;
 		assert.deepEqual(
-			context({ "amd64-digests": "", "arm64-digests": "", [output]: '{"agent":"a"}' }),
+			context({ "amd64-digests": "", "arm64-digests": "", [output]: '{"runtime":"a"}' }),
 			{
 				"linux/amd64": {},
 				"linux/arm64": {},
-				[platform]: { agent: "a" },
+				[platform]: { runtime: "a" },
 			},
 		);
 	}
@@ -410,8 +410,8 @@ esac
 		chmodSync(path.join(directory, "node"), 0o755);
 		const script = shellOf(publication, "scan", "Enforce the release vulnerability policy");
 		const digests = {
-			"linux/amd64": { server: "sha256:server-amd64", agent: "sha256:agent-amd64" },
-			"linux/arm64": { server: "sha256:server-arm64", agent: "sha256:agent-arm64" },
+			"linux/amd64": { server: "sha256:server-amd64", runtime: "sha256:runtime-amd64" },
+			"linux/arm64": { server: "sha256:server-arm64", runtime: "sha256:runtime-arm64" },
 		};
 		const scan = (environment: Record<string, string> = {}) => {
 			writeFileSync(calls, "");
@@ -430,7 +430,7 @@ esac
 					GITHUB_EVENT_NAME: "merge_group",
 					REGISTRY: "ghcr.io",
 					IMAGE_NAMES: String(publication.getIn(["env", "IMAGE_NAMES"])),
-					INPUTS: JSON.stringify({ server: true, agent: true, postgres: true }),
+					INPUTS: JSON.stringify({ server: true, runtime: true, postgres: true }),
 					// The merge group of this push built PostgreSQL and scanned it.
 					REUSE_IMAGES: '["postgres"]',
 					PLATFORMS: '["linux/amd64","linux/arm64"]',
@@ -452,7 +452,7 @@ esac
 
 		for (const platform of ["linux/amd64", "linux/arm64"]) {
 			const block = passed.stdout.split(`::group::Scan ${platform}\n`)[1]?.split("::endgroup::")[0];
-			assert.equal(block, `scan server on ${platform}\nscan agent on ${platform}\n`);
+			assert.equal(block, `scan server on ${platform}\nscan runtime on ${platform}\n`);
 			const refused = scan({ REFUSED: `server ${platform}` });
 			assert.equal(refused.status, 1);
 			assert.deepEqual(refused.calls.toSorted(), every.toSorted());
@@ -516,7 +516,7 @@ void test(
 				env: {
 					...process.env,
 					GITHUB_OUTPUT: output,
-					AGENT_DIGEST: "",
+					RUNTIME_DIGEST: "",
 					POSTGRES_DIGEST: "",
 					BUILDPACKS_DIGEST: "",
 					BUILDPACKS_OUTCOME: "success",
@@ -527,19 +527,19 @@ void test(
 			return { ...result, output: readFileSync(output, "utf8") };
 		};
 		const complete = exported({
-			IMAGES: JSON.stringify(["server", "agent"]),
-			AGENT_DIGEST: index,
+			IMAGES: JSON.stringify(["server", "runtime"]),
+			RUNTIME_DIGEST: index,
 			BUILDPACKS_DIGEST: buildpacks,
 		});
 		assert.equal(complete.status, 0, complete.stderr);
 		assert.equal(
 			complete.output,
-			`digests=${JSON.stringify({ server: buildpacks, agent: index })}\n`,
+			`digests=${JSON.stringify({ server: buildpacks, runtime: index })}\n`,
 		);
 		// An image that the build did not report fails the export.
 		const missing = exported({
-			IMAGES: JSON.stringify(["agent", "postgres"]),
-			AGENT_DIGEST: index,
+			IMAGES: JSON.stringify(["runtime", "postgres"]),
+			RUNTIME_DIGEST: index,
 		});
 		assert.notEqual(missing.status, 0);
 		assert.equal(missing.output, "");

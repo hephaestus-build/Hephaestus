@@ -66,4 +66,10 @@ public record ConversationTurnDTO(
         ConversationTurn.@Nullable FailureReason failureReason,
 
         @NonNull Instant createdAt,
-        @Nullable Instant finishedAt) {}
+        @Nullable Instant finishedAt,
+
+        @Schema(
+                description =
+                        "Mentor session position of the last change to this turn. Zero before the first event or outside the session.",
+                requiredMode = RequiredMode.REQUIRED)
+        long position) {}

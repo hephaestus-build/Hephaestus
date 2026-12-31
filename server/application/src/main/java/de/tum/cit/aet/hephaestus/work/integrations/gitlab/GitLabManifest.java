@@ -181,8 +181,7 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
                         "merge_request", ScmItemEvents.PULL_REQUEST, ScmManifest.changeStatuses("Pipeline failed")),
                 ScmManifest.issues(),
                 new WorkType("merge_request_review", ScmItemEvents.PULL_REQUEST_REVIEW),
-                new WorkType("project", ScmItemEvents.REPOSITORY),
-                new WorkType("file", ScmItemEvents.FILE));
+                new WorkType("project", ScmItemEvents.REPOSITORY));
     }
 
     @Override
@@ -218,8 +217,7 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
                         ScmItemEvents.PULL_REQUEST,
                         ScmItemEvents.PULL_REQUEST_REVIEW,
                         ScmItemEvents.ISSUE,
-                        ScmItemEvents.REPOSITORY,
-                        ScmItemEvents.FILE),
+                        ScmItemEvents.REPOSITORY),
                 Map.ofEntries(
                         Map.entry(ScmItemEvents.PULL_REQUEST_OPENED, Set.of("merge_request")),
                         Map.entry(ScmItemEvents.PULL_REQUEST_READY, Set.of("merge_request")),

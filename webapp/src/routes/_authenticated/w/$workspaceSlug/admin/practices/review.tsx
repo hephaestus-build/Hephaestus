@@ -525,7 +525,6 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 		<div className="max-w-3xl space-y-8">
 			{reviewSettings}
 			<WorkspacePracticeReviewSchedule
-				workspaceSlug={workspaceSlug}
 				schedules={schedulesQuery.data ?? []}
 				recentBatches={scheduledBatchesQuery.data?.content ?? []}
 				scheduleLoad={queryLoadState(schedulesQuery)}
@@ -628,10 +627,6 @@ function PastWorkSection({ workspaceSlug }: { workspaceSlug: string }) {
 						estimate.isError &&
 						previous?.path.workspaceSlug === workspaceSlug &&
 						previous.body.itemKind === request.itemKind &&
-						previous.body.from &&
-						previous.body.to &&
-						request.from &&
-						request.to &&
 						differenceInCalendarDays(previous.body.to, previous.body.from) ===
 							differenceInCalendarDays(request.to, request.from)
 					) {

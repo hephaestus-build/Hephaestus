@@ -159,7 +159,6 @@ public class OpenAPIConfiguration {
             "PracticeReadSource",
             "ReviewedBy",
             "ReviewLimit",
-            "ScanDefinition",
             "PracticeGuidance",
             "PracticeVisual",
             "PracticeGuide",
@@ -443,23 +442,12 @@ public class OpenAPIConfiguration {
         }
         members.put("people", new IntegerSchema().format("int32"));
         members.put("minPeople", new IntegerSchema().format("int32"));
-        for (String id : List.of("reviewId", "activeReviewId")) {
-            members.put(id, new StringSchema().format("uuid"));
-        }
         members.put("reason", new StringSchema().description("Why the request failed, such as ITEM_UNAVAILABLE"));
         members.put(
                 "refusal",
                 new StringSchema().description("Why the indexer refused the submitted document, such as TOO_LARGE"));
-        for (String text : List.of(
-                "practiceSlug",
-                "currentVersion",
-                "currentVersionId",
-                "declaredTier",
-                "slackError",
-                "stop",
-                "supportedRef",
-                "what",
-                "withheldReason")) {
+        for (String text :
+                List.of("practiceSlug", "currentVersionId", "declaredTier", "slackError", "what", "withheldReason")) {
             members.put(text, new StringSchema());
         }
         members.forEach(problem::addProperty);

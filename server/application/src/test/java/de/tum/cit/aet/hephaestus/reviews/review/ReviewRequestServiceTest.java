@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ConversationContextShare;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
@@ -73,8 +75,43 @@ class ReviewRequestServiceTest extends BaseUnitTest {
             descriptors,
             admission,
             new ReviewRequestTransactions(
-                    mock(ConversationContextShare.class), mock(ItemIndexService.class), mock(OwnerScope.class)),
+                    mock(ConversationContextShare.class),
+                    mock(ItemIndexService.class),
+                    mock(OwnerScope.class),
+                    mock(ReviewOccasionRepository.class)),
             acting);
+
+    @Test
+    void repeatChecksCurrentAuthorshipWithoutAdminFallbackAndPinsOnePractice() {
+        var key = UUID.randomUUID();
+        requesting(snapshot(1, AboutRole.AUTHOR, true));
+        lenient().when(access.isAdmin()).thenReturn(true);
+        when(identities.resolveActiveAccountId(1L, "native-user", null))
+                .thenReturn(Optional.of(8L))
+                .thenReturn(Optional.of(7L));
+        assertThatThrownBy(() -> service.again(1, 3, 7, 42, key)).isInstanceOf(AccessForbiddenException.class);
+        assertThat(service.again(1, 3, 7, 42, key).status()).isEqualTo(ReviewRequestStatus.SUBMITTED);
+        ArgumentCaptor<ReviewRequest> request = ArgumentCaptor.captor();
+        verify(reviews).request(request.capture());
+        assertThat(request.getValue().practiceIds()).containsExactly(42L);
+        assertThat(request.getValue().requestKey()).isEqualTo(key);
+        verifyNoInteractions(assurance);
+    }
+
+    @Test
+    void shouldAskTheReviewTheQuestionOfThePersonWhoRequestsIt() {
+        requesting(snapshot(1, AboutRole.AUTHOR, true));
+        when(identities.resolveActiveAccountId(1L, "native-user", null)).thenReturn(Optional.of(7L));
+
+        service.request(1, 3, 7, " Is the retry safe? ");
+        service.request(1, 3, 7, "  ");
+
+        ArgumentCaptor<ReviewRequest> request = ArgumentCaptor.captor();
+        verify(reviews, times(2)).request(request.capture());
+        assertThat(request.getAllValues())
+                .extracting(ReviewRequest::question)
+                .containsExactly(new ReviewQuestion("Is the retry safe?", List.of()), null);
+    }
 
     @Test
     void authorAndAssigneeCanRequestTheirOwnItem() {
@@ -133,7 +170,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
         requesting(snapshot(1, AboutRole.AUTHOR, true));
         when(reviews.request(any())).thenThrow(new ReviewRequestRefused(ReviewRequestReason.CONCURRENT_DUPLICATE));
 
-        var outcome = service.request(1, 3, 7);
+        var outcome = service.request(1, 3, 7, null);
 
         assertThat(outcome.status()).isEqualTo(ReviewRequestStatus.REFUSED);
         assertThat(outcome.reason()).isEqualTo(ReviewRequestReason.CONCURRENT_DUPLICATE);
@@ -148,7 +185,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
         requesting(own);
         when(items.refusingWriters(own)).thenReturn(Set.of(7L));
 
-        assertThatThrownBy(() -> service.request(1, 3, 7))
+        assertThatThrownBy(() -> service.request(1, 3, 7, null))
                 .isInstanceOfSatisfying(
                         ReviewRequestRejected.class,
                         rejected -> assertThat(rejected.reason())
@@ -164,7 +201,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
         requesting(item);
         when(items.refusingWriters(item)).thenReturn(Set.of(8L));
 
-        assertThat(service.request(1, 3, 7).status()).isEqualTo(ReviewRequestStatus.SUBMITTED);
+        assertThat(service.request(1, 3, 7, null).status()).isEqualTo(ReviewRequestStatus.SUBMITTED);
     }
 
     /** The pin of a document or a thread reads the choices of its writers, so the workspace answers before it. */
@@ -175,8 +212,8 @@ class ReviewRequestServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(ReviewRequestReason.GATE_WITHHELD))
                 .thenThrow(ReviewRequestRejected.modelUnavailable());
 
-        assertThat(service.request(1, 3, 7).reason()).isEqualTo(ReviewRequestReason.GATE_WITHHELD);
-        assertThatThrownBy(() -> service.request(1, 3, 7))
+        assertThat(service.request(1, 3, 7, null).reason()).isEqualTo(ReviewRequestReason.GATE_WITHHELD);
+        assertThatThrownBy(() -> service.request(1, 3, 7, null))
                 .isInstanceOfSatisfying(
                         ReviewRequestRejected.class,
                         rejected -> assertThat(rejected.reason())
@@ -194,9 +231,9 @@ class ReviewRequestServiceTest extends BaseUnitTest {
         when(items.pinReadsAiChoices(item.item())).thenReturn(true);
         when(items.pin(item.item(), null)).thenThrow(new ItemCaptureException(code, "Not available"));
 
-        assertThatThrownBy(() -> service.request(1, 3, 7)).isInstanceOf(AccessForbiddenException.class);
+        assertThatThrownBy(() -> service.request(1, 3, 7, null)).isInstanceOf(AccessForbiddenException.class);
         when(access.isAdmin()).thenReturn(true);
-        assertThatThrownBy(() -> service.request(1, 3, 7)).isInstanceOf(ItemCaptureException.class);
+        assertThatThrownBy(() -> service.request(1, 3, 7, null)).isInstanceOf(ItemCaptureException.class);
     }
 
     @Test
@@ -206,7 +243,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
         when(items.pin(item.item(), null))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Not available"));
 
-        assertThatThrownBy(() -> service.request(1, 3, 7)).isInstanceOf(ItemCaptureException.class);
+        assertThatThrownBy(() -> service.request(1, 3, 7, null)).isInstanceOf(ItemCaptureException.class);
     }
 
     @Test
@@ -215,7 +252,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
         when(access.isAdmin()).thenReturn(true);
         doThrow(new PasskeyRequiredException()).when(assurance).require(true);
 
-        assertThatThrownBy(() -> service.request(1, 3, 7)).isInstanceOf(PasskeyRequiredException.class);
+        assertThatThrownBy(() -> service.request(1, 3, 7, null)).isInstanceOf(PasskeyRequiredException.class);
         verify(reviews, never()).request(any());
     }
 
@@ -224,7 +261,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
         requesting(snapshot(1, AboutRole.REVIEWER, true));
         when(access.isAdmin()).thenReturn(true);
 
-        assertThat(service.request(1, 3, 7).status()).isEqualTo(ReviewRequestStatus.SUBMITTED);
+        assertThat(service.request(1, 3, 7, null).status()).isEqualTo(ReviewRequestStatus.SUBMITTED);
         verify(assurance).require(true);
         verify(reviews).request(any());
     }
@@ -235,7 +272,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
         when(identities.resolveActiveAccountId(1L, "native-user", null)).thenReturn(Optional.of(7L));
         when(access.isAdmin()).thenReturn(true);
 
-        assertThat(service.request(1, 3, 7).status()).isEqualTo(ReviewRequestStatus.SUBMITTED);
+        assertThat(service.request(1, 3, 7, null).status()).isEqualTo(ReviewRequestStatus.SUBMITTED);
         verifyNoInteractions(assurance);
     }
 
@@ -243,7 +280,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
     void shouldRefuseANonAdminWhenTheWorkBelongsToSomeoneElse() {
         requesting(snapshot(1, AboutRole.REVIEWER, true));
 
-        assertThatThrownBy(() -> service.request(1, 3, 7)).isInstanceOf(AccessForbiddenException.class);
+        assertThatThrownBy(() -> service.request(1, 3, 7, null)).isInstanceOf(AccessForbiddenException.class);
         verifyNoInteractions(assurance);
         verify(reviews, never()).request(any());
     }
@@ -292,7 +329,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
         var acts = snapshot(1, AboutRole.AUTHOR, true);
         requesting(acts);
         when(acting.of(1, 4)).thenReturn(Optional.of(3L));
-        var asked = new ItemRef(1, 4, acts.item().kind(), 4L, null, null);
+        var asked = new ItemRef(1, 4, acts.item().kind(), 4L, null);
 
         assertThat(service.refusal(asked, 7)).isEmpty();
 
@@ -366,7 +403,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
 
     ItemSnapshot snapshot(long ws, AboutRole role, boolean human) {
         var person = new PersonIdentity(1, "native-user", null);
-        return ItemFixtures.snapshot(new ItemRef(ws, 3, new ItemKind("scm.pull_request"), 3L, null, null), Map.of())
+        return ItemFixtures.snapshot(new ItemRef(ws, 3, new ItemKind("scm.pull_request"), 3L, null), Map.of())
                 .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, "Test", 1L))
                 .roles(List.of(new RoleHolder(role, person, human, false)))
                 .label(ItemFixtures.label()

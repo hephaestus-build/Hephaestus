@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
@@ -185,7 +184,6 @@ class AccountExportRetentionIntegrationTest extends BaseIntegrationTest {
         var now = Instant.now(clock);
         var old = now.minus(Duration.ofDays(2));
         var prior = reviews.operationalResult(scenario, ResultOutcome.MET, old);
-        reviews.end(prior, old.plusSeconds(1));
         var review = admissions.pending(scenario, now, reader);
         long workspace = review.review().getWorkspaceId();
         var content = """
@@ -194,7 +192,7 @@ class AccountExportRetentionIntegrationTest extends BaseIntegrationTest {
                 """.formatted(prior.getId());
         var call = ReviewStepFixtures.store(
                 workspace, review.jobId(), "feedback", ReviewStepView.State.SUCCEEDED, content);
-        var readerKey = AfterReview.readerId(review.review().getId(), reader, AfterReview.Place.PAGE);
+        var readerKey = ReviewStepFixtures.readerKey(review.review().getId(), reader, "PAGE");
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
                 UPDATE review_step SET kind='AGENT', model='STRONG', reader_id=?, reader_key=?
@@ -228,7 +226,7 @@ class AccountExportRetentionIntegrationTest extends BaseIntegrationTest {
                 """;
         var call = ReviewStepFixtures.store(
                 workspace, review.jobId(), "feedback", ReviewStepView.State.SUCCEEDED, content);
-        var readerKey = AfterReview.readerId(review.review().getId(), reader, AfterReview.Place.PAGE);
+        var readerKey = ReviewStepFixtures.readerKey(review.review().getId(), reader, "PAGE");
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
                 UPDATE review_step SET kind='AGENT', model='STRONG', reader_id=?, reader_key=?

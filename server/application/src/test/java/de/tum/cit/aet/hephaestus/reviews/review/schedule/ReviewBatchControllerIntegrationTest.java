@@ -16,11 +16,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
-import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -49,9 +47,6 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     WebTestClient http;
-
-    @Autowired
-    ItemDescriptorRegistry catalog;
 
     @Autowired
     ItemRepository items;
@@ -116,14 +111,15 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(
             value = ReviewBatchStatus.class,
-            names = {"COMPLETED", "CANCELLED", "BUDGET_EXHAUSTED"})
+            names = {"COMPLETED", "CANCELLED"})
     void shouldReturnConflictWhenAnEndedBatchIsResumed(ReviewBatchStatus status) {
         var now = Instant.now();
         var batch = batches.saveAndFlush(ReviewBatch.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(scenario.workspace().getId())
-                .kind("scm.repository")
-                .budgetUsd(BigDecimal.ONE)
+                .kind("scm.pull_request")
+                .fromAt(now.minusSeconds(60))
+                .toAt(now)
                 .status(status)
                 .origin(ReviewBatchOrigin.SCHEDULE)
                 .requestedByAccountId(scenario.account().getId())
@@ -315,6 +311,11 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                 "itemKind", "scm.pull_request", "from", end.minusSeconds(60).toString(), "to", end.toString());
         opened(scenario.item(), end.minusSeconds(20));
         var first = estimate(key, input);
+        assertThat(batches.findByWorkspaceIdAndRequestKey(scenario.workspace().getId(), key)
+                        .orElseThrow()
+                        .getRequestDigest())
+                .as("The same request can be retried after an upgrade")
+                .isEqualTo("9112ccb4574a080869b2af7bc403046b7dbd517906471fff7ce98508667f633f");
         assertThat(first.targetItemIds())
                 .containsExactly(Long.toString(scenario.item().getId()));
 
@@ -334,19 +335,6 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(422)
                 .expectHeader()
                 .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
-        create(
-                        key,
-                        Map.of(
-                                "itemKind",
-                                "scm.pull_request",
-                                "from",
-                                end.minusSeconds(60).toString(),
-                                "to",
-                                end.toString(),
-                                "budgetUsd",
-                                "10"))
-                .expectStatus()
-                .isEqualTo(422);
         assertThat(batches.findByWorkspaceId(scenario.workspace().getId(), PageRequest.ofSize(10))
                         .getContent())
                 .singleElement()
@@ -448,11 +436,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFreezeOwnPullRequestsInTheWindowWhenThePullRequestKindHasMembers() {
-        assertThat(catalog.descriptorFor(new ItemKind("scm.pull_request"))
-                        .orElseThrow()
-                        .memberKinds())
-                .isNotEmpty();
+    void shouldFreezeTheWorkspacesPullRequestsInTheWindow() {
         var to = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         var from = to.minus(7, ChronoUnit.DAYS);
         var inWindow = scenario.item();
@@ -477,8 +461,6 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("AWAITING_CONFIRMATION")
                 .jsonPath("$.estimatedItems")
                 .isEqualTo(1)
-                .jsonPath("$.budgetUsd")
-                .doesNotExist()
                 .jsonPath("$.targetItemIds")
                 .isEqualTo(List.of(Long.toString(inWindow.getId())));
         var batch = batches.findByWorkspaceId(scenario.workspace().getId(), PageRequest.ofSize(10))
@@ -492,7 +474,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRejectARepositoryBatchWhenTheScanApiOwnsRepositoryReviews() {
+    void shouldRejectARepositoryBatch() {
         var to = Instant.now();
         http.post()
                 .uri(root() + "/practices/review-batches")
@@ -511,7 +493,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                 .isBadRequest()
                 .expectBody()
                 .jsonPath("$.detail")
-                .isEqualTo("Request a repository review to review a repository.");
+                .isEqualTo("Choose a reviewable item kind.");
         assertThat(batches.findByWorkspaceId(scenario.workspace().getId(), PageRequest.ofSize(1)))
                 .isEmpty();
     }

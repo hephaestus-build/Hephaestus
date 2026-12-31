@@ -198,7 +198,7 @@ public class ReviewLiveQueryService {
                     var stored = row.shownReason(refusals.get(row.getPracticeId()));
                     var reason = grant.scope() == Scope.OWN ? ownReason(stored) : stored;
                     long listed = count == null ? 0 : count.getListed();
-                    var stage = ReviewPracticeSummaries.stage(review, row, count);
+                    var stage = ReviewPracticeSummaries.stage(row, count);
                     long pending = count == null ? 0 : count.getPending();
                     return new ReviewLivePracticeDTO(
                             Objects.requireNonNull(slugs.get(row.getPracticeId()))

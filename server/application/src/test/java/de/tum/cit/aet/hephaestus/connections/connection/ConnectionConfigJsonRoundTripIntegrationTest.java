@@ -77,8 +77,11 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
                 .map(BeanDefinition::getBeanClassName)
                 .toList();
 
-        assertThat(types).extracting(type -> type.settings().getName()).containsExactlyInAnyOrderElementsOf(written);
-        assertThat(types)
+        var product = types.stream()
+                .filter(type -> !type.kind().equals(QuillroomConnection.KIND))
+                .toList();
+        assertThat(product).extracting(type -> type.settings().getName()).containsExactlyInAnyOrderElementsOf(written);
+        assertThat(product)
                 .extracting(ConnectionSettingsType::storedName)
                 .containsExactlyInAnyOrder("GITHUB_APP", "GITHUB_PAT", "GITLAB", "SLACK", "OUTLINE");
     }

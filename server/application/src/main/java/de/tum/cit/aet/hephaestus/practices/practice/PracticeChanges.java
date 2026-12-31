@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeChangeRefusedException.Reason;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeConflictDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.SavePracticeDraftRequestDTO.WorkflowBaseDTO;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
 import de.tum.cit.aet.hephaestus.practices.version.PracticePublication;
@@ -26,7 +27,6 @@ import de.tum.cit.aet.hephaestus.practices.version.Publication;
 import de.tum.cit.aet.hephaestus.practices.version.Publication.Expectation;
 import de.tum.cit.aet.hephaestus.practices.version.Publication.TestState;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
-import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.ArrayList;
@@ -44,6 +44,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The three steps of a change of practices: save, publish, use. Each takes several practices and changes all of them or
@@ -59,7 +60,7 @@ public class PracticeChanges {
     private final PracticeVersionRepository versionRows;
     private final PracticeService practices;
     private final PracticeVersionService versions;
-    private final WorkflowVersionService packages;
+    private final DraftPackages packages;
     private final PracticePublications publications;
     private final PracticeTrials trials;
     private final AuditLog audit;
@@ -109,6 +110,17 @@ public class PracticeChanges {
      */
     @Transactional
     public List<Saved> save(WorkspaceContext ctx, List<Draft> drafts) {
+        return saveAll(ctx, drafts, null);
+    }
+
+    record Compiled(long account, @Nullable WorkflowBaseDTO base, JsonNode content) {}
+
+    @Transactional
+    public List<Saved> save(WorkspaceContext ctx, List<Draft> drafts, @Nullable Compiled compiled) {
+        return saveAll(ctx, drafts, compiled);
+    }
+
+    private List<Saved> saveAll(WorkspaceContext ctx, List<Draft> drafts, @Nullable Compiled compiled) {
         requireDistinct(drafts.stream().map(Draft::practiceSlug).toList());
         if (drafts.stream().anyMatch(draft -> draft.check() instanceof Check.Packaged)) catalog.acquire();
         lock(ctx);
@@ -119,7 +131,7 @@ public class PracticeChanges {
                 case Check.Stored stored -> pins.put(draft.practiceSlug(), stored.pin());
                 case Check.Packaged packaged -> {
                     var folder = packaged.folder();
-                    long saved = packages.save(ctx.id(), folder.key(), folder.files(), null);
+                    long saved = packages.save(ctx.id(), folder, compiled);
                     pins.put(draft.practiceSlug(), new WorkflowPin(saved, folder.practice()));
                 }
             }

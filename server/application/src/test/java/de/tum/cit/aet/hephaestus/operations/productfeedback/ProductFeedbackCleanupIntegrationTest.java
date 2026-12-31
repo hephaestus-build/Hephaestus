@@ -1072,6 +1072,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         var deletion = new ReportDeletion(
                 replay,
                 context.getBean(ReportDraftCleanup.class),
+                Optional.empty(),
                 JdbcClient.create(jdbc),
                 context.getBean(ProductFeedbackConsentRepository.class));
         transactions.executeWithoutResult(status -> deletion.eraseAccount(account));

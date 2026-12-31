@@ -13,6 +13,7 @@ import {
 } from "@/integrations/gitlab/components/work-examples";
 import { merge } from "@/integrations/items/token-examples";
 import { documentPage } from "@/integrations/outline/components/work-example";
+import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { mergedPullRequest, WORK_LOG } from "@/stories/activity-story-data";
@@ -20,7 +21,9 @@ import { pull, issue, thread } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { detailResult } from "@/stories/practice-detail-story-mock-data";
 import { deferred } from "@/test/async";
+import { ConversationFake } from "@/test/conversation-server";
 import { ObserverStub } from "@/test/observers";
+import { openConversationPanel } from "@/test/open-conversation-panel";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -45,6 +48,7 @@ const detail = {
 	outcome: {
 		reviewId,
 		recordedAt: new Date("2026-10-19T13:32:00Z"),
+		aboutYou: [],
 		resultIds: ["14ba0646-d504-483f-af7d-a09ad34b2c31", "430a6fac-22ab-4c0c-ba8d-4c75f5a569a8"],
 		counts: { NOT_MET: 1, MET: 1 },
 	},
@@ -591,7 +595,6 @@ it("shows only the evidence and suggestion for the admitted review on this work"
 	const record = {
 		...detailResult,
 		currentness: "STALE",
-		endReason: "WORK_CHANGED",
 		item: request,
 		id: resultId,
 		reviewId,
@@ -633,7 +636,7 @@ it("shows only the evidence and suggestion for the admitted review on this work"
 	expect(
 		screen.getByText("The tests do not reload the route.").closest('[data-slot="code-block"]'),
 	).toBe(screen.getByText("route.test.ts:37").closest('[data-slot="code-block"]'));
-	screen.getByText("The pull request changed after this review.");
+	screen.getByText("This observation is out of date.");
 	screen.getByText("Check the last stop after a reload.");
 	server.use(http.get(resultPath, () => HttpResponse.json({ ...record, reviewId: "another" })));
 	await act(async () => {
@@ -735,6 +738,7 @@ it("links a staff review to Reviews without requesting the author's personal res
 	const outcome = {
 		...detail.outcome,
 		reviewedPerson: { id: "17", displayName: "Sam Rivera" },
+		aboutYou: [],
 		resultIds: [],
 	};
 	server.use(
@@ -779,6 +783,60 @@ it("links a staff review to Reviews without requesting the author's personal res
 	});
 	await waitFor(() => expect(screen.queryByRole("link", { name: "Open review" })).toBeNull());
 	expect(screen.queryByText(/Sam Rivera/u)).toBeNull();
+});
+
+it("asks about the open work with the version on the page, and about one comment of it", async () => {
+	const user = userEvent.setup();
+	const acme = new ConversationFake("acme");
+	const comment = {
+		id: "PRRT_1",
+		resolved: false,
+		comments: [{ id: "c1", body: "Keep the retry here.", createdAt: detail.asOf }],
+	};
+	server.use(
+		http.get(path, () =>
+			HttpResponse.json({
+				...detail,
+				revision: "abc123",
+				github: { ...detail.github, discussions: { partial: false, threads: [comment] } },
+			}),
+		),
+		http.get("*/workspaces/acme/onboarding/me", () =>
+			HttpResponse.json({
+				...workspaceOnboarding(),
+				aiOptions: [
+					{ choice: "CLOUD", conversationReady: true, practiceReviewsReady: false, models: [] },
+				],
+			}),
+		),
+		...acme.handlers(),
+	);
+	const { router } = renderRouteAtWithRouter(page);
+	await screen.findByText("Keep the retry here.", {}, ROUTE_RENDER_WAIT);
+	const ask = async (text: string) =>
+		user.type(await screen.findByRole("textbox", { name: "Message Hephaestus" }), `${text}{Enter}`);
+
+	await openConversationPanel(user);
+	await screen.findByText(/^About .*Save the last stop/u);
+	await ask("Is this ready?");
+	await waitFor(() => expect(acme.submissions).toHaveLength(1));
+	await user.click(screen.getByRole("button", { name: "Do not ask about this work" }));
+	await ask("Who is on my team?");
+	await waitFor(() => expect(acme.submissions).toHaveLength(2));
+	await user.click(screen.getByRole("button", { name: "Close Ask Hephaestus" }));
+
+	await user.click(screen.getByRole("button", { name: "Ask Hephaestus" }));
+	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/conversation"));
+	await screen.findByText(/^About a comment on .*Save the last stop/u);
+	await ask("Do I have to change this?");
+	await waitFor(() => expect(acme.submissions).toHaveLength(3));
+	expect(acme.submissions.map(({ about }) => about)).toStrictEqual([
+		{ itemId: request.id, revision: "abc123" },
+		undefined,
+		{ itemId: request.id, part: "comment:PRRT_1", revision: "abc123" },
+	]);
+	// A part goes with one question.
+	expect(screen.queryByText(/^About a comment/u)).toBeNull();
 });
 
 const labRequest = { id: "18", kind: merge.kind, reference: merge };

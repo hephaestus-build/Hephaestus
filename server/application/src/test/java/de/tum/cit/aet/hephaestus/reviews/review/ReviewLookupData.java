@@ -82,15 +82,13 @@ public class ReviewLookupData {
                         workspace.getId(),
                         ScmItemEvents.REPOSITORY,
                         mirrored.repository().getId(),
-                        null,
                         null),
                 connectionId);
         return index.upsert(new ItemRegistration(
                 workspace.getId(),
                 pullRequest ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE,
                 mirrored.workId(),
-                parent.itemId(),
-                null));
+                parent.itemId()));
     }
 
     private static RepositoryToMonitor monitor(Workspace workspace, long connectionId, Repository repository) {

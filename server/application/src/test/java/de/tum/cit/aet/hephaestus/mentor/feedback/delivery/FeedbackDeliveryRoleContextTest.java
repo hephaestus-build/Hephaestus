@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.reviews.handler.PublicReviewEligibility;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Optional;
@@ -30,7 +29,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 @Tag("unit")
 class FeedbackDeliveryRoleContextTest {
     private static final Set<Class<?>> CAPTURE_HELPERS = Set.of(
-            PublicReviewEligibility.class,
             FeedbackStoreService.class,
             FeedbackSendQueue.class,
             FeedbackGate.class,
@@ -64,6 +62,10 @@ class FeedbackDeliveryRoleContextTest {
                 // Spring supplies Optional.empty() when the wrapped bean is absent.
                 .filter(dependency -> dependency != Optional.class && !helpers.contains(dependency))
                 .forEach(dependencies::add));
+        // A mock of a class also serves the interfaces that the class implements.
+        var concrete = Set.copyOf(dependencies);
+        dependencies.removeIf(
+                type -> concrete.stream().anyMatch(other -> other != type && type.isAssignableFrom(other)));
         ApplicationContextRunner configured = runner;
         for (Class<?> dependency : dependencies) configured = withMock(configured, dependency);
         configured.withPropertyValues(RuntimeRole.SERVER_PROPERTY + "=true").run(context -> {

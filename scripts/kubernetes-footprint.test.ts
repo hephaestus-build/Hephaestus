@@ -13,7 +13,7 @@ await test("captures a Pending Pod initializer and later runtime without credent
 		],
 		env: [{ name: "PRIVATE", value: "excluded-test-marker" }],
 	};
-	const runtime = { name: "runtime", image: "image@sha256:runtime" };
+	const runtime = { name: "engine", image: "image@sha256:runtime" };
 	const volumes = [
 		{ name: "scratch", emptyDir: {} },
 		{ name: "credentials", projected: { sources: [] } },
@@ -21,20 +21,20 @@ await test("captures a Pending Pod initializer and later runtime without credent
 	const pending = parseContainerIdentities({
 		items: [
 			{
-				metadata: { name: "review", namespace: "sandboxes" },
+				metadata: { name: "heph-runtime", namespace: "hephaestus" },
 				spec: { initContainers: [initializer], containers: [runtime], volumes },
 				status: {
 					phase: "Pending",
 					initContainerStatuses: [{ name: "initialize", containerID: "containerd://init-id" }],
-					containerStatuses: [{ name: "runtime", state: { waiting: {} } }],
+					containerStatuses: [{ name: "engine", state: { waiting: {} } }],
 				},
 			},
 		],
 	});
 	assert.deepEqual(pending, {
 		"init-id": {
-			namespace: "sandboxes",
-			pod: "review",
+			namespace: "hephaestus",
+			pod: "heph-runtime",
 			container: "initialize",
 			kind: "initContainers",
 			image: initializer.image,
@@ -46,11 +46,11 @@ await test("captures a Pending Pod initializer and later runtime without credent
 	const running = parseContainerIdentities({
 		items: [
 			{
-				metadata: { name: "review", namespace: "sandboxes" },
+				metadata: { name: "heph-runtime", namespace: "hephaestus" },
 				spec: { initContainers: [initializer], containers: [runtime], volumes },
 				status: {
 					phase: "Running",
-					containerStatuses: [{ name: "runtime", containerID: "containerd://runtime-id" }],
+					containerStatuses: [{ name: "engine", containerID: "containerd://runtime-id" }],
 				},
 			},
 		],
@@ -66,7 +66,7 @@ await test("keeps completed initialization metadata and rejects malformed pod co
 	const report = parseContainerIdentities({
 		items: [
 			{
-				metadata: { name: "done", namespace: "sandboxes" },
+				metadata: { name: "done", namespace: "hephaestus" },
 				spec: {},
 				status: {
 					phase: "Succeeded",

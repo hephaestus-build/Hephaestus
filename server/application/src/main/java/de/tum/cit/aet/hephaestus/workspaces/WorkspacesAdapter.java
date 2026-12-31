@@ -50,4 +50,14 @@ class WorkspacesAdapter implements Workspaces {
                     case PURGED -> WorkspaceFacts.State.PURGED;
                 });
     }
+
+    @Override
+    public List<Long> allIds() {
+        return workspaces.findIds().stream().sorted().toList();
+    }
+
+    @Override
+    public Optional<Long> personalId(long accountId) {
+        return workspaces.findPersonalSpaceId(accountId);
+    }
 }

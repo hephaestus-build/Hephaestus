@@ -69,7 +69,7 @@ const actorOf =
 		if (route.endsWith("/members/owner") || route.includes("/provider-resource-cleanup/{")) {
 			return one.people.instanceAdmin;
 		}
-		return /\/(?:conversation|discussion|practice-profile|own-trace|my-reviews|practices\/feedback|practices\/results|\{workspaceSlug\}\/reviews)(?:\/|$)/u.test(
+		return /\/(?:conversations?|mentor|discussion|practice-profile|own-trace|my-reviews|practices\/feedback|practices\/results|\{workspaceSlug\}\/reviews)(?:\/|$)/u.test(
 			route,
 		) && !route.includes("/admin/")
 			? one.people.developer

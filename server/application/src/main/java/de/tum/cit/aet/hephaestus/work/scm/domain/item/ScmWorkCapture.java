@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
@@ -41,12 +42,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Prepares the evidence of SCM work: the capture of the current work or of what an occasion retained. The caller has
@@ -131,9 +134,37 @@ public class ScmWorkCapture {
         return preparer.inMirror(remote).flatMap(contributors::changeAuthors);
     }
 
+    /** The issues that the words of {@code pinned} name, also in its commit messages if {@code commits} asks for them. */
+    IssueMentions issueMentions(ItemSnapshot pinned, boolean commits) {
+        var remote = reviewedRepository(pinned, null);
+        return linked.mentions(
+                remote.work(), commits ? preparer.inMirror(remote).orElse(null) : null);
+    }
+
+    /** The range of {@code pinned}, or empty if the mirror lacks it or one of its people may not be read. */
+    Optional<CommitRange> commitRange(ItemSnapshot pinned) {
+        var remote = reviewedRepository(pinned, null);
+        return preparer.inMirror(remote)
+                .filter(range -> contributors.changeAuthors(range).isPresent())
+                .map(range -> new CommitRange(range, remote.work()));
+    }
+
+    void readCommits(CommitRange commits, Consumer<ObjectNode> consumer) {
+        pullContent.readCommits(commits.range(), commits.work(), consumer);
+    }
+
+    record CommitRange(ReviewRepositoryPreparer.PreparedReview range, ScmCapturedWork work) {}
+
     /** Fetches the reviewed repository; the caller runs it with no transaction. */
     void fetch(ReviewRepositoryPreparer.Remote reviewed) {
         preparer.fetch(reviewed);
+    }
+
+    /** Fetches only a range that the mirror lacks; the caller runs it with no transaction. Returns whether it fetched. */
+    boolean fetchMissing(ReviewRepositoryPreparer.Remote reviewed) {
+        if (preparer.inMirror(reviewed).isPresent()) return false;
+        preparer.fetch(reviewed);
+        return true;
     }
 
     void fetchDiffVersion(ReviewRepositoryPreparer.Remote reviewed, ScmCapturePreparation preparation) {
@@ -163,7 +194,7 @@ public class ScmWorkCapture {
     Map<Long, ItemLabel> modelLabels(Map<Long, ItemLabel> labels, Collection<ItemRef> refs) {
         var readable = new HashMap<>(labels);
         var titled = refs.stream()
-                .filter(ref -> ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW) && ref.sourceId() != null)
+                .filter(ref -> ref.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
                 .toList();
         var reviews = workLookup.withPullRequestAuthor(titled.stream()
                 .map(ref -> Objects.requireNonNull(ref.sourceId()))

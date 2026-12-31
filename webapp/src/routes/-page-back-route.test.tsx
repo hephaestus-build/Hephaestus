@@ -86,6 +86,8 @@ beforeEach(() => {
 		http.get("*/workspaces/acme/practices/standings", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices/reviewed", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices/feedback/practice-page", () => HttpResponse.json([])),
+		// Search lists the reader's reviews when it opens.
+		http.get("*/workspaces/acme/my-reviews", () => HttpResponse.json({ content: [] })),
 		http.get("*/user/slack/preferences", () => HttpResponse.json({ workspaces: [] })),
 		http.get("*/legal-overrides/:page", () => HttpResponse.text("Legal information.")),
 		...conversation.handlers(),

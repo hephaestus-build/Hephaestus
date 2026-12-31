@@ -8,9 +8,6 @@ import java.util.UUID;
  *
  * <p>The database admits feedback for a board pinned to the board writer. It also admits a reason for a board with
  * no feedback. A refusal throws and rolls back the caller's transaction.
- *
- * <p>The write locks the review row for its key. A caller that orders its locks takes it first, through
- * {@link ReviewKeyLock}.
  */
 public interface BoardFeedbackPort {
     /** A recorded refusal is final for this review. */

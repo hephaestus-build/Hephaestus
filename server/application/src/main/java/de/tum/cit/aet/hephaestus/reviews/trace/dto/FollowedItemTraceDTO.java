@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunOutcomeDTO;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunSummaryDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
@@ -15,13 +17,13 @@ public record FollowedItemTraceDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewRefDTO review,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OwnItemEventDTO> events,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ResultListDTO> results,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewLiveDTO live) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewLiveDTO live,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<RunSummaryDTO> runs,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<RunOutcomeDTO> outcomes) {
     public FollowedItemTraceDTO {
         events = List.copyOf(events);
         results = List.copyOf(results);
-    }
-
-    public static FollowedItemTraceDTO of(OwnItemTraceDTO trace, ReviewLiveDTO live) {
-        return new FollowedItemTraceDTO(trace.item(), trace.review(), trace.events(), trace.results(), live);
+        runs = List.copyOf(runs);
+        outcomes = List.copyOf(outcomes);
     }
 }

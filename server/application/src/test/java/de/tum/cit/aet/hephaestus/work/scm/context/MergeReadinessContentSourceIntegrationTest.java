@@ -1258,11 +1258,10 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
                         workspace.getId(),
                         ScmItemEvents.REPOSITORY,
                         mr.requireRepository().getId(),
-                        null,
                         null),
                 WorkspaceTestFixtures.sourceId(workspace.getId()));
         return retainedItems.upsert(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, mr.getId(), parent.itemId(), null));
+                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, mr.getId(), parent.itemId()));
     }
 
     /** What the delivery ledger records when Hephaestus posts {@code refs} as feedback on {@code mr}. */

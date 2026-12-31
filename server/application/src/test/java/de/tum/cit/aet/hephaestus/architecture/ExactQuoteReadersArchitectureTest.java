@@ -35,9 +35,9 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
 
         assertThat(readers)
                 .containsExactlyInAnyOrder(
-                        BASE + "reviews.answers.ReviewAnswers$Capture",
-                        BASE + "reviews.review.admission.CapturedQuoteProbe",
                         BASE + "reviews.result.OpenEvidence",
+                        // Writes the row of each quote, and makes the citation of a stored result again.
+                        BASE + "reviews.result.ResultProofMapper",
                         BASE + "reviews.review.report.ProblemComparison");
     }
 
@@ -55,8 +55,15 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
                             // The journal names the shown quote of a place, which is not the exact one.
                             base + "reviews/step/ReviewStepContent.java",
                             base + "reviews/trace/ReviewStepsService.java",
-                            // Export finds citations to drop others' "by" without reading the quoted text.
-                            base + "mentor/adapter/privacy/CapturedPersonDataContributor.java");
+                            // The runtime names the quote of a judgment, and Hephaestus checks it against the source.
+                            base + "reviews/runtime/RuntimeProtocol.java",
+                            base + "reviews/runtime/RunJudgment.java",
+                            base + "work/evidence/pin/EvidenceCoverage.java",
+                            // A run learns the quotes of the problems that the item already has.
+                            base + "reviews/runtime/KnownWork.java",
+                            // The column, and the erasure and the export of what it holds.
+                            base + "reviews/model/Evidence.java",
+                            base + "mentor/adapter/privacy/PracticesPersonDataCatalog.java");
         }
     }
 

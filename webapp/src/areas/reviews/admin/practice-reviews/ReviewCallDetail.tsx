@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ReviewCallDetail as CallDetail, Place } from "@/api/types.gen";
+import { StepRecord } from "@/areas/reviews/admin/workflows/StepRecord";
 import {
 	callContentMessage,
 	REVIEW_CALL_REASONS,
@@ -146,7 +147,7 @@ export function ReviewCallDetail({
 	state,
 	names,
 }: {
-	state: PanelState<{ call: CallDetail }>;
+	state: PanelState<{ call: CallDetail; record?: string | null }>;
 	names?: CallNames;
 }) {
 	if (state.status === "loading") {
@@ -238,7 +239,19 @@ export function ReviewCallDetail({
 					<dd>Only part of the question was recorded.</dd>
 				</div>
 			)}
-			{answer !== null && (
+			{state.record !== undefined && (
+				<div>
+					<dt>Step details</dt>
+					<dd>
+						{state.record === null ? (
+							"These details are unavailable."
+						) : (
+							<StepRecord value={state.record} />
+						)}
+					</dd>
+				</div>
+			)}
+			{state.record === undefined && answer !== null && (
 				<div>
 					<dt>Answer</dt>
 					<dd>

@@ -15,7 +15,6 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackChannelMessageHandler extends MentorEventHandling<JsonNode> {
-
     /**
      * Message subtypes that still carry user-authored text. {@code file_share} is included because an upload's
      * accompanying comment ("here's the failing trace — is this a race?") is exactly the conversational content the

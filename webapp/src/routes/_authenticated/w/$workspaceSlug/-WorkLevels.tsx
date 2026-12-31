@@ -1,7 +1,8 @@
-import { Link, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactElement, type ReactNode, Suspense, useState } from "react";
 
 import type { UserInfo } from "@/api/types.gen";
+import { chooseSubject, subjectOf } from "@/areas/mentor/lib/question-subject";
 import type { ActivityOverviewState } from "@/areas/work/activity/activity-buckets";
 import { categoryChartStateOf } from "@/areas/work/activity/activity-category-chart";
 import { useActivityGrammar } from "@/areas/work/activity/activity-grammar";
@@ -16,6 +17,7 @@ import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog
 import { PersonActivityLevel } from "@/areas/work/activity/PersonActivityLevel";
 import type { LevelStep } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import { DrawerBody } from "@/components/ui/drawer";
+import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useNow } from "@/hooks/use-now";
 import type { Arrival } from "@/integrations/items/ArrivalTarget";
 import { partLabel } from "@/integrations/items/item-part";
@@ -260,6 +262,14 @@ function ItemLevel({
 	/** The part's name, where the level is a part. */
 	current?: string;
 }) {
+	const navigate = useNavigate();
+	const canAsk = useConversationAnswers();
+	const askAbout = () => {
+		// The open work names itself when its answer is here.
+		const subject = subjectOf(workspaceSlug);
+		chooseSubject(workspaceSlug, subject?.about.itemId === itemId ? subject : undefined);
+		void navigate({ to: "/w/$workspaceSlug/conversation", params: { workspaceSlug } });
+	};
 	return (
 		<>
 			<LevelBar
@@ -270,6 +280,7 @@ function ItemLevel({
 				step={step}
 				actions={
 					<LevelActions
+						onAsk={canAsk ? askAbout : undefined}
 						page={
 							<Link
 								to="/w/$workspaceSlug/work/items/$itemId"

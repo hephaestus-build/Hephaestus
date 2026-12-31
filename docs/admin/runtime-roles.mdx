@@ -1,6 +1,6 @@
 ---
 title: Server runtime
-description: What the server runs, the migrate run mode, reviews and conversation turns, the sandbox gateway, conversation turn limits, and the graceful drain.
+description: What the server and the workflow runtime do, the migrate run mode, the limits of conversations and model calls, and how both stop.
 page_type: reference
 ---
 
@@ -8,15 +8,17 @@ Hephaestus ships one image.
 It boots as the server, or it runs the database migration and exits ([ADR 0081](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0081-one-server-role-and-sandboxes-that-reach-only-the-server.md)).
 The [configuration reference](./configuration-reference) lists every setting. This page gives the facts that an operator acts on.
 
+<a id="sandbox-gateway"></a>
+
 ## Server role
 
 The server serves the API, receives provider webhooks, syncs provider work, and delivers feedback.
-With `sandbox.enabled`, it also runs practice reviews, conversation turns and product feedback drafts in sandboxes, their gateway, and the LLM proxy.
+It also decides which reviews start, and it answers the callbacks of the [workflow runtime](./sandboxes), which runs the reviews and conversations.
 
 | Port | Listener | Who reaches it |
 | --- | --- | --- |
 | 8080 | The API and `/webhooks/**`, plain HTTP | The Gateway data plane |
-| 8081 | The sandbox gateway, with `sandbox.enabled` | The sandboxes of the release |
+| 8098 | The callbacks of the workflow runtime, with a token | The runtime Pod |
 | 9090 | The management listener: health probes and metrics | The kubelet and the metrics scraper |
 
 At startup, the server logs one record with `event.name=runtime.roles.configured`.
@@ -29,59 +31,31 @@ The chart keeps a ready server during a schema-compatible update ([What the char
 A stopped upgrade, or the loss of all server replicas, stops reception.
 [Which providers deliver again](./webhook-ingestion-operations#which-providers-deliver-again) says how each provider recovers.
 
-## Reviews and conversation turns
+## Reviews and conversations
 
-`sandbox.enabled` turns on practice reviews and conversation turns. It is `false` by default, and the `small` and `cluster` profiles turn it on.
-Without it, the server submits and claims no practice reviews, runs no conversation turn, and starts no sandbox.
-It still takes back expired review leases, closes finished reviews, and records the spend of attempts that already ran.
+The [workflow runtime](./sandboxes) runs practice reviews and conversations. It is one Pod of the release.
+The server reaches it at `HEPHAESTUS_RUNTIME_URL`, which the chart sets.
+Without this address, the server starts no review and has no conversation routes.
+Requests for a review stay in the queue.
 
 The server needs no LLM environment variable.
 Register providers under **Instance administration → AI models**, or on the AI models page of a workspace ([AI providers](./ai-providers)).
 
-Two chart values set the capacity:
-
-| Chart value | Effect |
-| --- | --- |
-| `sandbox.reviewMemory` | The review sandboxes that the installation runs at once ([Sizing and scaling](./sizing#raise-capacity)). |
-| `sandbox.conversationTurns` | The conversation turns that the installation runs at once ([Conversation turn capacity](#conversation-turn-capacity)). |
-
-A review's sandbox holds a lease of 5 minutes on the database clock and renews it every 25 seconds.
-When a lease expires, any server queues the review again, or fails it after 5 lost leases.
-A cancel ends a review at once. Its sandbox stops at the next lease renewal.
-
-The server runs sandboxes only on Kubernetes, with the settings that the chart gives it.
-The server removes orphaned sandbox resources at startup and then at a fixed interval.
-Each server generates the key that signs its sandbox tokens at start. The key needs no configuration.
+The server looks for waiting reviews every 2 seconds and sends each one to the runtime.
+If the runtime does not answer, the review waits and the server sends it again.
+The runtime runs the code of at most four workflows at once, and four more that these workflows call.
+Other workflows wait in the runtime.
+The [call pool](#call-pools) of the model limits the model calls.
 
 ## Report drafts
 
-With `sandbox.enabled`, a sandbox drafts a product feedback report using the instance model.
-The server dispatches draft sandboxes separately from review work, using the review sandbox template.
-Each draft has ten minutes from enqueue.
-If the deadline or a model timeout ends the run, the server routes the report without a draft.
-With the sandbox runtime off, the server routes new reports without a draft.
+The runtime drafts a product feedback report with one call to the instance model.
+Each draft has ten minutes from the moment the report starts to wait.
+If the deadline passes or the model fails, the server routes the report without a draft.
+Without the runtime, the server routes new reports without a draft.
 
-To investigate a draft, find `agent.run.ended` with `run.kind=DRAFT_REPORT` and follow its run ID.
+To investigate failed drafts, read `product_feedback_steps_total{step="draft"}` by `outcome`.
 The [product feedback console](./product-feedback#troubleshooting) lists the checks for repeated failures.
-
-## Sandbox gateway
-
-With `sandbox.enabled`, the server opens the sandbox gateway on port 8081.
-The API port serves no gateway path, and the gateway port serves no API path. Other paths return an empty `404`.
-The Service `<release>-sandbox-gateway` selects every server, so any server can serve a sandbox's call.
-No route of the Gateway reaches this port.
-
-| Limit | Value | Response past the limit |
-| --- | --- | --- |
-| Request body | 4 MiB | `413`. A request without a declared body length gets `411`. |
-| Requests from one connection address | 12,000 per minute | `429` with `Retry-After`, before the gateway reads a credential |
-| Requests of one sandbox | 680 per minute | `429` with `Retry-After` |
-| Open connections, `sandbox.gateway.maxConnections` | 4096 by default | Up to 100 more connections wait in the operating system's queue. The rest fail. |
-| Sandboxes that wait for their next run | Half of `sandbox.gateway.maxConnections` | The sandbox asks again after 2 seconds. |
-
-The gateway also answers `429` when the request bodies in flight would pass a quarter of the server's heap.
-If the gateway cannot read its rate-limit counts, it serves the call without a limit and counts `sandbox.gateway.limiter.errors`.
-A caller that stays silent for 30 seconds loses its connection.
 
 ## Database migrations
 
@@ -128,10 +102,9 @@ Each server shows in the gauge `maintenance_barrier_raised` whether a migration 
 
 While the barrier is up, a server starts no new work of these kinds:
 
-- It claims no practice review, conversation turn, outbox action or provider event, and reserves no sync job.
+- It starts no practice review, claims no outbox action or provider event, and reserves no sync job.
 - It starts no repository lookup for product feedback, and no registration or removal of a provider resource.
 - It finishes no connection that a person starts at GitHub or Slack. The person starts it again after the migration.
-- It requests no sandbox. A sandbox that asks for its next run gets none.
 - A request that must send an outbox action at once gets `503` with `Retry-After: 60`, and sends nothing.
   A test email and a move of a report's issue are such requests. Try them again after the migration.
 
@@ -139,7 +112,7 @@ The database also refuses a new lease that a server tries to take while the barr
 
 The rest keeps running:
 
-- Work that started before the migration renews its lease and finishes.
+- Work that started before the migration finishes.
 - The servers still queue new work, and provider events still arrive. They wait until the migration ends.
 - A sync request during the migration gets `503`, and a scheduled sync tries again at its next run.
 - An Outline sync that has not started waits, and starts after the migration.
@@ -147,14 +120,12 @@ The rest keeps running:
   Its reason is *Hephaestus was updating its database*. A sync that already runs finishes.
   A change set can also hold the sync table. Then the sync ends as cancelled, with the reason *Hephaestus could not start this sync because its database was busy*.
   The next scheduled sync runs as usual.
-- A sandbox that a server requested just before the migration can still start during it. It claims nothing until the migration ends.
 - Jobs that hold no lease still run, because each of their writes is one transaction.
   Item event processing, privacy jobs and the follow-up of product feedback issues are such jobs.
   Provider reads without a sync job are such jobs too.
   The provider reads include the history backfill and the targeted Slack and Outline refreshes.
-- Start windows continue during the migration. A conversation turn waiting for capacity has a 3-minute window. After it elapses, the reaper ends the turn as not started.
 
-During a long migration, alerts on waiting work can fire, such as `HephaestusInteractiveRunWaiting`, `HephaestusOutboxStalled` and `HephaestusProviderEventsWaiting`.
+During a long migration, alerts on waiting work can fire, such as `HephaestusOutboxStalled` and `HephaestusProviderEventsWaiting`.
 
 When the barrier comes down, the servers can start work that is still within its time limits.
 This is also true when the migration fails or is killed.
@@ -210,46 +181,29 @@ A failed Helm status does not mean that the Job has stopped.
 Correct the cause, then follow [If migration fails](./upgrade#if-migration-fails).
 A release with a **Stop every role** entry needs a [stopped schema upgrade](./upgrade#stopped-schema-upgrades).
 
-## Conversation turns
+## Conversations [#conversation-turns]
 
-Each question in the app or in a Slack direct message starts a turn in the conversation's sandbox.
-A conversation runs one turn at a time. Each thread is a separate conversation.
-[Conversation runtime](/contributor/unified-pi-runtime#turn-lifecycle) describes dispatch, leases and failures.
-
-### Conversation turn capacity
-
-`sandbox.conversationTurns` sets the turns that the whole installation runs at once.
-More servers do not add turns.
-A server starts no turn while the installation already holds that many running turns.
-A queued turn does not spend its time limit.
-[Sandbox capacity budget](./helm-chart#sandbox-capacity-budget) gives `auto` and the checks of an explicit count.
+The runtime keeps one session for each person in a workspace and stores it in its bucket.
+A person's messages wait in their session, so nobody else's conversation delays them.
 
 ### Live answers
 
 The server serves the live answer stream at `GET /api/workspaces/{slug}/conversation/events`.
-It sends a `ping` comment every 20 seconds.
 Every proxy between the browser and the server needs an idle timeout of at least 60 seconds ([Gateway routes](./helm-chart#gateway-routes)).
-A developer can have at most 10 open streams.
-When a server stops, it ends its live streams first. The browser connects to another server and gets the whole conversation again.
+When a server stops, the browser connects to another server and gets the whole conversation again.
 
 Slack receives one completed answer after the turn ends, and no live text.
 
-### Turn limits
+### Conversation limits [#conversation-turn-capacity]
 
 The chart has no setting for these limits:
 
 | Limit | Value |
 | --- | --- |
-| The lease of a running turn | 60 seconds. The sandbox renews it every 25 seconds. A turn that loses its lease runs once more, then fails. |
-| The wait of one model call of a turn, or one streamed model call of a review, for the provider's response headers | 5 minutes |
-| The time that the stream of one model call can send nothing | 2 minutes |
-| The questions that can wait in one conversation or thread | 3 |
+| The time of one model call | 25 minutes |
 | The longest question in the web app | 100,000 characters |
 | The questions that one account can ask | 20 in 10 minutes |
 
-The timeout of the workspace's conversation model binding is the time limit of each turn, at most 900 seconds.
-Set it above the time of a few of your model's slowest calls, because one answer takes a few calls.
-A turn has at most 40 model calls. The last two are for the answer. They cannot run tools.
 A gateway in front of the model that buffers whole answers looks like a silent provider ([Answers arrive all at once](./ai-providers#answers-arrive-all-at-once-or-fail-after-2-minutes)).
 
 ## Model calls
@@ -258,39 +212,21 @@ A gateway in front of the model that buffers whole answers looks like a silent p
 
 Each model is in a call pool: one provider quota boundary across servers, models and workspaces.
 The pool learns its limit of calls in flight. A new pool starts at 4.
-The limit rises while the provider serves every call. It falls after a refusal, and when the first tokens of calls arrive late.
+The limit rises while the provider serves every call. It falls when the provider refuses the rate of a call.
 Conversation calls have an interactive reserve of a quarter of the limit.
 
 [AI providers](./ai-providers#6-sharing-provider-capacity) tells how to read the pools.
-[Call pools](/contributor/agent-runs#call-pools) gives the learned limit, the grant order and the leases.
-
-### Provider breaker
-
-Each server keeps a circuit breaker for each provider connection.
-A call that stalls, that cannot connect, or that ends with a server error counts as a failure.
-A rate limit, a request error, or a client that went away does not count.
-When at least 3 calls in 5 minutes ended and half of them failed, the breaker opens for 60 seconds.
-
-While it is open, the server starts no conversation turn on that connection.
-Each such turn fails at once with **Hephaestus's AI model is not responding right now, so Hephaestus did not start this reply. Try again in a few minutes.**
-Model calls of running turns and of practice reviews get an error at once.
-
-After 60 seconds, one call tries the provider. If it succeeds, the breaker closes. If it fails, the breaker opens again.
-
-[Conversation turn metrics](./metrics.mdx#conversation-turn-metrics) names the breaker's metrics.
+[Call pools](/contributor/practice-review-runtime#call-pools) gives the learned limit and the order of the calls.
 
 ## Graceful drain
 
-On `SIGTERM`, the server stops taking review and conversation claims before the web server closes.
-It keeps the sandbox gateway and the database open while leased runs finish.
-The gateway Service sends new connections only to ready servers.
-Each server reads the run and its lease from PostgreSQL, so a sandbox's next call can reach another server.
-A connection that is open can finish on the stopping server.
-A model stream that loses its server connection is tried again by the sandbox runtime, within the run's time limit.
+On `SIGTERM`, the server takes no new request and finishes the ones in flight.
+Each phase of its stop has 20 seconds, and Kubernetes stops the Pod after 45 seconds.
+A callback of the runtime that loses its server is sent again and can reach another server.
 
-`server.drainTimeoutSeconds` bounds the wait: 1800 seconds by default, 600 in the `small` profile.
-The chart gives the Pod that interval plus two minutes for the other shutdown phases.
-Every other shutdown phase has 20 seconds.
+On `SIGTERM`, the engine of the runtime has 320 seconds to finish the requests in flight, and Kubernetes stops the Pod after 360 seconds.
+The engine cancels a model request after half of its stop time, so a request of up to 150 seconds can finish.
+Its state is in the state bucket. The next runtime Pod continues each review from the last finished step.
 
-If the drain time ends, the server logs `agent.review.drain.expired` with the count of runs that remain, and closes.
-Any server takes back those runs when their leases expire ([Review drain deadline](./log-records#review-drain-deadline)).
+If the Pod ends without a normal stop, the next Pod waits about 20 seconds for the lease of the old one.
+A model request that was in flight at that time can be charged. The review does not repeat it and records the check as not completed.

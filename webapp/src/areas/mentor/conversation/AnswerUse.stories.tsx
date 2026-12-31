@@ -13,7 +13,6 @@ const meta = preview.meta({
 		used: {
 			recorded: true,
 			cited: true,
-			askedFromPage: true,
 			refs: [],
 			read: [
 				{ kind: "CONTEXT_DOCUMENT", document: "USER", count: 1 },
@@ -44,15 +43,13 @@ export const Default = meta.story({
 		await expect(canvas.getByText("Observations of your work")).toBeVisible();
 		await expect(canvas.getByText("One repository")).toBeVisible();
 		await expect(canvas.getByText("2 files")).toBeVisible();
-		await expect(
-			canvas.getByText(/It also read this conversation and the page you asked from\./u),
-		).toBeVisible();
+		await expect(canvas.getByText(/It also read this conversation\./u)).toBeVisible();
 		await expect(canvas.queryByRole("region", { name: "Sources" })).toBeNull();
 	},
 });
 
 /**
- * The sources an answer used, in the order it first used them. The person's goal links to Personal goal, where they keep
+ * The sources an answer used, in the order it first used them. The person's goal links to the page where they keep
  * it. No source shows a name: the wire carries none yet.
  */
 export const Sources = meta.story({
@@ -60,7 +57,6 @@ export const Sources = meta.story({
 		used: {
 			recorded: true,
 			cited: true,
-			askedFromPage: false,
 			refs: [
 				{ kind: "GOAL", available: true },
 				{ kind: "WORK_ITEM", available: true },
@@ -95,7 +91,6 @@ export const RecentWork = meta.story({
 		used: {
 			recorded: true,
 			cited: false,
-			askedFromPage: false,
 			refs: [],
 			read: [{ kind: "CONTEXT_DOCUMENT", document: "RECENT_AUTHORED_WORK", count: 1 }],
 			couldNotCheck: [{ kind: "CONTEXT_DOCUMENT", document: "MERGE_READINESS", count: 1 }],
@@ -108,13 +103,12 @@ export const RecentWork = meta.story({
 	},
 });
 
-/** A forgotten goal and a source the person can no longer see keep their fixed words, never the name they had. */
+/** A deleted goal and a source the person can no longer see keep their fixed words, never the name they had. */
 export const SourcesNoLongerAvailable = meta.story({
 	args: {
 		used: {
 			recorded: true,
 			cited: false,
-			askedFromPage: false,
 			refs: [
 				{ kind: "GOAL", available: false },
 				{ kind: "OBSERVATION", available: false },
@@ -127,7 +121,7 @@ export const SourcesNoLongerAvailable = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
 		const sources = canvas.getByRole("region", { name: "Sources" });
-		await expect(within(sources).getByText("A goal that you have since forgotten")).toBeVisible();
+		await expect(within(sources).getByText("A goal that you have since deleted")).toBeVisible();
 		await expect(
 			within(sources).getByText("An observation of your work, no longer available"),
 		).toBeVisible();
@@ -144,7 +138,6 @@ export const UnknownSourceKind = meta.story({
 		used: {
 			recorded: false,
 			cited: false,
-			askedFromPage: false,
 			refs: [{ kind: "A_KIND_FROM_A_NEWER_SERVER", available: true }],
 			read: [],
 			couldNotCheck: [],
@@ -164,7 +157,6 @@ export const CouldNotCheck = meta.story({
 		used: {
 			recorded: true,
 			cited: false,
-			askedFromPage: true,
 			refs: [],
 			read: [{ kind: "CONTEXT_DOCUMENT", document: "MERGE_READINESS", count: 1 }],
 			couldNotCheck: [
@@ -188,7 +180,6 @@ export const NothingOpened = meta.story({
 		used: {
 			recorded: true,
 			cited: false,
-			askedFromPage: true,
 			read: [],
 			couldNotCheck: [],
 			refs: [],
@@ -197,9 +188,7 @@ export const NothingOpened = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
 		await expect(
-			canvas.getByText(
-				"Hephaestus opened nothing beyond this conversation and the page you asked from.",
-			),
+			canvas.getByText("Hephaestus opened nothing beyond this conversation."),
 		).toBeVisible();
 	},
 });
@@ -210,7 +199,6 @@ export const AskedInSlack = meta.story({
 		used: {
 			recorded: true,
 			cited: false,
-			askedFromPage: false,
 			refs: [],
 			read: [{ kind: "COMMAND", count: 2 }],
 			couldNotCheck: [],
@@ -220,7 +208,6 @@ export const AskedInSlack = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
 		await expect(canvas.getByText("2 commands")).toBeVisible();
 		await expect(canvas.getByText(/It also read this conversation\.$/u)).toBeVisible();
-		await expect(canvas.queryByText(/the page you asked from/u)).toBeNull();
 	},
 });
 
@@ -230,7 +217,6 @@ export const NotRecorded = meta.story({
 		used: {
 			recorded: false,
 			cited: true,
-			askedFromPage: false,
 			read: [],
 			couldNotCheck: [],
 			refs: [],
@@ -251,7 +237,6 @@ export const UnknownKinds = meta.story({
 		used: {
 			recorded: true,
 			cited: false,
-			askedFromPage: false,
 			refs: [],
 			read: [
 				{ kind: "A_KIND_FROM_A_NEWER_SERVER", count: 1 },
@@ -273,7 +258,6 @@ export const ManySources = meta.story({
 		used: {
 			recorded: true,
 			cited: true,
-			askedFromPage: true,
 			refs: [],
 			read: [
 				{ kind: "CONTEXT_DOCUMENT", document: "RECENT_AUTHORED_WORK", count: 1 },

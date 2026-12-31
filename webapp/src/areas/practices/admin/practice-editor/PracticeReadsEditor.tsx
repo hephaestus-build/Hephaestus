@@ -60,8 +60,6 @@ export interface PracticeReadsEditorProps {
 	wholeBefore: RefObject<Set<string>>;
 	/** Prefix for control ids, so a form-level error can send focus to the control that failed. */
 	idPrefix: string;
-	/** The legend, so a scan's reads and the practice's own read as two different lists. */
-	legend?: string;
 	disabled?: boolean;
 	invalid?: boolean;
 	errorId?: string;
@@ -73,7 +71,6 @@ export function PracticeReadsEditor({
 	onChange,
 	wholeBefore,
 	idPrefix,
-	legend = "Reads",
 	disabled = false,
 	invalid = false,
 	errorId,
@@ -112,11 +109,11 @@ export function PracticeReadsEditor({
 			id={`${idPrefix}-reads`}
 			data-invalid={invalid || undefined}
 			render={errorId === undefined ? undefined : <fieldset aria-describedby={errorId} />}
-			aria-label={legend}
+			aria-label="Reads"
 			// A focus target for a form-level error, not a Tab stop.
 			tabIndex={-1}
 		>
-			<FieldLegend variant="label">{legend}</FieldLegend>
+			<FieldLegend variant="label">Reads</FieldLegend>
 			<DescriptionList variant="compact">
 				<DescriptionListRow label="Must have">
 					<div className="flex flex-wrap gap-1.5">

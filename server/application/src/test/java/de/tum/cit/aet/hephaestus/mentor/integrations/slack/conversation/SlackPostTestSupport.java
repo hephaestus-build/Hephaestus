@@ -5,12 +5,14 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
+import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
+import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.onboarding.SlackOnboardingService;
@@ -30,6 +32,8 @@ public final class SlackPostTestSupport {
         var beans = new StaticListableBeanFactory(Map.of("deletion", slack));
         var client = beans.getBeanProvider(SlackMessageService.class);
         return new SlackMessageContent(
+                        mock(AgentActions.class),
+                        mock(FeedbackCopyLocations.class),
                         client,
                         context.getBean(ConversationSlackReplies.class),
                         context.getBean(ConversationSlackMessages.class),
@@ -47,6 +51,6 @@ public final class SlackPostTestSupport {
                         beans.getBeanProvider(SlackOnboardingService.class),
                         mock(MessageTeams.class),
                         mock(SlackChannelActivation.class))
-                .adapter(ActionKind.SLACK_POST);
+                .adapter(SlackMessageAdapter.POST);
     }
 }

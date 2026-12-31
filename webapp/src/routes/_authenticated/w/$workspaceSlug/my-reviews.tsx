@@ -1,5 +1,5 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 
@@ -98,6 +98,7 @@ function MyReviewsRoute() {
 			: undefined,
 	);
 	useInvalidateOnSettle(reviewId, active, [listOptions.queryKey, callsOptions.queryKey]);
+	const trace = detail.data;
 	return (
 		<MyReviewsPage
 			reviews={lastRead(list)}
@@ -116,6 +117,15 @@ function MyReviewsRoute() {
 					? { status: "ready" as const, journal }
 					: { status: "loading" as const },
 			)}
+			runs={trace?.runs.map((run, index) => (
+				<Link
+					key={run.run}
+					to="/w/$workspaceSlug/my-reviews/$review/runs/$run"
+					params={{ workspaceSlug, review: trace.review.id, run: run.run }}
+				>
+					{trace.runs.length === 1 ? "Open Run" : `Open Run ${index + 1}`}
+				</Link>
+			))}
 			profile={
 				reviewId !== undefined && practicesEnabled === true ? (
 					<ReviewLink workspaceSlug={workspaceSlug} reviewId={reviewId}>

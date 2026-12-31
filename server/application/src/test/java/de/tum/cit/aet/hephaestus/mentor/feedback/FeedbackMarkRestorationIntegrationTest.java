@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -273,8 +274,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.WITHHELD);
         sender.send(workspace.getId(), feedbackId);
         assertThat(provider.summaryCreates).isZero();
-        assertThat(results.findById(supportingResult.getId()).orElseThrow().getEndedAt())
-                .isNull();
+        assertThat(results.findReplacedIds(workspace.getId(), new UUID[] {supportingResult.getId()}))
+                .isEmpty();
     }
 
     /** The marks and another refusal can end in any order: private feedback is ready once its last mark is gone. */
@@ -632,12 +633,15 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     private List<@Nullable String> judgements() {
+        long ws = workspace.getId();
         return jdbc.queryForList("""
                 SELECT to_jsonb(r)::text FROM result r WHERE workspace_id = ?
                 UNION ALL SELECT to_jsonb(p)::text FROM problem p WHERE workspace_id = ?
+                UNION ALL SELECT to_jsonb(s)::text FROM sighting s WHERE workspace_id = ?
+                UNION ALL SELECT to_jsonb(e)::text FROM evidence e WHERE workspace_id = ?
                 UNION ALL SELECT to_jsonb(b)::text FROM text_source b WHERE workspace_id = ?
                 ORDER BY 1
-                """, String.class, workspace.getId(), workspace.getId(), workspace.getId());
+                """, String.class, ws, ws, ws, ws, ws);
     }
 
     @Test
@@ -1096,16 +1100,11 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     /** One result can have two problems, each in its own note. */
     @Test
     void shouldLeaveTheNoteAboutAnotherProblemOfTheSameResult() {
-        UUID problem = problems.findAll().stream()
-                .filter(row -> row.getResultId().equals(supportingResult.getId()))
-                .findFirst()
-                .orElseThrow()
-                .getId();
-        UUID other = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
-                  || jsonb_build_object('id', gen_random_uuid()::text, 'position', 1, 'key', NULL))).*
-                FROM problem p WHERE p.id = ? RETURNING id
-                """, UUID.class, problem));
+        UUID problem = sightings
+                .findSeen(workspace.getId(), List.of(supportingResult.getId()))
+                .getFirst()
+                .getProblemId();
+        UUID other = ReviewIntegrationData.seeAnotherProblem(jdbc, supportingResult.getId(), problem);
         prepare(
                 new FeedbackCompositionTrace(
                         List.of(

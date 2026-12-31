@@ -1,18 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewIssueNotes;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService.Reader;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService.Route;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCostDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewJobDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRuntimeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageAttemptDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistory;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageSnapshot;
 import java.util.List;
@@ -31,37 +29,20 @@ public class ReviewDetailQueryService {
     private final ReviewSummaryQueryService summaries;
     private final ReviewRuntimeQuery runtime;
     private final ReviewReferences references;
-    private final ReviewIssueNotes issues;
+    private final RunHistory history;
 
     public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
         var state = live.require(new Reader(Route.STAFF, ws, id, null, accountId));
-        return detail(ws, summaries.require(ws, id), state);
+        return detail(ws, summaries.require(ws, id), state, accountId);
     }
 
     /** The live read can precede a change in content availability. */
-    private ReviewDetailDTO detail(long ws, Review review, ReviewLiveDTO state) {
+    private ReviewDetailDTO detail(long ws, Review review, ReviewLiveDTO state, long accountId) {
         var id = review.getId();
-        var snapshot = ReviewRunDetails.of(review, () -> runtime.runtime(ws, id).orElse(null));
-        var notes = issues.forReview(ws, id, true);
         var s = summaries.summary(review);
         boolean shown = s.contentState() == ReviewContentState.SHOWN;
-        var runtimeDTO = snapshot == null
-                ? null
-                : new ReviewRuntimeDTO(
-                        !shown ? ReviewContentStates.dayOrNull(review.firstStartedAt()) : review.firstStartedAt(),
-                        snapshot.jobs().stream()
-                                .map(j -> new ReviewJobDTO(
-                                        j.id(),
-                                        j.status(),
-                                        j.attempt(),
-                                        j.processingStatus(),
-                                        !shown ? ReviewContentStates.day(j.availableAt()) : j.availableAt(),
-                                        !shown ? ReviewContentStates.dayOrNull(j.startedAt()) : j.startedAt(),
-                                        !shown ? ReviewContentStates.dayOrNull(j.completedAt()) : j.completedAt(),
-                                        shown ? j.errorMessage() : null,
-                                        j.traceId()))
-                                .toList());
         var usage = runtime.usage(ws, id);
+        var execution = shown ? history.summary(review, accountId) : new RunHistory.Summary(List.of(), List.of());
         return new ReviewDetailDTO(
                 s.id(),
                 s.contentState(),
@@ -85,17 +66,17 @@ public class ReviewDetailQueryService {
                 s.jobCount(),
                 s.activeJobCount(),
                 s.model(),
-                runtimeDTO,
+                ReviewRunDetails.of(
+                        review,
+                        () -> shown ? review.firstStartedAt() : ReviewContentStates.dayOrNull(review.firstStartedAt())),
                 usage == null ? new ReviewCostDTO(null, false, false) : cost(usage),
                 usage == null ? null : ReviewRunDetails.of(review, () -> details(usage)),
-                null,
                 s.progress(),
                 s.versionKind(),
                 s.audience(),
-                s.coverage(),
-                s.change(),
                 shown ? state : state.statusOnly(),
-                shown ? notes : List.of());
+                execution.outcomes(),
+                execution.runs());
     }
 
     private static ReviewCostDTO cost(ReviewUsageSnapshot usage) {

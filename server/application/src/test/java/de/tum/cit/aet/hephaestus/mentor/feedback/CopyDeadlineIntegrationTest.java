@@ -341,7 +341,7 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
     }
 
     @Test
-    void shouldGiveOnlyTheSealsOwnSendADeadline() {
+    void shouldGiveOnlyTheReviewsOwnSendADeadline() {
         sealedAgo(Duration.ofMinutes(30));
         prepare(false);
         assertThat(newestExpiry()).isNotNull();
@@ -391,7 +391,7 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
                 workspace.getId()));
     }
 
-    /** Records the review's seal that long ago; a review keeps its first seal. */
+    /** Records the review's first result that long ago; a review keeps this time. */
     private void sealedAgo(Duration age) {
         assertThat(jdbc.update(
                         "UPDATE review SET sealed_at = now() - make_interval(secs => ?) WHERE id = ? AND sealed_at IS NULL",

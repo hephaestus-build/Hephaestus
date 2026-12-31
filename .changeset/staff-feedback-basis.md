@@ -2,7 +2,7 @@
 "hephaestus": minor
 ---
 
-As a workspace admin or owner, you no longer see the personal observations behind a piece of feedback. Its details used to show the outcome, severity and summary of each one. **Based on** now lists only observations from operational reviews, such as scans. This keeps a person's learning history out of workspace administration. People still see their own observations in their Practice profile.
+As a workspace admin or owner, you no longer see the personal observations behind a piece of feedback. Its details used to show the outcome, severity and summary of each one. **Based on** now lists only observations from operational reviews. This keeps a person's learning history out of workspace administration. People still see their own observations in their Practice profile.
 
 You still see the feedback, its delivery status and, for feedback on the work, its text.
 

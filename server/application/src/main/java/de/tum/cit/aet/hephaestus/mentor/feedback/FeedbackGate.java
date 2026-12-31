@@ -22,8 +22,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
@@ -238,7 +238,7 @@ public class FeedbackGate {
                         || reads.admitsWork(feedback.getReviewId()));
         boolean authorized = !support.isEmpty()
                 && support.stream()
-                        .allMatch(result -> Objects.equals(result.getDeveloperId(), feedback.getDeveloperId()))
+                        .allMatch(result -> Objects.equals(result.getAboutAccountId(), feedback.getDeveloperId()))
                 && support.stream().map(Result::getId).distinct().count() == expectedResults
                 && reads.deliverable(support);
         var basis = reads.basis(support, sourceStates);
@@ -386,7 +386,6 @@ public class FeedbackGate {
                 new ItemKind(row.kind()),
                 row.sourceId(),
                 row.parentId(),
-                row.path(),
                 row.connectionId(),
                 row.sourceTool());
     }
@@ -551,7 +550,7 @@ public class FeedbackGate {
                     case ResultValidity.Unverifiable _ -> unverifiable = true;
                     case ResultValidity.Old old -> {
                         stale = true;
-                        workChanged |= old.reason() == ResultEndReason.WORK_CHANGED;
+                        workChanged |= old.reason() == NoLongerHolds.WORK_CHANGED;
                         practiceChanged |= old.practiceChanged();
                     }
                 }

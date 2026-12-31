@@ -38,7 +38,6 @@ abstract class ItemReadContractTest extends ConnectedManifestContractTest {
                 read.kind(),
                 SOURCE,
                 null,
-                null,
                 connection.getId(),
                 connection.getKind().name());
         var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
@@ -60,7 +59,6 @@ abstract class ItemReadContractTest extends ConnectedManifestContractTest {
                 17L,
                 read.kind(),
                 SOURCE,
-                null,
                 null,
                 connection.getId(),
                 connection.getKind().name());

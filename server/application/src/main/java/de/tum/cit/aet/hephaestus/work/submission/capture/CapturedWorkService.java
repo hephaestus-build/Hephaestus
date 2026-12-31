@@ -130,7 +130,7 @@ class CapturedWorkService implements BoardCaptures {
                         .orElse(0)
                 + 1;
         // Reviews and their observations name the work through this record (ADR 0167).
-        itemIndex.upsert(new ItemRegistration(workspaceId, KIND, workId, null, null));
+        itemIndex.upsert(new ItemRegistration(workspaceId, KIND, workId, null));
 
         var versionId = UUID.randomUUID();
         var times = captures.insertVersion(new CapturedWorkRepository.NewCapture(

@@ -30,7 +30,7 @@ public class Application {
     public static void main(String[] args) {
         TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"));
         if (DatabaseMigration.requested(args)) {
-            System.exit(DatabaseMigration.run(args));
+            System.exit(DatabaseMigration.run(args, StoppedReviewTransfer.class));
         }
         SpringApplication application = new SpringApplication(Application.class);
         application.setApplicationStartup(new BufferingApplicationStartup(2048));

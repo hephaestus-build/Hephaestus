@@ -6,8 +6,10 @@ VALUES (978511, 978510, 'scm.pull_request', 978511);
 INSERT INTO practice (id, workspace_id, slug, kind, current_version_id)
 VALUES (978512, 978510, 'explain-why', 'scm.pull_request', 978513);
 INSERT INTO practice_version (id, workspace_id, practice_id, number, definition)
-VALUES (978513, 978510, 978512, 1, (SELECT CASE WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798502432000-1')
-        THEN d #- '{reads,contract}' ELSE d END FROM (VALUES ('{
+VALUES (978513, 978510, 978512, 1, (SELECT CASE
+        WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798604671463-8') THEN (d #- '{reads,contract}') - 'scan'
+        WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798502432000-1') THEN d #- '{reads,contract}'
+        ELSE d END FROM (VALUES ('{
     "name":"Explain why", "criteria":"Explain the purpose of the change.", "about":"AUTHOR",
     "reviewOn":{"state":{"state":["OPEN"]},"events":["scm.pull_request.opened"]},
     "reads":{"sources":[{"need":"REQUIRED","source":"scm.pull-request.core"}],"contract":"1.3.0"},
@@ -50,9 +52,12 @@ BEGIN
                     CASE WHEN status <> 'QUEUED' THEN now() END);
         END IF;
     END LOOP;
-    INSERT INTO review_practice (review_id, workspace_id, practice_id, practice_version_id, level, status, reason)
-    VALUES (queued, 978510, 978512, 978513, 'ITEM', CASE WHEN converted THEN 'WITHHELD' ELSE 'QUEUED' END,
-            CASE WHEN converted THEN 'CANCELLED' END);
+    -- A release without the column level ignores that key.
+    INSERT INTO review_practice
+    SELECT (jsonb_populate_record(NULL::review_practice, jsonb_build_object(
+        'review_id', queued, 'workspace_id', 978510, 'practice_id', 978512, 'practice_version_id', 978513,
+        'level', 'ITEM', 'status', CASE WHEN converted THEN 'WITHHELD' ELSE 'QUEUED' END,
+        'reason', CASE WHEN converted THEN 'CANCELLED' END))).*;
     detail := CASE WHEN converted THEN '{"developerId":42,"withholdingMessage":"The review ended before this practice was measured."}'::jsonb
                    ELSE '{"developerId":42}'::jsonb END;
     IF records_item_kind THEN

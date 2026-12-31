@@ -1,4 +1,4 @@
 ---
 ---
 
-The sandbox receives the same files and folders. Reviews now keeps the details of captured evidence.
+No release note: this change was to the sandboxes of reviews and conversations, which are gone before a release has it.

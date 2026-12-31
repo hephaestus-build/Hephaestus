@@ -21,6 +21,11 @@ const reads = z.strictObject(
 		sources: z.array(
 			z.object({ source: z.string(), need: z.enum(["REQUIRED", "COMPLETE", "OPTIONAL"]) }),
 		),
+		extensions: z
+			.array(z.string().regex(/^\.[a-zA-Z0-9]+$/u))
+			.min(1)
+			.max(64)
+			.nullish(),
 	},
 	{
 		error: (issue) =>
@@ -38,7 +43,6 @@ const header = z.object({
 	reads,
 	reviewedBy: z.object({ by: z.string() }),
 	lineNotes: z.boolean().default(false),
-	scan: z.object({ reads }).nullish(),
 	guidance: z
 		.object({
 			whyItMatters: z.string().nullable().default(null),

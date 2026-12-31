@@ -94,9 +94,9 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
         owner.update(
                 """
                 INSERT INTO review(id, workspace_id, item_id, %s kind, item_version, origin, ordered_at, feedback_producer,
-                    version_kind, audience, status, completed_at, stop_reason, sealed_at)
+                    version_kind, audience, status, completed_at, stop_reason)
                 VALUES (?, ?, ?, %s 'ITEM', 'v1', 'REQUEST', now(), ?, 'ITEM_REVISION', 'PERSONAL', ?,
-                    CASE WHEN ? IN ('QUEUED', 'RUNNING') THEN NULL ELSE now() END, ?, now())
+                    CASE WHEN ? IN ('QUEUED', 'RUNNING') THEN NULL ELSE now() END, ?)
                 """.formatted(recordsItemKind ? "item_kind," : "", recordsItemKind ? "'scm.pull_request'," : ""),
                 review,
                 workspace,
@@ -175,7 +175,7 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
                 job);
     }
 
-    /** The event that the seal writes, as {@code MentorReviewSealedIntake} writes it. */
+    /** The event that the seal of an earlier version wrote. */
     UUID event(Sealed review, String sealedAt) {
         UUID event = UUID.randomUUID();
         owner.update("""

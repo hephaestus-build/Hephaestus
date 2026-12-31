@@ -1,0 +1,14 @@
+{
+	"compilerOptions": {
+		"module": "nodenext",
+		"target": "esnext",
+		"lib": ["esnext"],
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"skipLibCheck": true,
+		"allowImportingTsExtensions": true,
+		"noEmit": true,
+		"types": ["node", "@cloudflare/workers-types"]
+	},
+	"include": ["src/**/*.ts", "*.ts", "test/**/*.ts"]
+}

@@ -146,8 +146,7 @@ public class ScmRepositoryItemLifecycle {
                 throw denied;
             }
             var item = writer.importRoot(
-                    new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null, null),
-                    connectionId);
+                    new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null), connectionId);
             writer.restore(workspaceId, item.itemId());
             // A rename in the tool has no event of its own.
             writer.refresh(ScmItemEvents.REPOSITORY, List.of(repositoryId));

@@ -427,13 +427,13 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
                 INSERT INTO feedback (id, workspace_id, review_id, item_id, item_kind, person_account_id, destination, state,
                     body, created_at)
-                SELECT ?, r.workspace_id, r.review_id, r.item_id, i.kind, r.person_account_id, 'PRACTICE_PAGE', 'READY',
+                SELECT ?, r.workspace_id, r.review_id, r.item_id, i.kind, r.about_account_id, 'PRACTICE_PAGE', 'READY',
                     'Name the owner of the runbook.', now()
                 FROM result r JOIN item i ON i.id = r.item_id AND i.workspace_id = r.workspace_id WHERE r.id = ?
                 """, id, result.getId());
         jdbc.update("""
                 INSERT INTO text_source (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
-                SELECT ?, workspace_id, ?, id, person_account_id, 0 FROM result WHERE id = ?
+                SELECT ?, workspace_id, ?, id, about_account_id, 0 FROM result WHERE id = ?
                 """, UUID.randomUUID(), id, result.getId());
         return id;
     }

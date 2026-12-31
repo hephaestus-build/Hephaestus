@@ -20,16 +20,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
@@ -91,51 +85,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
     private WebTestClient client;
 
     @Autowired
-    private ConversationService conversations;
-
-    @Autowired
-    private ConversationEntryService entries;
-
-    @Autowired
     private ObjectMapper mapper;
-
-    @Test
-    void shouldWaitForAWorkspaceDeletionFactAndConfirmItOnTheSameRequest() {
-        var user = persistUser("journal-requester");
-        var workspace =
-                createWorkspace("journal-workspace", "Journal workspace", "journal-workspace", AccountType.ORG, user);
-        ensureMembership(workspace, user, WorkspaceRole.OWNER);
-        var account = accountId(user);
-        var thread = conversations.findOrCreateMain(workspace.getId(), account);
-        var entry = entries.append(
-                workspace.getId(),
-                thread.getId(),
-                new ConversationEntryDraft(
-                        ConversationEntry.Kind.USER,
-                        ConversationEntry.Surface.APP,
-                        "Delete this question",
-                        null,
-                        null,
-                        null,
-                        null));
-
-        when(bucket.store(any(), any())).thenReturn(false);
-
-        expectJournalPending(deleteEntry(workspace.getWorkspaceSlug(), entry.getId(), account));
-        assertThat(entries.find(workspace.getId(), entry.getId()).orElseThrow().isRedacted())
-                .isTrue();
-
-        when(bucket.store(any(), any())).thenReturn(true);
-
-        deleteEntry(workspace.getWorkspaceSlug(), entry.getId(), account)
-                .expectStatus()
-                .isNoContent();
-        assertThat(jdbc.queryForList("""
-                SELECT shipped_at IS NOT NULL FROM privacy_journal
-                WHERE kind = 'ENTRY_DELETED' AND refs->>'entryId' = ?
-                """, Boolean.class, entry.getId().toString()))
-                .containsExactly(true);
-    }
 
     @Test
     void shouldConfirmTheSameGoalDeletionAfterABucketOutage() {
@@ -211,13 +161,6 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         return client.delete()
                 .uri(path + "?revision=1")
                 .headers(headers -> headers.setBearerAuth(token))
-                .exchange();
-    }
-
-    private WebTestClient.ResponseSpec deleteEntry(String slug, UUID entryId, long account) {
-        return client.delete()
-                .uri("/workspaces/{slug}/conversation/entries/{entryId}", slug, entryId)
-                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
                 .exchange();
     }
 

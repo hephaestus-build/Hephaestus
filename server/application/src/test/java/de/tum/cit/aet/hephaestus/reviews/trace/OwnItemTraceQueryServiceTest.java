@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ItemEventDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistory;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -60,6 +61,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
     private final ResultPresentation presentation = mock(ResultPresentation.class);
     private final CurrentDeveloperLookup developer = mock(CurrentDeveloperLookup.class);
     private final EvidenceAuthorization authorization = mock(EvidenceAuthorization.class);
+    private final RunHistory history = mock(RunHistory.class);
     private final OwnItemTraceQueryService service = new OwnItemTraceQueryService(
             query,
             reviews,
@@ -69,22 +71,30 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
             developer,
             authorization,
             new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())),
-            live);
+            live,
+            history);
 
     @Test
-    void shouldShowProgressWithoutReadingAnswersOfAnOpenReview() {
+    void shouldCheckEvidenceBeforeShowingAnswersOfAnOpenReview() {
         var ref = givenReview("scm.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(result(DEVELOPER, ITEM)));
         when(reviews.ownRef(any(Review.class))).thenReturn(ref);
         when(live.requireOwn(WORKSPACE, ITEM, reviewId, DEVELOPER))
                 .thenReturn(new ReviewLiveQueryService.OwnState(
                         new ReviewLiveDTO(ReviewStatus.RUNNING, false, null, List.of(), null), Set.of(1L)));
 
-        var trace = service.followed(WORKSPACE, ITEM, reviewId);
+        when(history.ownSummary(any(), anyLong(), any(), any()))
+                .thenReturn(new RunHistory.Summary(List.of(), List.of()));
+        var found = result(DEVELOPER, ITEM);
+        when(results.ownItemAnswers(WORKSPACE, reviewId, ITEM, DEVELOPER, new Long[] {1L}))
+                .thenReturn(List.of(found));
+        when(authorization.permitsAll(WORKSPACE, facts(List.of(found)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .thenReturn(Set.of());
+        var trace = service.followed(WORKSPACE, reviewId);
 
         assertThat(trace.results()).isEmpty();
         assertThat(trace.events()).isEmpty();
-        verifyNoInteractions(results);
-        verifyNoInteractions(views, presentation, authorization);
+        verify(authorization).permitsAll(WORKSPACE, facts(List.of(found)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        verify(query, never()).events(anyLong(), anyLong(), any());
     }
 
     @ParameterizedTest
@@ -216,7 +226,8 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
                 .workspaceId(WORKSPACE)
                 .reviewId(reviewId)
                 .itemId(itemId)
-                .developerId(account)
+                .aboutAccountId(account)
+                .aboutRole("AUTHOR")
                 .build();
     }
 

@@ -56,7 +56,7 @@ final class MessageRule {
             Instant now) {
         /** A later refusal or withdrawal cannot establish what happened to the first Slack post. */
         Step.End stop(ActionState state, ActionStopReason reason, Seen outcome) {
-            if (kind == ActionKind.SLACK_POST
+            if (kind.absence() == ActionKind.Absence.EFFECT_CAN_BE_DELETED
                     && seen == Seen.UNKNOWN
                     && (wanted == Wanted.PRESENT || (wanted == Wanted.NOT_SENT && slackRetry == SlackRetry.REPEATED)))
                 return new Step.End(ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, Seen.UNKNOWN);
@@ -160,7 +160,7 @@ final class MessageRule {
             }
             case ActionResult.Reread reread -> pause(message, reread.after(), true, true);
             case ActionResult.Absent absent
-            when message.kind() == ActionKind.SLACK_POST ->
+            when message.kind().absence() == ActionKind.Absence.EFFECT_CAN_BE_DELETED ->
                 message.slackRetry() == SlackRetry.AVAILABLE
                                 && !message.restored()
                                 && message.wanted() == Wanted.PRESENT
@@ -169,7 +169,7 @@ final class MessageRule {
                         ? new Step.Wait(absent.after(), false, absent.counts(), Seen.UNKNOWN, false, true)
                         : end(message, ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, true);
             case ActionResult.Absent absent ->
-                message.kind().absenceProvable()
+                message.kind().absence() == ActionKind.Absence.PROVES_NO_WRITE
                         ? pause(message, absent.after(), false, absent.counts(), Seen.NOTHING)
                         : pause(message, absent.after(), true, true);
             case ActionResult.Uncertain uncertain ->

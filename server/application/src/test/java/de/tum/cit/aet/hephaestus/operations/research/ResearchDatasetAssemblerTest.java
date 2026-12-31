@@ -333,7 +333,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                         .withProblems(List.of(new ProblemRow(legacyProblem, legacy, 0, "MAJOR")))
                         .withReviews(List.of(
                                 new ReviewRow(review, "ITEM", "EVENT", "COMPLETE", AT, AT),
-                                new ReviewRow(mixedReview, "SCAN", "SCHEDULE", "COMPLETE", AT, AT),
+                                new ReviewRow(mixedReview, "ITEM", "SCHEDULE", "COMPLETE", AT, AT),
                                 new ReviewRow(legacyReview, "ITEM", "BACKFILL", "COMPLETE", AT, null)))
                         .withReviewPractices(List.of(
                                 new ReviewPracticeRow(review, 11L, 31L, "DONE", null),

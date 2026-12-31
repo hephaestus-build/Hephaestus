@@ -10,9 +10,6 @@ import type {
 	GetConversationThreadResponses,
 } from "../types.gen.js";
 
-/**
- * The thread on a top-level message: the message and a page of replies, oldest first
- */
 export const getConversationThread = <ThrowOnError extends boolean = false>(
 	options: Options<GetConversationThreadData, ThrowOnError>,
 ): RequestResult<GetConversationThreadResponses, GetConversationThreadErrors, ThrowOnError> =>

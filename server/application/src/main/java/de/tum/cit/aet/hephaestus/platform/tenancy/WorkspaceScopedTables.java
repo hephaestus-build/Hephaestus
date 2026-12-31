@@ -73,18 +73,15 @@ public class WorkspaceScopedTables {
             // GDPR Art. 20 self-service export — account-scoped, spans a principal's data
             // across workspaces.
             "account_export",
-            // Account-owned personal goal. Its access boundary is the PostgreSQL owner policy.
+            // The profile of a person and their personal goal. The access boundary is the PostgreSQL owner policy.
+            "learning_goal",
+            "feedback_preference",
+            "own_note",
             "personal_goal",
             // A person's agreed check-ins: account-owned, with no workspace.
             "mentor_check_in",
             // A person's contact settings: account-owned, with no workspace.
             "mentor_contact_settings",
-            // Review rows are scoped by row-level security to the workspace and the review owner.
-            "mentor_attempt",
-            "mentor_attempt_basis",
-            "mentor_attempt_basis_edge",
-            "mentor_event",
-            "mentor_request",
             // Instance-wide rights requests and exact provider-identity controls.
             "person_data_request",
             "person_data_reply_deletion",
@@ -97,8 +94,6 @@ public class WorkspaceScopedTables {
             "identity_restriction",
             // Account-scoped consent evidence; spans workspaces
             "consent_decision",
-            // Fleet-wide public keys that verify attempt tokens; a token's workspace is a signed claim
-            "attempt_public_key",
             // Instance-scoped OAuth login providers (sign-in options); shared across all
             // workspaces
             "login_provider",

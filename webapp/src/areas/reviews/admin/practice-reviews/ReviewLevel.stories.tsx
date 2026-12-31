@@ -2,7 +2,7 @@ import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { DrawerBody, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 
-import type { ReviewDetail, ReviewFileCoverage, ReviewJob } from "@/api/types.gen";
+import type { ReviewDetail, ReviewJob } from "@/api/types.gen";
 import { eventLabel } from "@/areas/reviews/practice-trace/fixtures";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import {
@@ -40,7 +40,7 @@ import {
 	reviewDetailProcessingFailed,
 	reviewDetailQueued,
 	reviewDetailRunning,
-	reviewDetailScanManyJobs,
+	reviewDetailManyJobs,
 	reviewDetailTimed,
 	reviewDetailTimedOut,
 	reviewFeedbackChecksOf,
@@ -178,14 +178,13 @@ export const Default = meta.story({
 	play: async ({ args, userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
-		// The fixed order of every sheet.
 		const headings = panel
 			.getAllByRole("heading", { level: 3 })
 			.map((heading) => heading.textContent);
 		await expect(headings).toStrictEqual([
+			"Results",
 			SHEET_SECTIONS.what,
 			SHEET_SECTIONS.state,
-			"Every practice",
 			SHEET_SECTIONS.technical,
 		]);
 		// Each practice stands under its state, and a withheld one says why.
@@ -223,7 +222,7 @@ export const Default = meta.story({
 });
 
 /**
- * A board review on an admin route: its status, cost and coverage, and none of its observations
+ * A board review on an admin route: its status and cost, and none of its observations
  * (ADR 0167 decision 3). Its title is the kind of work, and no list of observations opens from it.
  * Each of its times is a UTC day, so it says the date only and no wait or run time (ADR 0125
  * decision 14).
@@ -875,54 +874,12 @@ export const ContinuedAndRunning = meta.story({
 	},
 });
 
-export const ScanWithManyRuns = meta.story({
-	args: { review: ready(reviewDetailScanManyJobs), onRequestReview: undefined },
+export const ManyRuns = meta.story({
+	args: { review: ready(reviewDetailManyJobs), onRequestReview: undefined },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText("Review of the repository");
-		await expect(
-			panel.queryByRole("link", { name: "See every review of this work" }),
-		).not.toBeInTheDocument();
-		await expect(panel.queryByText("Feedback", { exact: true })).not.toBeInTheDocument();
-		await expect(panel.queryByText(/observations and feedback/u)).not.toBeInTheDocument();
-		await expect(panel.getByRole("link", { name: "Open the report" })).toHaveAttribute(
-			"href",
-			expect.stringContaining(`/admin/practices/reviews/${reviewDetailScanManyJobs.id}/report`),
-		);
 		const runs = within(panel.getByRole("list", { name: "Jobs" })).getAllByRole("listitem");
-		await expect(runs).toHaveLength(reviewDetailScanManyJobs.runtime?.jobs.length ?? 0);
-	},
-});
-
-export const PartialScan = meta.story({
-	args: {
-		review: ready({
-			...reviewDetailScanManyJobs,
-			status: "PARTIAL",
-			practices: reviewDetailScanManyJobs.practices.slice(0, 1).flatMap((practice) => [
-				{
-					...practice,
-					itemCounts: { listed: 4, reviewed: 4, withheld: 0, notReviewed: 0 },
-				},
-				{
-					...practice,
-					practiceSlug: "states-its-license",
-					practiceName: "The repository states its license",
-					level: "ITEM" as const,
-					itemCounts: { listed: 1, reviewed: 1, withheld: 0, notReviewed: 0 },
-				},
-			]),
-		}),
-		onRequestReview: undefined,
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("Its observations cover only the work it reached.")).toBeVisible();
-		await expect(panel.getByText("Files: 4 reviewed, 4 listed")).toBeVisible();
-		// A practice about the repository itself judges no file, so its row counts none.
-		await expect(panel.getByText("The repository states its license")).toBeVisible();
-		await expect(panel.getAllByText(/^Files:/u)).toHaveLength(1);
-		await expect(panel.queryByText("Feedback", { exact: true })).not.toBeInTheDocument();
+		await expect(runs).toHaveLength(reviewDetailManyJobs.runtime?.jobs.length ?? 0);
 	},
 });
 
@@ -1113,7 +1070,7 @@ export const WithCalls = meta.story({
 		const headings = panel
 			.getAllByRole("heading", { level: 3 })
 			.map((heading) => heading.textContent);
-		await expect(headings.indexOf("Review calls")).toBe(headings.indexOf("Every practice") + 1);
+		await expect(headings.indexOf("Review calls")).toBe(headings.indexOf(SHEET_SECTIONS.state) + 1);
 		await expect(panel.getByText("Check issue link")).toBeVisible();
 	},
 });
@@ -1142,69 +1099,6 @@ export const CallsFailed = meta.story({
 		await expect(panel.getByText("We could not load the review calls")).toBeVisible();
 		await userEvent.click(panel.getByRole("button", { name: "Retry" }));
 		await expect(args.calls?.status === "error" && args.calls.onRetry).toHaveBeenCalledOnce();
-	},
-});
-
-const COVERED: ReviewFileCoverage = {
-	reviewId: reviewDetailCompleted.id,
-	status: reviewDetailCompleted.status,
-	practices: [
-		{
-			practiceSlug: "thin-controllers",
-			practiceName: "Thin controllers",
-			level: "MEMBER",
-			item: null,
-			counts: { listed: 0, notReviewed: 1, reviewed: 1, withheld: 0 },
-		},
-	],
-	files: [
-		{
-			path: "server/src/review/ReviewController.java",
-			pairs: [
-				{ practiceSlug: "thin-controllers", status: "JUDGED", reason: null, resultId: "result-1" },
-			],
-		},
-		{
-			path: "server/src/review/ReviewService.java",
-			pairs: [
-				{ practiceSlug: "thin-controllers", status: "NOT_REVIEWED", reason: null, resultId: null },
-			],
-		},
-	],
-	fileCount: 2,
-	truncated: false,
-	excluded: [],
-	excludedCount: 0,
-	excludedTruncated: false,
-};
-
-/** The files each practice covered sit under every practice, and fold like the other sections. */
-export const WithFiles = meta.story({
-	args: { coverage: { status: "ready", coverage: COVERED } },
-	play: async ({ userEvent }) => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByRole("heading", { name: "Files" });
-		const server = await panel.findByRole("treeitem", { name: "server" });
-		// Its own headings sit under the section's.
-		panel.getByRole("heading", { level: 4, name: "Per file" });
-		await expect(server).toHaveTextContent("Partly reviewed");
-		await userEvent.click(panel.getByRole("button", { name: "Files" }));
-		await expect(panel.getByRole("button", { name: "Files" })).toHaveAttribute(
-			"aria-expanded",
-			"false",
-		);
-	},
-});
-
-export const FilesFailed = meta.story({
-	args: { coverage: { status: "error", pending: false, error: { status: 404 }, onRetry: fn() } },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		// Not foldable while it fails, so a saved fold cannot hide the failure.
-		await expect(panel.queryByRole("button", { name: "Files" })).toBeNull();
-		await expect(
-			await panel.findByText("We could not find the files this review covered"),
-		).toBeVisible();
 	},
 });
 

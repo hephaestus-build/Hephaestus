@@ -1,5 +1,5 @@
 /**
- * The capacity bench of a release: B3–B8, B10 and B11 of docs/contributor/qualify-a-release.mdx, over one or more
+ * The capacity bench of a release: B4, B7, B8, B10 and B11 of docs/contributor/qualify-a-release.mdx, over one or more
  * measured windows.
  *
  *   node scripts/qual-bench.ts --target k3d|staging [--minutes 35] [--rounds 1] [--round-gap-minutes 0] [--fixture <file>]
@@ -13,7 +13,6 @@ import { parseArgs } from "node:util";
 import { memoryDrill } from "./kubernetes-memory-drill.ts";
 import {
 	type Line,
-	histogramQuantile,
 	memorySplit,
 	metricSeries,
 	nodeSummary,
@@ -31,7 +30,7 @@ import { type RunRow, snapshot } from "./lib/qual-state.ts";
 import { type Fixture, readFixture, startReviews } from "./lib/qual-trigger.ts";
 
 const USAGE =
-	"node scripts/qual-bench.ts --target k3d|staging [--minutes 35] [--rounds 1] [--round-gap-minutes 0] [--fixture <file>] [--memory-drill --images <tsv>] [--interval <s>] [--controller-namespace agent-sandbox-system] [--overview-url <url> --token-file <file>] [--statements <file>]";
+	"node scripts/qual-bench.ts --target k3d|staging [--minutes 35] [--rounds 1] [--round-gap-minutes 0] [--fixture <file>] [--memory-drill --images <tsv>] [--interval <s>] [--overview-url <url> --token-file <file>] [--statements <file>]";
 
 const { values } = parseArgs({
 	options: {
@@ -43,7 +42,6 @@ const { values } = parseArgs({
 		"memory-drill": { type: "boolean", default: false },
 		images: { type: "string" },
 		interval: { type: "string", default: "5" },
-		"controller-namespace": { type: "string", default: "agent-sandbox-system" },
 		"overview-url": { type: "string" },
 		"token-file": { type: "string" },
 		statements: { type: "string" },
@@ -51,12 +49,11 @@ const { values } = parseArgs({
 });
 const common = commonFrom(values, USAGE);
 const { cluster } = common;
-const CONTROLLER = values["controller-namespace"];
 // Parsed before the window, so that a bad file stops the run before it spends one.
 const fixture: Fixture | null = values.fixture === undefined ? null : readFixture(values.fixture);
 const named: Named[] = values.statements === undefined ? [] : readNamed(values.statements);
 const intervalMs = Math.max(1, Number(values.interval)) * 1000;
-const namespaces = [cluster.namespace, cluster.sandboxes, CONTROLLER];
+const namespaces = [cluster.namespace];
 const UNREAD_NEEDS =
 	"a cgroup reading of every Pod (the node script found none for the Pods named)";
 
@@ -138,12 +135,6 @@ async function reduce(evidence: Evidence, window: Window): Promise<Reduced> {
 	};
 }
 
-/** A claimed review sandbox; not the worker's isolation probes, which carry the same kind. */
-const isReviewPod = (name: string, pod: { sandboxKind: string }) =>
-	name.startsWith(`${cluster.sandboxes}/`) &&
-	pod.sandboxKind === "review" &&
-	!name.includes("isolation-probe");
-
 function judgeWindow(
 	evidence: Evidence,
 	window: Window,
@@ -152,52 +143,27 @@ function judgeWindow(
 	suffix: string,
 ): void {
 	const id = (name: string) => `${name}${suffix}`;
-	const reviewRuns = data.runs.filter((run) => run.kind === "REVIEW");
+	const reviewRuns = data.runs;
 	const ended = reviewRuns.filter((run) => run.ended_at !== null && run.started_at !== null);
 	const loaded = ended.length > 0;
-	const ttft = [
-		"gen_ai_client_operation_duration_seconds",
-		"llm_proxy_first_token_seconds",
-		"llm_pool_first_token_seconds",
-	]
-		.map((name) => ({ name, ...histogramQuantile(data.prometheus, name, 0.95) }))
-		.find((entry) => entry.count > 0);
-	evidence.check(
-		ttft === undefined
-			? {
-					id: id("B3"),
-					title: "provider time to first token (recorded)",
-					status: "not-run",
-					needs: "a model call in the window",
-					detail: "no first-token histogram moved in the window",
-				}
-			: {
-					id: id("B3"),
-					title: "provider time to first token (recorded)",
-					status: "recorded",
-					detail: `${ttft.name} p95 ≤ ${ttft.value ?? "n/a"} s over ${ttft.count} calls (bucket bound)`,
-				},
-	);
-	// B4: the review sandboxes' memory against their request, and the review duration.
+	// B4: the runtime Pods' memory against their request, and the review duration.
 	const durations = ended.map(
 		(run) => (Date.parse(run.ended_at ?? "") - Date.parse(run.started_at ?? "")) / 1000,
 	);
-	const reviewPeaks = Object.entries(data.pods)
-		.filter(([name, pod]) => isReviewPod(name, pod))
-		.map(([name, pod]) => ({
-			name,
-			peak: data.usage[name]?.peakLifetime ?? 0,
-			unread: data.usage[name] === undefined,
-			request: pod.requestMemory,
-			oom: pod.lastTerminated.includes("OOMKilled"),
-		}));
+	const runtimePeaks = of(data, "runtime").map(([name, pod]) => ({
+		name,
+		peak: data.usage[name]?.peakLifetime ?? 0,
+		unread: data.usage[name] === undefined,
+		request: pod.requestMemory,
+		oom: pod.lastTerminated.includes("OOMKilled"),
+	}));
 	const b4Title =
-		"review sandbox memory.peak < its request and none OOM-killed; review duration recorded";
+		"runtime Pod memory.peak < its request and none OOM-killed; review duration recorded";
 	if (loaded) {
-		const overRequest = reviewPeaks.filter((pod) => pod.request > 0 && pod.peak >= pod.request);
-		const oom = reviewPeaks.filter((pod) => pod.oom);
-		const unread = reviewPeaks.filter((pod) => pod.unread);
-		const held = overRequest.length === 0 && oom.length === 0;
+		const overRequest = runtimePeaks.filter((pod) => pod.request <= 0 || pod.peak >= pod.request);
+		const oom = runtimePeaks.filter((pod) => pod.oom);
+		const unread = runtimePeaks.filter((pod) => pod.unread);
+		const held = runtimePeaks.length > 0 && overRequest.length === 0 && oom.length === 0;
 		evidence.check({
 			id: id("B4"),
 			title: b4Title,
@@ -212,8 +178,8 @@ function judgeWindow(
 				? { needs: `${UNREAD_NEEDS} (unread: ${unread.map((pod) => pod.name).join(", ")})` }
 				: {}),
 			rule: `${RULES} § B4`,
-			detail: `${ended.length} reviews: duration p50 ${percentile(durations, 50)?.toFixed(1) ?? "n/a"} s, p95 ${percentile(durations, 95)?.toFixed(1) ?? "n/a"} s; ${reviewPeaks.length} review sandboxes, highest peak ${mib(Math.max(0, ...reviewPeaks.map((pod) => pod.peak)))}; over request ${overRequest.length}; OOM ${oom.length}`,
-			data: { durations, reviewPeaks },
+			detail: `${ended.length} reviews: duration p50 ${percentile(durations, 50)?.toFixed(1) ?? "n/a"} s, p95 ${percentile(durations, 95)?.toFixed(1) ?? "n/a"} s; ${runtimePeaks.length} runtime Pods, highest peak ${mib(Math.max(0, ...runtimePeaks.map((pod) => pod.peak)))}; over request ${overRequest.length}; OOM ${oom.length}`,
+			data: { durations, runtimePeaks },
 		});
 	} else {
 		evidence.check({
@@ -224,23 +190,6 @@ function judgeWindow(
 			detail: window.loadNote,
 		});
 	}
-	const wait = histogramQuantile(data.prometheus, "llm_pool_permit_wait_seconds", 0.95);
-	evidence.check(
-		wait.count === 0
-			? {
-					id: id("B5"),
-					title: "model permit wait p95 (recorded)",
-					status: "not-run",
-					needs: "a model permit grant in the window",
-					detail: "no permit wait histogram moved in the window",
-				}
-			: {
-					id: id("B5"),
-					title: "model permit wait p95 (recorded)",
-					status: "recorded",
-					detail: `p95 ≤ ${wait.value ?? "n/a"} s over ${wait.count} grants (all bands)`,
-				},
-	);
 	const byWorkspace = new Map<number, number[]>();
 	for (const run of reviewRuns.filter((entry) => entry.started_at !== null)) {
 		const list = byWorkspace.get(run.workspace_id) ?? [];
@@ -382,24 +331,21 @@ function judgePostgres(evidence: Evidence, data: Reduced, id: (name: string) => 
 	});
 }
 
-/** B8d: the controller and the image pre-pull DaemonSet (≤ request). */
+/** B8d: the runtime (≤ request). */
 function judgeSmall(evidence: Evidence, data: Reduced, id: (name: string) => string): void {
-	const small = [
-		...of(data, "agent-image").map(([name, pod]) => ({ name, pod })),
-		...Object.entries(data.pods)
-			.filter(([name]) => name.startsWith(`${CONTROLLER}/`))
-			.map(([name, pod]) => ({ name, pod })),
-	].map((entry) => {
-		const unread = data.usage[entry.name] === undefined;
-		const peak = data.usage[entry.name]?.peakCurrent ?? 0;
-		const bound = entry.pod.requestMemory;
-		return { ...entry, peak, bound, unread, ok: bound > 0 && peak <= bound };
-	});
+	const small = of(data, "runtime")
+		.map(([name, pod]) => ({ name, pod }))
+		.map((entry) => {
+			const unread = data.usage[entry.name] === undefined;
+			const peak = data.usage[entry.name]?.peakCurrent ?? 0;
+			const bound = entry.pod.requestMemory;
+			return { ...entry, peak, bound, unread, ok: bound > 0 && peak <= bound };
+		});
 	const smallUnread = small.filter((entry) => entry.unread);
 	const smallFailed = small.length === 0 || small.some((entry) => !entry.unread && !entry.ok);
 	evidence.check({
 		id: id("B8d"),
-		title: "controller and pre-pull Pods ≤ their request",
+		title: "runtime Pods ≤ their request",
 		status: decide(
 			[
 				[smallFailed, "fail"],
@@ -460,18 +406,17 @@ function judgeNode(
 	});
 }
 
-/** No non-sandbox Pod OOM-killed or evicted in the window. */
+/** No release Pod OOM-killed or evicted in the window. */
 function judgeOom(evidence: Evidence, data: Reduced, id: (name: string) => string): void {
 	const victims = Object.entries(data.pods).filter(
-		([name, pod]) =>
-			!name.startsWith(`${cluster.sandboxes}/`) &&
-			(pod.reason === "Evicted" ||
-				(pod.restarts > pod.firstRestarts && pod.lastTerminated.includes("OOMKilled"))),
+		([, pod]) =>
+			pod.reason === "Evicted" ||
+			(pod.restarts > pod.firstRestarts && pod.lastTerminated.includes("OOMKilled")),
 	);
 	const ooms = Object.entries(data.split).filter(([, split]) => split.oomKills > 0);
 	evidence.check({
 		id: id("B8-oom"),
-		title: "zero OOM kills and evictions of non-sandbox Pods",
+		title: "zero OOM kills and evictions of release Pods",
 		status: victims.length === 0 && ooms.length === 0 ? "pass" : "fail",
 		rule: `${RULES} § B8-oom`,
 		detail:

@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationToolResultCopyPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -85,7 +86,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * A person erasure and the Hephaestus turns of another member that run while it fails and resumes: what {@code fetch_context}
  * copied of the person before the last step must not stay.
  */
-class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
+class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest implements EmptyMentorHistory {
     @Autowired
     private PersonDataReplyDeletions replyDeletions;
 
@@ -240,9 +241,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The turns ended while the erasure was stopped: the resumed step redacts what they stored. A turn that is still
-     * running when the step commits cannot end after it, because the step revokes its sandbox
-     * ({@code TurnSandboxRunKindIntegrationTest}).
+     * The turns ended while the erasure was stopped: the resumed step redacts what they stored.
      */
     @Test
     void shouldEraseTheToolResultsOfTurnsThatRanWhileTheErasureFailedAndResumed() {

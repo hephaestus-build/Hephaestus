@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
@@ -77,9 +76,6 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private LlmBudgetService budget;
-
-    @Autowired
-    private AgentRunReaper reaper;
 
     @Autowired
     private ConversationTurnClaims claims;
@@ -217,8 +213,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
         proxyCall(first, 100);
         assertThat(read(first).phase()).isEqualTo(ConversationTurn.Phase.WORKING);
 
-        expire(first);
-        reaper.reap();
+        claims.takeBack(first);
         ConversationTurn second = claims.claimNext().orElseThrow();
         assertThat(second.getAttempt()).isEqualTo(2);
         assertThat(read(second).phase())
@@ -227,8 +222,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
         proxyCall(second, 100);
         assertThat(read(second).phase()).isEqualTo(ConversationTurn.Phase.WORKING);
 
-        expire(second);
-        reaper.reap();
+        claims.takeBack(second);
         ConversationTurnDTO failed = read(second);
         assertThat(failed.status()).isEqualTo(ConversationTurn.Status.FAILED);
         assertThat(failed.phase()).isNull();
@@ -271,7 +265,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                ConversationTurnStarter.admission(ADMITTED).toJson()));
+                ConversationTurnClaims.admission(ADMITTED)));
     }
 
     /** One proxied call of the attempt at its admitted rates, opened and measured as the proxy does. */
@@ -379,9 +373,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
     void shouldKeepEachAttemptsCallsWhenATakenBackAttemptIsBilledAfterTheNextOneEnded() {
         ConversationTurn first = admittedTurn(Duration.ofMinutes(5));
         proxyCall(first, 30_000);
-        ConversationTurnService.LostAttempt lost = Objects.requireNonNull(
-                transactionTemplate.execute(status -> turns.requeueRunning(workspace.getId(), first.getConversationId())
-                        .orElseThrow()));
+        ConversationTurnService.LostAttempt lost = claims.takeBack(first);
         ConversationTurn second = claims.claimNext().orElseThrow();
         admit(second);
         proxyCall(second, 70_000);
@@ -541,34 +533,6 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                 .tags("outcome", outcome, "detail", detail)
                 .counter();
         return counter == null ? 0 : counter.count();
-    }
-
-    @Test
-    void shouldBillEachLostAttemptFromTheProxyWhenTheReaperTakesItsLeaseBack() {
-        ConversationTurn first = admittedTurn(Duration.ofSeconds(-1));
-        jdbc.update(
-                "UPDATE conversation_turn SET queued_at = now() - interval '10 minutes' WHERE id = ?", first.getId());
-        Instant queuedBeforeLoss =
-                turnRepository.findById(first.getId()).orElseThrow().getQueuedAt();
-        proxyCall(first, 30_000);
-
-        reaper.reap();
-
-        ConversationTurn requeued = turnRepository.findById(first.getId()).orElseThrow();
-        assertThat(requeued.getStatus()).isEqualTo(ConversationTurn.Status.QUEUED);
-        assertThat(requeued.getQueuedAt()).isAfter(queuedBeforeLoss);
-        ConversationTurn second = claims.claimNext().orElseThrow();
-        admit(second);
-        expire(second);
-        proxyCall(second, 70_000);
-
-        reaper.reap();
-
-        assertThat(turnRepository.findById(first.getId()).orElseThrow().getStatus())
-                .isEqualTo(ConversationTurn.Status.FAILED);
-        assertThat(ledger(first))
-                .extracting(Billed::attempt, Billed::inputTokens)
-                .containsExactly(tuple(1, 30_000L), tuple(2, 70_000L));
     }
 
     /** The cost of every attempt billed so far, as the cost metric records it: how many, and their sum in USD. */

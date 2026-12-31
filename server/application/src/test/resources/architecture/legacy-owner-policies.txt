@@ -4,7 +4,6 @@ activity_automation
 activity_event
 agent_action
 agent_run
-agent_sandbox
 client_session
 client_sign_in_handoff
 config_audit_event
@@ -41,8 +40,6 @@ person_evidence_copy
 practice
 practice_group
 practice_version
-problem
-problem_lineage
 product_feedback
 product_feedback_consent
 provider_credential_pause

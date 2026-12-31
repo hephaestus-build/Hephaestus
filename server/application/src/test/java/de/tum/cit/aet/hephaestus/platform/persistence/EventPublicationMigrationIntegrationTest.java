@@ -67,6 +67,8 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     /** The last names of listeners that a later release removed. Their moves stay in the fixtures, their handlers do not. */
     private static final Set<String> REMOVED = Set.of(
             READBACK_LISTENER.listener(),
+            Identity.of("reviews.job.ReviewJobCompletionService.cancel", "reviews.spi.ReviewCancellationRequested")
+                    .listener(),
             // No release had this listener or its event.
             Identity.of("workspaces.WorkspaceActivationService.onResumed", "workspaces.contract.WorkspaceResumedEvent")
                     .listener(),
@@ -75,6 +77,12 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                             "mentor.conversation.turn.ConversationReceiptsDue")
                     .listener(),
             Identity.of("mentor.job.CompositionInputsRelease.ended", "reviews.job.CompositionAttemptEnded")
+                    .listener(),
+            Identity.of(
+                            "mentor.feedback.thread.FeedbackThreadResolver.recorded",
+                            "reviews.result" + ".ProblemLineageRecorded")
+                    .listener(),
+            Identity.of("reviews.review.ItemEventReviewListener.on", "work.api" + ".ItemSourceObserved")
                     .listener(),
             "de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated("
                     + "de.tum.cit.aet.hephaestus.connections.api" + ".ConnectionLifecycleEvent$Deactivated)",

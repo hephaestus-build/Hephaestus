@@ -7,7 +7,7 @@ export const REVIEWABLE_ON_DEMAND: ReadonlySet<string> = new Set([
 	ITEM_KIND.issue,
 ]);
 
-/** The last recorded worker invocation ended; future scan work is not known here. */
+/** The last recorded worker invocation ended; later work of the review is not known here. */
 export function invocationCompletedAt(
 	jobs: readonly Pick<ReviewJob, "status" | "completedAt">[],
 ): Date | undefined {

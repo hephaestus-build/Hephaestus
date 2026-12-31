@@ -94,10 +94,7 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
                 .distinct()
                 .toList();
         assertThat(projectionQueries)
-                .containsExactlyInAnyOrder(
-                        "FeedbackBasisRepository#findAnsweredProblems",
-                        "ResultFeedbackRepository#ownFeedback",
-                        "ResultFeedbackRepository#summary");
+                .containsExactlyInAnyOrder("ResultFeedbackRepository#ownFeedback", "ResultFeedbackRepository#summary");
     }
 
     @Test

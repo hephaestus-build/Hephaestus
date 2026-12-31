@@ -1,24 +1,19 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess.Reviewed;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureFacts;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.evidence.CopiedItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
@@ -32,6 +27,7 @@ import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -40,7 +36,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
-import tools.jackson.databind.json.JsonMapper;
 
 class WorkReadAccessTest extends BaseUnitTest {
     private static final long WORKSPACE = 1;
@@ -51,19 +46,18 @@ class WorkReadAccessTest extends BaseUnitTest {
     private static final long PULL_REQUEST = 51;
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
-    private final ScanScopes scopes = mock(ScanScopes.class);
     private final RepositoryReadAccess repositories = mock(RepositoryReadAccess.class);
-    private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
-    private final JsonMapper mapper = JsonMapper.builder().build();
+    private final ReviewRepository reviews = mock(ReviewRepository.class);
+    private final WorkItems rows = mock(WorkItems.class);
+    private final CopiedItems copied = mock(CopiedItems.class);
     private final PullRequestItemDescriptor change = new PullRequestItemDescriptor();
     private final ItemDescriptorRegistry descriptors =
             new ItemDescriptorRegistry(List.of(change, new IssueItemDescriptor(), new RepositoryItemDescriptor()));
-    private final WorkReadAccess access = new WorkReadAccess(items, scopes, repositories, descriptors, jobs, mapper);
+    private final WorkReadAccess access = new WorkReadAccess(items, repositories, descriptors, reviews, rows, copied);
 
     @BeforeEach
     void setUp() {
         when(items.findAlsoRemoved(eq(WORKSPACE), anyLong())).thenReturn(Optional.empty());
-        when(scopes.contains(new ItemKind("scm.repository"))).thenReturn(true);
         item(REPOSITORY_ITEM, "scm.repository", REPOSITORY, null);
     }
 
@@ -80,6 +74,42 @@ class WorkReadAccessTest extends BaseUnitTest {
         assertThat(access.permits(WORKSPACE, new Reviewed(null, REPOSITORY_ITEM), READER))
                 .isTrue();
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), OTHER_READER))
+                .isFalse();
+    }
+
+    @Test
+    void shouldRequireTheGrantOnTheConnectionThatImportedTheWork() {
+        var request = new ItemRef(
+                WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 9L, REPOSITORY_ITEM, 23L, "github");
+        var repository = new ItemRef(
+                WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, 23L, "github");
+        when(items.findAlsoRemoved(WORKSPACE, PULL_REQUEST)).thenReturn(Optional.of(request));
+        when(items.findAlsoRemoved(WORKSPACE, REPOSITORY_ITEM)).thenReturn(Optional.of(repository));
+        var ids = Set.of(PULL_REQUEST, REPOSITORY_ITEM);
+        var reviews = Set.of(new Reviewed(null, PULL_REQUEST), new Reviewed(null, REPOSITORY_ITEM));
+        when(items.findAll(WORKSPACE, ids)).thenReturn(Map.of(PULL_REQUEST, request, REPOSITORY_ITEM, repository));
+        when(repositories.features(WORKSPACE, READER)).thenReturn(Map.of(new Source(22, REPOSITORY), Feature.ALL));
+        assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
+                .isFalse();
+        assertThat(access.readable(WORKSPACE, reviews, READER)).isEmpty();
+
+        when(repositories.features(WORKSPACE, READER)).thenReturn(Map.of(new Source(23, REPOSITORY), Feature.ALL));
+        assertThat(access.readable(WORKSPACE, reviews, READER)).isEqualTo(reviews);
+    }
+
+    @Test
+    void shouldRejectACycleAndAParentFromAnotherImport() {
+        item(PULL_REQUEST, "scm.pull_request", 9, REPOSITORY_ITEM);
+        when(repositories.features(WORKSPACE, READER))
+                .thenReturn(Map.of(new Source(7, REPOSITORY), Feature.ALL, new Source(22, REPOSITORY), Feature.ALL));
+        when(items.findAlsoRemoved(WORKSPACE, REPOSITORY_ITEM))
+                .thenReturn(Optional.of(new ItemRef(
+                        WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, 22L, "github")));
+        assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
+                .isFalse();
+
+        item(REPOSITORY_ITEM, "scm.pull_request_review", 10, PULL_REQUEST);
+        assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
                 .isFalse();
     }
 
@@ -101,11 +131,11 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     @Test
     void shouldUseTheSameImportAndKindForCasesAndResults() {
-        var root = new ItemRef(
-                WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, null, 7L, "gitlab");
-        var issue = new ItemRef(WORKSPACE, 52, new ItemKind("scm.issue"), 11L, REPOSITORY_ITEM, null, 7L, "gitlab");
+        var root =
+                new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, 7L, "gitlab");
+        var issue = new ItemRef(WORKSPACE, 52, new ItemKind("scm.issue"), 11L, REPOSITORY_ITEM, 7L, "gitlab");
         var pull = new ItemRef(
-                WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 12L, REPOSITORY_ITEM, null, 7L, "gitlab");
+                WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 12L, REPOSITORY_ITEM, 7L, "gitlab");
         var ids = Set.of(REPOSITORY_ITEM, PULL_REQUEST, 52L);
         when(items.findAll(WORKSPACE, ids)).thenReturn(Map.of(REPOSITORY_ITEM, root, PULL_REQUEST, pull, 52L, issue));
         var cases = new CaseRepositoryAccess(repositories, mock(ProductReferenceQuery.class), descriptors);
@@ -139,52 +169,58 @@ class WorkReadAccessTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithholdLinkedAndUnverifiedReviewsOfTheSameChangeWhenIssuesAreOff() {
-        var root = new ItemRef(
-                WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, null, 7L, "gitlab");
-        var pull = new ItemRef(WORKSPACE, PULL_REQUEST, change.kind(), 12L, REPOSITORY_ITEM, null, 7L, "gitlab");
+    void shouldOpenOnlyTheReviewsWhoseCopyWasMadeWithoutAnIssueWhenIssuesAreOff() {
+        var root =
+                new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, 7L, "gitlab");
+        var pull = new ItemRef(WORKSPACE, PULL_REQUEST, change.kind(), 12L, REPOSITORY_ITEM, 7L, "gitlab");
         when(items.findAll(WORKSPACE, Set.of(PULL_REQUEST))).thenReturn(Map.of(PULL_REQUEST, pull));
         when(items.findAll(WORKSPACE, Set.of(REPOSITORY_ITEM))).thenReturn(Map.of(REPOSITORY_ITEM, root));
-        var empty = UUID.randomUUID();
-        var linked = UUID.randomUUID();
-        var unknown = UUID.randomUUID();
-        var missing = UUID.randomUUID();
-        var mixed = UUID.randomUUID();
-        var unrequested = UUID.randomUUID();
-        var ids = Set.of(empty, linked, unknown, missing, mixed, unrequested);
-        var none = inventory(SourceContentState.EMPTY);
-        var some = inventory(SourceContentState.NON_EMPTY);
-        var captures = List.of(
-                job(empty, none),
-                job(linked, some),
-                job(unknown, null),
-                job(mixed, none),
-                job(mixed, some),
-                job(unrequested, inventory(null)));
-        when(jobs.findReviewSources(WORKSPACE, ids)).thenReturn(captures);
+        item(PULL_REQUEST, "scm.pull_request", 12, REPOSITORY_ITEM);
         var source = new Source(7, REPOSITORY);
         when(repositories.features(WORKSPACE, READER))
                 .thenReturn(Map.of(source, Set.of(Feature.CHANGES, Feature.FILES)));
-        var reviews = mock(ReviewRepository.class);
-        var filters = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null);
-        var filter = new ReviewSignals.Filter(filters, ReviewSignals.Signal.ATTEMPT, null);
-        var attempts = ids.stream()
-                .map(id -> new ReviewSignals.Attempt(
-                        id, Instant.EPOCH, "DONE", PULL_REQUEST, 1, null, "JUDGED", null, UUID.randomUUID(), "MET"))
-                .toList();
-        when(reviews.attempts(WORKSPACE, filters, filter.signal(), null, PageRequest.of(0, 512)))
-                .thenReturn(attempts);
-        var signals = new ReviewSignals(reviews, access, mock(ReviewAnswers.class), mock(Practices.class));
-        var page = PageRequest.of(0, 10);
-        var listed = signals.find(WORKSPACE, READER, filter, false, page);
-        assertThat(listed.reviews())
-                .extracting(ReviewSignals.Match::reviewId)
-                .containsExactlyInAnyOrder(empty, unrequested);
-        var daily = signals.find(WORKSPACE, READER, filter, true, page);
-        assertThat(daily.days()).extracting(ReviewSignals.Day::reviews).containsExactly(2L);
-        when(repositories.features(WORKSPACE, READER)).thenReturn(Map.of(source, Feature.ALL));
-        var all = signals.find(WORKSPACE, READER, filter, false, page);
-        assertThat(all.reviews()).hasSize(ids.size());
+        var alone = UUID.randomUUID();
+        var linked = UUID.randomUUID();
+        var proven = new Reviewed(UUID.randomUUID(), PULL_REQUEST);
+        var withIssue = new Reviewed(UUID.randomUUID(), PULL_REQUEST);
+        var afterIssue = new Reviewed(UUID.randomUUID(), PULL_REQUEST);
+        var afterUnknown = new Reviewed(UUID.randomUUID(), PULL_REQUEST);
+        var otherWork = new Reviewed(UUID.randomUUID(), PULL_REQUEST);
+        var copies = List.of(
+                copy(proven, PULL_REQUEST, alone),
+                copy(withIssue, PULL_REQUEST, linked),
+                copy(afterIssue, PULL_REQUEST, alone),
+                copy(afterIssue, PULL_REQUEST, linked),
+                copy(afterUnknown, PULL_REQUEST, alone),
+                copy(afterUnknown, PULL_REQUEST, null),
+                copy(otherWork, REPOSITORY_ITEM, alone));
+        when(reviews.readCopies(eq(WORKSPACE), anyCollection())).thenReturn(copies);
+        when(rows.idsOfKinds(WORKSPACE, Set.of("scm.issue"))).thenReturn(List.of(52L));
+        when(copied.without(WORKSPACE, Set.of(alone, linked), List.of(52L))).thenReturn(Set.of(alone));
+        var requested = Set.of(
+                proven,
+                withIssue,
+                afterIssue,
+                afterUnknown,
+                otherWork,
+                new Reviewed(null, PULL_REQUEST),
+                new Reviewed(UUID.randomUUID(), PULL_REQUEST));
+
+        assertThat(access.readable(WORKSPACE, requested, READER)).containsExactly(proven);
+        assertThat(requested.stream().filter(request -> access.permits(WORKSPACE, request, READER)))
+                .containsExactly(proven);
+
+        // The proof replaces only the access to issues.
+        when(repositories.features(WORKSPACE, READER)).thenReturn(Map.of(source, Set.of(Feature.CHANGES)));
+        assertThat(access.readable(WORKSPACE, requested, READER)).isEmpty();
+    }
+
+    private static ReviewRepository.ReadCopy copy(Reviewed review, long item, @Nullable UUID copy) {
+        var row = mock(ReviewRepository.ReadCopy.class);
+        when(row.getReviewId()).thenReturn(Objects.requireNonNull(review.reviewId()));
+        when(row.getItemId()).thenReturn(item);
+        when(row.getCopyId()).thenReturn(copy);
+        return row;
     }
 
     @Test
@@ -218,40 +254,8 @@ class WorkReadAccessTest extends BaseUnitTest {
         }
     }
 
-    private ReviewJobRepository.ReviewSources job(UUID id, @Nullable String summary) {
-        var row = mock(ReviewJobRepository.ReviewSources.class);
-        when(row.getReviewId()).thenReturn(id);
-        when(row.getItemId()).thenReturn(PULL_REQUEST);
-        when(row.getSummary()).thenReturn(summary);
-        return row;
-    }
-
-    private String inventory(@Nullable SourceContentState linked) {
-        var evidence = change.evidence();
-        var facts = new SourceCaptureFacts(Instant.EPOCH, null, null, null);
-        var core = new JobFolderIndex.RetainedSource(
-                evidence.recordSource(),
-                new SourceCaptureState.Available(
-                        SourceContentState.NON_EMPTY, SourceCompleteness.COMPLETE, facts, List.of()));
-        var sources = linked == null
-                ? List.of(core)
-                : List.of(
-                        core,
-                        new JobFolderIndex.RetainedSource(
-                                evidence.linkedIssueSources().iterator().next(),
-                                new SourceCaptureState.Available(
-                                        linked, SourceCompleteness.COMPLETE, facts, List.of())));
-        return mapper.writeValueAsString(new JobFolderIndex.Retained(
-                new SourceContractVersion("1.0.0"),
-                "a".repeat(64),
-                change.kind().value(),
-                Instant.EPOCH,
-                sources));
-    }
-
     private void item(long id, String kind, long source, @Nullable Long parent) {
         when(items.findAlsoRemoved(WORKSPACE, id))
-                .thenReturn(Optional.of(
-                        new ItemRef(WORKSPACE, id, new ItemKind(kind), source, parent, null, 7L, "gitlab")));
+                .thenReturn(Optional.of(new ItemRef(WORKSPACE, id, new ItemKind(kind), source, parent, 7L, "gitlab")));
     }
 }

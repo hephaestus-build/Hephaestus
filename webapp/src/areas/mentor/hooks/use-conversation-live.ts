@@ -8,10 +8,8 @@ import {
 	applyTurn,
 	conversationOptions,
 	forgetConversation,
-	inOrder,
 	observeScopeEpoch,
 	rereadConversation,
-	rereadInOrder,
 } from "@/areas/mentor/hooks/conversation-cache";
 import { parseLiveEvent } from "@/areas/mentor/lib/conversation-entry";
 import environment from "@/environment";
@@ -26,7 +24,7 @@ import { problemStatusOf } from "@/lib/problem-detail";
  * Once the reader can no longer read the conversation, the stream stays closed until a read of it
  * succeeds again. Returns whether the stream keeps failing and is reconnecting.
  */
-export function useConversationLive(workspaceSlug: string): boolean {
+export function useConversationLive(workspaceSlug: string, room?: string): boolean {
 	const queryClient = useQueryClient();
 	const [paused, setPaused] = useState(false);
 	const [refused, setRefused] = useState(false);
@@ -38,7 +36,7 @@ export function useConversationLive(workspaceSlug: string): boolean {
 		}
 		if (refused) {
 			// Access can come back, and a read that succeeds again (a refetch on focus) shows it.
-			const conversationHash = hashKey(conversationOptions(workspaceSlug).queryKey);
+			const conversationHash = hashKey(conversationOptions(workspaceSlug, room).queryKey);
 			return queryClient.getQueryCache().subscribe(({ query }) => {
 				if (query.queryHash === conversationHash && query.state.status === "success") {
 					setRefused(false);
@@ -49,51 +47,38 @@ export function useConversationLive(workspaceSlug: string): boolean {
 			const live = parseLiveEvent(event.type, event.data);
 			switch (live?.type) {
 				case "snapshot": {
-					observeScopeEpoch(queryClient, workspaceSlug, live.conversation.scopeEpoch);
-					rereadInOrder(queryClient, workspaceSlug, async () =>
-						applySnapshot(queryClient, workspaceSlug, live.conversation),
-					);
+					void applySnapshot(queryClient, workspaceSlug, live.conversation, room);
 					break;
 				}
 				case "turn": {
 					// A turn of a newer scope: what the shown pages hold may be withdrawn.
 					if (observeScopeEpoch(queryClient, workspaceSlug, live.turn.scopeEpoch)) {
-						rereadInOrder(queryClient, workspaceSlug, async () =>
-							rereadConversation(queryClient, workspaceSlug),
-						);
+						void rereadConversation(queryClient, workspaceSlug);
 					}
-					inOrder(queryClient, workspaceSlug, () =>
-						applyTurn(queryClient, workspaceSlug, live.turn),
-					);
+					applyTurn(queryClient, workspaceSlug, live.turn, room);
 					break;
 				}
 				case "read": {
 					// Another device, or this one, moved the read marker.
 					const { lastReadAt } = live.read;
 					if (lastReadAt !== undefined) {
-						inOrder(queryClient, workspaceSlug, () =>
-							applyRead(queryClient, workspaceSlug, lastReadAt),
-						);
+						applyRead(queryClient, workspaceSlug, lastReadAt, live.read.position, room);
 					}
 					break;
 				}
 				case "entry": {
-					inOrder(queryClient, workspaceSlug, () =>
-						applyEntry(queryClient, workspaceSlug, live.entry),
-					);
+					applyEntry(queryClient, workspaceSlug, live.entry, room);
 					break;
 				}
 				case undefined: {
 					// The event cannot be read, so whatever it changed is read again from the server.
-					rereadInOrder(queryClient, workspaceSlug, async () =>
-						rereadConversation(queryClient, workspaceSlug),
-					);
+					void rereadConversation(queryClient, workspaceSlug);
 					break;
 				}
 			}
 		};
 		const close = openEventStream(
-			`${environment.serverUrl}/workspaces/${workspaceSlug}/conversation/events`,
+			`${environment.serverUrl}/workspaces/${workspaceSlug}/conversation/events${room === undefined ? "" : `?conversation=${encodeURIComponent(room)}`}`,
 			{
 				events: { snapshot: handle, turn: handle, entry: handle, read: handle },
 				onPausedChange: setPaused,
@@ -102,7 +87,7 @@ export function useConversationLive(workspaceSlug: string): boolean {
 				canReconnect: async () => {
 					try {
 						await queryClient.query({
-							...conversationOptions(workspaceSlug),
+							...conversationOptions(workspaceSlug, room),
 							staleTime: 0,
 							retry: false,
 						});
@@ -123,7 +108,7 @@ export function useConversationLive(workspaceSlug: string): boolean {
 			close();
 			setPaused(false);
 		};
-	}, [streaming, workspaceSlug, queryClient, refused]);
+	}, [streaming, workspaceSlug, queryClient, refused, room]);
 
 	return streaming && paused;
 }

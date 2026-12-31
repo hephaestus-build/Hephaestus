@@ -1,52 +1,60 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.resultBuilder;
-import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.withoutSourceKinds;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
+import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
+import de.tum.cit.aet.hephaestus.reviews.model.EvidenceUse;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultEvidenceQueryService;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
     @Test
     void keepsVerifiedDeliveryIndependentOfRuntimeJobRetention() {
         var sources = mock(ClasspathSourceCatalogRegistry.class);
         var access = mock(CitedSourceAccess.class);
-        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(mock(ProblemRepository.class)));
+        var quotes = mock(EvidenceRepository.class);
+        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
         var result = Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
-                .developerId(2L)
-                .evidence(AdmittedResultFixtures.evidence("docs.document.core"))
+                .aboutAccountId(2L)
+                .aboutRole("AUTHOR")
+                .recordedSourceKinds(new String[] {"docs.document.core"})
                 .build();
+        stubQuotes(
+                quotes,
+                result.getId(),
+                row(result.getId(), null, AdmittedResultFixtures.citation("docs.document.core")));
         when(access.permitsAll(1, List.of(result.facts()), SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(Set.of(result.getId()));
         when(sources.isSourceUsePermitted(any(), eq(SourceUsePurpose.CONVERSATIONAL_MENTORING)))
@@ -68,7 +76,7 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
     void shouldReadMigratedWordsWithoutCertifyingThemForNewUse() {
         var access = mock(CitedSourceAccess.class);
         var authorization = new EvidenceDeliveryAuthorization(
-                mock(ClasspathSourceCatalogRegistry.class), access, evidence(mock(ProblemRepository.class)));
+                mock(ClasspathSourceCatalogRegistry.class), access, evidence(mock(EvidenceRepository.class)));
         var result = Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
@@ -93,22 +101,20 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
     void shouldAuthorizeProblemOnlyProofWhenEveryCitationAndLiveAccessPermitUse(SourceUsePurpose purpose) {
         var sources = mock(ClasspathSourceCatalogRegistry.class);
         var access = mock(CitedSourceAccess.class);
-        var problems = mock(ProblemRepository.class);
-        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(problems));
+        var quotes = mock(EvidenceRepository.class);
+        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
         var result = Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
-                .developerId(2L)
+                .aboutAccountId(2L)
+                .aboutRole("AUTHOR")
                 .outcome(ResultOutcome.NOT_MET)
-                .evidence(new JsonMapper().readTree("{\"citations\":[],\"openQuestions\":[]}"))
+                .recordedSourceKinds(new String[] {"scm.pull-request.core"})
                 .build();
-        var problem = Problem.builder()
-                .workspaceId(1)
-                .resultId(result.getId())
-                .citations(
-                        AdmittedResultFixtures.evidence("scm.pull-request.core").path("citations"))
-                .build();
-        stubProblems(problems, result.getId(), List.of(problem));
+        stubQuotes(
+                quotes,
+                result.getId(),
+                row(result.getId(), UUID.randomUUID(), AdmittedResultFixtures.citation("scm.pull-request.core")));
         when(access.permitsAll(1, List.of(result.facts()), purpose)).thenReturn(Set.of(result.getId()));
         when(sources.isSourceUsePermitted(any(), eq(purpose))).thenReturn(true);
 
@@ -126,10 +132,10 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
     }
 
     /**
-     * The proof a history row carries and whether a decision on it asks the source check. Unnamed sources and a result
-     * that rests on no source are withheld before any source is asked.
+     * What a result rests on and whether a decision on it asks the source check. A result whose sources are not all named
+     * and a result that rests on no source are withheld before any source is asked.
      */
-    record ProofCase(String name, String evidence, boolean problemCites, boolean asksSources) {
+    record ProofCase(String name, @Nullable List<String> sourceKinds, boolean problemCites, boolean asksSources) {
         @Override
         public String toString() {
             return name;
@@ -137,22 +143,14 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
     }
 
     static Stream<Arguments> proofCases() {
-        var cited = "{\"citations\":[{\"sourceKind\":\"scm.pull-request.diff\"}]}";
-        var unnamed = "{\"citations\":[{\"sourceKind\":7}]}";
-        var none = "{\"citations\":[],\"openQuestions\":[]}";
-        var pathCheck = "{\"citations\":[],\"inapplicability\":{\"consulted\":[\"scm.pull-request.diff\"]}}";
-        var unnamedConsulted = "{\"citations\":[],\"inapplicability\":{\"consulted\":[7]}}";
+        var named = List.of("scm.pull-request.diff");
         var cases = List.of(
-                new ProofCase("cited", cited, false, true),
-                new ProofCase("cited, with a cited problem", cited, true, true),
-                new ProofCase("unnamed citation", unnamed, false, false),
-                new ProofCase("unnamed citation, with a cited problem", unnamed, true, false),
-                new ProofCase("no source", none, false, false),
-                new ProofCase("only a cited problem", none, true, true),
-                new ProofCase("path check", pathCheck, false, true),
-                new ProofCase("path check, with a cited problem", pathCheck, true, true),
-                new ProofCase("unnamed consulted source", unnamedConsulted, false, false),
-                new ProofCase("unnamed consulted source, with a cited problem", unnamedConsulted, true, false));
+                new ProofCase("named", named, false, true),
+                new ProofCase("named, with a cited problem", named, true, true),
+                new ProofCase("unnamed", null, false, false),
+                new ProofCase("unnamed, with a cited problem", null, true, false),
+                new ProofCase("no source", List.of(), false, false),
+                new ProofCase("only a cited problem", List.of(), true, true));
         return Stream.of(SourceUsePurpose.values())
                 .flatMap(purpose -> cases.stream().map(proof -> Arguments.of(purpose, proof)));
     }
@@ -162,32 +160,25 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
     void shouldDecideFromTheSourceKindsAndWithholdARowWithoutThem(SourceUsePurpose purpose, ProofCase proof) {
         var sources = mock(ClasspathSourceCatalogRegistry.class);
         var access = mock(CitedSourceAccess.class);
-        var problems = mock(ProblemRepository.class);
-        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(problems));
+        var quotes = mock(EvidenceRepository.class);
+        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
         var full = Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
-                .developerId(2L)
+                .aboutAccountId(2L)
+                .aboutRole("AUTHOR")
                 .outcome(ResultOutcome.NOT_MET)
-                .evidence(new JsonMapper().readTree(proof.evidence()))
+                .recordedSourceKinds(
+                        proof.sourceKinds() == null ? null : proof.sourceKinds().toArray(String[]::new))
                 .build();
         when(access.permitsAll(eq(1L), anyCollection(), eq(purpose))).thenReturn(Set.of(full.getId()));
-        stubProblems(
-                problems,
-                full.getId(),
-                proof.problemCites()
-                        ? List.of(Problem.builder()
-                                .workspaceId(1)
-                                .resultId(full.getId())
-                                .citations(AdmittedResultFixtures.evidence("docs.document.core")
-                                        .path("citations"))
-                                .build())
-                        : List.of());
+        if (proof.problemCites())
+            stubQuotes(
+                    quotes,
+                    full.getId(),
+                    row(full.getId(), UUID.randomUUID(), AdmittedResultFixtures.citation("docs.document.core")));
         var facts = full.facts();
 
-        // A history row that recorded no source kinds is withheld before any source is asked.
-        assertThat(authorization.permitsAll(1, List.of(withoutSourceKinds(facts)), purpose))
-                .isEmpty();
         if (!proof.asksSources()) {
             assertThat(authorization.permitsAll(1, List.of(facts), purpose)).isEmpty();
             verifyNoInteractions(sources);
@@ -205,26 +196,35 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
     void shouldRejectDamagedProblemProofEvenWhenResultCitationsAreVerified(SourceUsePurpose purpose) {
         var sources = mock(ClasspathSourceCatalogRegistry.class);
         var access = mock(CitedSourceAccess.class);
-        var problems = mock(ProblemRepository.class);
-        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(problems));
+        var quotes = mock(EvidenceRepository.class);
+        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
         var result = Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
                 .outcome(ResultOutcome.NOT_MET)
-                .evidence(AdmittedResultFixtures.evidence("scm.pull-request.core"))
+                .recordedSourceKinds(new String[] {"scm.pull-request.core"})
                 .build();
         // Every source is usable, so only the proof itself can refuse the delivery.
         when(sources.isSourceUsePermitted(any(), eq(purpose))).thenReturn(true);
         when(access.permitsAll(1, List.of(result.facts()), purpose)).thenReturn(Set.of(result.getId()));
-        var intact = AdmittedResultFixtures.evidence("scm.pull-request.core").path("citations");
-        stubProblems(problems, result.getId(), List.of(problem(result, intact)));
+        var intact = AdmittedResultFixtures.citation("scm.pull-request.core");
+        var ofResult = row(result.getId(), null, intact);
+        stubQuotes(quotes, result.getId(), ofResult, row(result.getId(), UUID.randomUUID(), intact));
         assertThat(authorization.permitsForNewDelivery(1, List.of(result), purpose))
                 .containsExactly(result.getId());
 
-        var damaged = new JsonMapper()
-                .convertValue(AdmittedResultFixtures.evidence("scm.pull-request.core"), ObjectNode.class);
-        damaged.withObject("/citations/0/verification").put("quoteSha256", "0".repeat(64));
-        stubProblems(problems, result.getId(), List.of(problem(result, damaged.path("citations"))));
+        var damaged = new EvidenceCitation(
+                intact.sourceKind(),
+                intact.sourcePath(),
+                intact.path(),
+                null,
+                null,
+                1,
+                1,
+                intact.quote(),
+                new CitationProof(CitationVerificationStatus.VERIFIED, "a".repeat(64), "0".repeat(64)),
+                null);
+        stubQuotes(quotes, result.getId(), ofResult, row(result.getId(), UUID.randomUUID(), damaged));
         assertThat(authorization.permitsForNewDelivery(1, List.of(result), purpose))
                 .isEmpty();
     }
@@ -234,17 +234,19 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
     void shouldCheckEachCitedSourceForANewDeliveryNotOnlyTheRecordedKinds(SourceUsePurpose purpose) {
         var sources = mock(ClasspathSourceCatalogRegistry.class);
         var access = mock(CitedSourceAccess.class);
-        var problems = mock(ProblemRepository.class);
-        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(problems));
+        var quotes = mock(EvidenceRepository.class);
+        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
         // Recorded kinds that disagree with the citations: only the citations decide a new delivery.
         var result = Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
                 .outcome(ResultOutcome.NOT_MET)
-                .evidence(AdmittedResultFixtures.evidence("scm.pull-request.core"))
                 .recordedSourceKinds(new String[] {"docs.document.core"})
                 .build();
-        stubProblems(problems, result.getId(), List.of());
+        stubQuotes(
+                quotes,
+                result.getId(),
+                row(result.getId(), null, AdmittedResultFixtures.citation("scm.pull-request.core")));
         when(access.permitsAll(1, List.of(result.facts()), purpose)).thenReturn(Set.of(result.getId()));
         when(sources.isSourceUsePermitted(new SourceKind("docs.document.core"), purpose))
                 .thenReturn(true);
@@ -260,16 +262,14 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
     void shouldShowAResultThatOnlyConsultedUsableSourcesButNeverDeliverItAnew(SourceUsePurpose purpose) {
         var sources = mock(ClasspathSourceCatalogRegistry.class);
         var access = mock(CitedSourceAccess.class);
-        var problems = mock(ProblemRepository.class);
-        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(problems));
+        var quotes = mock(EvidenceRepository.class);
+        var authorization = new EvidenceDeliveryAuthorization(sources, access, evidence(quotes));
         var result = Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
                 .outcome(ResultOutcome.NOT_MET)
-                .evidence(new JsonMapper()
-                        .readTree("{\"citations\":[],\"search\":{\"consulted\":[\"scm.pull-request.diff\"]}}"))
+                .recordedSourceKinds(new String[] {"scm.pull-request.diff"})
                 .build();
-        stubProblems(problems, result.getId(), List.of());
         when(access.permitsAll(1, List.of(result.facts()), purpose)).thenReturn(Set.of(result.getId()));
         when(sources.isSourceUsePermitted(any(), eq(purpose))).thenReturn(true);
 
@@ -280,30 +280,32 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
                 .isEmpty();
     }
 
-    private static Problem problem(Result result, JsonNode citations) {
-        return Problem.builder()
+    /** The stored row of {@code cited}: a quote of the result itself, or of one of its problems. */
+    private static Evidence row(UUID resultId, @Nullable UUID problemId, EvidenceCitation cited) {
+        var proof = Objects.requireNonNull(cited.verification());
+        return Evidence.builder()
+                .id(UUID.randomUUID())
                 .workspaceId(1)
-                .resultId(result.getId())
-                .citations(citations)
+                .resultId(resultId)
+                .problemId(problemId)
+                .use(EvidenceUse.CLAIM)
+                .source(cited.sourceKind().value())
+                .sourcePath(cited.sourcePath())
+                .path(cited.path())
+                .from(cited.startLine())
+                .to(cited.endLine())
+                .quote(cited.quote())
+                .digest(proof.quoteSha256())
+                .sourceDigest(proof.itemSha256())
                 .build();
     }
 
-    /**
-     * The problems of the result, as both the full read and the citations-only read return them. Lenient: a check that
-     * is not a new delivery reads only the citations.
-     */
-    private static void stubProblems(ProblemRepository problems, UUID resultId, List<Problem> rows) {
-        lenient()
-                .when(problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(1, List.of(resultId)))
-                .thenReturn(rows);
-        lenient()
-                .when(problems.findCitations(1, List.of(resultId)))
-                .thenReturn(rows.stream()
-                        .map(row -> new ProblemRepository.Citations(resultId, row.getCitations()))
-                        .toList());
+    private static void stubQuotes(EvidenceRepository quotes, UUID resultId, Evidence... rows) {
+        when(quotes.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(1, List.of(resultId)))
+                .thenReturn(List.of(rows));
     }
 
-    private static ResultEvidenceQueryService evidence(ProblemRepository problems) {
-        return new ResultEvidenceQueryService(problems);
+    private static ResultEvidenceQueryService evidence(EvidenceRepository quotes) {
+        return new ResultEvidenceQueryService(quotes, new JsonMapper());
     }
 }

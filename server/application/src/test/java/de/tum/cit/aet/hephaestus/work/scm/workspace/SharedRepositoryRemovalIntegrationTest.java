@@ -233,13 +233,13 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(jdbc.queryForObject("""
             WITH root AS (
                 INSERT INTO item(workspace_id,connection_id,source_tool,kind,source_id)
-                VALUES (?,?,'GITHUB','scm.repository',?) RETURNING workspace_id,connection_id,id
+                VALUES (?,?,'GITHUB','scm.repository',?) RETURNING workspace_id,connection_id,id,source_id
             ), imported AS (
-                INSERT INTO item(workspace_id,connection_id,source_tool,kind,parent_id,path)
-                SELECT workspace_id,connection_id,'GITHUB','scm.file',id,'file.txt' FROM root RETURNING workspace_id,id
+                INSERT INTO item(workspace_id,connection_id,source_tool,kind,parent_id,source_id)
+                SELECT workspace_id,connection_id,'GITHUB','scm.issue',id,source_id FROM root RETURNING workspace_id,id
             )
             INSERT INTO item_event(id,workspace_id,item_id,name,occurred_at,found_by,item_version,evidence)
-            SELECT gen_random_uuid(),workspace_id,id,'scm.file.updated',now(),'SYNC','v1','{"copy":true}'
+            SELECT gen_random_uuid(),workspace_id,id,'scm.issue.updated',now(),'SYNC','v1','{"copy":true}'
             FROM imported RETURNING item_id
             """, Long.class, workspaceId, connectionId, repositoryId));
     }

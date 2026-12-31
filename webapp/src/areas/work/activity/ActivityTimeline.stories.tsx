@@ -79,6 +79,7 @@ function ActivityTimelineStory({
 					outcome: {
 						reviewId: "2204bb23-7e06-415d-bc55-09fdef3beff0",
 						reviewedPerson: staff === true ? { id: "17", displayName: "Sam Rivera" } : undefined,
+						aboutYou: [],
 						resultIds:
 							staff === true
 								? []

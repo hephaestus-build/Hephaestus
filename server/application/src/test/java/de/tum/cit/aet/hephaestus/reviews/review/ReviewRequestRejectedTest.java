@@ -52,7 +52,7 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
         assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(rejected.getBody().getDetail()).isEqualTo(DETAIL);
         assertThat(rejected.eventReason()).isEqualTo(ReviewRequestReason.NO_ACTIVE_PRACTICE);
-        assertThat(new ReviewRequestRejected(ReviewRequestRejected.Reason.SCAN_ACTIVE, DETAIL).getCause())
+        assertThat(new ReviewRequestRejected(ReviewRequestRejected.Reason.PRACTICES_CHANGED, DETAIL).getCause())
                 .isNull();
     }
 
@@ -60,7 +60,7 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(
             value = ReviewRequestRejected.Reason.class,
-            names = {"ITEM_INELIGIBLE", "REF_UNSUPPORTED", "MEMBER_AI_DECLINED"})
+            names = {"ITEM_INELIGIBLE", "MEMBER_AI_DECLINED"})
     void shouldNameTheRefusalOfEveryRequestThatAnswers422(ReviewRequestRejected.Reason reason) {
         var rejected = new ReviewRequestRejected(reason, ReviewRefusal.NO_PRACTICE);
 
@@ -75,8 +75,8 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
 
     @Test
     void shouldKeepATypedRefusalOutOfEveryOtherStatus() {
-        assertThatThrownBy(() ->
-                        new ReviewRequestRejected(ReviewRequestRejected.Reason.SCAN_ACTIVE, ReviewRefusal.NO_PRACTICE))
+        assertThatThrownBy(() -> new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.PRACTICES_CHANGED, ReviewRefusal.NO_PRACTICE))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

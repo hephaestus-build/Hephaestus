@@ -92,3 +92,20 @@ export const WithProblem = meta.story({
 		await expect(canvas.getByText(/"NOT_MET"/u)).toBeVisible();
 	},
 });
+
+export const RecordedStep = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			call: { ...agentCall, answer: { run: "private-id", detailId: "private-id" } },
+			record: "Read README.md.",
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Read README.md.")).toBeVisible();
+		await expect(canvas.queryByText(/private-id/u)).toBeNull();
+	},
+});
+export const RemovedStep = meta.story({
+	args: { state: { status: "ready", call: agentCall, record: null } },
+});

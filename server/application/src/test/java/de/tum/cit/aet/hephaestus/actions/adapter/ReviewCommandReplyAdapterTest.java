@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
@@ -93,7 +92,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         var requests = ArgumentCaptor.forClass(ActionRequest.class);
         verify(actions, times(4)).enqueue(requests.capture());
         var first = requests.getAllValues().getFirst();
-        assertThat(first.kind()).isEqualTo(ActionKind.REVIEW_COMMAND_REPLY);
+        assertThat(first.kind()).isEqualTo(ReviewCommandReplyAdapter.KIND);
         assertThat(first.deliveryKey()).startsWith("reply:v1:");
         assertThat(first.idempotencyKey()).isEqualTo("review-command:2:GITHUB:45");
         assertThat(requests.getAllValues().get(1).idempotencyKey()).isEqualTo(first.idempotencyKey());

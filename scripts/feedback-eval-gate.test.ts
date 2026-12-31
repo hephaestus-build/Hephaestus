@@ -109,11 +109,11 @@ void test("invalid fixtures fail G2 and leave the checks that need them unchecke
 	assert.match(problems(checks, "G3")[0] ?? "", /Not checked/u);
 });
 
-void test("a practice without an Applicability section fails G5, even with a scan section", () => {
+void test("a practice without an Applicability section fails G5", () => {
 	const silent = {
 		slug: "new-practice",
 		automated: true,
-		criteria: "## The standard\nJudge it.\n\n## In a scan\nA file with no view does not apply.",
+		criteria: "## The standard\nJudge it.\n\n## Judge\nA change with no view does not apply.",
 	};
 	assert.deepEqual(problems(deterministic(inputs({ catalog: [...catalog, silent] })), "G5"), [
 		"new-practice has no Applicability section",

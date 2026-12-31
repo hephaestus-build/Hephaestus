@@ -17,15 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Resolves a {@link ModelBindingSource} binding to the effective {@link ResolvedLlmModel} the runtime
- * needs, collapsing the two catalog scopes (instance vs workspace BYO) behind one shape. The credential
- * is resolved separately and live (never frozen) via {@link #resolveProxyCredential}.
+ * needs, collapsing the two catalog scopes (instance vs workspace BYO) behind one shape. The runtime
+ * holds the credential; {@link #resolveProbeCredential} reads it here only to check a model.
  */
 @Service
 @RequiredArgsConstructor
 public class LlmModelResolver implements RunModelNames {
-
-    private final LlmConnectionRepository llmConnectionRepository;
-    private final WorkspaceLlmConnectionRepository workspaceLlmConnectionRepository;
     private final LlmModelRepository llmModelRepository;
     private final WorkspaceLlmModelRepository workspaceLlmModelRepository;
     private final LlmModelWorkspaceGrantRepository grantRepository;
@@ -254,23 +251,6 @@ public class LlmModelResolver implements RunModelNames {
                 model.limits().maxOutputTokens());
     }
 
-    /**
-     * An instance model as a call that the server makes itself reads it, for a caller without a workspace, such as a
-     * person's own question. Workspace grants and visibility do not apply. Returns null when the model or its connection
-     * is disabled or gone, or the model is no longer on {@code connectionId}.
-     */
-    @Transactional(readOnly = true)
-    public @Nullable ResolvedLlmModel resolveInstance(long modelId, long connectionId) {
-        return llmModelRepository
-                .findById(modelId)
-                .filter(model -> model.isEnabled()
-                        && model.getConnection().isEnabled()
-                        && Long.valueOf(connectionId)
-                                .equals(model.getConnection().getId()))
-                .map(LlmModelResolver::resolved)
-                .orElse(null);
-    }
-
     private static ResolvedLlmModel resolved(LlmModel instance) {
         LlmConnection c = instance.getConnection();
         return new ResolvedLlmModel(
@@ -296,59 +276,6 @@ public class LlmModelResolver implements RunModelNames {
             return workspaceLlmModelRepository
                     .findCallPoolId(modelId, connectionId, workspaceId)
                     .orElse(null);
-        return null;
-    }
-
-    /**
-     * Called by the LLM proxy at call time, NEVER at job-dispatch time: unlike the rest of a job's
-     * {@code ConfigSnapshot}, key rotation, host repointing and connection disabling must reach an
-     * in-flight job. Returns {@code null} when the model or connection is no longer usable.
-     */
-    @Transactional(readOnly = true)
-    public @Nullable ProxyCredential resolveProxyCredential(ConnectionRef ref) {
-        if (ref.scope() == UsageFundingSource.INSTANCE && ref.connectionId() != null) {
-            if (!isUsableInstanceModel(ref)) {
-                return null;
-            }
-            Long modelId = ref.modelId();
-            if (modelId == null) return null;
-            LlmModel model = llmModelRepository.findById(modelId).orElse(null);
-            if (model == null) return null;
-            return llmConnectionRepository
-                    .findById(ref.connectionId())
-                    .filter(LlmConnection::isEnabled)
-                    .map(c -> new ProxyCredential(
-                            c.getBaseUrl(),
-                            c.getApiProtocol().wire(),
-                            c.getAuthMode(),
-                            model.getUpstreamModelId(),
-                            blankToNull(c.apiKey(secrets)),
-                            model.getCallPoolId()))
-                    .orElse(null);
-        }
-        if (ref.scope() == UsageFundingSource.WORKSPACE && ref.connectionId() != null) {
-            if (!isUsableWorkspaceModel(ref)) {
-                return null;
-            }
-            Long modelId = ref.modelId();
-            Long workspaceId = ref.workspaceId();
-            if (modelId == null || workspaceId == null) return null;
-            WorkspaceLlmModel model = workspaceLlmModelRepository
-                    .findByIdAndWorkspaceId(modelId, workspaceId)
-                    .orElse(null);
-            if (model == null) return null;
-            return workspaceLlmConnectionRepository
-                    .findById(ref.connectionId())
-                    .filter(WorkspaceLlmConnection::isEnabled)
-                    .map(c -> new ProxyCredential(
-                            c.getBaseUrl(),
-                            c.getApiProtocol().wire(),
-                            c.getAuthMode(),
-                            model.getUpstreamModelId(),
-                            blankToNull(c.apiKey(secrets)),
-                            model.getCallPoolId()))
-                    .orElse(null);
-        }
         return null;
     }
 
@@ -393,34 +320,6 @@ public class LlmModelResolver implements RunModelNames {
                     model.getCallPoolId());
         }
         return null;
-    }
-
-    private boolean isUsableInstanceModel(ConnectionRef ref) {
-        Long modelId = ref.modelId();
-        Long workspaceId = ref.workspaceId();
-        if (modelId == null || workspaceId == null) {
-            return false;
-        }
-        return llmModelRepository
-                .findById(modelId)
-                .filter(LlmModel::isEnabled)
-                .filter(model -> model.getConnection().getId().equals(ref.connectionId()))
-                .filter(model -> model.getVisibility() == ModelVisibility.PUBLIC
-                        || grantRepository.existsByIdModelIdAndIdWorkspaceId(model.getId(), workspaceId))
-                .isPresent();
-    }
-
-    private boolean isUsableWorkspaceModel(ConnectionRef ref) {
-        Long modelId = ref.modelId();
-        Long workspaceId = ref.workspaceId();
-        if (modelId == null || workspaceId == null) {
-            return false;
-        }
-        return workspaceLlmModelRepository
-                .findByIdAndWorkspaceId(modelId, workspaceId)
-                .filter(WorkspaceLlmModel::isEnabled)
-                .filter(model -> model.getConnection().getId().equals(ref.connectionId()))
-                .isPresent();
     }
 
     private static @Nullable String blankToNull(@Nullable String value) {

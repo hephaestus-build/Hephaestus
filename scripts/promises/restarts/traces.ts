@@ -8,7 +8,14 @@ import { exportOf } from "../own-data.ts";
 import { boardTexts, reviewed, reviewedBoard } from "../reviewed-workspace.ts";
 import { eventually, marker, type Person } from "../server.ts";
 import { addProject } from "../stand-in.ts";
-import { accountOf, openMergeRequest, places, savedCheckIn, teamReviewRequest } from "../state.ts";
+import {
+	accountOf,
+	openMergeRequest,
+	places,
+	savedCheckIn,
+	storedRun,
+	teamReviewRequest,
+} from "../state.ts";
 
 type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 
@@ -16,6 +23,7 @@ type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 export type Traces = Record<string, string>;
 
 interface Reviewed {
+	resultId: string;
 	privateIds: string[];
 }
 
@@ -27,6 +35,7 @@ async function sameSteps(
 ): Promise<Traces> {
 	const texts = {
 		report: marker("report"),
+		run: marker("run"),
 		answer: marker("answer"),
 	};
 	const [onPage = ""] = review.privateIds;
@@ -37,6 +46,7 @@ async function sameSteps(
 		comment: texts.answer,
 	});
 	await savedCheckIn(person);
+	await storedRun(review.resultId, texts.run);
 	await person.json(
 		"PUT",
 		`${place}/mentoring-plans/${asString(values.plan, "plan")}/milestones/${asString(values.milestone, "milestone")}`,

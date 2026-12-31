@@ -54,8 +54,7 @@ public class Item {
     @Column(name = "parent_id")
     private Long parentId;
 
-    @Nullable
-    @Column(name = "source_id")
+    @Column(name = "source_id", nullable = false)
     private Long sourceId;
 
     /**
@@ -69,10 +68,6 @@ public class Item {
     @Nullable
     @Column(name = "source_native_id")
     private Long sourceNativeId;
-
-    @Nullable
-    @Column(name = "path", columnDefinition = "text")
-    private String path;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

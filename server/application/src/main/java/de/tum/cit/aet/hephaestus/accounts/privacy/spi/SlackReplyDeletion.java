@@ -1,6 +1,10 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
@@ -33,7 +37,30 @@ public interface SlackReplyDeletion {
      * One line for all answers in a DM that Slack may hold without having confirmed them:
      * {@code slack:<team>/<channel>?after=<ts of the first question>&answers=<count>}.
      */
-    Pattern UNCONFIRMED = Pattern.compile("(?<dm>slack:[A-Z0-9]+/[A-Z0-9]+)\\?after=[0-9]+\\.[0-9]+&answers=[0-9]+");
+    Pattern UNCONFIRMED = Pattern.compile(
+            "(?<dm>slack:[A-Z0-9]+/[A-Z0-9]+)\\?after=(?<after>[0-9]+\\.[0-9]+)&answers=(?<count>[0-9]+)");
+
+    /** A reply can have several claims. Count each possible post once in its workspace and DM. */
+    static List<ExternalDelivery> grouped(List<ExternalDelivery> copies) {
+        var listed = new ArrayList<ExternalDelivery>();
+        var possible = new LinkedHashMap<ExternalDelivery, List<String>>();
+        for (var copy : copies.stream().distinct().toList()) {
+            var match = SlackReplyDeletion.UNCONFIRMED.matcher(copy.locator());
+            if (match.matches() && copy.locator().endsWith("&answers=1")) {
+                var dm = new ExternalDelivery(copy.workspaceId(), match.group("dm"));
+                possible.computeIfAbsent(dm, _ -> new ArrayList<>()).add(match.group("after"));
+            } else listed.add(copy);
+        }
+        possible.forEach((dm, timestamps) -> listed.add(new ExternalDelivery(
+                dm.workspaceId(),
+                dm.locator() + "?after=" + Collections.min(timestamps) + "&answers=" + timestamps.size())));
+        return List.copyOf(listed);
+    }
+
+    /** One possible post. The erasure groups it with the other posts of its DM. */
+    static String possible(String team, String channel, String after) {
+        return "slack:" + team + "/" + channel + "?after=" + after + "&answers=1";
+    }
 
     /** The locator of a reply whose send recorded its DM. */
     static String locator(String team, String channel, String ts, String question) {
@@ -61,6 +88,12 @@ public interface SlackReplyDeletion {
     static @Nullable String unconfirmedDm(String locator) {
         var line = UNCONFIRMED.matcher(locator);
         return line.matches() ? line.group("dm") : null;
+    }
+
+    /** How many answers {@code locator} stands for, or 0 when it stands for no unconfirmed answers. */
+    static int unconfirmedCount(String locator) {
+        var line = UNCONFIRMED.matcher(locator);
+        return line.matches() ? Integer.parseInt(line.group("count")) : 0;
     }
 
     /**

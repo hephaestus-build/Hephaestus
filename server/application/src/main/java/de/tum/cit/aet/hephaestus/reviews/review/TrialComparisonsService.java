@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCosts;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -12,13 +13,15 @@ import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 @Service
 @ConditionalOnServerRole
@@ -27,6 +30,7 @@ class TrialComparisonsService implements TrialComparisons {
     private final OwnerScope owners;
     private final CaseHold hold;
     private final AvailableCases cases;
+    private final CaseRows rows;
     private final ComparisonPlanner planner;
     private final ReviewRequestAdmission admission;
     private final ReviewRecorder recorder;
@@ -34,6 +38,7 @@ class TrialComparisonsService implements TrialComparisons {
     private final ReviewTermination termination;
     private final ReviewRuntimeQuery runtime;
     private final ReviewCosts costs;
+    private final Optional<RuntimeClient> client;
     private final ReviewRequestTransactions transactions;
     private final OpenWork work;
 
@@ -49,29 +54,23 @@ class TrialComparisonsService implements TrialComparisons {
     @Transactional
     public ComparisonStartedDTO start(PersonAct act, long ws, UUID key, ComparisonRequestDTO request) {
         var versions = request.versions();
-        long owner = hold.hold(act, ws);
+        long owner = act.requireSelf();
+        if (client.isPresent()) hold.trial(ws, owner);
+        else hold.hold(act, ws);
         var id = named("comparison:" + ws + ":" + owner + ":" + key);
         var body = new CanonicalDigest().add(request.caseRef().toString());
         request.practiceVersionIds().forEach(body::add);
         String digest = body.hex();
         if (admission.replay(ws, trialKey(id, 1), digest, ReviewKind.TRIAL).isPresent())
             return new ComparisonStartedDTO(id, ids(trials(ws, owner, id)));
-        var capture = cases.require(ws, owner, request.caseRef());
+        var capture = client.isPresent()
+                ? cases.forTrial(ws, owner, request.caseRef())
+                : cases.require(ws, owner, request.caseRef());
+        var material = rows.material(capture);
+        if (client.isPresent() && material.isEmpty()) throw AvailableCases.unknown();
         int position = 0;
         for (var selection : planner.select(capture, versions)) {
-            var trial = selection.request().toBuilder()
-                    .requestKey(trialKey(id, ++position))
-                    .requestDigest(digest)
-                    .build();
-            if (!(admission.admit(trial, selection.workspace())
-                    instanceof ReviewRequestAdmission.Admission.Admitted admitted))
-                throw new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.REQUEST_CONFLICT, "This request key was already used.");
-            var plan = admitted.checkBudget(selection.plan());
-            // A detached trial must still refuse live capture.
-            plan.checks().put("savedTrial", true);
-            var read = new ReviewSourceReads.UnlockedRead(Map.of(), selection.sources(), Map.of());
-            recorder.record(trial, selection.workspace(), selection.pinned(), plan, read, capture.id());
+            recordTrial(ws, selection, trialKey(id, ++position), digest, capture, material, null);
         }
         return new ComparisonStartedDTO(id, ids(trials(ws, owner, id)));
     }
@@ -79,12 +78,15 @@ class TrialComparisonsService implements TrialComparisons {
     @Override
     @Transactional
     public void cancelTrial(PersonAct act, long ws, UUID trial) {
-        long owner = hold.hold(act, ws);
+        long owner = act.requireSelf();
+        if (client.isPresent()) hold.trial(ws, owner);
+        else hold.hold(act, ws);
         var saved = reviews.findByIdAndWorkspaceId(trial, ws)
                 .filter(review -> Objects.equals(review.getRequestedById(), owner))
                 .map(Review::getSavedCaseId)
                 .orElseThrow(AvailableCases::unknown);
-        cases.require(ws, owner, saved);
+        if (client.isPresent()) cases.forTrial(ws, owner, saved);
+        else cases.require(ws, owner, saved);
         termination.cancel(ws, trial);
     }
 
@@ -111,6 +113,37 @@ class TrialComparisonsService implements TrialComparisons {
                 ids,
                 runtime.usageByReview(ws, Set.copyOf(ids)),
                 costs.reviewModels(ws, Set.copyOf(ids)));
+    }
+
+    UUID recordTrial(
+            long ws,
+            ComparisonPlanner.Selection selection,
+            UUID key,
+            String digest,
+            CaseAccess.Capture capture,
+            Optional<CaseRows.Material> material,
+            @Nullable JsonNode experiment) {
+        var trial = selection.request().toBuilder()
+                .requestKey(key)
+                .requestDigest(digest)
+                .build();
+        if (!(admission.admit(trial, selection.workspace())
+                instanceof ReviewRequestAdmission.Admission.Admitted admitted))
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.REQUEST_CONFLICT, "This request key was already used.");
+        var plan = admitted.checkBudget(selection.plan());
+        plan.checks().put("savedTrial", true);
+        if (experiment != null) plan.checks().set("experiment", experiment);
+        var read = ReviewSourceReads.UnlockedRead.withoutFingerprints(selection.sources());
+        var review = recorder.record(trial, selection.workspace(), selection.pinned(), plan, read, capture.id());
+        material.ifPresent(data -> pin(ws, review, data.pin()));
+        return review;
+    }
+
+    void pin(long workspace, UUID id, JsonNode pin) {
+        var review = reviews.findByIdAndWorkspaceId(id, workspace).orElseThrow();
+        review.setRuntimePin(pin);
+        review.setRuntimeManifestId(UUID.fromString(pin.at("/manifest/id").asString()));
     }
 
     /** The trials that still name their case, in the order of the versions. Their request keys derive from the ID. */

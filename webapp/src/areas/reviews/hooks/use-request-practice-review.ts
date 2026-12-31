@@ -103,10 +103,10 @@ export function useRequestPracticeReview(
 		asked !== undefined && data?.status === "SUBMITTED" && data.reviewId !== undefined
 			? { itemId: asked, reviewId: data.reviewId }
 			: undefined;
-	const submission = (itemId: string) => {
+	const submission = (itemId: string, question?: string) => {
 		// A new ask replaces the answer to the last one, so an alert never outlives its refusal.
 		setRefusal(undefined);
-		const body: CreateReviewRequest = { itemId };
+		const body: CreateReviewRequest = question === undefined ? { itemId } : { itemId, question };
 		const submitted = { path: { workspaceSlug }, body };
 		latestAsk.current = submitted;
 		return submitted;
@@ -118,10 +118,14 @@ export function useRequestPracticeReview(
 		/**
 		 * The same ask, for a caller whose own work spans it. It settles once the answer is handled:
 		 * a failure was already reported above, so it resolves without an outcome instead of rejecting.
+		 * `question` is what the asker wants the new review to answer, in their own words.
 		 */
-		askAndSettle: async (itemId: string): Promise<ReviewRequestOutcome | undefined> => {
+		askAndSettle: async (
+			itemId: string,
+			question?: string,
+		): Promise<ReviewRequestOutcome | undefined> => {
 			try {
-				return await mutation.mutateAsync(submission(itemId));
+				return await mutation.mutateAsync(submission(itemId, question));
 			} catch {
 				return undefined;
 			}

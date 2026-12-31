@@ -12,7 +12,6 @@ import {
 	mergeRequestOption,
 	mockPullRequestItemType,
 	mockDefinitionOptions,
-	mockScan,
 	practiceValueOf,
 } from "./fixtures";
 import {
@@ -163,12 +162,12 @@ export const ReviewedByPeople = meta.story({
 });
 
 export const ReviewedByNobody = meta.story({
-	args: editing(practiceValueOf({ script: "export default 1;", scan: mockScan })),
+	args: editing(practiceValueOf({ script: "export default 1;" })),
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: /^Nobody/u }));
 		await expect(
 			canvas.getByText(
-				"Hephaestus keeps the read sources and the repository review settings unused while it does not review this practice. Choose Hephaestus again to use them.",
+				"Hephaestus keeps the read sources unused while it does not review this practice. Choose Hephaestus again to use them.",
 			),
 		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
@@ -176,7 +175,6 @@ export const ReviewedByNobody = meta.story({
 		const definition = lastSaved()?.definition;
 		await expect(definition?.reviewedBy).toEqual({ by: "NOBODY", humanReason: null, limits: [] });
 		await expect(definition?.script).toBeNull();
-		await expect(definition?.scan).toEqual(mockScan);
 	},
 });
 
@@ -216,16 +214,14 @@ export const ReadsCompleteVersusRequired = meta.story({
 	},
 });
 
-export const KeepsScan = meta.story({
+/** The form has no control for the file extensions, so a save keeps them. */
+export const KeepsFileExtensions = meta.story({
 	args: editing(
 		practiceValueOf({
-			scan: mockScan,
+			reads: { ...practiceValueOf().definition.reads, extensions: [".java", ".ts"] },
 		}),
 	),
 	play: async ({ canvas, userEvent }) => {
-		await expect(
-			canvas.queryByRole("switch", { name: "Include in scans" }),
-		).not.toBeInTheDocument();
 		const goingWell = canvas.getByRole("textbox", { name: "Going well" });
 		await expect(goingWell).toHaveValue(
 			"You keep each change small enough to review in one sitting.",
@@ -234,7 +230,7 @@ export const KeepsScan = meta.story({
 		await userEvent.paste("You keep every change to one purpose.");
 		await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
 		await waitFor(async () => expect(submit).toHaveBeenCalledOnce());
-		await expect(lastSaved()?.definition.scan).toEqual(mockScan);
+		await expect(lastSaved()?.definition.reads.extensions).toEqual([".java", ".ts"]);
 		await expect(lastSaved()?.definition.guidance.goingWell).toBe(
 			"You keep every change to one purpose.",
 		);
@@ -306,13 +302,13 @@ export const NarrowViewport = meta.story({
 export const ReservedIdentifier = meta.story({
 	args: { mode: "create" },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.type(canvas.getByRole("textbox", { name: /^Name\b/u }), "Scans");
+		await userEvent.type(canvas.getByRole("textbox", { name: /^Name\b/u }), "Reviews");
 		await userEvent.click(canvas.getByRole("button", { name: "Create practice" }));
 		const link = canvas.getByRole("link", {
 			name: "This identifier is not available. Choose a different one.",
 		});
 		await userEvent.click(link);
-		await expect(canvas.getByRole("textbox", { name: "Identifier" })).toHaveValue("scans");
+		await expect(canvas.getByRole("textbox", { name: "Identifier" })).toHaveValue("reviews");
 		await expect(canvas.getByRole("textbox", { name: "Identifier" })).toHaveFocus();
 		await expect(submit).not.toHaveBeenCalled();
 	},

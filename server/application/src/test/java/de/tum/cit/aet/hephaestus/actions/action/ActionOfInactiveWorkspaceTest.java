@@ -6,6 +6,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.actions.adapter.ReviewCommandReplyAdapter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -241,7 +242,7 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
         var adapter = new ToolActionAdapter() {
             @Override
             public ActionKind kind() {
-                return ActionKind.REVIEW_COMMAND_REPLY;
+                return ReviewCommandReplyAdapter.KIND;
             }
 
             @Override
@@ -285,7 +286,7 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
                 new ActionStore.Claim(
                         UUID.randomUUID(),
                         WORKSPACE,
-                        ActionKind.REVIEW_COMMAND_REPLY,
+                        ReviewCommandReplyAdapter.KIND,
                         "key",
                         "v0:key",
                         "{}",

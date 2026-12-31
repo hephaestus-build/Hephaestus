@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -30,9 +29,6 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewRepository reviews;
-
-    @Autowired
-    private ReviewJobRepository jobs;
 
     @Autowired
     private ResultRepository results;
@@ -86,17 +82,6 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldExcludeBoardReviewsFromTheEvidenceInventory() {
-        data.job(personal);
-        data.job(operational);
-        data.job(ofBoard);
-        var ids = List.of(personal.getReviewId(), operational.getReviewId(), ofBoard.getReviewId());
-        assertThat(jobs.findReviewSources(ws, ids))
-                .extracting(ReviewJobRepository.ReviewSources::getReviewId)
-                .containsExactlyInAnyOrder(personal.getReviewId(), operational.getReviewId());
-    }
-
-    @Test
     void shouldDropTheResultsOfABoardReview() {
         var sql = jdbc.sql("SELECT r.id FROM result r WHERE r.workspace_id = :ws AND " + BoardAudience.RESULT)
                 .param("ws", ws)
@@ -110,7 +95,7 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadEachFragmentThroughAnIndex() {
-        long developer = Objects.requireNonNull(personal.getDeveloperId());
+        long developer = Objects.requireNonNull(personal.getAboutAccountId());
         var standings = reads.measure(() -> results.forDevelopersSince(ws, List.of(developer), Instant.EPOCH, false));
         var cohort = reads.measure(() -> results.developersSince(ws, Instant.EPOCH));
 

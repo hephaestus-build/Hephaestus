@@ -1,16 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.step;
 
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -20,165 +17,27 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     @NativeQuery("SELECT public.clear_earlier_result_calls(:workspaceId, CAST(:results AS uuid[]))")
     long clearEarlierResults(long workspaceId, UUID[] results);
 
-    // A workflow can supply the call field. Bind it to the result's review and captured copy before using it.
+    // A workflow can supply the call of a quote. Bind it to the result's review and captured copy before using it.
+    // The index counts the quotes of one problem, or the result's own quotes, in their order.
     @NativeQuery("""
-        SELECT s.id AS "callId", refs.problem_id AS "problemId", CAST(c.n - 1 AS integer) AS "citationIndex", refs.example
+        SELECT s.id AS "callId", refs.problem_id AS "problemId", refs.n AS "citationIndex", refs.example
         FROM (
-            SELECT r.workspace_id,r.id,r.review_id,r.evidence_copy_id,r.evidence,r.example
+            SELECT r.workspace_id,r.id,r.review_id,r.evidence_copy_id
             FROM result r WHERE r.workspace_id=:workspaceId AND r.id=:resultId AND\s""" + BoardAudience.STAFF_RESULT + """
         ) r
-        CROSS JOIN LATERAL (
-            SELECT p.id AS problem_id,p.citations,false AS example FROM problem p
-            WHERE p.workspace_id=r.workspace_id AND p.result_id=r.id
-            UNION ALL SELECT NULL,r.evidence->'citations',false
-            UNION ALL SELECT NULL,jsonb_build_array(r.example->'citation'),true
-        ) refs
-        CROSS JOIN LATERAL jsonb_array_elements(refs.citations) WITH ORDINALITY c(citation,n)
+        JOIN LATERAL (
+            SELECT e.problem_id, e.call, e.use='EXAMPLE' AS example,
+              CAST(row_number() OVER (PARTITION BY e.problem_id, e.use ORDER BY e.ordinal) - 1 AS integer) AS n
+            FROM evidence e
+            WHERE e.workspace_id=r.workspace_id AND e.result_id=r.id AND e.use IN ('CLAIM','EXAMPLE')
+        ) refs ON true
         JOIN review_job j ON j.workspace_id=r.workspace_id AND j.review_id=r.review_id
         JOIN review_step s ON s.workspace_id=j.workspace_id AND s.job_id=j.id AND s.evidence_copy_id=r.evidence_copy_id
-          AND CAST(s.id AS text)=c.citation->>'call'
+          AND CAST(s.id AS text)=refs.call
         WHERE s.status='SUCCEEDED' AND s.content IS NOT NULL
-        ORDER BY refs.problem_id,refs.example,c.n
+        ORDER BY refs.problem_id,refs.example,refs.n
         """)
     List<ReviewStepQuery.CitationCall> citationCalls(long workspaceId, UUID resultId);
-
-    interface OpenJob {
-        UUID getId();
-
-        UUID getReviewId();
-
-        UUID getEvidenceCopyId();
-
-        @Nullable
-        String getMeta();
-
-        @Nullable
-        String getFeedbackReaders();
-    }
-
-    @NativeQuery("""
-        SELECT j.id AS "id", j.review_id AS "reviewId", j.evidence_copy_id AS "evidenceCopyId",
-               CAST(j.capture->'workflowMeta' AS text) AS "meta",
-               CAST(j.capture->'feedbackReaders' AS text) AS "feedbackReaders"
-        FROM review_job j
-        JOIN person_evidence_copy c ON c.id=j.evidence_copy_id AND c.workspace_id=j.workspace_id AND c.job_id=j.id
-        WHERE j.workspace_id=:workspaceId AND j.run_id=:runId AND j.attempt=:attempt AND j.status='RUNNING'
-          AND j.admission_digest IS NULL AND c.state='READY'
-          AND coalesce(CAST(c.payload->'copy'->>'expiresAt' AS timestamptz) > clock_timestamp(), true)
-        """)
-    Optional<OpenJob> findOpenJob(
-            @Param("workspaceId") long workspaceId, @Param("runId") UUID runId, @Param("attempt") int attempt);
-
-    record Claim(UUID jobId, UUID runId, int epoch) {
-        public int attempt() {
-            return ReviewRunKind.attempt(epoch);
-        }
-    }
-
-    /** Serializes new calls while allowing independent model reservations. */
-    @NativeQuery("""
-        SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('review-journal:' || CAST(:reviewId AS text), :workspaceId))
-        """)
-    int lockJournal(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
-    interface CallRow {
-        UUID getId();
-
-        String getKind();
-
-        UUID getRunId();
-
-        int getLeaseEpoch();
-
-        String getStatus();
-
-        @Nullable
-        Instant getStartedAt();
-
-        @Nullable
-        String getContent();
-
-        @Nullable
-        Long getReaderId();
-    }
-
-    String CURRENT = """
-        workspace_id=:workspaceId AND job_id=:#{#claim.jobId()} AND run_id=:#{#claim.runId()}
-          AND lease_epoch=:#{#claim.epoch()}
-        """;
-
-    String WRITING_ROW = """
-        SELECT id AS "id", kind,
-               run_id AS "runId", lease_epoch AS "leaseEpoch", status AS "status", started_at AS "startedAt", CAST(content AS text) AS "content",
-               reader_id AS "readerId"
-        FROM review_step WHERE workspace_id=:workspaceId AND job_id=:jobId AND evidence_copy_id=:copyId
-        """;
-
-    @NativeQuery(WRITING_ROW + " AND call_key=:key FOR UPDATE")
-    Optional<CallRow> lockByKey(
-            @Param("workspaceId") long workspaceId,
-            @Param("jobId") UUID jobId,
-            @Param("copyId") UUID copyId,
-            @Param("key") String key);
-
-    @NativeQuery(WRITING_ROW + " AND id=:id AND run_id=:runId AND lease_epoch=:epoch FOR UPDATE")
-    Optional<CallRow> lockById(
-            @Param("workspaceId") long workspaceId,
-            @Param("jobId") UUID jobId,
-            @Param("copyId") UUID copyId,
-            @Param("id") UUID id,
-            @Param("runId") UUID runId,
-            @Param("epoch") int epoch);
-
-    @NativeQuery("SELECT id FROM review_step WHERE " + CURRENT + """
-        AND id=:id AND evidence_copy_id=:copyId AND kind='WORKFLOW' AND status='RUNNING' AND content IS NOT NULL
-        """)
-    Optional<UUID> parent(
-            @Param("workspaceId") long workspaceId,
-            @Param("claim") Claim claim,
-            @Param("copyId") UUID copyId,
-            @Param("id") UUID id);
-
-    interface AgentCall {
-        UUID getId();
-
-        boolean getFeedbackCall();
-
-        @Nullable
-        String getPractice();
-    }
-
-    @NativeQuery("""
-        SELECT s.id, s.reader_key IS NOT NULL AS "feedbackCall",
-                 CASE WHEN jsonb_array_length(parent.content->'asked'->'practices')=1
-                          THEN parent.content->'asked'->'practices'->>0 END AS "practice"
-        FROM review_step s
-        JOIN review_job j ON j.id=s.job_id AND j.workspace_id=s.workspace_id AND j.evidence_copy_id=s.evidence_copy_id
-        LEFT JOIN review_step parent ON parent.id=s.parent_id AND parent.workspace_id=s.workspace_id
-                                     AND parent.job_id=s.job_id AND parent.evidence_copy_id=s.evidence_copy_id
-        WHERE s.workspace_id=:workspaceId AND s.job_id=:#{#claim.jobId()} AND s.id=:stepId
-          AND s.run_id=:#{#claim.runId()} AND s.lease_epoch=:#{#claim.epoch()} AND s.job_attempt=:#{#claim.attempt()}
-          AND s.status='RUNNING' AND s.started_at IS NOT NULL AND s.kind='AGENT' AND s.content IS NOT NULL
-          AND j.admission_digest IS NULL
-        FOR SHARE OF s
-        """)
-    Optional<AgentCall> lockAgentStep(
-            @Param("workspaceId") long workspaceId, @Param("claim") Claim claim, @Param("stepId") UUID stepId);
-
-    @NativeQuery("""
-        SELECT count(*) FROM review_step s
-        JOIN review_job j ON j.workspace_id=s.workspace_id AND j.id=s.job_id
-        WHERE s.workspace_id=:workspaceId AND j.review_id=:reviewId
-          AND s.reader_key IS NULL
-        """)
-    long countCalls(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
-    @NativeQuery("""
-        SELECT count(*) FROM review_step
-        WHERE workspace_id=:workspaceId AND job_id=:jobId AND evidence_copy_id=:copyId AND reader_key IS NOT NULL
-        """)
-    long countFeedbackCalls(
-            @Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("copyId") UUID copyId);
 
     interface PrivateFeedbackPlan {
         UUID getId();
@@ -198,85 +57,6 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
             @Param("workspaceId") long workspaceId,
             @Param("accountId") long accountId,
             @Param("ids") Collection<UUID> ids);
-
-    @NativeQuery("""
-        SELECT EXISTS (
-            SELECT 1 FROM review_step s
-            JOIN review_job j ON j.workspace_id=s.workspace_id AND j.id=s.job_id AND j.evidence_copy_id=s.evidence_copy_id
-            JOIN person_evidence_copy c ON c.workspace_id=s.workspace_id AND c.job_id=s.job_id AND c.id=s.evidence_copy_id
-            WHERE s.workspace_id=:workspaceId AND s.job_id=:jobId AND s.evidence_copy_id=:copyId
-              AND c.state='READY' AND s.kind='AGENT' AND s.status='SUCCEEDED' AND jsonb_exists(s.content,'answer')
-        )
-        """)
-    boolean hasKeptAnswer(
-            @Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("copyId") UUID copyId);
-
-    record Asked(
-            UUID id,
-            ReviewSteps.Begin call,
-            @Nullable Long readerId,
-            @Nullable UUID readerKey,
-            String content) {}
-
-    @Modifying
-    @NativeQuery("""
-        INSERT INTO review_step (id,workspace_id,job_id,call_key,kind,parent_id,phase,model,effort,
-                                 evidence_copy_id,job_attempt,run_id,lease_epoch,status,asked_at,reader_id,reader_key,content,content_bytes)
-        VALUES (:#{#asked.id()},:workspaceId,:#{#claim.jobId()},:#{#asked.call().key()},:#{#asked.call().kind().name()},
-                :#{#asked.call().parent()},:#{#asked.call().phase()},:#{#asked.call().model()?.name()},
-                :#{#asked.call().effort()?.name()},:copyId,:#{#claim.attempt()},:#{#claim.runId()},:#{#claim.epoch()},
-                'RUNNING',clock_timestamp(),:#{#asked.readerId()},:#{#asked.readerKey()},
-                CAST(:#{#asked.content()} AS jsonb),octet_length(:#{#asked.content()}))
-        ON CONFLICT (job_id,workspace_id,evidence_copy_id,call_key) DO UPDATE SET
-          job_attempt=excluded.job_attempt, run_id=excluded.run_id, lease_epoch=excluded.lease_epoch,
-          parent_id=excluded.parent_id, phase=excluded.phase, model=excluded.model, effort=excluded.effort, kind=excluded.kind,
-          status=excluded.status, reason=NULL, asked_at=excluded.asked_at, started_at=NULL, ended_at=NULL,
-          reader_id=excluded.reader_id, reader_key=excluded.reader_key, content=excluded.content, content_bytes=excluded.content_bytes
-        """)
-    int ask(
-            @Param("workspaceId") long workspaceId,
-            @Param("claim") Claim claim,
-            @Param("copyId") UUID copyId,
-            @Param("asked") Asked asked);
-
-    @NativeQuery("""
-        SELECT CAST(content->'feedbackReader'->>'person' AS bigint) FROM review_step WHERE
-        """ + CURRENT + " AND id=:id AND reader_key IS NOT NULL")
-    Optional<Long> feedbackPerson(
-            @Param("workspaceId") long workspaceId, @Param("claim") Claim claim, @Param("id") UUID id);
-
-    @Modifying
-    @NativeQuery("""
-        UPDATE review_step SET started_at=clock_timestamp()
-        WHERE
-        """ + CURRENT + " AND id=:id")
-    int started(@Param("workspaceId") long workspaceId, @Param("claim") Claim claim, @Param("id") UUID id);
-
-    @NativeQuery("""
-        SELECT (content - ARRAY['asked','label','log','places','feedbackReaderId','feedbackReader']) = (CAST(:content AS jsonb) - 'places')
-        FROM review_step WHERE workspace_id=:workspaceId AND id=:id
-        """)
-    boolean sameEnd(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("content") String content);
-
-    @Modifying
-    @NativeQuery("""
-        UPDATE review_step SET status=:state, reason=:reason, ended_at=clock_timestamp(),
-            content=CAST(:content AS jsonb), content_bytes=octet_length(:content)
-        WHERE workspace_id=:workspaceId AND id=:id
-        """)
-    int end(
-            @Param("workspaceId") long workspaceId,
-            @Param("id") UUID id,
-            @Param("state") String state,
-            @Param("reason") @Nullable String reason,
-            @Param("content") String content);
-
-    @Modifying
-    @NativeQuery("""
-        UPDATE review_step SET content=CAST(:content AS jsonb), content_bytes=octet_length(:content)
-        WHERE workspace_id=:workspaceId AND id=:id
-        """)
-    int log(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("content") String content);
 
     interface Row {
         UUID getId();
@@ -416,53 +196,6 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         """)
     Set<UUID> visibleOrigins(
             @Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("origins") Set<UUID> origins);
-
-    // The page call's history includes the work reader's earlier feedback only if it read that answer.
-    String FEEDBACK_BINDINGS = """
-        CROSS JOIN LATERAL (
-          SELECT s.content->'feedbackReader' AS recorded,
-                 j.capture->'feedbackReaders'->CAST(:reader AS text) AS planned
-        ) binding
-        CROSS JOIN LATERAL (
-          SELECT CASE WHEN binding.planned->>'place'='PAGE'
-              AND s.content->'asked'->'data'->'onWork'='true'::jsonb
-            THEN (binding.planned->'history') || COALESCE((
-              SELECT work.value->'history' FROM jsonb_each(j.capture->'feedbackReaders') AS work
-              WHERE work.value->>'place'='WORK' AND (work.value->'person')=(binding.planned->'person')
-            ), '[]'::jsonb)
-            ELSE binding.planned->'history'
-          END AS ids
-        ) history
-        """;
-
-    String FEEDBACK_BINDING_MATCHES = """
-        AND (binding.recorded - 'history')=(binding.planned - 'history')
-        AND (binding.recorded->'history') @> history.ids AND (binding.recorded->'history') <@ history.ids
-        """;
-
-    @NativeQuery("""
-        SELECT EXISTS (
-            SELECT FROM review_step s
-            JOIN review_job j ON j.workspace_id=s.workspace_id AND j.id=s.job_id
-        """ + FEEDBACK_BINDINGS + """
-            WHERE s.workspace_id=:workspaceId AND s.job_id=:jobId AND s.evidence_copy_id=j.evidence_copy_id
-              AND s.status='SUCCEEDED' AND s.kind='AGENT'
-              AND s.reader_key=:reader
-        """ + FEEDBACK_BINDING_MATCHES + """
-              AND s.content->'answer'=CAST(:answer AS jsonb))
-        """)
-    boolean acceptedFeedbackAnswer(long workspaceId, UUID jobId, UUID reader, String answer);
-
-    @NativeQuery("""
-        SELECT s.reason FROM review_step s
-        JOIN review_job j ON j.workspace_id=s.workspace_id AND j.id=s.job_id
-        """ + FEEDBACK_BINDINGS + """
-        WHERE s.workspace_id=:workspaceId AND s.job_id=:jobId AND s.evidence_copy_id=j.evidence_copy_id
-          AND s.reader_key=:reader AND s.reason IS NOT NULL AND s.status='FAILED'
-        """ + FEEDBACK_BINDING_MATCHES + """
-        ORDER BY s.ended_at DESC LIMIT 1
-        """)
-    Optional<String> failedFeedbackReason(long workspaceId, UUID jobId, UUID reader);
 
     interface WorkflowMetadata {
         String getMetadata();

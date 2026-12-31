@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.model;
 
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
-import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.util.UUID;
@@ -15,35 +14,32 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
-import tools.jackson.databind.JsonNode;
 
+/**
+ * One problem of one item, over all its revisions. Each result that looked for it adds a {@link Sighting}. The row holds
+ * no words, no severity and no state: those belong to a sighting, or are computed from the sightings.
+ */
 @Entity
 @Immutable
+@RawObservationAccess
 @Table(
         name = "problem",
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uk_problem_workspace",
                     columnNames = {"id", "workspace_id"}),
+            // The migration declares it NULLS NOT DISTINCT, so the work has one problem of a key too.
             @UniqueConstraint(
-                    name = "uk_problem_parent",
-                    columnNames = {"id", "result_id", "workspace_id"}),
-            @UniqueConstraint(
-                    name = "uk_problem_position",
-                    columnNames = {"result_id", "position"}),
-            @UniqueConstraint(
-                    name = "uk_problem_key",
-                    columnNames = {"result_id", "key"})
-        })
+                    name = "uk_problem_subject",
+                    columnNames = {"workspace_id", "item_id", "practice_id", "about_account_id", "about_role", "key"})
+        },
+        indexes = @Index(name = "idx_problem_practice", columnList = "workspace_id,practice_id"))
 @Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@RawObservationAccess
 @NamedInterface(name = "model", propagate = false)
 public class Problem {
 
@@ -51,45 +47,29 @@ public class Problem {
     @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "workspace_id", nullable = false)
+    @Column(name = "workspace_id", nullable = false, updatable = false)
     private long workspaceId;
 
-    @Column(name = "result_id", nullable = false)
-    private UUID resultId;
+    @Column(name = "item_id", nullable = false, updatable = false)
+    private long itemId;
 
-    @Column(name = "position", nullable = false)
-    private int position;
+    @Column(name = "practice_id", nullable = false, updatable = false)
+    private long practiceId;
 
-    @Column(name = "key", length = 64)
-    private @Nullable String key;
+    @Column(name = "about_account_id", updatable = false)
+    private @Nullable Long aboutAccountId;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "severity", nullable = false, length = 16)
-    private Severity severity;
-
-    @Column(name = "summary", nullable = false, length = 255)
-    private String summary;
-
-    @Column(name = "explanation", nullable = false, columnDefinition = "TEXT")
-    private String explanation;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "citations", nullable = false, columnDefinition = "jsonb")
-    private JsonNode citations;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "basis", columnDefinition = "jsonb")
-    private @Nullable JsonNode basis;
-
-    @Column(name = "next_step", columnDefinition = "TEXT")
-    private @Nullable String nextStep;
+    @Column(name = "about_role", length = 32, updatable = false)
+    private @Nullable String aboutRole;
 
     /**
-     * The problem's identity in a comparison: {@code key:} and its key, or a hash of the source and quote of its
-     * witness citation ({@code ProblemComparison}). A key is not unique across practices or items, so a reader matches
-     * it within one practice and item. The seal writes it. A problem sealed before the column has none until a lineage
-     * comparison names it; a problem without a key and without a witness has none.
+     * What makes this the same problem at the next revision: the key that the workflow gave it, or the digest of its
+     * first quote. It is unique among the problems of one item, practice and subject.
      */
-    @Column(name = "identity", columnDefinition = "TEXT")
-    private @Nullable String identity;
+    @Column(name = "key", nullable = false, columnDefinition = "TEXT", updatable = false)
+    private String key;
+
+    public About about() {
+        return new About(aboutAccountId, aboutRole);
+    }
 }

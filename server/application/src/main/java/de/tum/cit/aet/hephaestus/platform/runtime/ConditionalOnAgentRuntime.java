@@ -5,16 +5,26 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /**
- * The agent runtime of a server: the sandboxes, their gateway, the LLM proxy, the review executor and the conversation
- * turns. It runs on the server role with agent jobs on ({@link RuntimeRole#AGENT_ENABLED_PROPERTY}), which the chart
- * sets with {@code sandbox.enabled}. A server without it serves the API and syncs, and starts no sandbox.
+ * Registers a bean only on a server that has an agent runtime ({@link RuntimeRole#hasAgentRuntime}). A bean that calls
+ * the runtime carries it. The address is no role flag: a server without it starts, and starts no review.
  */
 @Target({ElementType.TYPE, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
-@ConditionalOnExpression(
-        "${" + RuntimeRole.SERVER_PROPERTY + ":true} and ${" + RuntimeRole.AGENT_ENABLED_PROPERTY + ":false}")
-public @interface ConditionalOnAgentRuntime {}
+@Conditional(ConditionalOnAgentRuntime.HasAgentRuntime.class)
+public @interface ConditionalOnAgentRuntime {
+
+    final class HasAgentRuntime implements Condition {
+
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            return RuntimeRole.hasAgentRuntime(context.getEnvironment());
+        }
+    }
+}

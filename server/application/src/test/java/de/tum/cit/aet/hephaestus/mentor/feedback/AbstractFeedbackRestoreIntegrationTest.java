@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
@@ -181,7 +180,7 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
         var action = new ActionCheck(
                 id,
                 workspace.getId(),
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 Objects.requireNonNull((String) stored.get("idempotency_key")),
                 key,
                 // The action's own payload, as a restore check reads it: a reconciling send names its uncertain write.
@@ -242,7 +241,7 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
 
     private ActionRequest request(int generation, FeedbackSendAction intent, String key, RestoreScope scope) {
         return new ActionRequest(
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 workspace.getId(),
                 FeedbackSendQueue.lane(feedbackId),
                 FeedbackSendQueue.lane(feedbackId) + ":" + generation + ":" + intent.name(),

@@ -426,10 +426,9 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         var other = document(second, "native-84", "needle");
         long workspaceId = second.getWorkspaceId();
         var restricted = items.importRoot(
-                new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, mirrored.getId(), null, null),
-                second.getId());
+                new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, mirrored.getId(), null), second.getId());
         var allowed = items.importRoot(
-                new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, other.getId(), null, null), second.getId());
+                new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, other.getId(), null), second.getId());
         assertThat(sources.document(restricted)).isEqualTo(SourceSuppression.PERSON_RESTRICTED);
         assertThat(sources.document(allowed)).isEqualTo(SourceSuppression.NONE);
         assertThat(documents.searchByRelevance(

@@ -458,7 +458,6 @@ describe("a loaded review whose next read fails", () => {
 			);
 			expect(callStateOf(current())).toBeUndefined();
 			expect(current().trace).toBeUndefined();
-			expect(current().coverage).toBeUndefined();
 			expect(current().nothingPosted).toBeUndefined();
 		});
 	});

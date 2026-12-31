@@ -78,20 +78,16 @@
             pos = apos(x, y)
             width = 220
         }
-        component("Created at runtime from a chart template", keywords = list("created at runtime")) layout {
-            pos = apos(x + 230, y)
-            width = 220
-        }
         component("Run by the cluster admins", keywords = list("cluster admin")) styles {
             class += "admin"
         } layout {
-            pos = apos(x + 460, y)
+            pos = apos(x + 230, y)
             width = 220
         }
         component("Outside the deployment", keywords = list("external")) styles {
             class += "ext"
         } layout {
-            pos = apos(x + 690, y)
+            pos = apos(x + 460, y)
             width = 220
         }
     }

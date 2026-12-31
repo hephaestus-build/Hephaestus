@@ -39,6 +39,34 @@ export function DetailBoundary({
 	children: ReactNode;
 }) {
 	const router = useRouter();
+	const { canOpen, target, depth, detailLink } = useDetailDestination(workspaceSlug, resolve);
+	const view = canOpen && target ? resolve(target) : undefined;
+	return (
+		<DetailLink value={detailLink}>
+			{children}
+			{target &&
+				(view ? (
+					<Suspense fallback={<LevelPending onClose={() => router.history.go(-depth)} />}>
+						<LoadedPanel
+							view={view}
+							depth={depth}
+							entry={target.state.__TSR_key ?? target.href}
+							address={target}
+						/>
+					</Suspense>
+				) : (
+					<Navigate to={target.pathname} search={target.search} hash={target.hash} replace />
+				))}
+		</DetailLink>
+	);
+}
+
+/** Search lives above the workspace boundary. The boundary still resolves the masked address before it opens. */
+export function useDetailDestination(
+	workspaceSlug: string,
+	resolve?: (address: DetailAddress) => DetailView | undefined,
+) {
+	const router = useRouter();
 	const location = useLocation();
 	const mobile = useIsMobile();
 	const mask = location.maskedLocation;
@@ -59,7 +87,7 @@ export function DetailBoundary({
 		(mask === undefined || target !== undefined) &&
 		stackInSearch(location.search.detail).length === 0 &&
 		!location.search.settings;
-	const view = canOpen && target ? resolve(target) : undefined;
+
 	function detailLink(address: DetailOptions): DetailOptions {
 		if (!canOpen) {
 			return address;
@@ -69,7 +97,7 @@ export function DetailBoundary({
 		if (
 			(!target && destination.pathname === location.pathname) ||
 			!inside(destination.pathname) ||
-			!resolve(destination)
+			(resolve !== undefined && !resolve(destination))
 		) {
 			return address;
 		}
@@ -83,24 +111,7 @@ export function DetailBoundary({
 			resetScroll: false,
 		};
 	}
-	return (
-		<DetailLink value={detailLink}>
-			{children}
-			{target &&
-				(view ? (
-					<Suspense fallback={<LevelPending onClose={() => router.history.go(-depth)} />}>
-						<LoadedPanel
-							view={view}
-							depth={depth}
-							entry={target.state.__TSR_key ?? target.href}
-							address={target}
-						/>
-					</Suspense>
-				) : (
-					<Navigate to={target.pathname} search={target.search} hash={target.hash} replace />
-				))}
-		</DetailLink>
-	);
+	return { canOpen, target, depth, detailLink };
 }
 
 /** The drawer loads with the first page that opens in it (`drawer/level-parts.ts`). */

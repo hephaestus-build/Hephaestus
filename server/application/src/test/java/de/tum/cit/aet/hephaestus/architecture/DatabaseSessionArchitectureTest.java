@@ -23,17 +23,14 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
 class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
 
     /** Each opens one {@code LISTEN} session of its own, outside the pool. */
-    private static final Set<String> LISTENERS = Set.of(
-            "de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications",
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.LlmPoolNotifications",
-            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications");
+    private static final Set<String> LISTENERS =
+            Set.of("de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications");
 
     /**
-     * The chart keeps two slots that no listener uses: a lower {@code max_connections} stops the WAL replay of a backup
+     * The chart keeps five slots that no listener uses: a lower {@code max_connections} stops the WAL replay of a backup
      * from an older chart. A new listener takes one of them.
      */
-    private static final int FREE_LISTENER_SLOTS = 2;
+    private static final int FREE_LISTENER_SLOTS = 5;
 
     /** Each holds a pooled connection as a session for its session lock. */
     private static final Set<String> POOLED_SESSIONS = Set.of(

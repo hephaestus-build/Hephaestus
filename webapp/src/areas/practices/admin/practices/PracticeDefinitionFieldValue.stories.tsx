@@ -1,7 +1,6 @@
 import { expect, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { mockScan } from "@/areas/practices/admin/practice-editor/fixtures";
 import { definitionOf } from "@/mocks/fixtures/practice";
 
 import { practiceScript } from "./fixtures";
@@ -53,12 +52,5 @@ export const ReviewedByPeople = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/People\s+Design choices need a person\./u)).toBeVisible();
-	},
-});
-
-export const Scan = meta.story({
-	args: { field: "SCAN", definition: definitionOf({ scan: mockScan }) },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Include: \*\*\/\*\.ts, \*\*\/\*\.tsx/u)).toBeVisible();
 	},
 });

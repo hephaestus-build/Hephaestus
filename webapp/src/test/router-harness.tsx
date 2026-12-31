@@ -13,7 +13,6 @@ import type { ReactNode } from "react";
 import { afterEach, expect, vi } from "vitest";
 
 import { loadFeedbackMarkdown } from "@/areas/reviews/admin/practice-reviews/FeedbackBody";
-import { loadFileCoverageTree } from "@/areas/reviews/admin/practice-reviews/ReviewLevel";
 import { loadActivityLists } from "@/areas/work/activity/activity-lists";
 import { loadMarkdownRenderer } from "@/components/patterns/content/UntrustedMarkdown";
 import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
@@ -125,7 +124,6 @@ export async function loadRouteCode(...paths: string[]): Promise<void> {
 	await import("@/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals");
 	await loadMarkdownRenderer();
 	await loadFeedbackMarkdown();
-	await loadFileCoverageTree();
 	await loadActivityLists();
 	const router = createRouter({
 		...ROUTER_SEARCH,

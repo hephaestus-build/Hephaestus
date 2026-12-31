@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
@@ -11,4 +12,10 @@ import org.jspecify.annotations.Nullable;
 @Schema(description = "How far the developer read their Hephaestus conversation")
 public record ConversationReadDTO(
         @Schema(description = "The read marker; absent when the developer has no conversation yet") @Nullable
-        Instant lastReadAt) {}
+        Instant lastReadAt,
+
+        @Schema(
+                description =
+                        "Mentor session position of this read marker snapshot. Zero before the first event or outside the session.",
+                requiredMode = RequiredMode.REQUIRED)
+        long position) {}

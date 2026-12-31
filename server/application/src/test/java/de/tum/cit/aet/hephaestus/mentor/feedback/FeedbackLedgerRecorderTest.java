@@ -38,7 +38,7 @@ class FeedbackLedgerRecorderTest {
                                 provenance,
                                 outcomes,
                                 mock(FeedbackCopiedIdentities.class),
-                                mock(ReviewFeedbackRecords.class),
+                                mock(ReviewFeedbackRecordsAdapter.class),
                                 mock(ItemOrigins.class))
                         .record(row, List.of(), List.of(), null, NOBODY, Instant.EPOCH))
                 .isInstanceOf(IllegalStateException.class)
@@ -67,7 +67,7 @@ class FeedbackLedgerRecorderTest {
                         provenance,
                         outcomes,
                         mock(FeedbackCopiedIdentities.class),
-                        mock(ReviewFeedbackRecords.class),
+                        mock(ReviewFeedbackRecordsAdapter.class),
                         mock(ItemOrigins.class))
                 .record(row, List.of(), List.of(note), "model", NOBODY, Instant.EPOCH);
 

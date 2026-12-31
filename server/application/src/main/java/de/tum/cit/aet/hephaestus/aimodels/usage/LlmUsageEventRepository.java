@@ -1,11 +1,8 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
@@ -168,6 +165,84 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             "SELECT e.appliedInstanceModelId FROM LlmUsageEvent e WHERE e.id=:id AND e.fundingSource=de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource.INSTANCE")
     Optional<Long> findAppliedInstanceModelId(@Param("id") UUID id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<LlmUsageEvent> findByWorkspaceIdAndSourceIdAndRuntimeCallAndSourceAttempt(
+            long workspaceId, UUID sourceId, String runtimeCall, int sourceAttempt);
+
+    @WorkspaceAgnostic("A call of the instance has no workspace; the source id and the call name exactly one row")
+    Optional<LlmUsageEvent> findByWorkspaceIdIsNullAndSourceIdAndRuntimeCallAndSourceAttempt(
+            UUID sourceId, String runtimeCall, int sourceAttempt);
+
+    interface Capacity {
+        int getBusy();
+
+        int getReviews();
+
+        boolean getTurn();
+
+        int getCalls();
+
+        long getInputs();
+
+        long getOutputs();
+    }
+
+    /**
+     * The pool lock serializes turns. A wide Review waits once, regardless of how many branches ask.
+     * Prefer the least occupied workspace, then the oldest grant in a tie. Apply the same rule to runs.
+     * A provider request ends after 25 minutes at most. A call that settled without a measurement keeps
+     * its cost bound, but it no longer holds a place.
+     */
+    @WorkspaceAgnostic("A shared pool returns aggregate use and whether the caller has the next turn")
+    @Query(value = """
+        WITH grants AS (
+          SELECT workspace_id,source_id,review_id,occurred_at,runtime_attempt,
+            call_state='OPEN' AND runtime_attempt->>'end' IS NULL
+              AND (dispatched_at IS NOT NULL OR runtime_expires_at>statement_timestamp()) AS busy,
+            coalesce(dispatched_at,occurred_at)>statement_timestamp()-interval '1 minute' AS recent
+          FROM llm_usage_event WHERE runtime_pool_id=:pool
+            AND occurred_at>statement_timestamp()-interval '28 minutes'
+            AND coalesce(dispatched_at,occurred_at)>statement_timestamp()-interval '27 minutes'
+        ), waiting AS (
+          SELECT workspace_id,source_id,acquired_at FROM llm_call_permit
+          WHERE pool_id=:pool AND state='WAITING' AND worker_id='runtime'
+            AND renewed_at>statement_timestamp()-interval '8 seconds'
+          UNION ALL SELECT :workspace, :run, statement_timestamp()
+        ), first_in_line AS (
+          SELECT w.workspace_id,w.source_id FROM waiting w
+          LEFT JOIN (SELECT workspace_id,count(*) FILTER (WHERE busy) AS active,max(occurred_at) AS last_grant
+            FROM grants GROUP BY workspace_id) ws USING (workspace_id)
+          LEFT JOIN (SELECT workspace_id,source_id,count(*) FILTER (WHERE busy) AS active,max(occurred_at) AS last_grant
+            FROM grants GROUP BY workspace_id,source_id) r USING (workspace_id,source_id)
+          ORDER BY coalesce(ws.active,0), ws.last_grant NULLS FIRST, coalesce(r.active,0),
+            r.last_grant NULLS FIRST, w.acquired_at, w.source_id LIMIT 1
+        )
+        SELECT count(*) FILTER (WHERE busy) AS busy,
+          count(*) FILTER (WHERE busy AND review_id IS NOT NULL) AS reviews,
+          EXISTS (SELECT FROM first_in_line WHERE workspace_id=:workspace AND source_id=:run) AS turn,
+          count(*) AS calls,
+          coalesce(sum(CAST(runtime_attempt->>'maxInput' AS bigint)),0) AS inputs,
+          coalesce(sum(CAST(runtime_attempt->>'maxOutput' AS bigint)),0) AS outputs
+        FROM grants WHERE busy OR recent
+        """, nativeQuery = true)
+    Capacity runtimeCapacity(long pool, long workspace, UUID run);
+
+    @WorkspaceAgnostic("Only routing ids of expired and never dispatched grants")
+    @Query("""
+        select e.workspaceId as workspaceId, e.id as id from LlmUsageEvent e
+        where e.runtimeCall is not null and e.callState='OPEN' and e.dispatchedAt is null
+          and e.runtimeExpiresAt <= :now order by e.runtimeExpiresAt limit 100
+        """)
+    List<ExpiredGrant> expiredGrants(Instant now);
+
+    interface ExpiredGrant {
+        /** {@code null} for a call of the instance. */
+        @Nullable
+        Long getWorkspaceId();
+
+        UUID getId();
+    }
+
     /** The clock that owns durable call recovery deadlines. */
     @WorkspaceAgnostic("The database clock reads no workspace data")
     @Query(value = "SELECT clock_timestamp()", nativeQuery = true)
@@ -239,26 +314,19 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         """, nativeQuery = true)
     int raisePersonalBound(@Param("id") UUID id, @Param("bound") BigDecimal bound);
 
-    @Query(value = """
-        SELECT EXISTS (SELECT 1 FROM llm_usage_event
-                        WHERE workspace_id IS NULL AND source_type = 'PRODUCT_FEEDBACK_DRAFT'
-                          AND run_id = :runId AND lease_epoch = :epoch)
-        """, nativeQuery = true)
-    boolean hasReportDraftCall(@Param("runId") UUID runId, @Param("epoch") int epoch);
-
     /**
-     * Settles the open calls without a run whose deadline passed: capability probes, personal AI calls and mentor
-     * attempts' calls. A settled call keeps its upper bound, so a personal call still counts against both personal caps
+     * Settles the open calls without a run whose deadline passed: capability probes, personal AI calls, mentor
+     * attempts' calls and report drafts. A settled call keeps its upper bound, so a personal call still counts against both personal caps
      * at its bound, never as an unknown cost. A late measurement by call id still replaces the bound. None of these kinds
      * has a run, and {@code run_id IS NULL} lets the query use {@code idx_llm_usage_runless_open}.
      */
     @WorkspaceAgnostic(
-            "Recovery settles the expired calls of capability probes, of the personal purse and of mentor attempts")
+            "Recovery settles the expired calls of capability probes, report drafts, the personal purse and mentor attempts")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
         UPDATE llm_usage_event e SET call_state='SETTLED', measurement_verification='UNVERIFIABLE',
             pricing_state='UNPRICED', cost_usd=NULL, unreported_calls=1
-        WHERE e.call_state='OPEN' AND e.run_id IS NULL AND e.source_type IN ('PROBE','PERSONAL_CONVERSATION','MENTOR_ATTEMPT')
+        WHERE e.call_state='OPEN' AND e.run_id IS NULL AND e.source_type IN ('PROBE','PERSONAL_CONVERSATION','MENTOR_ATTEMPT','PRODUCT_FEEDBACK_DRAFT')
           AND e.settle_after <= clock_timestamp()
         """, nativeQuery = true)
     int settleAbandonedInstanceCalls();
@@ -268,39 +336,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     @Query(
             "SELECT e FROM LlmUsageEvent e WHERE e.id = :id AND (e.workspaceId = :workspaceId OR (e.workspaceId IS NULL AND :workspaceId IS NULL))")
     Optional<LlmUsageEvent> lockCall(@Param("id") UUID id, @Param("workspaceId") @Nullable Long workspaceId);
-
-    /**
-     * A refused step has no call to charge. Reuse its failure on this claim so a sandbox loop cannot add a row
-     * per refusal. Two first refusals can race. A later refusal only moves their failure time.
-     */
-    @Modifying(flushAutomatically = true)
-    @NativeQuery("""
-        WITH previous AS (
-            UPDATE llm_usage_event SET failed_at = clock_timestamp()
-            WHERE workspace_id = :#{#fence.workspaceId()} AND run_id = :#{#fence.runId()}
-              AND lease_epoch = :#{#fence.epoch()} AND total_calls = 0
-              AND call_failure->>'kind' = :#{#failure.kind()}
-            RETURNING id
-        )
-        INSERT INTO llm_usage_event (
-            id, workspace_id, run_id, lease_epoch, job_type, source_type, source_id, source_attempt, model_kind,
-            funding_source, initial_pricing_state, pricing_state, total_calls, cost_usd, started_at, ended_at, occurred_at,
-            call_failure, failed_at
-        ) SELECT
-            :id, :#{#fence.workspaceId()}, :#{#fence.runId()}, :#{#fence.epoch()}, 'PRACTICE_REVIEW', 'REVIEW_JOB',
-            :jobId, :attempt, 'CHAT', :#{#purse.name()}, 'NO_CHARGE', 'NO_CHARGE', 0, 0,
-            statement_timestamp(), statement_timestamp(), statement_timestamp(),
-            jsonb_build_object('kind', CAST(:#{#failure.kind()} AS text), 'status', CAST(:#{#failure.status()} AS integer)),
-            clock_timestamp()
-        WHERE NOT EXISTS (SELECT 1 FROM previous)
-        """)
-    void recordStepRefusal(
-            @Param("id") UUID id,
-            @Param("fence") AgentRunFence fence,
-            @Param("jobId") UUID jobId,
-            @Param("attempt") int attempt,
-            @Param("purse") UsageFundingSource purse,
-            @Param("failure") ModelCallFailure failure);
 
     /** Records the first failure only, including on a call whose usage was measured or settled already. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -334,10 +369,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     Optional<ModelCallFailure> latestFailure(
             @Param("workspaceId") long workspaceId, @Param("runId") UUID runId, @Param("epoch") int epoch);
 
-    /** The last call that one attempt of a source opened. */
-    Optional<LlmUsageEvent> findFirstByWorkspaceIdAndSourceTypeAndSourceIdAndSourceAttemptOrderByStartedAtDescIdDesc(
-            long workspaceId, UsageSourceType sourceType, UUID sourceId, int sourceAttempt);
-
     /**
      * Ends one call with its measurement and nothing else; see {@link LlmUsageRecorder#complete}. A {@code null} cost
      * leaves the call unpriced. An unverifiable call is one call without reported usage.
@@ -360,39 +391,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("id") UUID id,
             @Param("workspaceId") @Nullable Long workspaceId,
             @Param("measurement") LlmUsageRecorder.Measurement measurement);
-
-    /** Separate from the read so its snapshot includes the call that released this lock. */
-    @NativeQuery("""
-        SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('practice-calls:' || CAST(:jobId AS text), :workspaceId))
-        """)
-    int lockPracticeCalls(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId);
-
-    @NativeQuery("""
-        SELECT coalesce(sum(e.total_calls),0) FROM llm_usage_event e
-        WHERE e.workspace_id=:workspaceId AND e.review_id=:reviewId AND e.source_id=:jobId
-          AND e.source_type='REVIEW_JOB' AND e.review_step_id=:stepId AND e.source_attempt=:attempt AND e.call_failure IS NULL
-        """)
-    long agentCalls(
-            @Param("workspaceId") long workspaceId,
-            @Param("reviewId") UUID reviewId,
-            @Param("jobId") UUID jobId,
-            @Param("attempt") int attempt,
-            @Param("stepId") UUID stepId);
-
-    /**
-     * The calls of one review attempt on the review's own model, those without reported usage and those still open
-     * included, and the output tokens and charged input tokens of the ended ones. Charged input is what the model read
-     * anew, uncached input and cache writes, as the runner charges a practice's budget: cache reads are not charged.
-     */
-    @Query(value = """
-        SELECT COALESCE(SUM(e.total_calls), 0) AS calls, COALESCE(SUM(e.output_tokens), 0) AS outputTokens,
-               COALESCE(SUM(e.input_tokens + e.cache_write_tokens), 0) AS inputTokens
-        FROM llm_usage_event e
-        WHERE e.workspace_id = :workspaceId AND e.source_type = 'REVIEW_JOB' AND e.source_id = :jobId
-          AND e.source_attempt = :attempt
-        """, nativeQuery = true)
-    ReviewCalls countReviewCalls(
-            @Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("attempt") int attempt);
 
     /**
      * Each attempt's calls for the given reviews. Its cost counts each open or unmeasured call at its upper bound
@@ -466,17 +464,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     }
 
     /**
-     * What a review's calls cost, each open or unmeasured call at its upper bound ({@link #SPEND}); not priced while one
-     * call has neither a price nor a bound.
-     */
-    @Transactional(readOnly = true)
-    @Query(
-            value = "SELECT COALESCE(SUM(" + SPEND + "), 0), COALESCE(bool_and(" + SPEND + " IS NOT NULL), true)"
-                    + " FROM llm_usage_event e WHERE e.workspace_id = :workspaceId AND e.review_id = :reviewId",
-            nativeQuery = true)
-    ReviewSpend reviewSpend(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
-    /**
      * The mean of what each of these reviews cost ({@link #SPEND}). A review without a call does not count, and one call
      * of {@link #UNKNOWN} cost leaves the mean unknown.
      */
@@ -489,18 +476,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             nativeQuery = true)
     @Nullable
     BigDecimal meanReviewCost(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
-
-    /** The calls that one attempt of a source opened at {@code attempt}, open or ended, measured or not. */
-    @Query(value = """
-        SELECT COUNT(*) FROM llm_usage_event e
-        WHERE e.workspace_id = :workspaceId AND e.source_type = :sourceType AND e.source_id = :sourceId
-          AND e.source_attempt = :attempt
-        """, nativeQuery = true)
-    long countAttemptCalls(
-            @Param("workspaceId") long workspaceId,
-            @Param("sourceType") String sourceType,
-            @Param("sourceId") UUID sourceId,
-            @Param("attempt") int attempt);
 
     /**
      * What one attempt's ended calls of a source cost; {@code null} when it made no call or one of its calls has no
@@ -518,14 +493,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("sourceType") String sourceType,
             @Param("sourceId") UUID sourceId,
             @Param("attempt") int attempt);
-
-    interface ReviewCalls {
-        long getCalls();
-
-        long getOutputTokens();
-
-        long getInputTokens();
-    }
 
     /**
      * The runs ({@link #UNPRICED_RUNS}) that a spend total leaves out in part, because one of their rows has neither a

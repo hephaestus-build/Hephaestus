@@ -74,7 +74,7 @@ public class HmacOAuthStateService implements OAuthStateService {
      *
      * <p>Production ({@code prod} profile) fails fast without {@code hephaestus.connections.oauth-state.key};
      * outside production an ephemeral random secret is generated with a WARN so local development boots
-     * without OAuth config — mirroring the {@code AttemptSigningKey} dev-vs-prod contract.
+     * without OAuth config.
      *
      * <p>{@code @Autowired} is required to disambiguate from the private core constructor (used by
      * the static test factories): with two declared constructors and no marker, Spring falls back

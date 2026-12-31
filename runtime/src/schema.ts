@@ -1,0 +1,479 @@
+import { z } from "zod";
+import type { Runtime } from "#src/contract/boundary.ts";
+import type { Answer, Query, Quote, Read, Reason } from "#src/contract/review.ts";
+
+export const id = z
+	.string()
+	.min(1)
+	.max(512)
+	.regex(/^[^\p{Cc}]+$/u);
+const text = z.string().min(1).max(65_536);
+// RuntimeProtocol measures Java strings in UTF-16 units. Preserve the original quotation.
+const resultText = (limit: number) =>
+	z
+		.string()
+		.min(1)
+		.max(limit)
+		.refine((s) => s.trim() !== "" && !s.includes("\0") && s.isWellFormed());
+const detail = resultText(4096);
+// The summary columns of a result and of a problem hold 255 characters.
+const summary = resultText(255);
+const statement = resultText(4000);
+const natural = z.int().nonnegative();
+const line = z.int().positive();
+const scope = z.enum([
+	"record",
+	"discussion",
+	"decisions",
+	"issues",
+	"commits",
+	"change",
+	"repository",
+	"tests",
+	"document",
+	"answer",
+]);
+const ref = z.strictObject({ id, digest: id });
+export const pin = z.strictObject({
+	work: id,
+	revision: id,
+	asOf: z.iso.datetime(),
+	manifest: ref,
+});
+export const version = ref.extend({ workflow: id, digest: z.string().regex(/^[a-f0-9]{64}$/u) });
+const span = z.strictObject({ source: id, revision: id, from: line, to: line });
+// The model writes an answer. An answer drops fields that it does not know.
+export const quote = z
+	.object({ ...span.shape, quote: detail })
+	.refine((x) => x.from <= x.to && x.quote.trim().length > 0);
+export const problemSeverity = z.enum(["TRIVIAL", "MINOR", "MAJOR", "CRITICAL"]);
+export const target = z.strictObject({
+	id,
+	practice: z.strictObject({
+		key: id,
+		version: id,
+		name: id,
+		text,
+		whatCountsHere: z.string().max(65_536),
+		required: scope.array(),
+		extensions: id.array().max(64).optional(),
+	}),
+	about: z.union([
+		z.strictObject({ kind: z.literal("work") }),
+		z.strictObject({ kind: z.literal("account"), id, role: id }),
+	]),
+	problems: z.array(
+		z.strictObject({
+			id,
+			state: z.enum(["open", "repaired", "withdrawn"]),
+			statement,
+			severity: problemSeverity,
+			firstSeen: id,
+			lastSeen: id,
+			quotes: z.array(quote),
+		}),
+	),
+	earlier: z.strictObject({ run: id, target: id, revision: id, problems: z.array(id) }).optional(),
+});
+export const cause = z.strictObject({
+	source: id,
+	id,
+	at: z.iso.datetime(),
+	root: id.optional(),
+});
+export const question = z.strictObject({ words: text, sources: z.array(ref) });
+const base = z.strictObject({
+	run: id,
+	review: id,
+	version,
+	dependencies: z.array(version).max(32),
+	roles: ref,
+	pin,
+	cause,
+	question: question.optional(),
+	targets: z
+		.tuple([target], target)
+		.refine((xs) => xs.length <= 512 && new Set(xs.map((x) => x.id)).size === xs.length),
+});
+export const reviewStart = z
+	.discriminatedUnion("mode", [
+		base.extend({ mode: z.literal("official") }),
+		base.extend({
+			mode: z.literal("trial"),
+			session: id.optional(),
+			trial: z.union([
+				z.strictObject({ mode: z.literal("full"), pin, version, caseId: id.optional() }),
+				z.strictObject({
+					mode: z.literal("probe"),
+					pin,
+					version,
+					source: z.string().min(1).max(1_048_576),
+					roles: z.array(id),
+					nodes: z.array(id),
+				}),
+				z.strictObject({
+					mode: z.enum(["step", "from", "fault"]),
+					version,
+					sourceRun: id,
+					path: id,
+					originalOutput: ref,
+				}),
+			]),
+		}),
+	])
+	.refine(
+		(x) =>
+			x.mode === "official" ||
+			(equal(x.trial.version, x.version) && (!("pin" in x.trial) || equal(x.trial.pin, x.pin))),
+	);
+export type ReviewStart = z.infer<typeof reviewStart>;
+export const textStart = z.strictObject({
+	mode: z.literal("text"),
+	run: id,
+	system: text,
+	// The request limit of the call is larger. RuntimePayments applies it.
+	prompt: z.string().min(1).max(262_144),
+	deadline: z.iso.datetime(),
+});
+export type TextStart = z.infer<typeof textStart>;
+export const start = z.union([reviewStart, textStart]) satisfies z.ZodType<
+	Runtime["start"]["request"]
+>;
+export type Start = z.infer<typeof start>;
+export const reason = z.enum([
+	"INELIGIBLE",
+	"WITHHELD",
+	"SUPERSEDED",
+	"STOPPED",
+	"WAIT_EXPIRED",
+	"UNAVAILABLE",
+	"UNSUPPORTED",
+	"ERASED",
+	"EXPIRED",
+	"INCOMPLETE",
+	"MODEL_UNBOUND",
+	"BUDGET_REACHED",
+	"TIME_LIMIT",
+	"ANSWER_TOO_LONG",
+	"INVALID_ANSWER",
+	"PROVIDER_FAILED",
+	"UNCERTAIN",
+	"RESOURCE_LIMIT",
+	"WORKFLOW_FAILED",
+	"NO_RESULT",
+	"DUPLICATE_RESULT",
+	"BAD_TARGET",
+	"BAD_QUOTE",
+	"UNPROVEN_ABSENCE",
+	"CONTRADICTION",
+]) satisfies z.ZodType<Reason>;
+const path = id.refine(
+	(s) => !s.startsWith("/") && !s.includes("\\") && !s.split("/").includes(".."),
+);
+const glob = path.optional();
+const cursor = id.optional();
+export const query = z.discriminatedUnion("op", [
+	z.strictObject({ op: z.literal("source"), scope, cursor }),
+	z.strictObject({ op: z.literal("list"), root: z.union([z.literal(""), path]), glob, cursor }),
+	z.strictObject({
+		op: z.literal("search"),
+		scope,
+		mode: z.enum(["literal", "regex", "issueReference"]),
+		pattern: id,
+		glob,
+		cursor,
+	}),
+	z
+		.strictObject({ op: z.literal("range"), path, from: line, to: line, cursor })
+		.refine((x) => x.from <= x.to && x.to - x.from < 2000),
+	z.strictObject({ op: z.literal("diff"), base: id, glob, cursor }),
+	z.strictObject({ op: z.literal("history"), path, cursor }),
+	z.strictObject({ op: z.literal("references"), symbol: id, index: id, cursor }),
+]) satisfies z.ZodType<Query>;
+const omission = z.strictObject({ source: id.optional(), reason });
+const receipt = z.strictObject({
+	id,
+	pin,
+	scope,
+	query,
+	scanned: natural,
+	total: natural.nullable(),
+	matches: natural,
+});
+const complete = receipt.extend({ status: z.literal("complete"), omitted: z.tuple([]) });
+const page = span.extend({
+	id,
+	path: z.string().max(4096),
+	text: z.string(),
+	plain: z.string(),
+	receipt: id,
+	author: id.optional(),
+});
+export const read = z
+	.strictObject({
+		receipt: z.union([
+			complete,
+			receipt.extend({
+				status: z.enum(["partial", "unavailable", "withheld", "unsupported"]),
+				omitted: z.tuple([omission], omission),
+				cursor,
+			}),
+		]),
+		pages: z.array(page),
+	})
+	.refine(
+		(x) =>
+			x.pages.every((p) => p.from <= p.to && p.receipt === x.receipt.id) &&
+			(["complete", "partial"].includes(x.receipt.status) || x.pages.length === 0),
+	) satisfies z.ZodType<Read>;
+
+const fields = { statement, quotes: z.tuple([quote], quote) };
+export const observed = z.object({ ...fields, kind: z.literal("observed") });
+const missing = z.object({
+	...fields,
+	kind: z.literal("missing"),
+	expected: detail,
+	scope,
+	search: complete,
+});
+const claim = z.union([observed, missing]);
+const evidence = z.tuple([claim], claim);
+const severity = {
+	statement: summary,
+	severity: problemSeverity,
+	why: statement.optional(),
+	nextStep: statement.optional(),
+	known: id.optional(),
+	key: id.optional(),
+};
+const problem = z.union([
+	observed.extend(severity),
+	missing.extend({ ...severity, quotes: z.array(quote) }),
+]);
+export const answer = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("unchecked"), reason }),
+	z.object({ kind: z.literal("partial"), missing: z.tuple([omission], omission) }),
+	z.object({ kind: z.literal("checked"), reason: detail, evidence }),
+	z.object({
+		kind: z.literal("result"),
+		judgment: z.discriminatedUnion("outcome", [
+			z.object({ outcome: z.literal("MET"), summary, evidence, example: quote.optional() }),
+			z.object({
+				outcome: z.literal("NOT_MET"),
+				summary,
+				problems: z.tuple([problem], problem),
+			}),
+			z.object({ outcome: z.literal("DOES_NOT_APPLY"), summary, evidence }),
+			z.object({
+				outcome: z.literal("COULD_NOT_DETERMINE"),
+				summary,
+				evidence,
+				question: detail,
+				settledBy: detail,
+			}),
+		]),
+	}),
+]);
+export function equal(a: unknown, b: unknown) {
+	return JSON.stringify(a) === JSON.stringify(b);
+}
+
+export function verifyQuotes(quotes: readonly Quote[], reads: readonly Read[]) {
+	return quotes.every((q) =>
+		reads.some((r) =>
+			r.pages.some((p) => {
+				if (p.source !== q.source || p.revision !== q.revision || q.from < p.from || q.to > p.to) {
+					return false;
+				}
+				const lines = p.text.split(/\r?\n/u).slice(q.from - p.from, q.to - p.from + 1);
+				const original = lines.map((s) => s.trimStart()).join("\n");
+				const needle = q.quote
+					.split(/\r?\n/u)
+					.map((s) => s.trimStart())
+					.join("\n");
+				return (
+					lines.length === q.to - q.from + 1 &&
+					needle.split("\n").length === lines.length &&
+					original.includes(needle) &&
+					original.indexOf(needle) === original.lastIndexOf(needle)
+				);
+			}),
+		),
+	);
+}
+
+function correlated(value: unknown): value is Answer {
+	const a = answer.parse(value);
+	if (a.kind === "unchecked" || a.kind === "partial") {
+		return true;
+	}
+	const j = a.kind === "checked" ? a : a.judgment;
+	const claims = "problems" in j ? j.problems : j.evidence;
+	return claims.every((c) => c.kind === "observed" || c.scope === c.search.scope);
+}
+export function parseAnswer(value: unknown) {
+	const stripped: unknown = answer.parse(value);
+	if (!correlated(stripped)) {
+		throw new Error("UNPROVEN_ABSENCE");
+	}
+	return stripped;
+}
+export interface Fault {
+	field: string;
+	reason: "BAD_QUOTE" | "UNPROVEN_ABSENCE" | "INVALID_ANSWER" | "INVALID_READ" | "TOO_LONG";
+	maximum?: number;
+	length?: number;
+}
+// A refused quote or absence names itself. Every other fault is an invalid answer.
+export function failureOf(faults: readonly Fault[]) {
+	for (const { reason: why } of faults) {
+		if (why === "BAD_QUOTE" || why === "UNPROVEN_ABSENCE") {
+			return why;
+		}
+	}
+	return "INVALID_ANSWER";
+}
+export function faultOf(issue: z.core.$ZodIssue, prefix?: string): Fault {
+	const field = [prefix, ...issue.path].filter((part) => part !== undefined).join(".") || "root";
+	return issue.code === "too_big" && issue.origin === "string"
+		? { field, reason: "TOO_LONG", maximum: Number(issue.maximum) }
+		: { field, reason: "INVALID_ANSWER" };
+}
+const loose = z.looseObject({});
+function claimsOf(value: unknown) {
+	const top = loose.safeParse(value);
+	if (!top.success) {
+		return;
+	}
+	if (top.data.kind === "checked") {
+		return { top: top.data, holder: top.data, key: "evidence", path: "" } as const;
+	}
+	const judgment = loose.safeParse(top.data.judgment);
+	if (top.data.kind === "result" && judgment.success) {
+		const key = judgment.data.outcome === "NOT_MET" ? "problems" : "evidence";
+		return { top: top.data, holder: judgment.data, key, path: "judgment." } as const;
+	}
+}
+// One wrong claim does not make the other claims wrong. `kept` is the answer without the
+// wrong claims. It is absent if the rest cannot stand alone.
+export function assess(value: unknown, reads: readonly Read[]): { faults: Fault[]; kept?: Answer } {
+	const faults: Fault[] = [];
+	const at = claimsOf(value);
+	const list = at?.holder[at.key];
+	let candidate = value;
+	if (at && Array.isArray(list)) {
+		const items: unknown[] = list;
+		const kept: unknown[] = [];
+		for (const [i, item] of items.entries()) {
+			const field = `${at.path}${at.key}.${i}`;
+			const parsed = (at.key === "problems" ? problem : claim).safeParse(item);
+			if (!parsed.success) {
+				faults.push(...parsed.error.issues.map((issue) => faultOf(issue, field)));
+			} else if (parsed.data.kind === "missing" && !proven(parsed.data, reads)) {
+				faults.push({ field, reason: "UNPROVEN_ABSENCE" });
+			} else if (verifyQuotes(parsed.data.quotes, reads)) {
+				kept.push(item);
+			} else {
+				faults.push({ field: `${field}.quotes`, reason: "BAD_QUOTE" });
+			}
+		}
+		const holder = { ...at.holder, [at.key]: kept };
+		const example = quote.safeParse(holder.example);
+		if (holder.example !== undefined && !(example.success && verifyQuotes([example.data], reads))) {
+			faults.push({ field: "judgment.example", reason: "BAD_QUOTE" });
+			delete holder.example;
+		}
+		candidate = at.path === "" ? holder : { ...at.top, judgment: holder };
+		if (kept.length === 0) {
+			return { faults: faults.length > 0 ? faults : [{ field: at.key, reason: "INVALID_ANSWER" }] };
+		}
+	}
+	const parsed = answer.safeParse(candidate);
+	if (!parsed.success) {
+		return { faults: [...faults, ...parsed.error.issues.map((issue) => faultOf(issue))] };
+	}
+	// Each kept absence passed `proven`, which compares its scope with the search.
+	const kept: unknown = parsed.data;
+	return correlated(kept)
+		? { faults, kept }
+		: { faults: [...faults, { field: "root", reason: "UNPROVEN_ABSENCE" }] };
+}
+export function checked(value: unknown, reads: readonly Read[]): Answer {
+	const { faults, kept } = assess(value, reads);
+	if (kept) {
+		return kept;
+	}
+	return { kind: "unchecked", reason: failureOf(faults) };
+}
+
+const branch = z.union([
+	z.strictObject({ id, ok: z.literal(true), value: z.unknown() }),
+	z.strictObject({ id, ok: z.literal(false), reason }),
+]);
+export function answers(ids: string[], output: unknown, reads: readonly Read[] = []): Answer[] {
+	const rows = new Map<string, unknown[]>();
+	if (Array.isArray(output)) {
+		for (const item of output) {
+			const key = z.object({ id }).safeParse(item);
+			if (key.success) {
+				const k = key.data.id;
+				rows.set(k, [...(rows.get(k) ?? []), item]);
+			}
+		}
+	}
+	return ids.map((key): Answer => {
+		const found = rows.get(key);
+		if (!found) {
+			return { kind: "unchecked", reason: "NO_RESULT" };
+		}
+		if (found.length > 1) {
+			return { kind: "unchecked", reason: "DUPLICATE_RESULT" };
+		}
+		const b = branch.safeParse(found[0]);
+		if (!b.success) {
+			return { kind: "unchecked", reason: "INVALID_ANSWER" };
+		}
+		return b.data.ok ? checked(b.data.value, reads) : { kind: "unchecked", reason: b.data.reason };
+	});
+}
+
+export function admission(
+	mode: "official" | "trial",
+	review: string,
+	run: string,
+	targetId: string,
+): z.ZodType {
+	if (mode === "trial") {
+		return z.strictObject({ kind: z.literal("trial"), report: ref });
+	}
+	const result = z
+		.object({
+			review: z.literal(review),
+			run: z.literal(run),
+			target: z.literal(targetId),
+			kind: z.enum(["checked", "partial", "result", "unchecked"]),
+			id: id.optional(),
+			readers: z.never().optional(),
+		})
+		.refine((value) => (value.kind === "result") === (value.id !== undefined));
+	return z.strictObject({ kind: z.literal("official"), closure: result });
+}
+
+function proven(
+	c: Pick<z.infer<typeof missing>, "scope" | "expected" | "search">,
+	reads: readonly Read[],
+) {
+	const q = c.search.query;
+	return (
+		c.scope === c.search.scope &&
+		c.search.matches === 0 &&
+		q.op === "search" &&
+		q.scope === c.scope &&
+		(q.mode === "literal" ||
+			(q.mode === "issueReference" && q.scope === "record" && c.expected === "issue reference")) &&
+		q.pattern === c.expected &&
+		q.glob === undefined &&
+		q.cursor === undefined &&
+		reads.some((r) => r.receipt.status === "complete" && equal(c.search, complete.parse(r.receipt)))
+	);
+}

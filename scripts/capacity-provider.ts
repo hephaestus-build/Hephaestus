@@ -158,7 +158,7 @@ if (values.grid === true) {
 			}
 			const { tool, text, model, usage } =
 				toolMode === "roll"
-					? rollCompletion(body, call, sample, released)
+					? await rollCompletion(body, call, sample, released)
 					: completion(body, call, sample, toolSent, requestKey, toolMode === "mixed-read");
 			await sleep(sample.ttftMs);
 			if (response.destroyed) {
@@ -256,19 +256,27 @@ function completion(
 ) {
 	const tools = asArray(body.tools ?? [], "tools").map((tool) => asRecord(tool, "tool"));
 	const useTools = (createHash("sha256").update(requestKey).digest()[0] ?? 0) % 2 === 0;
-	const read = tools.find((tool) => isRecord(tool.function) && tool.function.name === "read");
-	const tool =
-		toolsEnabled && useTools && read && claimReplayTool(toolSent, requestKey)
-			? {
-					index: 0,
-					id: `call_${call}`,
-					type: "function",
-					function: { name: "read", arguments: '{"path":"INDEX.md"}' },
-				}
-			: null;
+	const hasTool = (name: string) =>
+		tools.some((tool) => isRecord(tool.function) && tool.function.name === name);
+	const search =
+		toolsEnabled && useTools && hasTool("history") && claimReplayTool(toolSent, requestKey);
+	const text = " Synthetic benchmark response."
+		.repeat(Math.ceil(sample.outputTokens / 4))
+		.slice(0, 12_000);
+	const action = search
+		? {
+				name: "history",
+				arguments: JSON.stringify({
+					request: JSON.stringify({ op: "search", query: "capacity-bench" }),
+				}),
+			}
+		: { name: "reply", arguments: JSON.stringify({ text }) };
+	const tool = hasTool(action.name)
+		? { index: 0, id: `call_${call}`, type: "function", function: action }
+		: null;
 	return {
 		tool,
-		text: " Synthetic benchmark response.".repeat(Math.ceil(sample.outputTokens / 4)),
+		text: tool ? "" : text,
 		model: typeof body.model === "string" ? body.model : "capacity-replay",
 		usage: usageOf(sample),
 	};
@@ -282,29 +290,22 @@ function usageOf(sample: ReplaySample) {
 	};
 }
 
-/** The turn-roll drill's turn: `bash` while the turn waits for its release, then the answer. */
-function rollCompletion(
+async function rollCompletion(
 	body: Record<string, unknown>,
 	call: number,
 	sample: ReplaySample,
 	released: boolean,
 ) {
-	const tools = asArray(body.tools ?? [], "tools").map((tool) => asRecord(tool, "tool"));
-	const bash = tools.some((tool) => isRecord(tool.function) && tool.function.name === "bash");
-	const step = bash
-		? rollStep(asArray(body.messages, "messages"), released)
-		: { text: "Synthetic turn-roll response." };
+	const step = rollStep(asArray(body.messages, "messages"), released);
+	await sleep(step.delay);
 	return {
-		tool:
-			"command" in step
-				? {
-						index: 0,
-						id: `call_${call}`,
-						type: "function",
-						function: { name: "bash", arguments: JSON.stringify({ command: step.command }) },
-					}
-				: null,
-		text: "command" in step ? "Running the command." : step.text,
+		tool: {
+			index: 0,
+			id: `call_${call}`,
+			type: "function",
+			function: { name: step.name, arguments: JSON.stringify(step.args) },
+		},
+		text: "",
 		model: typeof body.model === "string" ? body.model : "capacity-replay",
 		usage: usageOf(sample),
 	};

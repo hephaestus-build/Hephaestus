@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.actions.contract.Messages;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemLineageRecorded;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -35,8 +35,10 @@ class FeedbackThreadResolver {
     private final Clock clock;
 
     @ApplicationModuleListener
-    public void recorded(ProblemLineageRecorded event) {
-        decide(event.workspaceId(), event.resultId(), null);
+    public void admitted(ResultsAdmitted event) {
+        // A result without a sighting changes the state of no problem.
+        for (var result : event.results())
+            if (!result.problems().isEmpty()) decide(event.workspaceId(), result.resultId(), null);
     }
 
     @ApplicationModuleListener
@@ -49,8 +51,8 @@ class FeedbackThreadResolver {
         if (owner == null || owner.developerId() == null) return;
         long developerId = owner.developerId();
         long itemId = owner.itemId();
-        // The item lock is the seal's: standing is read and acted on while no newer lineage of the item can commit, and
-        // while no other decision for the item runs, also for a thread that has no row yet.
+        // The item lock is the admission's: standing is read and acted on while no newer result of the item can commit,
+        // and while no other decision for the item runs, also for a thread that has no row yet.
         itemLocks.lock(workspaceId, itemId);
         // A publication can wait behind a later mark or removal, also while it waits for the item.
         if (mark != null && basis.hasIncorrectResults(workspaceId, List.of(resultId)) == mark.removed()) return;

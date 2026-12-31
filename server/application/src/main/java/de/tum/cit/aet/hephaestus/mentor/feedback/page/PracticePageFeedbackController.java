@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.page;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageCardDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -22,6 +24,7 @@ public class PracticePageFeedbackController {
 
     private final PracticePageFeedbackService feedback;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @Operation(operationId = "getOwnPracticePageFeedback", summary = "Read your practice feedback")
     public List<PracticePageCardDTO> getOwnPracticePageFeedback(WorkspaceContext workspace) {

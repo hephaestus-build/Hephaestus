@@ -23,7 +23,7 @@ A withheld practice says nothing about the work.
 Feedback from reviews is under **Mentoring**, on the **Feedback** tab.
 **Overview** shows the **Queue**, **What the reviews did**, and **Delivery**.
 
-**Observations** and **Problems** show findings from operational reviews, such as repository reviews.
+**Observations** and **Problems** show findings from operational reviews.
 They leave out personal reviews, even when you own the workspace.
 Open your [Practices page](./practice-profile.mdx) to see your own observations.
 
@@ -73,22 +73,18 @@ Practices run side by side, so their times overlap.
 These values appear when the review saves them, not while a practice runs.
 An empty cell means that the practice has not run, or that the value is not stored.
 In a personal review, it can also mean that Hephaestus does not show the value.
-In a [repository review](./repository-reviews.mdx), a practice that reads many files shows how many it covered instead.
 
 For a personal review, the list says that the observations stay private.
 
 ## See every review of one piece of work
 
 Open a review from **All reviews**, then select **See every review of this work**.
-A [repository review](./repository-reviews.mdx) has no such link, because it reads many pieces of work.
 The page of the pull request, issue or document opens.
 **Reviews** on this page lists its reviews, newest first, each with its date, its state and what it observed.
 For a personal review, the list says that the observations stay private.
 
 Select a review to open it.
 The list shows the newest 20 reviews. If there are more, a link opens all of them.
-If a review of other work, such as a repository review, also includes this work, the page says so.
-**State and history** lists that review.
 
 From the page of an observation, **Open the review that recorded it** opens its review.
 **State and history** on the page of a review shows how long the review waited, if Hephaestus still has that time.
@@ -202,6 +198,7 @@ Thus, the work of a person in scope can get no review.
 
 **Start requested reviews** covers the **Request review** button, reviews of past work, recurring checks, and `/hephaestus review` in a comment on a pull request or merge request.
 If someone requests a review, wait 15 minutes before you request another review of the same work.
+A request with a question does not have to wait.
 
 ### Review past work
 
@@ -213,6 +210,27 @@ Select **Pause** to stop it, and **Resume** to continue from where it stopped.
 
 The report groups skips by reason, such as when no active practice matches or the work is outside your review scope.
 Older reviews can show skips with no recorded reason.
+
+### Keep checking new work
+
+A recurring check looks for work that Hephaestus missed, for example when it received no notification.
+Each check can start reviews and use your workspace’s AI budget.
+
+1. Open **Reviews**, then **Settings**.
+2. Under **Add a recurring check**, choose the **Kind of work**.
+3. In **How often**, choose **Every day** or **Every week**.
+4. Choose **How far back each time**.
+5. Select **Start checking** for that kind of work.
+
+You can set one schedule for each kind of work.
+The schedule shows why the latest check skipped work, if Hephaestus recorded a reason.
+Select **Pause** to stop checking and **Resume** to start again.
+To remove the schedule, select **Delete**, then **Delete recurring check**.
+
+### Reviews of a whole repository [#export-sarif]
+
+Hephaestus no longer reviews a whole repository, and it no longer exports SARIF reports.
+A review of a pull request or merge request can still read the files of its repository.
 
 ## Request a review
 
@@ -377,8 +395,8 @@ The feedback names no person. Board reviews count in no practice standing, trend
 Hephaestus uses nothing personal of the person who asked, such as their goal, history, conversations or name, in the review.
 
 No admin page shows the content of a board review.
-Under **Reviews → All reviews**, owners and admins see only its status, cost, coverage and day in UTC, under **Captured board**.
-The details of the review also name the person who asked for it.
+Under **Reviews → All reviews**, owners and admins see **Captured board**, the review status and the day in UTC.
+The details show the cost and name the person who asked for the review.
 
 To ask Hephaestus about the feedback, ask a question in your own conversation. Nothing from the board is attached.
 
@@ -415,8 +433,6 @@ Read the banner at the top of the **Settings** tab of **Reviews**:
 
 - **Reviews are off**: turn on **Start practice reviews**.
 - **No review model is ready**. Only practices that need no model can run. Assign a review model in **AI models**.
-  You can request a repository review without a ready model if none of its practices needs one.
-  If any practice needs a model, request the review again when a model is ready.
 
 If **Automated review** says **Nothing can start a review**, turn on **Start from work activity** or **Start requested reviews**.
 

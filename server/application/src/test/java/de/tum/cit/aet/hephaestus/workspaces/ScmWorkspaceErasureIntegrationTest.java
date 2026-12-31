@@ -252,7 +252,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
     private long importRepository(Workspace workspace, long repositoryId) {
         return items.importRoot(
-                        new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repositoryId, null, null),
+                        new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repositoryId, null),
                         Objects.requireNonNull(workspace.getMembershipConnectionId()))
                 .itemId();
     }

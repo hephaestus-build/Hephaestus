@@ -84,7 +84,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | One private conversation in each workspace, in the web app and in a Slack direct message, with threads | Exists ([Ask Hephaestus](/user/ask-hephaestus)) |
 | Feedback on a board review (ADR 0160) | The mentor writes one feedback for everybody on the board. |
 | Lasting advice on the Practice profile (ADR 0160) | Not built. |
-| A personal goal (ADR 0157) | Exists. A person saves, edits and forgets one goal for each account on [Personal goal](/user/our-work). Private answers in the app use it in the workspace that the person chose. No review or digest reads it. |
+| Learning goals, feedback preferences and one own note (ADR 0157) | Exists. A person writes them on [Goals and preferences](/user/our-work). The Mentor of the person reads them in each workspace, and can write a goal or a preference after the person agrees. No review, digest or Slack answer reads them. |
 | Check-ins, the weekly reflection and the choice of a rhythm | Planned |
 | The **Full** Slack detail level (ADR 0123) | Not built. Proposed ADR 0161 would replace it. |
 | Board reviews | Each current member who opens the plugin on a board can read the results of its reviews. |
@@ -152,11 +152,11 @@ Each concept links to the one entry that defines it.
 | [Conversation](./practice-feedback-language.mdx#conversation) | Exists. The design adds to it. |
 | [Item card](./practice-feedback-language.mdx#mentoring-planned) | Planned |
 | [Private check](./practice-feedback-language.mdx#mentoring-planned) | Planned |
-| [Personal record](./practice-feedback-language.mdx#mentoring-planned) | Planned. One personal goal exists on **Personal goal**. |
+| [Personal record](./practice-feedback-language.mdx#mentoring-planned) | Planned. Learning goals, preferences and one note exist on **Goals and preferences**. |
 | [Check-in](./practice-feedback-language.mdx#mentoring-planned) | Planned |
 | [Contact policy](./practice-review-glossary.mdx#mentoring-terms-planned) | Planned |
 | [Mentor runtime](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) | Built in part, off |
-| [Feedback workflow](./practice-review-pipeline.mdx#feedback-producer-at-seal) | Separate calls prepare feedback on the work and on the Practice profile. |
+| [Feedback workflow](./practice-review-pipeline.mdx#compose-feedback) | Separate calls prepare feedback on the work and on the Practice profile. |
 | [Mentoring Plan](#mentoring-plans) | Workspace admins prepare and publish plans on a page. The people of a plan see it on **Mentoring plans**, and change its milestones for themselves. No message uses a plan yet. |
 
 ### The trust commitments
@@ -291,7 +291,7 @@ These principles come from the research above. The design keeps each one with a 
 - **Not a judge of people.** Practice feedback and any assessment of a person show no score, rank, streak, badge or level. ADR 0093 owns what Activity shows to each reader.
 - **Not a friend, a therapist, a companion or an HR channel.**
 - **Not a ghostwriter.** It never writes what the person submits as their own work.
-- **Not an agent.** The sandboxed runtime is the agent. Hephaestus and its answers are not.
+- **Not an agent.** The runtime runs the agent. Hephaestus and its answers are not.
 - **Not a mentor in the bare sense.** "Mentor" alone means a person. Use [Hephaestus](./practice-feedback-language.mdx#people-and-product-surfaces) for the product.
 
 ## The person's experience
@@ -402,7 +402,7 @@ The [practice pages](/user/practice-profile) exist. The design adds the item car
 
 ### Check-ins, goals and help settings
 
-Check-ins and help settings are planned. One personal goal exists: a person saves, edits and forgets it on **Personal goal** (ADR 0157). Private answers in the app use it in the workspace that the person chose. No review or digest reads it.
+Check-ins and help settings are planned. Learning goals exist: a person writes them on **Goals and preferences** (ADR 0157). The private answers in the app use them in each workspace. No review, digest or Slack answer reads them.
 
 The [product vocabulary](./practice-feedback-language.mdx#mentoring-planned) defines the **check-in**, the **goal** and the **help settings**.
 Only the person creates a check-in: in the rhythm choice at first sign-in, in the app, or by accepting an offer.
@@ -636,7 +636,7 @@ This table answers who owns each kind of intent. Look at the Home column: no two
 
 | Intent | What it is | Owner | Home | Decided in | Status |
 | --- | --- | --- | --- | --- | --- |
-| Personal goal | What the person wants to get better at, in their own words. It can name a capability that they want to build. | The person | The account. It travels with the person. | ADR 0157 | Exists on **Personal goal**. Private answers in the app use it in one workspace. No review or digest reads it. |
+| Learning goal | What the person wants to get better at, in their own words. It can name a capability that they want to build. | The person | The account. It travels with the person. | ADR 0157 | Exists as a learning goal on **Goals and preferences**. The private answers in the app use it. No review, digest or Slack answer reads it. |
 | Team goal | A shared commitment of a team | A member, by an explicit act | The team | None | Not built |
 | Course or project intent | What people do, and when | The author | A brief, or a Mentoring Plan | ADR 0196 | Admins can publish a plan on the page **Manage mentoring plans**, and its people see it on **Mentoring plans**. No message uses it yet |
 | Practice | A recurring way of working, with versioned criteria | Workspace admins | The workspace | ADR 0130 | Exists |
@@ -648,7 +648,7 @@ This table answers who owns each kind of intent. Look at the Home column: no two
 - A milestone needs no new practice. Reaching it does not show good practice.
 - A plan is optional. Without one, the brief, the evidence and the practices are enough.
 - An MCP client can draft a plan. Only the app publishes it (ADR 0196).
-- A personal goal meets each workspace through the practices of that workspace. Hephaestus matches them on request and stores no match (ADR 0173 decision 4).
+- A learning goal meets each workspace through the practices of that workspace. Hephaestus matches them on request and stores no match (ADR 0173 decision 4).
 
 ### From observation to support
 
@@ -732,7 +732,7 @@ This table answers what continues, and for whom. Look at the last column: each c
 
 | Context | What continues | Where | Who reads it |
 | --- | --- | --- | --- |
-| A person | The personal goal, the help settings, and the records that the person saved or confirmed | The account, and the personal space for records that the person took along (ADR 0126, ADR 0129) | Only the person |
+| A person | The learning goals, the help settings, and the records that the person saved or confirmed | The account, and the personal space for records that the person took along (ADR 0126, ADR 0129) | Only the person |
 | A board | The review history | The board (ADR 0165) | Current members who open the plugin on it (ADR 0165) |
 | A project | The brief, or a Mentoring Plan with its milestones | The workspace (ADR 0196) | The people that the plan is for, and admins. A person's own changes: only that person |
 
@@ -784,8 +784,8 @@ The research on Hephaestus stays in software engineering. It measures later work
 
 | Part | Status | Evidence |
 | --- | --- | --- |
-| Personal goal | Exists | `PersonalGoalController` at `/user/personal-goal`, the route `our-work.tsx`, and `TurnGoal` for a turn in the app |
-| Observation outcomes and **Not reviewed** | Exists | `ResultOutcome`, `ScanReportItemsService` |
+| Learning goal | Exists | `MentorProfileController` at `/user/mentor-profile` and the route `our-work.tsx` |
+| Observation outcomes and **Not reviewed** | Exists | `ResultOutcome`, `ReviewItemState` |
 | Board reviews | Each member on the board reads its feedback. | ADR 0165 |
 | Help before review, later work, Could not check, out of view and the goal match | Not built | ADR 0173 |
 | Help mode as the person's choice | Not built. No code holds a help mode. | ADR 0173 decision 3 |
@@ -809,7 +809,7 @@ Hephaestus degrades honestly. A question is never refused for load.
 
 | Condition | What the person sees | Decided in |
 | --- | --- | --- |
-| All sandbox places are busy | A sandbox place is a slot where one agent run can start. "Queued". On shared capacity, an estimate is static or comes from the person's own turns, never from other people's load. Background work waits first. | ADR 0147 |
+| All places are busy | A place is a slot where one agent run can start. "Queued". On shared capacity, an estimate is static or comes from the person's own turns, never from other people's load. Background work waits first. | ADR 0147 |
 | The answer is unread when its turn ends | If the answer is still unread 30 seconds after its turn ends, one push goes out, unless the person is active in that workspace. | [ADR 0116](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0116-a-push-is-one-web-push-message-from-the-instance.md) |
 | The model provider is down | A circuit breaker stops background work. Check-ins still get their due entry, with no model. | ADR 0147 |
 | No copy for the work after two hours | The copy stays withheld, and the person reads its words on the practice page. The next review can post a new copy. | ADR 0122 |
@@ -819,7 +819,7 @@ Hephaestus degrades honestly. A question is never refused for load.
 | The database is restored from a backup | Erasures stay erased. Each person sees one notice that names the recovery point. | ADR 0140 |
 
 One place in the turn capacity stays free for a person who waits. The next free place goes to a person, and a question is never refused for load.
-The deadline of the copy on the work needs no sandbox, so a full queue never delays it.
+The deadline of the copy on the work needs no place, so a full queue never delays it.
 
 ## Trade-offs and rejected alternatives
 

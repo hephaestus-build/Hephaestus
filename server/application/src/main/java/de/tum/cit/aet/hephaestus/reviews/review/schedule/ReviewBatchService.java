@@ -19,12 +19,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.UpdateReviewBatchSt
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemLister;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -58,10 +55,8 @@ public class ReviewBatchService {
     private final ReviewRepository reviews;
     private final ProductReferenceQuery references;
     private final ItemDescriptorRegistry catalog;
-    private final List<ItemLister> listers;
     private final Clock clock;
     private final AuditLog audit;
-    private final ReviewService reviewService;
 
     public ReviewBatch require(long ws, UUID id) {
         return batches.findByIdAndWorkspaceId(id, ws)
@@ -80,7 +75,6 @@ public class ReviewBatchService {
                 .addNullable(request.itemKind())
                 .addNullable(Objects.toString(request.from(), null))
                 .addNullable(Objects.toString(request.to(), null))
-                .addNullable(request.budgetUsd())
                 .hex();
         var existing = batches.findByWorkspaceIdAndRequestKey(context.id(), key);
         if (existing.isPresent()) {
@@ -96,13 +90,8 @@ public class ReviewBatchService {
                     ConfigAuditEntityType.REVIEW_BATCH, batch.getId(), context.id(), snapshot, snapshot));
             return estimate(batch, request, accountId);
         }
-        var descriptor = requireKind(request.itemKind());
-        // A scan enumerates its root through a lister. Graph members, such as a pull request's reviews, do not.
-        if (listers.stream().anyMatch(lister -> lister.containerKind().equals(descriptor.kind())))
-            throw new InvalidInputException("Request a repository review to review a repository.");
+        requireKind(request.itemKind());
         validateWindow(request.from(), request.to());
-        if (request.budgetUsd() != null)
-            throw new InvalidInputException("A dated-work batch does not take a scan budget.");
         var selected =
                 scope.select(context.id(), request.itemKind(), request.from(), request.to(), properties.maxItems() + 1);
         if (selected.size() > properties.maxItems())
@@ -142,7 +131,6 @@ public class ReviewBatchService {
                 request.from(),
                 request.to(),
                 ReviewBatchStatus.AWAITING_CONFIRMATION,
-                null,
                 null,
                 batch.getEstimatedItems(),
                 cost == null ? null : decimal(cost.setScale(4, RoundingMode.HALF_UP)),
@@ -201,20 +189,6 @@ public class ReviewBatchService {
                 && next != ReviewBatchStatus.CANCELLED)
             throw new InvalidInputException("Choose running, paused or cancelled.");
         if (batch.getStatus().isTerminal()) throw new ReviewBatchConflictException("This batch has ended.");
-        if (next == ReviewBatchStatus.PAUSED || next == ReviewBatchStatus.CANCELLED) {
-            for (var review : ofBatch) {
-                if (review.getKind() == ReviewKind.SCAN && !review.getStatus().isTerminal()) {
-                    if (next == ReviewBatchStatus.PAUSED)
-                        batch.setCursorItemId(
-                                targets.findByWorkspaceIdAndBatchIdOrderByItemIdAsc(context.id(), id).stream()
-                                        .map(ReviewBatchTarget::getItemId)
-                                        .filter(item -> item < review.getItemId())
-                                        .max(Long::compareTo)
-                                        .orElse(null));
-                    reviewService.cancel(context.id(), review.getId());
-                }
-            }
-        }
         switch (next) {
             case RUNNING -> {
                 batch.resume();
@@ -255,7 +229,6 @@ public class ReviewBatchService {
                 batch.getToAt(),
                 batch.getStatus(),
                 batch.getPauseReason(),
-                decimal(batch.getBudgetUsd()),
                 batch.getEstimatedItems(),
                 decimal(batch.getEstimatedCostUsd()),
                 batch.getSubmittedCount(),

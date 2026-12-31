@@ -45,7 +45,7 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
 
     @Override
     public Optional<Reader> reader(ItemKind kind) {
-        if (!ScmItemEvents.ALL.contains(kind) || kind.equals(ScmItemEvents.FILE)) return Optional.empty();
+        if (!ScmItemEvents.ALL.contains(kind)) return Optional.empty();
         return operations.get();
     }
 
@@ -171,8 +171,7 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
                 new WorkType("pull_request", ScmItemEvents.PULL_REQUEST, ScmManifest.changeStatuses("Checks failed")),
                 ScmManifest.issues(),
                 new WorkType("pull_request_review", ScmItemEvents.PULL_REQUEST_REVIEW),
-                new WorkType("repository", ScmItemEvents.REPOSITORY),
-                new WorkType("file", ScmItemEvents.FILE));
+                new WorkType("repository", ScmItemEvents.REPOSITORY));
     }
 
     @Override
@@ -207,8 +206,7 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
                         ScmItemEvents.PULL_REQUEST,
                         ScmItemEvents.PULL_REQUEST_REVIEW,
                         ScmItemEvents.ISSUE,
-                        ScmItemEvents.REPOSITORY,
-                        ScmItemEvents.FILE),
+                        ScmItemEvents.REPOSITORY),
                 Map.ofEntries(
                         Map.entry(ScmItemEvents.PULL_REQUEST_OPENED, Set.of("repository.pull_request")),
                         Map.entry(ScmItemEvents.PULL_REQUEST_READY, Set.of("repository.pull_request")),

@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import de.tum.cit.aet.hephaestus.platform.security.DatabaseTransportGuard;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Stream;
 import liquibase.integration.spring.SpringLiquibase;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.SpringApplication;
@@ -12,8 +16,10 @@ import org.springframework.boot.autoconfigure.AbstractDependsOnBeanFactoryPostPr
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.liquibase.autoconfigure.LiquibaseAutoConfiguration;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.core.env.SimpleCommandLinePropertySource;
 import org.springframework.core.env.StandardEnvironment;
@@ -47,14 +53,35 @@ public class DatabaseMigration {
         return environment.acceptsProfiles(Profiles.of(PROFILE));
     }
 
+    /** A stopped data transfer runs after the schema changes on the same connection under the migration lock. */
+    @FunctionalInterface
+    public interface Transfer {
+        void run(Connection session, Environment environment) throws SQLException;
+    }
+
     /** Migrates and returns the exit status. A failed migration throws. */
     public static int run(String[] args) {
+        return run(args, null);
+    }
+
+    public static int run(String[] args, @Nullable Class<? extends Transfer> transfer) {
         var application = new SpringApplication(DatabaseMigration.class);
+        if (transfer != null) application.addPrimarySources(List.of(transfer));
         application.setWebApplicationType(WebApplicationType.NONE);
         // Highest precedence: the role profiles turn Liquibase off, and their order must not decide this.
         String[] arguments = Stream.concat(Arrays.stream(args), Stream.of("--spring.liquibase.enabled=true"))
                 .toArray(String[]::new);
-        var context = application.run(arguments);
+        ConfigurableApplicationContext context;
+        try {
+            context = application.run(arguments);
+        } catch (RuntimeException failure) {
+            log.atError()
+                    .addKeyValue("event.name", "database.migration.failed")
+                    .log("Database migration failed. Keep every role stopped. Correct the cause and run the migration"
+                            + " again, or restore the database backup from before the upgrade. The previous release"
+                            + " cannot run on a part of the new schema.");
+            throw failure;
+        }
         log.atInfo().addKeyValue("event.name", "database.migration.completed").log("Database migration completed");
         return SpringApplication.exit(context);
     }

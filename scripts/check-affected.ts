@@ -87,12 +87,8 @@ const serverInputsOfTheWebapp = [
 	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/practices\/version\/PracticeGuidanceRules\.java$/u,
 ];
 
-// The docs page the server packages into its jar (`processResources` in `server/application/build.gradle.kts`):
-// the composers and Hephaestus read its feedback writing guide. Keep in step with the server filters in `cicd.yml`.
-export const FEEDBACK_WRITING_GUIDE = "docs/contributor/practice-feedback-language.mdx";
-/** The guide, and the pages that server tests read. */
+/** The pages that server tests read. */
 export const serverDocs: ReadonlySet<string> = new Set([
-	FEEDBACK_WRITING_GUIDE,
 	"docs/admin/dsms/personal-data-map.mdx",
 	"docs/admin/upgrade.mdx",
 	"docs/admin/webhook-ingestion-operations.mdx",
@@ -102,7 +98,13 @@ export const serverDocs: ReadonlySet<string> = new Set([
 ]);
 
 // The agents scope runs the tooling checks and tests, including the chart suites.
-const treesCheckedWithTooling = ["docker/agents/", "figma-plugin/", "evals/", "deploy/chart/"];
+const treesCheckedWithTooling = [
+	"docker/agents/",
+	"runtime/",
+	"figma-plugin/",
+	"evals/",
+	"deploy/chart/",
+];
 
 // Server files the tooling tests judge (`practice-catalog.test.ts`, `practice-guidance.test.ts`,
 // and `pull-request-policy.test.ts` for the modules).
@@ -119,6 +121,20 @@ export function isReleaseNote(file: string): boolean {
 /** A migration-guide fragment: `gate:changesets` checks it with its changeset, and `gate:docs-pages` checks its upgrade page. */
 export function isMigrationFragment(file: string): boolean {
 	return /^\.migration\/(?!README\.md$)[^/]+\.md$/u.test(file);
+}
+
+function toolingScopes(file: string, scopes: Set<Scope>) {
+	scopes.add("agents");
+	if (
+		/^runtime\/(?:package\.json|src\/.*|[^/]+\.capnp|build\.ts|test\/(?:review|state|workers)\.ts)$/u.test(
+			file,
+		)
+	) {
+		scopes.add("server");
+	}
+	if (figmaInputsOfTheWebapp.has(file)) {
+		scopes.add("webapp");
+	}
 }
 
 export function scopesFor(paths: string[]): Scope[] {
@@ -169,16 +185,13 @@ export function scopesFor(paths: string[]): Scope[] {
 			if (serverInputsOfTheWebapp.some((pattern) => pattern.test(file))) {
 				scopes.add("server");
 				scopes.add("webapp");
-			} else if (/\/resources\/agent\//u.test(file)) {
+			} else if (/\/main\/resources\/agent\//u.test(file)) {
 				scopes.add("agents");
 			} else {
 				scopes.add("server");
 			}
 		} else if (treesCheckedWithTooling.some((tree) => file.startsWith(tree))) {
-			scopes.add("agents");
-			if (figmaInputsOfTheWebapp.has(file)) {
-				scopes.add("webapp");
-			}
+			toolingScopes(file, scopes);
 		} else if (file.startsWith("docs/")) {
 			scopes.add("docs");
 		} else {

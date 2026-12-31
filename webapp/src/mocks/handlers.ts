@@ -14,9 +14,8 @@ import type {
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
 	PersonalAiReadiness,
-	PersonalGoal,
+	MentorProfile,
 	ProductFeedbackSharing,
-	ReviewFileCoverage,
 	ReviewCalls,
 	ReviewTrace,
 	WorkspacePasskeyPolicy,
@@ -67,23 +66,6 @@ const reviewTraceHandler = http.get(
 			day: "2026-07-28T00:00:00Z",
 			content: null,
 		} satisfies Wire<ReviewTrace>),
-);
-
-/** Every review sheet reads which files the review covered; by default it planned none. */
-export const reviewCoverageHandler = http.get(
-	"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/coverage",
-	({ params }) =>
-		HttpResponse.json({
-			reviewId: String(params.reviewId),
-			status: "COMPLETED",
-			practices: [],
-			files: [],
-			fileCount: 0,
-			truncated: false,
-			excluded: [],
-			excludedCount: 0,
-			excludedTruncated: false,
-		} satisfies ReviewFileCoverage),
 );
 
 /** The review sheet reads the call journal. By default it is empty. */
@@ -153,7 +135,6 @@ export const handlers = [
 	http.get("*/workspaces/:workspaceSlug/mcp-grants", () =>
 		HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 	),
-	reviewCoverageHandler,
 	reviewCallsHandler,
 	reviewTraceHandler,
 	// Feedback has no copy on the work by default, so the card read answers the uniform 404 and the
@@ -175,7 +156,9 @@ export const handlers = [
 		HttpResponse.json({ readiness: "CHOOSE_AI" } satisfies PersonalAiReadiness),
 	),
 	http.get("*/user/settings", () => HttpResponse.json({ practiceFeedbackDeliveryEnabled: true })),
-	http.get("*/user/personal-goal", () => HttpResponse.json({ revision: 0 } satisfies PersonalGoal)),
+	http.get("*/user/mentor-profile", () =>
+		HttpResponse.json({ goals: [], preferences: [] } satisfies MentorProfile),
+	),
 	// Never restored: every signed-in page reads the notice, and no banner shows.
 	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
 	http.put<PathParams, AccountAiChoiceRequest>("*/user/ai-choice", async ({ request }) => {

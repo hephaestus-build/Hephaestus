@@ -243,19 +243,19 @@ describe("traceBottleneck for the review itself", () => {
 		expect(bottleneckOf("timed-out")).toMatchObject({ kind: "failed", title: "Review timed out" });
 	});
 
-	it("names why a review was cancelled", () => {
+	it("names why a review was canceled", () => {
 		expect(bottleneckOf("cancelled")).toMatchObject({
-			title: "Review cancelled",
+			title: "Review canceled",
 			text: REVIEW_STOP_REASON_SENTENCES.CANCELLED_BY_ADMIN,
 		});
 	});
 
-	it("gives a partial scan's recorded reason and what its results cover", () => {
-		expect(bottleneckOf("scan-many-jobs")).toMatchObject({
+	it("gives a partial review's recorded reason and what its results cover", () => {
+		expect(bottleneckOf("many-jobs")).toMatchObject({
 			kind: "lost",
 			stage: "review",
 			title: "Partial review",
-			text: "The review’s budget was used up. Its observations cover only the work it reached.",
+			text: "The review’s budget was used up. Its observations and feedback cover only the practices it reviewed.",
 			tone: "warning",
 		});
 	});

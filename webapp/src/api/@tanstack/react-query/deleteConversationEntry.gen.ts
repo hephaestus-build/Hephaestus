@@ -4,26 +4,17 @@ import type { UseMutationOptions } from "@tanstack/react-query";
 
 import type { Options } from "../../sdk.gen.js";
 import { deleteConversationEntry } from "../../sdk/deleteConversationEntry.gen.js";
-import type {
-	DeleteConversationEntryData,
-	DeleteConversationEntryError,
-	DeleteConversationEntryResponse,
-} from "../../types.gen.js";
+import type { DeleteConversationEntryData, DeleteConversationEntryError } from "../../types.gen.js";
 
-/**
- * Delete a message the developer wrote
- *
- * Erases its text, every summary that read it, and every later entry that Hephaestus derived from it. A question Hephaestus has not answered yet is not answered. A question asked in Slack stays there. Its answer is deleted from Slack when Hephaestus posted it less than 24 hours ago.
- */
 export const deleteConversationEntryMutation = (
 	options?: Partial<Options<DeleteConversationEntryData>>,
 ): UseMutationOptions<
-	DeleteConversationEntryResponse,
+	unknown,
 	DeleteConversationEntryError,
 	Options<DeleteConversationEntryData>
 > => {
 	const mutationOptions: UseMutationOptions<
-		DeleteConversationEntryResponse,
+		unknown,
 		DeleteConversationEntryError,
 		Options<DeleteConversationEntryData>
 	> = {

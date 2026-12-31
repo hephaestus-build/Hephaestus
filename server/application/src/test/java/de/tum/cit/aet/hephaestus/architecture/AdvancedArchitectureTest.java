@@ -21,7 +21,6 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
 import java.util.List;
@@ -363,7 +362,7 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
                     .haveSimpleNameEndingWith("Helper")
                     .or()
                     .haveSimpleNameEndingWith("Helpers")
-                    .and(not(belongToAnyOf(SecurityUtils.class, ProxyStreamingUtils.class)))
+                    .and(not(belongToAnyOf(SecurityUtils.class)))
                     .should()
                     .resideInAPackage("..util..")
                     .orShould()

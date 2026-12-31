@@ -4,10 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.PracticeModelPurpose;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
-import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
@@ -34,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -148,40 +145,12 @@ class ReviewPlanner {
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The occasion was already decided.");
             occasions.add(new ItemEventName(fact.name()));
-            occurredAt = fact.occurredAt();
+            if (!this.occasions.undated(request.workspaceId(), request.eventId())) occurredAt = fact.occurredAt();
         }
         List<PracticeFacts> selected;
-        List<PracticeVersionFacts> gatedVersions = List.of();
+        List<PracticeVersionFacts> gatedVersions;
         Function<PracticeFacts, PracticeVersionFacts> versionFor;
-        if (request.kind() == ReviewKind.SCAN) {
-            if (!coverage.admitsRepository(workspace, ref.itemId()))
-                throw new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                        ReviewRefusal.REPOSITORY_OUT_OF_SCOPE,
-                        ReviewRequestReason.OUT_OF_REVIEW_SCOPE);
-            if (!items.isScanScope(ref.kind()))
-                throw new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.SCAN_NEEDS_REPOSITORY);
-            versionFor = PracticeFacts::current;
-            selected = practices.inUse(request.workspaceId()).stream()
-                    .filter(p -> !p.stopped())
-                    .filter(p -> {
-                        var d = json.convertValue(p.current().definition(), PracticeDefinition.class);
-                        if (d.reviewedBy().by() != ReviewedByKind.HEPHAESTUS) return false;
-                        // A practice reviews the files that its scan lists, or the repository itself (ADR 0167 decision
-                        // 5).
-                        return d.scan() != null || items.isScanScope(p.kind());
-                    })
-                    .filter(p -> request.practiceIds().isEmpty()
-                            || request.practiceIds().contains(p.id()))
-                    .sorted(Comparator.comparingLong(PracticeFacts::id))
-                    .toList();
-            if (selected.isEmpty())
-                throw new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                        ReviewRefusal.PRACTICES_NOT_ELIGIBLE,
-                        ReviewRequestReason.NO_ACTIVE_PRACTICE);
-        } else if (request.kind() == ReviewKind.TRIAL) {
+        if (request.kind() == ReviewKind.TRIAL) {
             // Loaded by its id, as a draft practice is loaded nowhere else; the trial tries the version it names. A
             // practice deleted since the trial named it answers as a practice that never existed.
             long practiceId = request.practiceIds().getFirst();
@@ -227,8 +196,7 @@ class ReviewPlanner {
                                         .containsAll(request.practiceIds()))))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.PRACTICES_NOT_ELIGIBLE);
-        var checksOfItem =
-                request.kind().checksOneItem() ? items.checks(ref.kind()).orElse(null) : null;
+        var checksOfItem = items.checks(ref.kind()).orElse(null);
         var checksSource = checksOfItem == null ? null : checksOfItem.source();
         // Read once, and only when a selected practice needs the checks settled: the checks its capture will read.
         ItemChecks headChecks = !saved
@@ -237,7 +205,7 @@ class ReviewPlanner {
                                 .anyMatch(p -> needsChecks(definition(versionFor.apply(p)), checksOfItem.source()))
                 ? checksOfItem.checks(pinned, occasion)
                 : ItemChecks.SETTLED;
-        var itemCoverage = request.kind().checksOneItem() ? coverage.of(workspace, pinned) : null;
+        var itemCoverage = coverage.of(workspace, pinned);
         var packages = workflows.forVersions(
                 request.workspaceId(),
                 selected.stream().map(p -> versionFor.apply(p).id()).collect(Collectors.toSet()));
@@ -246,19 +214,13 @@ class ReviewPlanner {
                     var version = versionFor.apply(p);
                     var workflow = packages.get(version.id());
                     boolean needsModel = needsModel(workflow);
-                    return selection(p, version, needsModel, request.kind(), itemCoverage, checksSource, headChecks);
+                    return selection(p, version, needsModel, itemCoverage, checksSource, headChecks);
                 })
                 .toList();
-        if (itemCoverage != null && refusedByOwnChoice(request, planned, itemCoverage)) throw ownAiChoiceRefusal();
+        if (refusedByOwnChoice(request, planned, itemCoverage)) throw ownAiChoiceRefusal();
         var reasons = new HashSet<@Nullable String>();
         planned.forEach(plan -> reasons.add(plan.reason()));
         refuseWorkThatNoPracticeReviews(reasons);
-        // A scan lists the files of its commit for its file practices; without one it has nothing to list.
-        if (request.kind() == ReviewKind.SCAN && planned.stream().noneMatch(p -> p.level() == PracticeLevel.MEMBER))
-            throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                    ReviewRefusal.SCAN_NEEDS_FILE_PRACTICE,
-                    ReviewRequestReason.NO_ACTIVE_PRACTICE);
         // A trial with nothing to try would end at once; it is refused instead, with the reason it could not run.
         if (request.kind() == ReviewKind.TRIAL && planned.getFirst().reason() != null) {
             var refusal =
@@ -272,25 +234,23 @@ class ReviewPlanner {
             if (plan.roles().isEmpty()) developers.add(null);
             else developers.addAll(plan.roles());
         }
-        Long requester = ref.kind().isCapturedWork() ? Objects.requireNonNull(request.requestedById()) : null;
+        // A board and a question are the requester's own words, so their full AI choice decides who may read them. The
+        // question of a session is no person's words.
+        Long requester = ref.kind().isCapturedWork() || (request.question() != null && !request.bySession())
+                ? Objects.requireNonNull(request.requestedById())
+                : null;
         if (requester != null)
             bindings.requesterRefusal(request.workspaceId(), requester).ifPresent(refused -> {
                 throw requesterRefusal(refused);
             });
-        boolean programScan =
-                request.kind() == ReviewKind.SCAN && planned.stream().allMatch(p -> !p.needsModel());
-        var models = programScan
-                ? List.<BoundModelSlot>of()
-                : requester != null
-                        ? bindings.modelsForRequester(request.workspaceId(), requester)
-                        : bindings.models(request.workspaceId(), developers);
-        if (!programScan
-                && (models.size() != 1 || !models.getFirst().slot().equals(PracticeModelPurpose.REVIEW_AGENT.slot())))
+        var models = requester != null
+                ? bindings.modelsForRequester(request.workspaceId(), requester, developers)
+                : bindings.models(request.workspaceId(), developers);
+        if (models.size() != 1 || !models.getFirst().slot().equals(PracticeModelPurpose.REVIEW_AGENT.slot()))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.MODEL_UNAVAILABLE,
                     "The review method must contain the one frozen review slot.");
-        if (!programScan && !developers.isEmpty() && models.getFirst().model() == null) {
-            if (request.kind() == ReviewKind.SCAN) throw ReviewRequestRejected.modelUnavailable();
+        if (!developers.isEmpty() && models.getFirst().model() == null) {
             var people = developers.stream().filter(Objects::nonNull).collect(Collectors.toCollection(HashSet::new));
             if (requester != null) people.add(requester);
             if (planned.stream().noneMatch(p -> p.reason() == null && !p.needsModel())
@@ -306,27 +266,6 @@ class ReviewPlanner {
                     .put("kind", answer.kind().name())
                     .put("commentId", answer.commentId())
                     .put("address", answer.address());
-        if (request.kind() == ReviewKind.SCAN) {
-            var branch = pinned.state().get("defaultBranch");
-            if (branch == null || branch.isBlank())
-                throw new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.SOURCE_UNAVAILABLE,
-                        "The repository default branch is unavailable.");
-            checks.put("ref", branch);
-            if (request.scanRef() != null && !request.scanRef().equals(branch)) {
-                var refusal = new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.REF_UNSUPPORTED, ReviewRefusal.DEFAULT_BRANCH_ONLY);
-                refusal.getBody().setProperty("supportedRef", branch);
-                throw refusal;
-            }
-            if (request.expectedVersion() != null
-                    && !request.expectedVersion().equals(pinned.version().value())) {
-                var refusal = new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.VERSION_CHANGED, "The repository version changed.");
-                refusal.getBody().setProperty("currentVersion", pinned.version().value());
-                throw refusal;
-            }
-        }
         return new Plan(occurredAt, gatedVersions, planned, methods, checks);
     }
 
@@ -367,7 +306,7 @@ class ReviewPlanner {
         return refusal;
     }
 
-    /** Only the person who chose asks for a board review, so each cause has its own words. */
+    /** Only the person who chose reads this refusal, so each cause has its own words. */
     private static ReviewRequestRejected requesterRefusal(RequesterAiRefusal refused) {
         return new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,
@@ -418,24 +357,14 @@ class ReviewPlanner {
             PracticeFacts practice,
             PracticeVersionFacts version,
             boolean needsModel,
-            ReviewKind kind,
-            ReviewItemCoverage.@Nullable Covered itemCoverage,
+            ReviewItemCoverage.Covered itemCoverage,
             @Nullable SourceKind checksSource,
             ItemChecks checks) {
         var definition = definition(version);
-        // A scan reviews each listed file with a practice that names its files, and the item itself with any other.
-        if (kind == ReviewKind.SCAN)
-            return new SelectedPractice(
-                    practice,
-                    version,
-                    needsModel,
-                    definition.scan() != null ? PracticeLevel.MEMBER : PracticeLevel.ITEM,
-                    List.of(),
-                    null);
-        var holders = Objects.requireNonNull(itemCoverage).holders(definition.about());
+        var holders = itemCoverage.holders(definition.about());
         String reason = holders.reason();
         if (reason == null) reason = readiness(definition, checksSource, checks);
-        return new SelectedPractice(practice, version, needsModel, PracticeLevel.ITEM, holders.accounts(), reason);
+        return new SelectedPractice(practice, version, needsModel, holders.accounts(), reason);
     }
 
     static boolean hasBaseBranch(ItemKind kind) {
@@ -501,13 +430,12 @@ class ReviewPlanner {
             PracticeFacts practice,
             PracticeVersionFacts version,
             boolean needsModel,
-            PracticeLevel level,
             List<Long> roles,
             @Nullable String reason) {
         SelectedPractice withoutModel() {
             if (reason != null || !needsModel) return this;
             return new SelectedPractice(
-                    practice, version, needsModel, level, roles, ReviewStopReason.MODEL_UNAVAILABLE.name());
+                    practice, version, needsModel, roles, ReviewStopReason.MODEL_UNAVAILABLE.name());
         }
     }
 }

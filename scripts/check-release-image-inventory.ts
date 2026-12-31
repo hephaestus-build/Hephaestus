@@ -74,22 +74,16 @@ export function validateInventory(inventory: unknown, workflow: string): string[
 	return releaseImages(workflow).filter((image) => !configured.includes(image));
 }
 
-/** The chart's actual containers and sandbox image input must consume the verified release pins. */
+/** The chart's containers must consume the verified release pins. */
 export function deployedImageConsumers(containers: readonly DeployContainer[]): string[] {
 	const expected = new Map(chartImages.map((name) => [topologyImage(name), name]));
 	const consumers = new Set<string>();
 	for (const container of containers) {
-		const references = [
-			container.image,
-			container.environment.get("HEPHAESTUS_AGENT_IMAGE_REFERENCE"),
-		].filter((reference) => reference !== undefined);
-		for (const reference of references) {
-			const name = expected.get(reference);
-			if (name === undefined) {
-				throw new Error(`${container.name} bypasses verified chart image values`);
-			}
-			consumers.add(name);
+		const name = expected.get(container.image);
+		if (name === undefined) {
+			throw new Error(`${container.name} bypasses verified chart image values`);
 		}
+		consumers.add(name);
 	}
 	if (consumers.size === 0) {
 		throw new Error("the chart selects no image consumers");

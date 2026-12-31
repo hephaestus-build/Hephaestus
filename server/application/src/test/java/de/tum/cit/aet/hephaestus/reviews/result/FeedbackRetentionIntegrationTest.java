@@ -44,6 +44,9 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
     private FeedbackErasure erasure;
 
     @Autowired
+    private ResultRepository results;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -84,9 +87,9 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
                 SELECT id,workspace_id,feedback_id,'PRESENT','UNKNOWN',
                        state,write_started_at FROM sample JOIN stored USING(id)
                 """, UUID.randomUUID(), workspace, unresolved, Timestamp.from(days(now, 401)));
-        // No feedback cites these: their recording counts, whether a later result replaced them or not.
+        // No feedback cites these: their recording counts, also for the newest result of a piece of work.
         UUID unreferencedYoung = result(scenario, days(now, 399));
-        UUID unreferencedOld = current(scenario, days(now, 401));
+        UUID unreferencedOld = result(data.onOtherWork(scenario), days(now, 401));
 
         assertThat(erasure.workspacesWithExpired(cutoff)).contains(workspace);
         retention.purgeWorkspace(workspace, cutoff);
@@ -111,6 +114,26 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
                         deliveredLongAgo,
                         undeliveredOld))
                 .isZero();
+    }
+
+    @Test
+    void shouldKeepAResultReplacedWhenRetentionDeletesOnlyTheNewerOne() {
+        Scenario scenario = data.scenario();
+        long workspace = scenario.workspace().getId();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        UUID cited = result(scenario, days(now, 9));
+        feedback(scenario, cited, days(now, 9), days(now, 1));
+        UUID newer = result(scenario, days(now, 8));
+        assertThat(results.findReplacedIds(workspace, new UUID[] {cited, newer}))
+                .containsExactly(cited);
+
+        retention.purgeWorkspace(workspace, days(now, 5));
+
+        assertThat(exists("result", newer)).isFalse();
+        assertThat(results.findReplacedIds(workspace, new UUID[] {cited})).containsExactly(cited);
+        assertThat(results.findReplacedIdsAt(workspace, new UUID[] {cited}, days(now, 9)))
+                .as("it held until the newer result came")
+                .isEmpty();
     }
 
     /**
@@ -337,22 +360,14 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
         return now.minus(Duration.ofDays(days));
     }
 
-    /** A result that a later one replaced, as all but the current result of a practice, item and developer are. */
     private UUID result(Scenario scenario, Instant recordedAt) {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, recordedAt, recordedAt);
-        data.end(result, recordedAt);
-        return result.getId();
-    }
-
-    private UUID current(Scenario scenario, Instant recordedAt) {
         return data.result(scenario, ResultOutcome.NOT_MET, recordedAt, recordedAt)
                 .getId();
     }
 
     private UUID feedback(Scenario scenario, UUID resultId, Instant createdAt, @Nullable Instant deliveredAt) {
         UUID id = UUID.randomUUID();
-        var result =
-                jdbc.queryForMap("SELECT review_id, item_id, person_account_id FROM result WHERE id = ?", resultId);
+        var result = jdbc.queryForMap("SELECT review_id, item_id, about_account_id FROM result WHERE id = ?", resultId);
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
                         + "delivered_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE',?,'Explain the purpose.',?,?)",
@@ -362,7 +377,7 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
                 result.get("item_id"),
                 result.get("item_id"),
                 scenario.workspace().getId(),
-                result.get("person_account_id"),
+                result.get("about_account_id"),
                 deliveredAt == null ? "READY" : "DELIVERED",
                 Timestamp.from(createdAt),
                 deliveredAt == null ? null : Timestamp.from(deliveredAt));
@@ -373,7 +388,7 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace().getId(),
                 id,
                 resultId,
-                result.get("person_account_id"));
+                result.get("about_account_id"));
         return id;
     }
 

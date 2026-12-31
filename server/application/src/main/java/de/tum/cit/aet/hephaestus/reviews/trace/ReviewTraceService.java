@@ -118,7 +118,6 @@ public class ReviewTraceService {
                 detail.stopReason(),
                 detail.practices(),
                 detail.model(),
-                detail.runtime(),
                 detail.cost(),
                 detail.usage(),
                 results,
@@ -135,7 +134,10 @@ public class ReviewTraceService {
                 .map(ReviewResultDTO::id)
                 .toList();
         List<Result> cited = open.isEmpty() ? List.of() : resultRows.findByWorkspaceIdAndIdIn(workspaceId, open);
-        Map<UUID, List<JsonNode>> citations = evidence.citations(workspaceId, cited);
+        // A result of migrated history can leave a source unnamed. Then ResultPresentation withholds its evidence.
+        Map<UUID, List<JsonNode>> citations = evidence.citations(
+                workspaceId,
+                cited.stream().filter(row -> row.sourceKinds() != null).toList());
         return new ReviewTraceResultsDTO(
                 page.getContent().stream()
                         .map(result -> result(result, citations.getOrDefault(result.id(), List.of())))
@@ -157,9 +159,7 @@ public class ReviewTraceService {
                 places(citations));
     }
 
-    /** None when a citation names no source kind: then ResultPresentation withholds the evidence of a migrated result. */
     private List<EvidencePlaceDTO> places(List<JsonNode> citations) {
-        if (!citations.stream().allMatch(citation -> citation.path("sourceKind").isString())) return List.of();
         return citations.stream()
                 .map(citation -> json.convertValue(citation, EvidenceCitationDTO.class))
                 .map(citation -> new EvidencePlaceDTO(

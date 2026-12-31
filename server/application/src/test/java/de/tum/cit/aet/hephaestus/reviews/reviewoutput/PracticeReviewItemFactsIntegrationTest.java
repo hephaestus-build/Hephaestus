@@ -170,11 +170,10 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
         pull.setHeadRefOid("a".repeat(40));
         pull = pulls.saveAndFlush(pull);
         var parent = index.importRoot(
-                new ItemRegistration(
-                        scenario.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                new ItemRegistration(scenario.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
                 connection.getId());
-        var item = index.upsert(new ItemRegistration(
-                parent.workspaceId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId(), null));
+        var item = index.upsert(
+                new ItemRegistration(parent.workspaceId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId()));
         String path = "/practices/items/" + item.itemId() + "/facts";
         get(path)
                 .expectStatus()

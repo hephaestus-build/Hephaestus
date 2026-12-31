@@ -33,9 +33,7 @@ import {
 	reviewProblemDetail,
 	reviewDetail,
 	reviewRefOf,
-	reviewDetailScanManyJobs,
-	scannedFiles,
-	scannedRepository,
+	reviewDetailManyJobs,
 } from "./fixtures";
 import {
 	at,
@@ -203,9 +201,7 @@ const withheldPractice: ReviewPractice = {
 	number: 1,
 	status: "WITHHELD",
 	reason: "The practice reads the review threads, and the provider did not return them.",
-	itemCounts: { listed: 1, reviewed: 0, withheld: 1, notReviewed: 0 },
 	results: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
-	level: "ITEM",
 };
 
 const reviewCases: LineageStateCase[] = [
@@ -257,20 +253,19 @@ const reviewCases: LineageStateCase[] = [
 		(lineage) => detailOf(lineage, { runtime: null }),
 	),
 	{
-		key: "scan-many-jobs",
-		title: "A scan carried by four jobs",
+		key: "many-jobs",
+		title: "A review carried by four jobs",
 		lineage: chain({
-			item: scannedRepository,
+			item: reviewDetailManyJobs.item,
 			review: {
-				id: reviewDetailScanManyJobs.id,
-				kind: "SCAN",
+				id: reviewDetailManyJobs.id,
 				status: "PARTIAL",
 				origin: "REQUEST",
 			},
-			results: scannedFiles.map((file, index) =>
+			results: [0, 1].map((index) =>
 				stateResult(id(3, index + 1), {
-					reviewId: reviewDetailScanManyJobs.id,
-					item: file,
+					reviewId: reviewDetailManyJobs.id,
+					item: reviewDetailManyJobs.item,
 					outcome: index === 0 ? "NOT_MET" : "MET",
 					severity: index === 0 ? "MAJOR" : null,
 					summary: index === 0 ? "The give-up line names no event" : null,
@@ -278,7 +273,7 @@ const reviewCases: LineageStateCase[] = [
 			),
 			feedback: [],
 		}),
-		review: reviewDetailScanManyJobs,
+		review: reviewDetailManyJobs,
 	},
 	withCase("no-review-listed", "The trace lists no review", chain({ review: null })),
 ];
@@ -442,6 +437,7 @@ const RICH_PROBLEM_COUNTS = [3, 3, 2, 2, 1, 1];
 function richCitation(index: number, document: boolean): EvidenceCitation {
 	return {
 		sourceKind: document ? "scm.repository.file" : "scm.pull-request.diff",
+		hidden: null,
 		path: document ? "docs/operations/review-recovery.md" : `src/reviews/Boundary${index}.ts`,
 		sourcePath: null,
 		startLine: document ? 8 : 21,
@@ -647,6 +643,7 @@ export const richReviewFixture = (() => {
 				evidenceHidden: false,
 				path: citation?.path ?? null,
 				sourceKind: citation?.sourceKind ?? null,
+				hidden: null,
 				startLine: citation?.startLine ?? null,
 				endLine: citation?.endLine ?? null,
 				side: citation?.side ?? null,
@@ -671,9 +668,7 @@ export const richReviewFixture = (() => {
 			number: 1,
 			status: "DONE",
 			reason: null,
-			itemCounts: { listed: 1, reviewed: 1, withheld: 0, notReviewed: 0 },
 			results: resultCounts([result.outcome]),
-			level: "ITEM",
 		})),
 	});
 	if (review.runtime === null || review.runtime.jobs.length !== 1) {
