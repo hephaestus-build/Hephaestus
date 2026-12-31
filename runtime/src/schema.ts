@@ -320,7 +320,13 @@ export function parseAnswer(value: unknown) {
 }
 export interface Fault {
 	field: string;
-	reason: "BAD_QUOTE" | "UNPROVEN_ABSENCE" | "INVALID_ANSWER" | "INVALID_READ" | "TOO_LONG";
+	reason:
+		| "BAD_QUOTE"
+		| "UNPROVEN_ABSENCE"
+		| "INVALID_ANSWER"
+		| "INVALID_JSON"
+		| "INVALID_READ"
+		| "TOO_LONG";
 	maximum?: number;
 	length?: number;
 }
@@ -333,11 +339,20 @@ export function failureOf(faults: readonly Fault[]) {
 	}
 	return "INVALID_ANSWER";
 }
-export function faultOf(issue: z.core.$ZodIssue, prefix?: string): Fault {
-	const field = [prefix, ...issue.path].filter((part) => part !== undefined).join(".") || "root";
-	return issue.code === "too_big" && issue.origin === "string"
-		? { field, reason: "TOO_LONG", maximum: Number(issue.maximum) }
-		: { field, reason: "INVALID_ANSWER" };
+export function faultsOf(issue: z.core.$ZodIssue, prefix?: string): Fault[] {
+	const field = [prefix, ...issue.path].filter((part) => part !== undefined).join(".");
+	if (issue.code === "invalid_union") {
+		// No option matches. The one with the fewest issues is the one that was meant, and it names the fields.
+		const [closest] = issue.errors.toSorted((a, b) => a.length - b.length);
+		if (closest !== undefined && closest.length > 0) {
+			return closest.flatMap((inner) => faultsOf(inner, field === "" ? undefined : field));
+		}
+	}
+	return [
+		issue.code === "too_big" && issue.origin === "string"
+			? { field: field || "root", reason: "TOO_LONG", maximum: Number(issue.maximum) }
+			: { field: field || "root", reason: "INVALID_ANSWER" },
+	];
 }
 const loose = z.looseObject({});
 function claimsOf(value: unknown) {
@@ -368,7 +383,7 @@ export function assess(value: unknown, reads: readonly Read[]): { faults: Fault[
 			const field = `${at.path}${at.key}.${i}`;
 			const parsed = (at.key === "problems" ? problem : claim).safeParse(item);
 			if (!parsed.success) {
-				faults.push(...parsed.error.issues.map((issue) => faultOf(issue, field)));
+				faults.push(...parsed.error.issues.flatMap((issue) => faultsOf(issue, field)));
 			} else if (parsed.data.kind === "missing" && !proven(parsed.data, reads)) {
 				faults.push({ field, reason: "UNPROVEN_ABSENCE" });
 			} else if (verifyQuotes(parsed.data.quotes, reads)) {
@@ -390,7 +405,7 @@ export function assess(value: unknown, reads: readonly Read[]): { faults: Fault[
 	}
 	const parsed = answer.safeParse(candidate);
 	if (!parsed.success) {
-		return { faults: [...faults, ...parsed.error.issues.map((issue) => faultOf(issue))] };
+		return { faults: [...faults, ...parsed.error.issues.flatMap((issue) => faultsOf(issue))] };
 	}
 	// Each kept absence passed `proven`, which compares its scope with the search.
 	const kept: unknown = parsed.data;
