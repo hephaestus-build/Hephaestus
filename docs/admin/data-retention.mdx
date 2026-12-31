@@ -67,11 +67,7 @@ Each server keeps these files under `/data/git-repos`, on its `git-cache` volume
 
 | Data | Retention | Setting | Deleted by |
 | --- | --- | --- | --- |
-| Capture and output of a review job, why the job ended, and how its measurement ended with the error | 14 days after the job ends. A job that waits for delivery keeps them. The job's own error message can repeat the error and stays with the row. | `hephaestus.agent.payload-retention` | A server job every 6 hours |
-| Review job rows | 90 days after the job ends | `hephaestus.agent.row-retention` | The same job |
-| Evidence-copy receipts | As long as their review job row. | `hephaestus.agent.row-retention` | The same job. Person erasure and workspace purge clear the identities earlier. |
 | State of a review in the runtime, with copies of the work that its steps read | 30 days after the capture of the work, or earlier with an erasure. A review that still runs then ends. | Fixed in the runtime | The runtime, for each review by itself |
-| Steps of a review, without their contents | As long as their review job row | `hephaestus.agent.row-retention` | The same job |
 | Evidence of an item event | Replaced by a marker 30 days after it is recorded | `hephaestus.item-event-ledger.retain-for` | A server job every 15 minutes |
 | Item events that no review references | 30 days after the event or the pending review deadline, whichever comes later | `hephaestus.item-event-ledger.retain-for` | The same job |
 | Review occasions | 30 days after the decision if no review refers to the event. A longer pending review period also sets the minimum retention period. A request to check the source without a new event goes when the check succeeds or the item goes. | `hephaestus.item-event-ledger.retain-for` | A server job every 15 minutes |

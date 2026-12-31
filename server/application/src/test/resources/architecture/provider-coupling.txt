@@ -6,8 +6,7 @@
 de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.java GITHUB
 de/tum/cit/aet/hephaestus/work/activity/overview/OpenWorkService.java GITLAB
 de/tum/cit/aet/hephaestus/work/activity/overview/WorkItemQueryRepository.java scm.domain
-de/tum/cit/aet/hephaestus/reviews/adapter/CasePersonDataCatalog.java OUTLINE
-de/tum/cit/aet/hephaestus/reviews/adapter/SuppressedPeople.java OUTLINE
+de/tum/cit/aet/hephaestus/reviews/adapter/SuppressedPeople.java OUTLINE | Renamed from EvidenceReceipts. A copied identity names its Outline user by the provider.
 de/tum/cit/aet/hephaestus/mentor/feedback/PinnedInlineAnchors.java scm.pull | Moved from mentor/handler/composition. The anchor must be on a changed line of the pinned diff.
 de/tum/cit/aet/hephaestus/mentor/feedback/PinnedInlineAnchors.java scm.repository | Moved from mentor/handler/composition. A tree citation must match a side of the pinned diff.
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationEntry.java SLACK

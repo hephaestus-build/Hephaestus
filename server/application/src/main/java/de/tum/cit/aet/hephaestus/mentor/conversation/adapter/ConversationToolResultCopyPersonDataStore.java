@@ -60,7 +60,7 @@ import tools.jackson.databind.ObjectMapper;
 final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStore
         implements PersonConversationRedactionSeeds {
     private static final String PERSON_WORKSPACES = """
-            SELECT workspace_id FROM review_job WHERE id = ANY(:derivedJobs)
+            SELECT workspace_id FROM review_item WHERE job_id = ANY(:derivedJobs)
             UNION SELECT workspace_id FROM text_source WHERE source_kind = 'PERSON' AND source_id = ANY(CAST(:users AS varchar[]))
             """;
 

@@ -41,29 +41,12 @@ class DatabaseReaderDatabaseTest {
     private static final UUID CONVERSATION_TURN_ID = UUID.randomUUID();
     private static final UUID MENTOR_ATTEMPT_ID = UUID.randomUUID();
 
-    /**
-     * A finished job's output: the runner's timings beside learner text, a free-text end error, and per-turn texts and
-     * keys that the timing projection must drop.
-     */
-    private static final String JOB_OUTPUT = """
-            {"result": "LEARNER TEXT",
-             "runnerDebug": {
-               "end": {"event": "review.failed", "reason": "ceiling_before_start", "error": "LEARNER error text"},
-               "turns": [{"practiceSlug": "small-commits", "label": "review", "phase": "practice",
-                          "durationMs": 1200, "calls": 3, "stored": 1, "refused": 0,
-                          "modelError": false, "runtimeError": false,
-                          "modelFailures": {"TIMEOUT": 1, "note": "LEARNER note"},
-                          "modelCallTiming": {"timedCalls": 3, "elapsedMs": 900},
-                          "stoppedBy": "budget",
-                          "inputTokens": 61000, "outputTokens": 900, "lastPromptTokens": 30500,
-                          "refusalReasons": ["LEARNER refusal"], "toolErrorReasons": ["LEARNER tool error"]}]}}""";
-
     /** The reader's current password and last day: a test that runs the script again sets new ones. */
     private static String password = "reader-" + UUID.randomUUID();
 
     private static int daysOfAccess = 7;
 
-    /** A migrated database with the roles of the chart and a review job, which the reader may partly read. */
+    /** A migrated database with the roles of the chart and the rows that the reader may partly read. */
     private static final TestDatabase INSTALLED = install();
 
     private static TestDatabase install() {
@@ -82,13 +65,6 @@ class DatabaseReaderDatabaseTest {
                     VALUES ('%s',%d,%d,'%s','scm.issue.opened',now(),'WAITING','QUIET_WINDOW',now(),
                         '2026-01-02T00:05:00Z',now(),true)
                     """.formatted(JOB_ID, ITEM_ID, ITEM_ID, JOB_ID));
-            statement.execute("""
-                    INSERT INTO public.review_job (id, review_id, workspace_id, run_id, submitted_at, status,
-                        completed_at, processing_status, trace_id, input, config_snapshot, output)
-                    VALUES ('%s', gen_random_uuid(), %d, gen_random_uuid(), now(), 'COMPLETED', now(), 'DONE',
-                        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '{}',
-                        '{"timeoutSeconds": 900, "reviewSessionLimit": 6, "model": {"slug": "LEARNER"}}', '%s')
-                    """.formatted(JOB_ID, ITEM_ID, JOB_OUTPUT));
             // Model calls of the review job and of its practice script, which pass, and of a private conversation, a
             // workspace conversation and a mentor attempt, which never pass.
             statement.execute("""
@@ -182,44 +158,9 @@ class DatabaseReaderDatabaseTest {
     }
 
     @Test
-    void shouldReturnOnlyTheRunnerTimingsWhenTheReaderReadsAJobOutput() throws SQLException {
-        try (Connection connection = connect(asReader())) {
-            var timing = jdbc(connection).queryForMap("""
-                    SELECT end_event, end_reason, end_error, turns -> 0 ->> 'practiceSlug' AS practice,
-                           (turns -> 0 ->> 'durationMs')::int AS duration_ms, (turns -> 0 ->> 'stoppedBy') AS stopped_by,
-                           turns -> 0 -> 'modelFailures' = '{"TIMEOUT": 1}'::jsonb AS failures_by_kind,
-                           (turns -> 0 ->> 'inputTokens')::int AS input_tokens,
-                           (turns -> 0 ->> 'lastPromptTokens')::int AS last_prompt_tokens,
-                           turns::text AS turns
-                    FROM diagnosis.review_job_runner_timing() WHERE job_id = ?
-                    """, JOB_ID);
-            assertThat(timing)
-                    .containsEntry("end_event", "review.failed")
-                    .containsEntry("end_reason", "ceiling_before_start")
-                    .containsKey("end_error")
-                    .containsEntry("practice", "small-commits")
-                    .containsEntry("duration_ms", 1200)
-                    .containsEntry("stopped_by", "budget")
-                    .containsEntry("failures_by_kind", true)
-                    .containsEntry("input_tokens", 61000)
-                    .containsEntry("last_prompt_tokens", 30500);
-            // A free-text end error is dropped, not shortened.
-            assertThat(timing.get("end_error")).isNull();
-            assertThat(String.valueOf(timing.get("turns")))
-                    .doesNotContain("LEARNER")
-                    .doesNotContain("Reasons");
-        }
-    }
-
-    @Test
-    void shouldReturnAJobsLimitsAndAConnectionsHostWithoutItsCredential() throws SQLException {
+    void shouldReturnAConnectionsHostWithoutItsCredential() throws SQLException {
         try (Connection connection = connect(asReader())) {
             var asReader = jdbc(connection);
-            var limits = asReader.queryForMap(
-                    "SELECT review_session_limit::int AS sessions, timeout_seconds::int AS timeout"
-                            + " FROM diagnosis.review_job_limits() WHERE job_id = ?",
-                    JOB_ID);
-            assertThat(limits).containsEntry("sessions", 6).containsEntry("timeout", 900);
             assertThat(asReader.queryForList(
                             "SELECT coalesce(host, 'none') FROM diagnosis.model_connection_hosts()"
                                     + " WHERE scope = 'instance' AND connection_id IN (917001, 917002, 917003)"
@@ -299,8 +240,6 @@ class DatabaseReaderDatabaseTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "SELECT * FROM diagnosis.review_job_runner_timing()",
-                "SELECT * FROM diagnosis.review_job_limits()",
                 "SELECT * FROM diagnosis.review_job_llm_calls()",
                 "SELECT * FROM diagnosis.review_occasions()",
                 "SELECT * FROM diagnosis.model_connection_hosts()",
@@ -331,9 +270,7 @@ class DatabaseReaderDatabaseTest {
                     .containsExactly(
                             "feedback_sending",
                             "model_connection_hosts",
-                            "review_job_limits",
                             "review_job_llm_calls",
-                            "review_job_runner_timing",
                             "review_occasions",
                             "review_settings");
             assertThat(asSuperuser.queryForList("""
@@ -347,12 +284,8 @@ class DatabaseReaderDatabaseTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "SELECT output FROM public.review_job",
-                "SELECT config_snapshot FROM public.review_job",
                 "SELECT diagnosis.code('\"text\"'::jsonb)",
                 "SELECT * FROM public.review_item",
-                "SELECT error_message FROM public.review_job",
-                "SELECT input FROM public.review_job",
                 "SELECT checks FROM public.review",
                 "SELECT detail FROM public.review_item",
                 "SELECT api_key FROM public.workspace_llm_connection",

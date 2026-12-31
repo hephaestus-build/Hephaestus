@@ -221,7 +221,7 @@ async function sqlSample(cluster: Cluster): Promise<Record<string, unknown>> {
 		sqlRows(
 			cluster,
 			`SELECT (SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
-			          WHERE NOT l.granted AND c.relname IN ('llm_usage_event', 'review_assignment', 'review_job'))::int AS lock_waits,
+			          WHERE NOT l.granted AND c.relname IN ('llm_usage_event', 'review_assignment'))::int AS lock_waits,
 			        (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid())::int AS connections,
 			        current_setting('max_connections')::int AS max_connections,
 			        pg_current_wal_lsn()::text AS wal_lsn`,
