@@ -143,7 +143,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         long root = items.importRoot(registration, first.getId()).itemId();
         assertThat(items.importRoot(registration, peer.getId()).itemId()).isEqualTo(root);
         long work = Objects.requireNonNull(scenario.item().getId());
-        items.reconnect(items.findAll(ws, List.of(work)).get(work), peer.getId());
+        items.reconnect(Objects.requireNonNull(items.findAll(ws, List.of(work)).get(work)), peer.getId());
         jdbc.update("""
                 INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at)
                 SELECT gen_random_uuid(),?,source,'same-key','PULL_REQUEST_OPENED',now()
