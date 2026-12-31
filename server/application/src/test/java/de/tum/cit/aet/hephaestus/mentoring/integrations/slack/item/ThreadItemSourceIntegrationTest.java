@@ -38,6 +38,8 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackPartic
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRows;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -56,6 +58,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -99,6 +103,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -991,6 +996,104 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                             item.workspaceId(),
                             item.itemId()))
                     .isEmpty();
+        }
+    }
+
+    enum Erasure {
+        CHANNEL,
+        RETENTION
+    }
+
+    /**
+     * The sweep that offers a settled thread for review, and an erasure of that thread. Each order runs with a thread that
+     * has no item yet, and with one whose item is live: the erasure then waits for the same item.
+     */
+    @Nested
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    class SweepAndErasure {
+        /** The context fence, which an erasure takes after the channel and before the item. */
+        private static final String FENCE = "pg_advisory_xact_lock(";
+
+        @Autowired
+        private MeetingTransactions meetings;
+
+        @Autowired
+        private SlackChannelErasure channelErasure;
+
+        @Autowired
+        private SlackRetentionPurger retention;
+
+        @BeforeEach
+        void noOtherThreads() {
+            databaseTestUtils.cleanDatabase();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"CHANNEL,false", "CHANNEL,true", "RETENTION,false", "RETENTION,true"})
+        void shouldLetTheErasureWaitForTheSweepAndEndTheItemThatItOffered(Erasure erasure, boolean known) {
+            long ws = settledThread(known);
+
+            var met = meetings.meet(
+                    Tx.stopping(scheduler::sweepNow, "item_connect("), Tx.running(() -> erase(erasure, ws)));
+
+            assertThat(met.secondWaited())
+                    .as("the sweep holds the channel before it holds the item")
+                    .isTrue();
+            assertThat(met.first()).isEqualTo(1);
+            assertThat(count("item", ws)).isEqualTo(1);
+            assertNothingLeft(ws);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"CHANNEL,false", "CHANNEL,true", "RETENTION,false", "RETENTION,true"})
+        void shouldKeepNoItemWhenTheSweepWaitsForTheErasure(Erasure erasure, boolean known) {
+            long ws = settledThread(known);
+
+            var met = meetings.meet(Tx.stopping(() -> erase(erasure, ws), FENCE), Tx.running(scheduler::sweepNow));
+
+            assertThat(met.secondWaited())
+                    .as("the erasure holds the channel before the sweep")
+                    .isTrue();
+            assertThat(met.second()).isZero();
+            assertThat(count("item", ws)).isEqualTo(known ? 1 : 0);
+            assertThat(count("item_event", ws)).isZero();
+            assertNothingLeft(ws);
+        }
+
+        private long settledThread(boolean known) {
+            return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                var item = fixture(true).item();
+                if (!known) jdbc.update("DELETE FROM item WHERE workspace_id=?", item.workspaceId());
+                return item.workspaceId();
+            }));
+        }
+
+        private boolean erase(Erasure erasure, long ws) {
+            switch (erasure) {
+                case CHANNEL -> channelErasure.erase(ws, "C1", Instant.now());
+                case RETENTION ->
+                    assertThat(retention.purgeWorkspaceBefore(ws, Instant.now()))
+                            .isPositive();
+            }
+            return true;
+        }
+
+        private void assertNothingLeft(long ws) {
+            assertThat(count("slack_thread", ws)).isZero();
+            assertThat(count("slack_message", ws)).isZero();
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM item WHERE workspace_id=? AND removed_at IS NULL", Long.class, ws))
+                    .isZero();
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM item_connection WHERE workspace_id=? AND ended_at IS NULL",
+                            Long.class,
+                            ws))
+                    .isZero();
+        }
+
+        private long count(String table, long ws) {
+            return Objects.requireNonNull(
+                    jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE workspace_id=?", Long.class, ws));
         }
     }
 
