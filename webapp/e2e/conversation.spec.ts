@@ -2,10 +2,9 @@ import type { Locator, Page } from "@playwright/test";
 
 import { expect, loginAsDevAdmin, test } from "./fixtures";
 
-// The packaged-server suite has no sandbox runtime (`hephaestus.agent.enabled=false` in `application-playwright.yml`),
-// so a question stays queued: these tests prove what the app does around a turn. The k3d turn drill
-// (`kubernetes-cluster.ts turn-roll`) proves an answer, and `conversation.live.spec.ts` proves one from a real model.
-const SEEDED_ANSWER = "e2e0c0a0-0000-4000-8000-000000000003";
+// The real runtime answers here, with a stand-in for its model (`scripts/e2e-runtime.ts`). The stand-in answers this
+// question and leaves any other one in progress. `conversation.live.spec.ts` proves an answer from a real model.
+const ANSWERED = "How do I keep my pull requests small?";
 
 /** Asks every question of this file. Nobody else signs in as this person, so no other test meets a waiting question. */
 const ASKER = "e2e-asker";
@@ -39,7 +38,7 @@ async function ask(page: Page, text: string): Promise<Locator> {
 	return item;
 }
 
-/** Stops every question this test left waiting, so the next test starts with room in the queue. */
+/** Stops every question this test left open, so the next question starts at once. */
 async function stopWaiting(page: Page): Promise<void> {
 	const stops = conversation(page).getByRole("button", {
 		name: /^Stop (?:queued message|answer) \(/u,
@@ -57,17 +56,7 @@ async function stopWaiting(page: Page): Promise<void> {
 	}
 }
 
-/** A retried run starts from no rating, whichever one the failed run left. */
-async function clearVote(...buttons: Locator[]): Promise<void> {
-	for (const button of buttons) {
-		if ((await button.getAttribute("aria-pressed")) === "true") {
-			await button.click();
-			await expect(button).toHaveAttribute("aria-pressed", "false");
-		}
-	}
-}
-
-test.describe("a question that waits", () => {
+test.describe("Ask Hephaestus", () => {
 	test.beforeEach(async ({ page }) => {
 		await loginAsDevAdmin(page, ASKER);
 		await page.goto("/w/e2e/conversation");
@@ -79,27 +68,14 @@ test.describe("a question that waits", () => {
 		await stopWaiting(page);
 	});
 
-	test("a question waits for Hephaestus, follow-ups queue behind it, and a fourth is refused", async ({
-		page,
-	}) => {
+	test("Hephaestus works on a question, and follow-ups queue behind it", async ({ page }) => {
 		const first = await ask(page, uniqueQuestion("First question"));
-		// No worker starts it, so after its first second it says it waits for Hephaestus.
-		await expect(page.getByRole("status").filter({ hasText: "Waiting to start…" })).toBeAttached();
+		await expect(page.getByRole("status").filter({ hasText: "Thinking" })).toBeAttached();
 
 		const second = await ask(page, uniqueQuestion("Second question"));
 		await expect(second.getByText("Next in queue")).toBeVisible();
 		const third = await ask(page, uniqueQuestion("Third question"));
 		await expect(third.getByText("Queued", { exact: true })).toBeVisible();
-
-		await page
-			.getByRole("textbox", { name: "Message Hephaestus" })
-			.fill(uniqueQuestion("Fourth question"));
-		await page.getByRole("button", { name: "Send message" }).click();
-		await expect(
-			page.getByText(
-				"Hephaestus is still answering. Wait for an answer before you send more messages.",
-			),
-		).toBeVisible();
 
 		await second.hover();
 		await second.getByRole("button", { name: /^Stop queued message \(/u }).click();
@@ -166,25 +142,22 @@ test.describe("a question that waits", () => {
 		await expect(deleted.getByText("This message was deleted.")).toBeVisible();
 		await expect(deleted).not.toContainText(text);
 	});
-});
 
-test("a developer rates one of Hephaestus's answers and can take the rating back", async ({
-	page,
-}) => {
-	await loginAsDevAdmin(page);
-	const answer = conversation(page).locator(`[data-message-id="${SEEDED_ANSWER}"]`);
-	await page.goto(`/w/e2e/conversation?entry=${SEEDED_ANSWER}`);
-	await expect(answer).toBeVisible();
-	await answer.hover();
-	const helpful = answer.getByRole("button", { name: /^Helpful \(/u });
-	const notHelpful = answer.getByRole("button", { name: /^Not helpful \(/u });
-	await clearVote(helpful, notHelpful);
+	test("a developer gets an answer, rates it and takes the rating back", async ({ page }) => {
+		const question = uniqueQuestion(ANSWERED);
+		await ask(page, question);
+		const answer = message(conversation(page), `You asked: ${question}`);
+		await expect(answer).toContainText("Split the work by behaviour");
+		await answer.hover();
+		const helpful = answer.getByRole("button", { name: /^Helpful \(/u });
+		const notHelpful = answer.getByRole("button", { name: /^Not helpful \(/u });
 
-	await helpful.click();
-	await expect(helpful).toHaveAttribute("aria-pressed", "true");
-	await notHelpful.click();
-	await expect(notHelpful).toHaveAttribute("aria-pressed", "true");
-	await expect(helpful).toHaveAttribute("aria-pressed", "false");
-	await notHelpful.click();
-	await expect(notHelpful).toHaveAttribute("aria-pressed", "false");
+		await helpful.click();
+		await expect(helpful).toHaveAttribute("aria-pressed", "true");
+		await notHelpful.click();
+		await expect(notHelpful).toHaveAttribute("aria-pressed", "true");
+		await expect(helpful).toHaveAttribute("aria-pressed", "false");
+		await notHelpful.click();
+		await expect(notHelpful).toHaveAttribute("aria-pressed", "false");
+	});
 });

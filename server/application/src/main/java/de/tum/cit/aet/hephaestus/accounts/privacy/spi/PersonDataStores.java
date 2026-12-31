@@ -7,4 +7,13 @@ import java.lang.annotation.RetentionPolicy;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface PersonDataStores {
     String[] value();
+
+    /** Tables erased with a store's frozen selection. They have no separate export or erasure step. */
+    Dependent[] dependents() default {};
+
+    @interface Dependent {
+        String table();
+
+        String store();
+    }
 }

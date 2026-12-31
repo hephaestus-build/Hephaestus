@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.config;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
+import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ModelBindingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;
@@ -22,7 +22,7 @@ public record ConfigSnapshot(
     public ConfigSnapshot {
         Objects.requireNonNull(model, "model");
         if (timeoutSeconds <= 0) throw new IllegalArgumentException("timeoutSeconds must be positive");
-        timeoutSeconds = Math.max(timeoutSeconds, PiRuntimeFactory.MIN_TIMEOUT_SECONDS);
+        timeoutSeconds = Math.max(timeoutSeconds, ModelAssignmentLimits.MIN_RUN_SECONDS);
     }
 
     public static ConfigSnapshot from(ModelBindingSource source, LlmModelResolver resolver) {

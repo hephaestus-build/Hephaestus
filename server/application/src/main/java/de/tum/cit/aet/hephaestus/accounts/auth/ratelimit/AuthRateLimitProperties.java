@@ -55,6 +55,7 @@ public record AuthRateLimitProperties(
         @NestedConfigurationProperty @Valid @NotNull BucketLimit hostSubmission,
         @NestedConfigurationProperty @Valid @NotNull BucketLimit hostReviewRead,
         @NestedConfigurationProperty @Valid @NotNull BucketLimit openRequest,
+        @NestedConfigurationProperty @Valid @NotNull BucketLimit workRead,
         @NestedConfigurationProperty @Valid @NotNull BucketLimit providerCall,
         @NestedConfigurationProperty @Valid @NotNull BucketLimit modelCheck,
         @NestedConfigurationProperty @Valid @NotNull BucketLimit startWork,

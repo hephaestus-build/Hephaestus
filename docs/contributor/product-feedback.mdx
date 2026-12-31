@@ -18,20 +18,20 @@ The model supplies structured data but has no tools and no authority to publish.
 The `operations.productfeedback` package owns the lifecycle and trust decisions.
 It owns input stripping, redaction, the prompt, output validation, routing, rendering, and the durable filing state.
 
-The `aimodels` module supplies the `DRAFT_REPORT` run kind in `aimodels.productfeedback`.
-It defines `ProductFeedbackDrafts` for the run and `ProductFeedbackDraftCalls` for the LLM proxy.
+The `aimodels` module drafts reports in `aimodels.productfeedback`. `ReportDraftRuns` starts and ends the runs.
+It defines `ProductFeedbackDrafts` for the state of the draft and `ProductFeedbackDraftCalls` for its model call.
 The report service implements both interfaces. It owns the draft and decides whether to file the report.
 
 ```mermaid
 flowchart LR
     accTitle: Product feedback module and role boundaries
-    accDescr: A report sandbox reads the draft context from the gateway and calls the LLM proxy. The server routes and files through the GitHub adapter.
-    A[Report sandbox] --> D[Gateway]
-    A --> L[LLM proxy]
-    D --> B[Draft report run]
+    accDescr: The report service queues a draft. The draft runs start one text run on the runtime, which reports its model call and its end to the server. The server routes and files through the GitHub adapter.
+    B[ReportDraftRuns] --> T[Runtime: one text run]
+    T --> M[Model provider]
+    T --> O[TextOperations]
+    O --> B
     B --> R[ProductFeedbackDrafts]
     B --> C[ProductFeedbackDraftCalls]
-    L --> C
     S[Report service] -. implements .-> R
     S -. implements .-> C
     S --> DB[(Product feedback state)]
@@ -40,20 +40,22 @@ flowchart LR
     G --> GH[GitHub]
 ```
 
-The drafting API and the other product feedback services load on every server. The run kind that dispatches drafts needs the agent runtime.
+The product feedback services load on every server. `ReportDraftRuns` loads when `hephaestus.runtime.url` is set.
 The server refreshes issue snapshots, files issues, polls follow-up, processes `/publish`, transfers issues, and performs external cleanup.
-Each draft attempt runs in a sandbox and calls the model through the LLM proxy.
+Each draft is one text run on the runtime.
 
-The proxy uses `ProductFeedbackDraftCalls` to check the draft and record usage.
+`ReportDraftRuns` uses `ProductFeedbackDraftCalls` to check the draft and record usage.
 
-- `waiting(feedbackId, generation)` returns the `DraftCall` while the report waits for that generation: the opaque `llmModelId`, the two messages, and the token cap.
-- `waits(feedbackId, generation)` tells the proxy whether the report still waits for that generation.
+- `waiting(feedbackId, generation)` returns the `DraftCall` while the report waits for that generation: the opaque `llmModelId`, the two messages, the token cap, and the deadline.
+- `admitCall(feedbackId, generation, modelId)` reserves the daily allowance.
 - `count(feedbackId, inputTokens, outputTokens)` adds the tokens of one measured call to the report.
 
-The run uses `ProductFeedbackDrafts` to report its progress.
+It uses `ProductFeedbackDrafts` to move the report.
 
-- `claimed` applies the filing lifecycle event while the sandbox holds the run.
+- `claimed` applies the filing lifecycle event when the call gets its place.
+- `deferred` applies it when the call waits for a place.
 - `ended` moves the report on when the run ends.
+- `expired` finds the reports whose deadline passed.
 
 Each write checks the generation before it changes the row.
 
@@ -79,46 +81,53 @@ A report enters `DRAFT_QUEUED` in four cases:
 - When an admin selects **Retry** for a report without a draft.
 - When an admin files a saved report whose author was told about the model.
 
-In the same transaction, `FileIssueQueue.draft` checks that the agent runtime is on and the destination names a model.
+In the same transaction, `FileIssueQueue.draft` checks that the runtime is on and the destination names a model.
 It also checks that the author was told about the model and the daily limits allow a draft.
 A report that fails a check goes to `ANSWERED` without a draft.
-Otherwise the report's generation rises by one, and the server queues one `DRAFT_REPORT` run.
-Its scope is the instance. Its subject is this report generation, and its deadline is ten minutes from enqueue.
+Otherwise the report's generation rises by one, and the transaction stores a start event.
+The event names the report and the generation. It carries no text.
+
+Its listener sends the prompt to the runtime. A failed delivery repeats with the other event publications.
+The id of the run is `draft:<report>:<generation>`, so a repeated start opens no second run. Its deadline is ten minutes after the report starts to wait.
+
+A text run is engine code: one model call without a workflow, a source, or a result.
+Its scope is the literal `instance` in place of a workspace id. Its principal is `system`, and its audience is `OPERATIONAL`.
+The runtime accepts that scope only for a text run, and `RuntimeController` passes it only to `TextOperations`.
 
 The model call offers the model no tools. This is a security property, not a limit of the current drafter ([OWASP LLM06](https://genai.owasp.org/llmrisk/llm062025-excessive-agency/)).
-Before each call, the proxy checks that the destination still names the call's model.
-It also checks that the report still waits for this generation.
-It sends the call through its permits and its egress guard, as it does for a review call.
+Before each call, `RuntimePayments` checks that the instance still offers the model that the destination names.
+`ReportDraftRuns` checks that the report still waits for this generation.
+The runtime sends the call through its model egress, as it does for a review call.
 
 After capacity is granted, admission locks the destination settings and reserves the daily allowance before provider work.
-The proxy reads the current limits.
+The admission reads the current limits.
 A reservation covers its retries. A limit of zero stops them.
 If the instance or reporter reaches the daily limit, the draft ends with `quota_exhausted`.
 
-If the [installation budget](./llm-cost-vocabulary#rule-12--the-installation-budget-covers-instance-model-tests-and-report-drafts) blocks the call, the proxy rolls back the new reservation.
+If the [installation budget](./llm-cost-vocabulary#rule-12--the-installation-budget-covers-instance-model-tests-and-report-drafts) blocks the call, the server rolls back the new reservation.
 The draft ends with `budget_blocked` without a retry.
 
-The proxy opens at most one billed call per lease epoch.
-Pi asks for a fresh lease after a temporary provider failure, including a provider that stops sending data.
-The run gets up to two retries within its original deadline.
-If the model pool is full, the run waits for capacity without using a retry.
-A draft that returns its lease releases the sandbox while it waits.
+The runtime asks again after a lost answer, up to three times in all, and once more after an answer that it cannot read.
+A provider that is over its rate makes the call wait. Each attempt has its own row in the ledger.
+If the model pool is full, the run waits for a place. The deadline stays the same.
 
 The run's end moves the report to `ANSWERED` if it still waits for that generation.
 A completed run keeps the model's answer. If the model fails or the deadline passes, the report goes on without a draft.
 A withdrawn generation accepts no late answer.
-A terminal draft or an erased report revokes its sandbox credential. The sandbox owner deletes the claim, and the reaper retries a failed deletion.
+
+Each end erases the run in the runtime, with its prompt and its answer. The erasure of a report does the same.
+If the runtime sends no end, a scheduled pass ends the draft after its deadline.
 
 ## State machine and leases
 
 The filing row belongs to one saved report.
-The run owns the draft's claim, lease and expiry.
+The filing row also owns the deadline of its draft. The runtime owns the steps of the run.
 The outbox owns the claims, leases, retries and expiry of GitHub writes.
 Network calls run outside the transaction.
 Fenced action results apply filing lifecycle events in the transaction that records the result.
 
 The claim applies `DRAFT_CLAIMED` and enters `DRAFTING`.
-A capacity refusal moves the filing to `DRAFT_WAITING`. The run returns to the queue with the same deadline and attempt count.
+A capacity refusal moves the filing to `DRAFT_WAITING`. The next answer from the pool moves it back to `DRAFTING`.
 The terminal event `DRAFT_ENDED` moves any draft state to `ANSWERED`.
 
 `FilingLifecycle` is the one definition of the machine.
@@ -318,15 +327,14 @@ These bounds leave headroom for practice feedback but cannot guarantee GitHub’
 
 Drafts use the instance model as background calls, without tools or interactive reserve.
 A draft's call has no workspace, as an instance model probe and a personal AI call have.
-[Call pools](./agent-runs#call-pools) states how a pool orders it and the one-instance-call rule.
+[Call pools](./practice-review-runtime.mdx#call-pools) gives the limits of a pool.
 
 A later request can wait for that one bounded transport. Calls are not preempted.
 Provider quota and cooldown remain shared.
 
-The proxy acquires the permit with `Caller(null, feedbackId, generation, instanceModelRef)`, as for every call it serves.
-The generation identifies the report’s draft, not a review attempt.
+`RuntimePayments.reserveForInstance` takes the place in the pool, as for every call of the runtime.
 Only product feedback omits the workspace. A model without a configured pool is unavailable.
-The permit remains held until the response body is consumed or the cancelled transport closes.
+The open usage row holds the place until the runtime settles the call or the reservation expires.
 The proxy allows one call in flight for each draft.
 
 The proxy opens each call in the shared per-call ledger as `UsageSourceType.PRODUCT_FEEDBACK_DRAFT` before provider work.
@@ -387,7 +395,7 @@ It counts the rows that the step deletes, so a replay counts a missing report as
 Instance locks the filings first, then the reports, each in ID order.
 A report can have no filing because the person request erased it in an earlier step.
 Instance calls `ReportDraftCleanup.forgetDrafts` with the locked report IDs.
-AI removes the report IDs from the cost records and deletes the draft runs of those reports.
+AI removes the report IDs from the cost records.
 Instance then deletes those same reports in the same transaction.
 The database refuses to delete an account or workspace while a report still refers to it as its owner.
 

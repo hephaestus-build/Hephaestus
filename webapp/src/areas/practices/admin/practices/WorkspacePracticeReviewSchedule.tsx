@@ -1,16 +1,11 @@
-import { Link } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { AlertCircle, CalendarClock } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import type { ReviewBatch, ReviewSchedule, ReviewScheduleInput } from "@/api/types.gen";
-import {
-	REVIEW_BATCH_STATUS_DEFS,
-	reviewBatchSkipSummary,
-} from "@/areas/practices/vocabulary/review-batch-status-defs";
+import { reviewBatchSkipSummary } from "@/areas/practices/vocabulary/review-batch-status-defs";
 import { WorkTypeSelect } from "@/areas/practices/vocabulary/WorkTypeSelect";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
-import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -18,12 +13,9 @@ import {
 	Field,
 	FieldContent,
 	FieldDescription,
-	FieldError,
 	FieldGroup,
 	FieldLabel,
 } from "@/components/ui/field";
-import { InlineLink } from "@/components/ui/inline-link";
-import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import {
 	requireSelection,
@@ -36,17 +28,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { asDate } from "@/lib/dates";
-import { ITEM_KIND, itemKindLabel, itemKindNoun } from "@/lib/item-kinds";
-import { formatCapUsd } from "@/lib/money";
+import { itemKindLabel, itemKindNoun } from "@/lib/item-kinds";
 import { combinePanelStates, type LoadState } from "@/lib/panel-state";
-import { reviewBudgetError } from "@/lib/review-budget";
 import { hasText } from "@/lib/text";
 import { useWorkOptions } from "@/lib/work-options";
 import { reviewTargets } from "./review/review-targets";
 
 export interface WorkspacePracticeReviewScheduleProps {
-	/** Where its repository reviews are listed. */
-	workspaceSlug: string;
 	schedules: ReviewSchedule[];
 	recentBatches: ReviewBatch[];
 	scheduleLoad: LoadState;
@@ -57,8 +45,6 @@ export interface WorkspacePracticeReviewScheduleProps {
 	onSetEnabled: (schedule: ReviewSchedule, enabled: boolean) => void;
 	onDelete: (schedule: ReviewSchedule) => void;
 }
-
-const reviewsRepositories = (itemKind: string) => itemKind === ITEM_KIND.repository;
 
 type Cadence = ReviewScheduleInput["cadence"];
 
@@ -75,15 +61,10 @@ const lookbackItems = (cadence: Cadence) =>
 		return { value: String(days), label: days === 1 ? "The last day" : `The last ${days} days` };
 	});
 
-const describeSchedule = (schedule: ReviewSchedule, one: string, many: string) => {
+const describeSchedule = (schedule: ReviewSchedule) => {
 	const every = schedule.cadence === "DAILY" ? "Every day" : "Every week";
-	if (reviewsRepositories(schedule.itemKind)) {
-		const budget =
-			schedule.budgetUsd === null ? "no budget" : formatCapUsd(Number(schedule.budgetUsd));
-		return `${every}, reviewing each ${one} in the review scope, up to ${budget} for all ${many}`;
-	}
 	const window =
-		schedule.lookbackDays === 1 ? "the last day" : `the last ${schedule.lookbackDays ?? 0} days`;
+		schedule.lookbackDays === 1 ? "the last day" : `the last ${schedule.lookbackDays} days`;
 	return `${every}, covering ${window}`;
 };
 
@@ -93,7 +74,6 @@ const formatMoment = (value: Date | null) => {
 };
 
 export function WorkspacePracticeReviewSchedule({
-	workspaceSlug,
 	schedules,
 	recentBatches,
 	scheduleLoad,
@@ -105,12 +85,8 @@ export function WorkspacePracticeReviewSchedule({
 	onDelete,
 }: WorkspacePracticeReviewScheduleProps) {
 	const options = useWorkOptions();
-	const targets = reviewTargets(options, "schedule");
+	const targets = reviewTargets(options);
 	const scheduledKinds = new Set(schedules.map((schedule) => schedule.itemKind));
-	const hasScans =
-		scheduledKinds.has(ITEM_KIND.repository) ||
-		targets.some(({ value }) => reviewsRepositories(value));
-	const repository = itemKindNoun(ITEM_KIND.repository, 1, options);
 	const availableKinds = targets.filter((kind) => !scheduledKinds.has(kind.value));
 	// A first read that failed leaves no list to show: the error stands in for it, and "nothing is
 	// scheduled" would be a claim the page cannot make.
@@ -169,21 +145,6 @@ export function WorkspacePracticeReviewSchedule({
 					Reviews normally start the moment work happens. When a notification is lost, nothing ever
 					arrives, and nothing records the review that did not happen. A recurring check looks again
 					over the last few days, so anything missed still gets reviewed.
-					{hasScans &&
-						` A repository schedule reviews each ${repository} instead. A repository review never sends feedback to developers.`}
-				</p>
-				<p className="text-sm">
-					<InlineLink
-						render={
-							<Link
-								to="/w/$workspaceSlug/admin/practices/reviews"
-								params={{ workspaceSlug }}
-								search={{ kind: "SCAN" }}
-							/>
-						}
-					>
-						View repository reviews
-					</InlineLink>
 				</p>
 			</div>
 			{reads.status === "error" ? (
@@ -260,7 +221,7 @@ function ScheduleRow({
 			: "The first check happens within the hour.";
 	}
 	const description = [
-		`${describeSchedule(schedule, itemKindNoun(schedule.itemKind, 1, options), kindNoun)}.`,
+		`${describeSchedule(schedule)}.`,
 		nextCheck,
 		hasText(lastRun)
 			? `Last scheduled attempt ${lastRun}.`
@@ -277,17 +238,11 @@ function ScheduleRow({
 			<ItemContent>
 				<ItemTitle>
 					<WorkTypeLabel itemKind={schedule.itemKind} label={kind} />
-					{recentBatch?.status === "BUDGET_EXHAUSTED" ? (
-						<StatusBadge def={REVIEW_BATCH_STATUS_DEFS.BUDGET_EXHAUSTED} />
-					) : null}
 				</ItemTitle>
 				<ItemDescription>{description}</ItemDescription>
 				{recentBatch && recentBatch.skippedCount > 0 && (
 					<ItemDescription>{reviewBatchSkipSummary(recentBatch)}</ItemDescription>
 				)}
-				{recentBatch?.status === "BUDGET_EXHAUSTED" ? (
-					<ItemDescription>{REVIEW_BATCH_STATUS_DEFS.BUDGET_EXHAUSTED.description}</ItemDescription>
-				) : null}
 			</ItemContent>
 			<ItemActions className="flex-wrap">
 				<span className="text-sm text-muted-foreground">
@@ -378,13 +333,8 @@ function ScheduleForm({
 		"";
 	const [cadence, setCadence] = useState<Cadence>(initial?.cadence ?? "DAILY");
 	const [lookbackDays, setLookbackDays] = useState(String(initial?.lookbackDays ?? 2));
-	const [budget, setBudget] = useState(initial?.budgetUsd ?? "");
 	const [enabled, setEnabled] = useState(initial?.enabled ?? true);
-	const [budgetTouched, setBudgetTouched] = useState(false);
 
-	const ofRepositories = reviewsRepositories(itemKind);
-	const budgetProblem = ofRepositories ? reviewBudgetError(budget) : null;
-	const showBudgetError = budgetTouched && budgetProblem !== null;
 	const chosenKind = itemKindNoun(itemKind, 2, options);
 
 	// A tighter cadence can invalidate the window; reset it to a server-accepted value.
@@ -395,15 +345,10 @@ function ScheduleForm({
 
 	const windowItems = lookbackItems(cadence);
 	const submit = () => {
-		if (budgetProblem !== null) {
-			setBudgetTouched(true);
-			return;
-		}
 		onSubmit({
 			itemKind,
 			cadence,
-			lookbackDays: ofRepositories ? null : Number(lookbackDays),
-			budgetUsd: ofRepositories ? budget.trim() : null,
+			lookbackDays: Number(lookbackDays),
 			enabled,
 		});
 	};
@@ -444,48 +389,25 @@ function ScheduleForm({
 					</Select>
 				</Field>
 
-				{ofRepositories ? (
-					<Field orientation="responsive" invalid={showBudgetError}>
-						<FieldContent>
-							<FieldLabel>Budget for all {chosenKind} (USD)</FieldLabel>
-							<FieldDescription>
-								Each scheduled check reviews one {itemKindNoun(itemKind, 1, options)} at a time, up
-								to this amount in total. Spending it ends only that run.
-							</FieldDescription>
-							{showBudgetError ? <FieldError match>{budgetProblem}</FieldError> : null}
-						</FieldContent>
-						<Input
-							name="schedule-budget"
-							inputMode="decimal"
-							autoComplete="off"
-							placeholder="25"
-							value={budget}
-							onChange={(event) => setBudget(event.currentTarget.value)}
-							onBlur={() => setBudgetTouched(true)}
-							className="w-full @md/field-group:w-56"
-						/>
-					</Field>
-				) : (
-					<Field orientation="responsive">
-						<FieldContent>
-							<FieldLabel id={`${id}-window-label`}>How far back each time</FieldLabel>
-							<FieldDescription>
-								Overlapping on purpose: work missed once still gets a second chance, and work
-								already reviewed is never paid for twice.
-							</FieldDescription>
-						</FieldContent>
-						<Select
-							items={windowItems}
-							value={lookbackDays}
-							onValueChange={requireSelection(setLookbackDays)}
-						>
-							<SelectTrigger id={`${id}-window`} className="w-full @md/field-group:w-56">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent aria-labelledby={`${id}-window-label`} />
-						</Select>
-					</Field>
-				)}
+				<Field orientation="responsive">
+					<FieldContent>
+						<FieldLabel id={`${id}-window-label`}>How far back each time</FieldLabel>
+						<FieldDescription>
+							Overlapping on purpose: work missed once still gets a second chance, and work already
+							reviewed is never paid for twice.
+						</FieldDescription>
+					</FieldContent>
+					<Select
+						items={windowItems}
+						value={lookbackDays}
+						onValueChange={requireSelection(setLookbackDays)}
+					>
+						<SelectTrigger id={`${id}-window`} className="w-full @md/field-group:w-56">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent aria-labelledby={`${id}-window-label`} />
+					</Select>
+				</Field>
 
 				{initial === null ? null : (
 					<Field orientation="horizontal">

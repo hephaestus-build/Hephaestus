@@ -13,9 +13,9 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityTeamAccess;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.SourceActivityDTO;
-import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService.Admitted;
 import de.tum.cit.aet.hephaestus.work.api.SourceActivitySummaryDTO.SourceActivityCountDTO;
 import de.tum.cit.aet.hephaestus.work.api.SourceActivitySummaryDTO.SourceActivityPeriodDTO;
+import de.tum.cit.aet.hephaestus.work.api.WorkAdmission.Admitted;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes.ActivityOutcomeDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
@@ -57,6 +57,7 @@ class SourceActivityService {
     private final List<WorkRelations> links;
     private final WorkDirectoryIndex index;
     private final AdmittedWorkService work;
+    private final WorkAdmission admission;
     private final ActivityOutcomes outcomes;
     private final SystemSecrets secrets;
     private final Clock clock;
@@ -245,7 +246,7 @@ class SourceActivityService {
                 .collect(Collectors.toMap(row -> Long.valueOf(Objects.requireNonNull(row.itemId())), row -> row));
         var current = index.current(query.workspaceId(), act, List.copyOf(byId.keySet()));
         var result = new ArrayList<Row>();
-        for (var root : work.admit(query.workspaceId(), query.accountId(), List.copyOf(current.values()))) {
+        for (var root : admission.admit(query.workspaceId(), query.accountId(), List.copyOf(current.values()))) {
             var row = byId.get(root.ref().itemId());
             if (row == null
                     || row.work() == null
@@ -317,7 +318,7 @@ class SourceActivityService {
                     .map(entry -> current.get(entry.item().itemId()))
                     .filter(Objects::nonNull)
                     .toList();
-            for (var root : work.admit(query.workspaceId(), query.accountId(), candidates)) {
+            for (var root : admission.admit(query.workspaceId(), query.accountId(), candidates)) {
                 var entry = entries.get(root.ref().itemId());
                 if (entry != null
                         && entry.item().equals(root.ref())

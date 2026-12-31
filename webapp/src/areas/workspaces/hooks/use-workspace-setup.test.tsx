@@ -19,6 +19,7 @@ it("keeps the setup summary in error until all reads Retry started finish", asyn
 	server.use(
 		...[
 			"",
+			"/connections",
 			"/connections/catalog",
 			"/setup",
 			"/onboarding/settings",

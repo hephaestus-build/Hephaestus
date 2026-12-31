@@ -12,6 +12,11 @@ const ABOUT_ROLE_LABELS = new Map<string, string>(
 	}),
 );
 
+/** The label of a role that the server names as text, such as the role in the target of a result. */
+export function aboutRoleLabel(role: string): string {
+	return ABOUT_ROLE_LABELS.get(role) ?? "Other role";
+}
+
 export function aboutLabel(about: AboutRole | null): string {
-	return about === null ? "The work" : (ABOUT_ROLE_LABELS.get(about) ?? "Other role");
+	return about === null ? "The work" : aboutRoleLabel(about);
 }

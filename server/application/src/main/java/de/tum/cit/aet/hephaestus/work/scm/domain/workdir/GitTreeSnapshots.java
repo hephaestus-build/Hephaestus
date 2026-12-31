@@ -17,7 +17,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.Serial;
 import java.io.Writer;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.FileAlreadyExistsException;
@@ -25,12 +24,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -53,17 +49,16 @@ import org.eclipse.jgit.storage.pack.PackConfig;
 import org.eclipse.jgit.transport.RefSpec;
 import org.eclipse.jgit.transport.TagOpt;
 import org.eclipse.jgit.treewalk.TreeWalk;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.util.FileSystemUtils;
 
 /**
- * The tree snapshots that a review or a scan reads from the bare mirrors of {@link GitRepositoryManager}: a scan's
- * pinned paths, a pull request's checkout with its own {@code .git}, that checkout again from the mirror's own
+ * The tree snapshots that a review reads from the bare mirrors of {@link GitRepositoryManager}:
+ * a pull request's checkout with its own {@code .git}, that checkout again from the mirror's own
  * objects, and the checkouts kept inside a mirror for the captures of other servers. Each one is written under the
- * mirror's read lock. A scan's or a review's snapshot is also written inside the person-data copy fence.
+ * mirror's read lock. A review's snapshot is also written inside the person-data copy fence.
  * {@link #copyCheckout} does not enter the fence: the checkout it caches belongs to the mirror, and it must not open
  * a second capture session.
  */
@@ -97,70 +92,6 @@ public class GitTreeSnapshots {
         this.layout = layout;
         this.transports = transports;
         this.copyFence = copyFence;
-    }
-
-    public GitTreeSnapshot readScanSnapshot(RepositoryKey repository, String sha, Set<String> paths) {
-        var admission = layout.spool().capture(repository.workspaceId(), copyFence::capture);
-        try (admission) {
-            mirrors.requireEnabled();
-            if (!ObjectId.isId(sha)) throw new GitOperationException("Invalid scan commit", new IOException());
-            return locks.withReadLock(repository, () -> {
-                Path staging = null;
-                try {
-                    staging = layout.spool().directory(repository.workspaceId()).path();
-                    return writeScanSnapshot(repository, sha, paths, staging);
-                } catch (IOException | RuntimeException failure) {
-                    if (staging != null) deleteTreeQuietly(staging);
-                    throw new GitOperationException("Cannot capture the pinned scan tree", failure);
-                }
-            });
-        }
-    }
-
-    /** The caller owns the destination and holds the mirror read lock. */
-    private GitTreeSnapshot writeScanSnapshot(RepositoryKey repository, String sha, Set<String> paths, Path staging)
-            throws IOException {
-        try (Git git = Git.open(mirrors.mirror(repository).toFile());
-                RevWalk walk = new RevWalk(git.getRepository());
-                ObjectReader reader = git.getRepository().newObjectReader();
-                TreeWalk tree = new TreeWalk(reader)) {
-            RevCommit commit = walk.parseCommit(ObjectId.fromString(sha));
-            tree.addTree(commit.getTree());
-            tree.setRecursive(true);
-            long bytes = 0, files = 0;
-            Set<String> limitations = new TreeSet<>();
-            Set<String> missing = new TreeSet<>(paths);
-            while (tree.next()) {
-                checkInterrupted();
-                String name = tree.getPathString();
-                if (!paths.contains(name)) continue;
-                FileMode mode = tree.getFileMode(0);
-                if (!mode.equals(FileMode.REGULAR_FILE) && !mode.equals(FileMode.EXECUTABLE_FILE)) {
-                    continue;
-                }
-                Path target = staging.resolve(name).normalize();
-                if (name.contains("\\")
-                        || !target.startsWith(staging)
-                        || name.equals(".git")
-                        || name.startsWith(".git/")) {
-                    limitations.add(TREE_LIMITATION_UNSAFE_PATH);
-                    continue;
-                }
-                var object = reader.open(tree.getObjectId(0), Constants.OBJ_BLOB);
-                bytes = Math.addExact(bytes, object.getSize());
-                if (bytes > properties.maxSnapshotBytes())
-                    throw new GitOperationException("Scan tree exceeds the snapshot size limit", new IOException());
-                Files.createDirectories(target.getParent());
-                try (var output = Files.newOutputStream(target)) {
-                    object.copyTo(output);
-                }
-                files++;
-                missing.remove(name);
-            }
-            if (!missing.isEmpty()) limitations.add("SCAN_PATH_UNAVAILABLE");
-            return new GitTreeSnapshot(
-                    staging, sha, commit.getTree().getName(), bytes, files, limitations.isEmpty(), limitations);
-        }
     }
 
     /**
@@ -303,7 +234,7 @@ public class GitTreeSnapshots {
 
     /**
      * Copies this server's checkout of {@code commit} to {@code target}, which must not exist. The checkout is the one
-     * {@link #readOriginalSnapshot} makes of the commit alone, or {@link #readScanSnapshot} of {@code paths}. It is
+     * {@link #readOriginalSnapshot} makes of the commit alone. It is
      * built from the mirror on the first copy and kept inside the mirror, so it goes with the mirror's removal or
      * eviction; a copy counts as a use of the mirror. The build and the copy run under one hold of the mirror's read
      * lock, so no removal or eviction takes the mirror or the checkout between them.
@@ -312,12 +243,11 @@ public class GitTreeSnapshots {
      * @throws TreeMismatchException when the commit's tree is not {@code tree}
      * @throws MirrorUnavailableException when the mirror is gone, as after an eviction: the caller may fetch it again
      */
-    public boolean copyCheckout(
-            RepositoryKey repository, String commit, String tree, @Nullable List<String> paths, Path target) {
+    public boolean copyCheckout(RepositoryKey repository, String commit, String tree, Path target) {
         mirrors.requireEnabled();
         if (!ObjectId.isId(commit) || !ObjectId.isId(tree))
             throw new GitOperationException("Invalid checkout identity", new IOException(commit));
-        Path entry = mirrors.mirror(repository).resolve(CHECKOUTS).resolve(checkoutName(commit, tree, paths));
+        Path entry = mirrors.mirror(repository).resolve(CHECKOUTS).resolve(commit + "-" + tree);
         return locks.withReadLock(repository, () -> {
             if (!mirrors.isRepositoryCloned(repository)) throw new MirrorUnavailableException();
             boolean built = false;
@@ -329,9 +259,8 @@ public class GitTreeSnapshots {
                     try (cleanup) {
                         // Cache construction belongs to the mirror, including an interrupted staging directory.
                         // It must not acquire a second capture session inside an admitting transaction.
-                        var snapshot = paths == null
-                                ? writeSnapshot(repository, commit, List.of(commit), false, staging)
-                                : writeScanSnapshot(repository, commit, Set.copyOf(paths), staging);
+                        var snapshot = writeSnapshot(repository, commit, List.of(commit), false, staging);
+
                         if (!snapshot.treeSha().equals(tree)) throw new TreeMismatchException();
                         Files.move(staging, entry, StandardCopyOption.ATOMIC_MOVE);
                         built = true;
@@ -354,23 +283,6 @@ public class GitTreeSnapshots {
             }
             return built;
         });
-    }
-
-    /** The commit and tree name a whole checkout; a scan's partial checkout also names a digest of its paths. */
-    private static String checkoutName(String commit, String tree, @Nullable List<String> paths) {
-        if (paths == null) return commit + "-" + tree;
-        try {
-            var digest = MessageDigest.getInstance("SHA-256");
-            for (String path : paths) {
-                byte[] bytes = path.getBytes(StandardCharsets.UTF_8);
-                digest.update(
-                        ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
-                digest.update(bytes);
-            }
-            return commit + "-" + tree + "-" + HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is unavailable", e);
-        }
     }
 
     /**

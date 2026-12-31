@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,7 +33,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.sql.SQLException;
@@ -98,9 +96,6 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
     ReviewRepository reviews;
 
     @Autowired
-    ReviewBatchSpend spend;
-
-    @Autowired
     JdbcClient jdbc;
 
     @Autowired
@@ -147,8 +142,7 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
         long itemId = scenario.item().getId();
         targets.saveAndFlush(new ReviewBatchTarget(batch.getId(), itemId, workspaceId));
         when(models.hasReadyModel(workspaceId, RunModelUse.PRACTICE_REVIEW)).thenReturn(true);
-        when(submitter.offer(any(), eq(itemId), isNull()))
-                .thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
+        when(submitter.offer(any(), eq(itemId))).thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
 
         driver(submitter, properties).tick();
 
@@ -201,9 +195,9 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
         var onePerTick = new ReviewBatchProperties(
                 1, properties.maxWindow(), properties.maxItems(), properties.costHistoryWindow());
         var missingPractice = ReviewBatchSkipReason.NO_ACTIVE_PRACTICE;
-        when(submitter.offer(any(), eq(first), isNull()))
+        when(submitter.offer(any(), eq(first)))
                 .thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Skipped(missingPractice));
-        when(submitter.offer(any(), eq(second), isNull()))
+        when(submitter.offer(any(), eq(second)))
                 .thenReturn(new ReviewBatchSubmitter.SubmissionOutcome.Skipped(missingPractice));
 
         driver(submitter, onePerTick).advance(batch);
@@ -219,8 +213,8 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
         var completed = assertStoredSkips(batch, second, Map.of(missingPractice, 2));
         assertThat(completed.getStatus()).isEqualTo(ReviewBatchStatus.COMPLETED);
         assertThat(completed.getSkippedCount()).isEqualTo(2);
-        verify(submitter).offer(any(), eq(first), isNull());
-        verify(submitter).offer(any(), eq(second), isNull());
+        verify(submitter).offer(any(), eq(first));
+        verify(submitter).offer(any(), eq(second));
     }
 
     @Test
@@ -312,9 +306,6 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
                 models,
                 limits,
                 clock,
-                reviews,
-                spend,
-                ScanScopesFixtures.repositories(),
                 mock(CaseRetention.class));
     }
 

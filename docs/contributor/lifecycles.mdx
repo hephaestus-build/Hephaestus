@@ -71,12 +71,12 @@ owns the executable transition table.
 `Review` changes its lifecycle through `start`, `requeue`, `requestCancel` and `end`.
 These methods refuse illegal moves.
 
-`ReviewClosure` closes the children, freezes a scan report, records the end and publishes its notifications in the caller's transaction.
+`ReviewClosure` closes the children, records the end and publishes its notifications in the caller's transaction.
 Last, it tells the mentor (`ReviewEnded`), which writes the [feedback records](./practice-review-pipeline.mdx#one-record-for-each-audience) of the review.
 Every end path uses this closure, including selection refusal and replacement by a newer update.
 
 The database trigger `guard_review` also refuses a change to a terminal status.
-It permits metadata updates that keep that status, such as freezing the report.
+It permits metadata updates that keep that status.
 
 A requeue keeps the first start time in `checks.startedAt`.
 Terminal reviews do not reopen.
@@ -95,14 +95,14 @@ A terminal batch cannot resume.
 Its transition table is beside the enum in
 [`ReviewBatchStatus`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/spi/ReviewBatchStatus.java).
 A scheduled batch with no selected targets left completes before the driver checks its budget.
-`ReviewBatch` changes its status only through `resume`, `pause`, `complete`, `exhaustBudget` and `cancel`.
+`ReviewBatch` changes its status only through `resume`, `pause`, `complete` and `cancel`.
 These methods refuse an illegal move.
 A nonterminal state can repeat: each driver tick runs or pauses a batch again.
 
 ```mermaid
 stateDiagram-v2
     accTitle: Lifecycle of a review batch
-    accDescr: A manual batch waits for confirmation, and a schedule opens a batch running. An admin confirms or resumes a batch to RUNNING, pauses it, or cancels it. The driver pauses a running batch when something is in the way, resumes an automatically paused one, completes it when no target is left, and ends a scheduled batch at its spent cap. COMPLETED, CANCELLED and BUDGET_EXHAUSTED have no exit.
+    accDescr: A manual batch waits for confirmation, and a schedule opens a batch running. An admin confirms or resumes a batch to RUNNING, pauses it, or cancels it. The driver pauses a running batch when something is in the way, resumes an automatically paused one and completes it when no target is left. COMPLETED and CANCELLED have no exit.
     [*] --> AWAITING_CONFIRMATION: manual batch
     [*] --> RUNNING: schedule
     AWAITING_CONFIRMATION --> RUNNING: resume
@@ -111,30 +111,14 @@ stateDiagram-v2
     PAUSED --> RUNNING: resume
     RUNNING --> COMPLETED: complete
     PAUSED --> COMPLETED: complete
-    RUNNING --> BUDGET_EXHAUSTED: exhaustBudget
-    PAUSED --> BUDGET_EXHAUSTED: exhaustBudget
     AWAITING_CONFIRMATION --> CANCELLED: cancel
     RUNNING --> CANCELLED: cancel
     PAUSED --> CANCELLED: cancel
     COMPLETED --> [*]
-    BUDGET_EXHAUSTED --> [*]
     CANCELLED --> [*]
 ```
 
-`BUDGET_EXHAUSTED` records a normal end at the run limit.
-It has a completion time and no pause reason.
-It does not block the next scheduled batch.
-An existing scheduled batch paused at its fixed cap takes this transition on the next driver tick.
-The driver first waits for any scan already in flight to end.
-
-Unknown cost information keeps a pause.
-It does not prove that the fixed cap is spent.
-Some costs need operator correction before the run can continue.
-
-A manual dated-work batch has no fixed run cap.
-It keeps its budget pause until workspace funding permits another review.
-Its API rejects a fixed scan budget.
-The `review_batch` status CHECK includes `BUDGET_EXHAUSTED`.
+A batch pauses when the workspace has spent its monthly AI budget.
 
 ## Practice state
 
@@ -203,12 +187,11 @@ A suspension of the GitHub App does not pause the workspace.
 It is the problem `PROVIDER_SUSPENDED` of the connection, and only the work with that tool waits:
 
 - Its syncs stop, and its events that fail wait in the inbox.
-- Its reviews wait with the hold `SOURCE_PAUSED` ([Holds](./agent-runs#holds)).
 - Its writes wait in the outbox ([A tool that its provider suspends](./outbox#a-tool-that-its-provider-suspends)).
 
 Questions, Slack channels and Outline documents go on.
 When GitHub ends the suspension, `ConnectionProblemService` publishes `ConnectionAccessRestoredEvent`.
-`SuspensionHoldRelease` then releases the held reviews, and `ConnectionSync` starts one sync.
+`ConnectionSync` then starts one sync.
 If an admin suspended the workspace, the resume by an admin starts the sync instead.
 
 While a closed workspace has no erasure date, `ClosedWorkspaceEmails` emails every owner with a verified address, and again 30 days after the last email.

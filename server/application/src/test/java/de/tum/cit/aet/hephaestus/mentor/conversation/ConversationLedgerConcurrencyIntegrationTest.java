@@ -9,10 +9,8 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.EntityManager;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -55,13 +53,7 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
     private ConversationTurnService turns;
 
     @Autowired
-    private ConversationTurnRepository turnRepository;
-
-    @Autowired
     private ConversationRedaction redaction;
-
-    @Autowired
-    private ConversationContextPathBuilder paths;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -180,25 +172,6 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
     }
 
     @Test
-    void shouldStartOneTurnOfAConversationWhenTwoWorkersClaimAtOnce() throws Exception {
-        ConversationTurn head = submit("First question").turn();
-        ConversationTurn next = submit("Second question").turn();
-        AtomicReference<Optional<ConversationTurn>> first = new AtomicReference<>();
-        HeldTransaction holder = holdIn(() -> first.set(claims.claimNext()));
-        CompletableFuture<Optional<ConversationTurn>> second = CompletableFuture.supplyAsync(() -> claims.claimNext());
-
-        holder.commitAfter(second);
-
-        assertThat(first.get()).map(ConversationTurn::getId).contains(head.getId());
-        assertThat(second.get(PATIENCE_SECONDS, TimeUnit.SECONDS)).isEmpty();
-        ConversationTurn claimed = turnRepository.findById(head.getId()).orElseThrow();
-        assertThat(claimed.getRunId()).isNotNull();
-        assertThat(claimed.getAttempt()).isEqualTo(1);
-        assertThat(turnRepository.findById(next.getId()).orElseThrow().getStatus())
-                .isEqualTo(ConversationTurn.Status.QUEUED);
-    }
-
-    @Test
     void shouldKeepTheErasureWhenAVoteRacesIt() throws Exception {
         ConversationEntry answer = entries.append(workspace.getId(), main.getId(), hephaestus("A secret answer"));
         HeldTransaction holder = holdIn(() -> redaction.redact(List.of(answer.getId())));
@@ -246,44 +219,6 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
         assertThat(stored.isRedacted()).isTrue();
         assertThat(stored.getText()).isEmpty();
         assertThat(stored.getEditedAt()).isNull();
-    }
-
-    @Test
-    void shouldReadThePathWithoutAMessageWhenItsErasureCommitsWhileThePathIsRead() throws Exception {
-        ConversationEntry secret = entries.append(workspace.getId(), main.getId(), hephaestus("Secret plan"));
-        ConversationEntry kept = entries.append(workspace.getId(), main.getId(), hephaestus("Kept"));
-        ConversationTurnService.Submission asked = submit("What now?");
-        HeldTransaction erasure = holdIn(() -> redaction.redact(List.of(secret.getId())));
-        ConversationTurn turn = claimNext(asked);
-        CompletableFuture<ConversationContextPathBuilder.TurnContext> read =
-                CompletableFuture.supplyAsync(() -> paths.forTurn(workspace.getId(), turn.getId(), ZoneOffset.UTC));
-
-        erasure.commitAfter(read);
-
-        assertThat(read.get(PATIENCE_SECONDS, TimeUnit.SECONDS).entries().toString())
-                .doesNotContain("Secret plan")
-                .contains("Kept");
-        // The erasure ran before the path was read, so a summary of that path holds nothing erased.
-        ConversationEntry summary = ended(turn, compaction(kept));
-        assertThat(summary.isRedacted()).isFalse();
-    }
-
-    @Test
-    void shouldEraseTheSummaryWhenTheErasureWaitedForThePathRead() throws Exception {
-        ConversationEntry secret = entries.append(workspace.getId(), main.getId(), hephaestus("Secret plan"));
-        ConversationEntry kept = entries.append(workspace.getId(), main.getId(), hephaestus("Kept"));
-        ConversationTurn turn = claimNext(submit("What now?"));
-        AtomicReference<ConversationContextPathBuilder.TurnContext> path = new AtomicReference<>();
-        HeldTransaction read = holdIn(() -> path.set(paths.forTurn(workspace.getId(), turn.getId(), ZoneOffset.UTC)));
-        CompletableFuture<Void> erasure = CompletableFuture.runAsync(() -> redaction.redact(List.of(secret.getId())));
-
-        read.commitAfter(erasure);
-        erasure.get(PATIENCE_SECONDS, TimeUnit.SECONDS);
-
-        assertThat(path.get().entries().toString()).contains("Secret plan");
-        ConversationEntry summary = ended(turn, compaction(kept));
-        assertThat(summary.isRedacted()).isTrue();
-        assertThat(summary.getText()).isEmpty();
     }
 
     @Test

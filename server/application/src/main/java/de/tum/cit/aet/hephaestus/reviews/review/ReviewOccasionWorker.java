@@ -1,14 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.work.api.ItemSourceObserved;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -40,33 +39,28 @@ public class ReviewOccasionWorker {
     private final WorkspaceQueries workspaces;
     private final ReviewService reviews;
     private final ReviewRepository reviewRows;
-    private final ResultCurrentness currentness;
     private final Clock clock;
     private final ReviewRequestTransactions transactions;
     private final ReviewReplacement replacement;
 
     /**
-     * Each step that can fetch from the provider runs with no transaction: the stale results' source reads, and the
-     * review request. Under the workspace lock, an item that left the index settles the newest occasion. An
-     * unavailable model leaves the window waiting. Both outcomes complete the wake, as does a capture
+     * The review request can fetch from the provider, so it runs with no transaction. Under the workspace lock, an item that left the index settles the newest occasion. An
+     * unavailable model leaves the window waiting. Both outcomes finish the check, as does a capture
      * failure that {@link OccasionSettlement} records as an occasion's stop. Other faults leave it for retry.
      */
-    void on(ItemEventRecorded recorded) {
+    void on(ItemEventRecorded recorded, ReviewRequest.OccasionClaim claim) {
         long workspaceId = recorded.workspaceId();
         long itemId = recorded.itemId();
         // A publication sent again after the ledger dropped its occasion has nothing left to decide.
-        var found = events.find(workspaceId, recorded.eventId());
-        if (found.isEmpty()) return;
-        var event = found.orElseThrow();
-        var stale = event.name().value().startsWith("scm.") ? currentness.stale(workspaceId, itemId) : Set.<UUID>of();
+        if (events.find(workspaceId, recorded.eventId()).isEmpty()) return;
         var window = transactions.write(() -> {
             lockWorkspace(workspaceId);
             transactions.lockItem(workspaceId, itemId);
-            currentness.end(workspaceId, itemId, stale);
+            if (!events.owns(workspaceId, itemId, claim)) return Optional.<ReadyWindow>empty();
             if (!reviewStarts.enabled()) return Optional.<ReadyWindow>empty();
             return window(recorded);
         });
-        window.ifPresent(ready -> edge(workspaceId, itemId, ready));
+        window.ifPresent(ready -> edge(workspaceId, itemId, ready, claim));
     }
 
     private record ReadyWindow(ItemKind kind, List<ReviewOccasions.Open> occasions) {}
@@ -130,7 +124,7 @@ public class ReviewOccasionWorker {
      * ({@link OccasionSettlement.Outcome#RECORDED}). A practice that an earlier review of the item still measures holds
      * the window until that review ends.
      */
-    private void edge(long workspaceId, long itemId, ReadyWindow ready) {
+    private void edge(long workspaceId, long itemId, ReadyWindow ready, ReviewRequest.OccasionClaim claim) {
         var window = ready.occasions();
         replacement.replaceMoved(workspaceId, itemId);
         var newest = window.getLast();
@@ -143,6 +137,7 @@ public class ReviewOccasionWorker {
                     .version(new ItemVersion(newest.itemVersion(), null))
                     .origin(ReviewOrigin.EVENT)
                     .eventId(newest.id())
+                    .claim(claim)
                     .practiceIds(List.of())
                     .occasions(window.stream().map(ReviewOccasions.Open::name).collect(Collectors.toSet()))
                     .coalesced(window.stream()
@@ -153,10 +148,14 @@ public class ReviewOccasionWorker {
             // A recorded or replayed review has decided its own window. An older occasion that it did not
             // coalesce stays open, and the ledger offers it again.
             return;
+        } catch (MaintenanceInProgressException paused) {
+            // The migration began after the claim. Leave the occasion open for the next pass.
+            return;
         } catch (EntityNotFoundException missing) {
             boolean withdrawn = transactions.write(() -> {
                 lockWorkspace(workspaceId);
                 if (!transactions.lockItemIfPresent(workspaceId, itemId)) return true;
+                if (!events.owns(workspaceId, itemId, claim)) return true;
                 if (items.find(workspaceId, itemId).isPresent()) return false;
                 events.find(workspaceId, newest.id())
                         .ifPresent(event -> settleWithdrawn(workspaceId, itemId, newest.id(), event.state()));
@@ -182,6 +181,7 @@ public class ReviewOccasionWorker {
         transactions.run(() -> {
             lockWorkspace(workspaceId);
             transactions.lockItem(workspaceId, itemId);
+            if (!events.owns(workspaceId, itemId, claim)) return;
             var ids = window.stream().map(ReviewOccasions.Open::id).collect(Collectors.toSet());
             // Another offer of the item may have decided some of these occasions since the window was read.
             var open = events.ready(workspaceId, itemId).stream()
@@ -233,18 +233,15 @@ public class ReviewOccasionWorker {
             case WORKSPACE_INACTIVE -> ReviewRequestReason.WORKSPACE_INACTIVE;
             case BUDGET_UNAVAILABLE -> ReviewRequestReason.BUDGET_EXHAUSTED;
             case MODEL_UNAVAILABLE -> ReviewRequestReason.MODEL_UNAVAILABLE;
-            case SOURCE_UNAVAILABLE ->
-                throw new IllegalStateException("Only a scan can lack a default branch", refusal);
             case ITEM_INELIGIBLE ->
                 Objects.requireNonNullElse(refusal.eventReason(), ReviewRequestReason.NO_ACTIVE_PRACTICE);
-            case REQUEST_CONFLICT -> ReviewRequestReason.VERSION_SUPERSEDED;
-            // Nothing is decided: the wake stays pending.
+            case REQUEST_CONFLICT, VERSION_CHANGED -> ReviewRequestReason.VERSION_SUPERSEDED;
+            // Nothing is decided: the occasion stays pending.
             case PRACTICES_CHANGED, ERASURE_RUNNING -> throw refusal;
-            case SCAN_ACTIVE, REF_UNSUPPORTED, VERSION_CHANGED ->
-                throw new IllegalStateException("An item review cannot compete with a scan", refusal);
             case TRIAL_ACTIVE -> throw new IllegalStateException("Only a trial counts the active trials", refusal);
             case REQUESTER_QUOTA_EXHAUSTED ->
                 throw new IllegalStateException("Only a board request counts its requester's quota so", refusal);
+            case LOOKS_USED -> throw new IllegalStateException("Only a session counts its looks", refusal);
             case MEMBER_AI_DECLINED ->
                 throw new IllegalStateException("Only the person who asks reads their own AI choice", refusal);
         };
@@ -295,14 +292,6 @@ public class ReviewOccasionWorker {
             }
         }
         if (!held.isEmpty()) events.hold(workspaceId, itemId, held, Objects.requireNonNull(holdReason), holdUntil);
-    }
-
-    void on(ItemSourceObserved observed) {
-        var stale = currentness.stale(observed.workspaceId(), observed.itemId());
-        transactions.run(() -> {
-            lockWorkspace(observed.workspaceId());
-            currentness.end(observed.workspaceId(), observed.itemId(), stale);
-        });
     }
 
     private void lockWorkspace(long workspaceId) {

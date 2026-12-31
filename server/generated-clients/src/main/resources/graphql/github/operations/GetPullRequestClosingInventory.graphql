@@ -1,0 +1,13 @@
+query GetPullRequestClosingInventory($owner:String!, $name:String!, $number:Int!) {
+    repository(owner:$owner,name:$name) {
+        pullRequest(number:$number) {
+            number url updatedAt baseRefOid headRefOid
+            closingIssuesReferences(first:1) {
+                totalCount
+                nodes { number }
+                pageInfo { hasNextPage endCursor }
+            }
+        }
+    }
+    rateLimit { cost limit remaining resetAt }
+}

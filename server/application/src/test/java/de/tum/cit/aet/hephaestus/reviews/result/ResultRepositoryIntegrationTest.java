@@ -3,27 +3,24 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
 class ResultRepositoryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ReviewIntegrationData data;
-
-    @Autowired
-    WebTestClient http;
 
     Scenario scenario;
 
@@ -36,22 +33,11 @@ class ResultRepositoryIntegrationTest extends BaseIntegrationTest {
         scenarioAccountId = Objects.requireNonNull(scenario.account().getId());
     }
 
-    String root() {
-        return "/workspaces/" + scenario.workspace().getWorkspaceSlug();
-    }
-
-    WebTestClient.ResponseSpec get(String path) {
-        return http.get()
-                .uri(root() + path)
-                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
-                .exchange();
-    }
-
     @Autowired
     ResultRepository results;
 
     @Autowired
-    ProblemRepository problems;
+    SightingRepository sightings;
 
     @Test
     void resultKeepsItsScalarIdentityAndProofWithoutAJob() {
@@ -60,32 +46,33 @@ class ResultRepositoryIntegrationTest extends BaseIntegrationTest {
                         r.getId(), scenario.workspace().getId())
                 .orElseThrow();
         assertThat(saved.getReviewId()).isEqualTo(r.getReviewId());
-        assertThat(saved.getDeveloperId()).isEqualTo(scenarioAccountId);
+        assertThat(saved.getAboutAccountId()).isEqualTo(scenarioAccountId);
         assertThat(saved.getEvidenceVersion()).isEqualTo((short) 1);
-        assertThat(problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(saved.getWorkspaceId(), r.getId()))
+        assertThat(sightings.findSeen(saved.getWorkspaceId(), List.of(r.getId())))
                 .hasSize(1);
     }
 
     @Test
-    void foreignWorkspaceCannotReadOrEndResult() {
+    void foreignWorkspaceCannotReadResult() {
         var r = data.result(scenario, ResultOutcome.MET, Instant.now());
         var other = data.scenario();
         assertThat(results.findByIdAndWorkspaceId(r.getId(), other.workspace().getId()))
                 .isEmpty();
-        assertThat(results.endCurrent(
-                        other.workspace().getId(), r.getItemId(), ResultEndReason.WORK_CHANGED, Instant.now()))
-                .isZero();
-        assertThat(results.findById(r.getId()).orElseThrow().getEndedAt()).isNull();
     }
 
     @Test
-    void markingIncorrectDoesNotFreeCurrentClaim() {
-        var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        data.mark(r, ResultMarkKind.INCORRECT, scenarioAccountId);
-        assertThat(results.findCurrentClaim(r.getWorkspaceId(), r.getPracticeId(), r.getItemId(), r.getDeveloperId()))
-                .get()
-                .extracting(Result::getId)
-                .isEqualTo(r.getId());
+    void markingTheNewestResultIncorrectLetsTheOneBeforeItHoldAgain() {
+        var at = Instant.now();
+        var earlier = data.result(scenario, ResultOutcome.MET, at.minusSeconds(60));
+        var newest = data.result(scenario, ResultOutcome.NOT_MET, at);
+        assertThat(holdingWith(newest)).extracting(Result::getId).containsExactly(newest.getId());
+        data.mark(newest, ResultMarkKind.INCORRECT, scenarioAccountId);
+        assertThat(holdingWith(newest)).extracting(Result::getId).containsExactly(earlier.getId());
+    }
+
+    private List<Result> holdingWith(Result r) {
+        return results.findHolding(
+                r.getWorkspaceId(), r.getItemId(), r.getPracticeId(), r.getAboutAccountId(), r.getAboutRole());
     }
 
     @Test
@@ -93,32 +80,6 @@ class ResultRepositoryIntegrationTest extends BaseIntegrationTest {
         var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         data.mark(r, ResultMarkKind.ACCEPTED, scenarioAccountId);
         assertThat(results.findById(r.getId()).orElseThrow().getOutcome()).isEqualTo(ResultOutcome.NOT_MET);
-        assertThat(problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(r.getWorkspaceId(), r.getId()))
-                .hasSize(1);
-    }
-
-    @Test
-    void shouldKeepResultEndTimeAtOrAfterRecordingWhenTheChangeEventArrivesLate() {
-        var at = Instant.now();
-        var result = data.result(scenario, ResultOutcome.MET, at.minusSeconds(2), at);
-        results.endCurrent(
-                result.getWorkspaceId(), result.getItemId(), ResultEndReason.WORK_CHANGED, at.minusSeconds(1));
-        var ended = results.findById(result.getId()).orElseThrow();
-        assertThat(ended.getEndedAt()).isEqualTo(ended.getRecordedAt());
-        assertThat(ended.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
-    }
-
-    @Test
-    void endIsIdempotentAndHistoryRemains() {
-        var at = Instant.now();
-        var r = data.result(scenario, ResultOutcome.MET, at);
-        assertThat(results.endCurrent(
-                        r.getWorkspaceId(), r.getItemId(), ResultEndReason.WORK_CHANGED, at.plusSeconds(1)))
-                .isOne();
-        assertThat(results.endCurrent(r.getWorkspaceId(), r.getItemId(), ResultEndReason.REPLACED, at.plusSeconds(2)))
-                .isZero();
-        assertThat(results.findById(r.getId()).orElseThrow().getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
-        assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(r.getWorkspaceId(), r.getReviewId()))
-                .hasSize(1);
+        assertThat(sightings.findSeen(r.getWorkspaceId(), List.of(r.getId()))).hasSize(1);
     }
 }

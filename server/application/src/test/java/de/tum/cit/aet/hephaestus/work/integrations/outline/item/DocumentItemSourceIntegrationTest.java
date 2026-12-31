@@ -160,7 +160,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 "document body",
                 CanonicalDigest.sha256Hex("Complete document body"));
         var request = new EvidenceReader.Request(item, account, version, now, Map.of(), citation, false);
-        var access = new Access(workspace, account, "review", "review", 1, "PERSONAL");
+        var access = new Access(workspace, account, "mentor", "turn", 1, "PERSONAL");
         assertThat(references.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         assertThat(selection.confirmReader(
                         listing,
@@ -552,7 +552,6 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                                 fixture.item().itemId(),
                                 DocumentEvents.DOCUMENT,
                                 fixture.item().sourceId(),
-                                null,
                                 null),
                         SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY,
                         human))
@@ -643,7 +642,6 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                         fixture.item().itemId(),
                         DocumentEvents.DOCUMENT,
                         fixture.item().sourceId(),
-                        null,
                         null),
                 ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
@@ -660,7 +658,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                         "https://elsewhere.example.test", UUID.randomUUID().toString()));
         ConnectionFixtures.reachState(other, ConnectionState.DISCONNECTED);
         long earlier = connections.saveAndFlush(other).getId();
-        var registration = new ItemRegistration(workspace, DocumentEvents.DOCUMENT, id, null, null);
+        var registration = new ItemRegistration(workspace, DocumentEvents.DOCUMENT, id, null);
         var peer = items.importRoot(registration, earlier);
         assertThat(peer.itemId()).isNotEqualTo(current.itemId());
         assertThat(peer.sourceTool()).isEqualTo("OUTLINE");
@@ -708,7 +706,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         document.setCollaboratorSubjects(List.of("collaborator"));
         document = documents.saveAndFlush(document);
         var item = items.importRoot(
-                new ItemRegistration(workspace.getId(), DocumentEvents.DOCUMENT, document.getId(), null, null),
+                new ItemRegistration(workspace.getId(), DocumentEvents.DOCUMENT, document.getId(), null),
                 connection.getId());
         return new ReadableDocument(item, collaborator, providerId, team);
     }
@@ -830,7 +828,6 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 document.getId(),
                 DocumentEvents.DOCUMENT,
                 document.getId(),
-                null,
                 null,
                 document.getConnectionId(),
                 "OUTLINE");

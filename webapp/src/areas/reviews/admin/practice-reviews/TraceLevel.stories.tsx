@@ -263,26 +263,14 @@ export const RecordOverTheTrace = meta.story({
 	},
 });
 
-const scanManyJobs = lineageStateCase("scan-many-jobs");
-const retriedScan = scanManyJobs.review && {
-	...scanManyJobs.review,
-	runtime: {
-		firstStartedAt: null,
-		jobs: (scanManyJobs.review.runtime?.jobs ?? []).map((job, index) =>
-			index === 0 ? { ...job, attempt: 1 } : job,
-		),
-	},
-};
+const manyRuns = lineageStateCase("many-jobs");
 
-/**
- * Four jobs, one of them retried: the jobs say nothing about how many attempts ran in total, so the
- * review's facts give no attempt count at all.
- */
-export const ScanJobsWithARetry = meta.story({
+/** Four runs: the facts of the review count neither runs nor attempts. */
+export const SeveralRuns = meta.story({
 	args: {
-		chain: { status: "ready", lineage: scanManyJobs.lineage },
+		chain: { status: "ready", lineage: manyRuns.lineage },
 		display: FULL_TRACE_DISPLAY,
-		review: retriedScan,
+		review: manyRuns.review,
 	},
 	play: async () => {
 		const panel = await settledDrawerPanel();

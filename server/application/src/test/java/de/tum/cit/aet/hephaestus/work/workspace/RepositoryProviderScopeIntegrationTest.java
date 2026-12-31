@@ -1610,11 +1610,11 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     private ItemRef item(Workspace workspace, Issue issue, @Nullable Long connectionId) {
         var sourceRepository = Objects.requireNonNull(issue.getRepository());
-        var root = new ItemRegistration(
-                workspace.getId(), new ItemKind("scm.repository"), sourceRepository.getId(), null, null);
+        var root =
+                new ItemRegistration(workspace.getId(), new ItemKind("scm.repository"), sourceRepository.getId(), null);
         var repository = connectionId == null ? itemWriter.upsert(root) : itemWriter.importRoot(root, connectionId);
-        return itemWriter.upsert(new ItemRegistration(
-                workspace.getId(), new ItemKind("scm.issue"), issue.getId(), repository.itemId(), null));
+        return itemWriter.upsert(
+                new ItemRegistration(workspace.getId(), new ItemKind("scm.issue"), issue.getId(), repository.itemId()));
     }
 
     /**

@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
@@ -36,6 +35,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
@@ -115,7 +115,7 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
         var later = new TransactionTemplate(transactionManager)
                 .execute(status -> actions.enqueue(ActionRequest.keyedByIdempotency(
-                        ActionKind.WORK_COMMENT,
+                        FeedbackSendAdapter.KIND,
                         workspace.getId(),
                         lane,
                         FeedbackSendQueue.lane(feedbackId) + ":later:POST",

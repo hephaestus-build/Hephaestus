@@ -9,6 +9,7 @@ import {
 	assertDirectoryFormatsCover,
 	SERVER_WEB_APP_BUNDLE,
 	WEBAPP_IMAGE_BUNDLE,
+	RUNTIME_BUNDLE,
 	componentEvidence,
 	validateReleaseSbom,
 } from "./check-release-sbom.ts";
@@ -85,6 +86,10 @@ export function validateImageBundleInventory(
 	image: string,
 	version: number,
 ): void {
+	if (image === "runtime") {
+		assertBundledNpmInventory(syft, RUNTIME_BUNDLE);
+		assertBundledNpmScan(syft, trivy, RUNTIME_BUNDLE);
+	}
 	if (image === "webapp" && version === 1) {
 		assertBundledNpmInventory(syft, WEBAPP_IMAGE_BUNDLE);
 		assertBundledNpmScan(syft, trivy, WEBAPP_IMAGE_BUNDLE);
@@ -647,7 +652,9 @@ export async function verifyReleaseEvidence(
 		const prefix = path.join(directory, `${subject.image}-${suffix}`);
 		const syft = readJsonFileSync(`${prefix}.syft.json`);
 		const trivy = readJsonFileSync(`${prefix}.trivy.json`);
-		validateImageBundleInventory(syft, trivy, subject.image, bundledNpm);
+		if (subject.provenance === "first-party") {
+			validateImageBundleInventory(syft, trivy, subject.image, bundledNpm);
+		}
 		const sbom = validateReleaseSbom(
 			syft,
 			readJsonFileSync(`${prefix}.spdx.json`),

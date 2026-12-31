@@ -22,6 +22,11 @@ public record ItemEventName(String value) {
         return new ItemEventName(kind.value() + ".carried");
     }
 
+    /** The kind of the item that the event is about. */
+    public ItemKind kind() {
+        return new ItemKind(value.substring(0, value.lastIndexOf('.')));
+    }
+
     @JsonValue
     @Override
     public String value() {

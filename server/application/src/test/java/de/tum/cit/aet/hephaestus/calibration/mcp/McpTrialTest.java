@@ -8,10 +8,12 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +60,38 @@ class McpTrialTest extends BaseUnitTest {
                         "Say why the change is needed.")),
                 List.of(CITATION),
                 "Some messages were not read.");
+    }
+
+    @Test
+    void shouldGiveNoLinesWhenTheQuoteHasNoLineInTheFile() {
+        var removed = new EvidenceCitation(
+                new SourceKind("scm.pull-request.diff"),
+                "context/diff.patch",
+                "src/Old.java",
+                null,
+                null,
+                0,
+                0,
+                "gone",
+                null,
+                null);
+
+        var citation = McpTrial.Citation.of(TrialCitationDTO.of(removed));
+
+        assertThat(citation).isEqualTo(new McpTrial.Citation("src/Old.java", null, null, "gone"));
+        assertThat(TrialCitationDTO.of(new EvidenceCitation(
+                                new SourceKind("scm.pull-request.diff"),
+                                "context/diff.patch",
+                                "src/App.java",
+                                null,
+                                null,
+                                3,
+                                4,
+                                "kept",
+                                null,
+                                null))
+                        .startLine())
+                .isEqualTo(3);
     }
 
     @Test

@@ -19,13 +19,7 @@ async function pinnedTree(context: TestContext): Promise<string> {
 	context.after(async () => {
 		await rm(root, { recursive: true, force: true });
 	});
-	for (const file of [
-		"package.json",
-		"docker/agents/pi/Dockerfile",
-		"docker/agents/pi/package.json",
-		"docker/agents/pi/pnpm-lock.yaml",
-		...NODE_IMAGE_FILES,
-	]) {
+	for (const file of ["package.json", "runtime/Dockerfile", ...NODE_IMAGE_FILES]) {
 		await cp(file, path.join(root, file), { recursive: true });
 	}
 	return root;

@@ -6,7 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * Whether a practice is in use. A draft practice exists to be tried: no event, schedule, scan or request selects it,
+ * Whether a practice is in use. A draft practice exists to be tried: no event, schedule or request selects it,
  * and only workspace admins see it (ADR 0118 decision 7). A draft can be put in use. A stopped practice is in use too:
  * everyone still sees it and its results, but Hephaestus starts no review of it and sends no feedback from it until an
  * admin resumes it. A practice in use never becomes a draft again, because it can have results.

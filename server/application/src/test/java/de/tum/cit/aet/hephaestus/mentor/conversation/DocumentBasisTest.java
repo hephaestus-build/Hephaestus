@@ -36,13 +36,13 @@ class DocumentBasisTest {
     private final AnswerSourceRepository edges = mock();
     private final QuillroomStore store = new QuillroomStore();
     private final QuillroomDocuments reader = new QuillroomDocuments(store);
-    private final ItemRef original = new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 101L, null, null, 22L, "QUILLROOM");
+    private final ItemRef original = new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 101L, null, 22L, "QUILLROOM");
     private final WorkspaceConnectionRef source = new WorkspaceConnectionRef(QuillroomWork.KIND, 7L, null, 22L);
 
     @Test
     void shouldRefuseAStaleArchiveAndAnOpenTurnEvenIfAReplacementCanReadTheSameNumber() {
         deliver(original);
-        var replacement = new ItemRef(7L, 43L, DocumentEvents.DOCUMENT, 101L, null, null, 23L, "QUILLROOM");
+        var replacement = new ItemRef(7L, 43L, DocumentEvents.DOCUMENT, 101L, null, 23L, "QUILLROOM");
         deliver(replacement);
         var id = UUID.randomUUID();
         var basis = new ConversationBasis(edges, mock(), mock(), mock(), outline, items, List.of(reader));

@@ -11,47 +11,38 @@ reviewOn:
   state: {}
 about: AUTHOR
 reads:
+  extensions:
+    - ".c"
+    - ".cc"
+    - ".cjs"
+    - ".cpp"
+    - ".cs"
+    - ".cts"
+    - ".cxx"
+    - ".go"
+    - ".h"
+    - ".hpp"
+    - ".java"
+    - ".js"
+    - ".jsx"
+    - ".kt"
+    - ".kts"
+    - ".m"
+    - ".mjs"
+    - ".mm"
+    - ".mts"
+    - ".php"
+    - ".py"
+    - ".rb"
+    - ".rs"
+    - ".swift"
+    - ".ts"
+    - ".tsx"
   sources:
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.repository.tree
       need: OPTIONAL
-scan:
-  itemKind: scm.file
-  include:
-    - "**/*.swift"
-    - "**/*.kt"
-    - "**/*.kts"
-    - "**/*.java"
-    - "**/*.ts"
-    - "**/*.tsx"
-    - "**/*.mts"
-    - "**/*.cts"
-    - "**/*.js"
-    - "**/*.jsx"
-    - "**/*.mjs"
-    - "**/*.cjs"
-    - "**/*.cs"
-    - "**/*.go"
-    - "**/*.rs"
-    - "**/*.py"
-    - "**/*.rb"
-    - "**/*.php"
-    - "**/*.m"
-    - "**/*.mm"
-    - "**/*.c"
-    - "**/*.h"
-    - "**/*.cc"
-    - "**/*.cpp"
-    - "**/*.cxx"
-    - "**/*.hpp"
-  exclude: []
-  context:
-    - "**/*"
-  reads:
-    sources:
-      - source: scm.repository.tree
-        need: COMPLETE
 reviewedBy:
   by: HEPHAESTUS
   limits: []
@@ -62,13 +53,7 @@ guidance:
   goingWell: External values meet a guard before they are used
   visualAlt: When the input count is 0, return total / count crashes with a divide by zero. With if count == 0 reject, the zero count gets a clear error and no crash.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
-
-## On a change
-Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
-
-## Sources
-For an ITEM, the captured diff bounds the change. For a SCAN, the assigned file and pinned tree establish present state. Shared context is limited to the declared capture.
+Review the selected code at its pinned commit. Judge only what the captured diff introduces or materially changes. Use the declared context to check the change. Before you report a problem, show what the change introduced, made worse or required for this event. Do not claim to have compiled or executed code.
 
 ---
 
@@ -79,13 +64,10 @@ Judge whether added or modified code that consumes a value it does not control h
 A guard is anything on the value's path that rules out the case the site itself needs, in the hunk or in code you can trace to: a count, bounds or empty check (`isEmpty` guards `[0]`, not `[1]` or `[0..<2]`); a zero check before integer division or before a ratio that is shown or converted to an integer; a clamp; do/catch, `try?`, or a `try` that propagates out of a throwing function; a default for an absent value; an early return; a button disabled on the bad case. An operation already total on the bad case needs no guard: a Swift optional the type forces the author to unwrap (`Int(text)`, `.first`, `dict[key]`, `URL(string:)`, `as?`) handled with `if let`, `guard let`, `?.` or `??`; `reduce`, `map`, `filter`, `prefix` or `ForEach` over an empty collection; `items[i]` inside `ForEach(items.indices)`. A default counts unless it is an extreme sentinel (`Int.max`, `.infinity`) that reaches output unchanged. Judge the PRACTICE — is the obvious failure handled at all — not an exhaustive lint: a finite check on a decoded Double, or a zero check on a field the source never sends as zero, is not the obvious case.
 
 ## Applicability
-This is a gate for a review of a change. It applies when added or modified code consumes a boundary value, as the standard lists them. Record DOES_NOT_APPLY, name the fact, and stop when no added or modified line consumes a boundary value. A parameter that the app's own code supplies is not a boundary value. Record COULD_NOT_DETERMINE only for a consuming site that you can see and whose guard the diff and the pinned source do not settle. In a scan, the In a scan section decides.
-
-## In a scan
-Judge every site in this file that consumes a boundary value. Trace its source and the guards on its path. A file with no boundary consuming site does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+This is a gate for a review of a change. It applies when added or modified code consumes a boundary value, as the standard lists them. Record DOES_NOT_APPLY, name the fact, and stop when no added or modified line consumes a boundary value. A parameter that the app's own code supplies is not a boundary value. Record COULD_NOT_DETERMINE only for a consuming site that you can see and whose guard the diff and the pinned source do not settle.
 
 ## Sources
-1. The annotated diff: the added and modified lines with their new line numbers and the visible in-diff context. It establishes every consuming site the change introduces — the ITEM change boundary from the added lines — and whether each meets a guard you can see. It never establishes that the guards are sufficient for every input or that callers beyond the diff are safe.
+1. The annotated diff: the added and modified lines with their new line numbers and the visible in-diff context. It establishes every consuming site the change introduces and whether each meets a guard you can see. It never establishes that the guards are sufficient for every input or that callers beyond the diff are safe.
 2. The checkout: pinned source around a hunk. Read it when the guard that would decide a site could sit outside the hunk — above a truncated hunk, or in the caller or view that builds the value. It establishes whether such a guard exists. It never establishes that anything was run, compiled or tested.
 Per-commit patches are not in your context. If the context a deciding site needs remains unavailable after reading the pinned source, report a collection gap and record no result, rather than asserting absence or inapplicability.
 

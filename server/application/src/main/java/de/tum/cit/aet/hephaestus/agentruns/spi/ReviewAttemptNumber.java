@@ -11,9 +11,4 @@ public final class ReviewAttemptNumber {
     public static int ofEpoch(int epoch) {
         return epoch - 1;
     }
-
-    /** The claim epoch of a review attempt. */
-    public static int toEpoch(int attempt) {
-        return attempt + 1;
-    }
 }

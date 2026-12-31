@@ -12,7 +12,7 @@ import {
 	listPeopleInfiniteQueryKey,
 	getWorkspaceSupportResourcesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { ConnectionSyncStatus, SyncJob, WorkspaceListItem } from "@/api/types.gen";
+import type { ConnectionProgress, WorkspaceListItem } from "@/api/types.gen";
 import { SETUP_SYNC_POLL_MS } from "@/areas/workspaces/hooks/use-workspace-setup";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
@@ -56,6 +56,7 @@ function renderSettingsRoute(
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme", { practicesEnabled })]),
 		),
+		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json(catalog)),
 	);
 	return renderRouteAt("/w/acme/admin/settings", queryClient);
@@ -229,6 +230,10 @@ function serveSetupReads(workspaceSlug: string) {
 		reads.push(apiPathOf(request.url));
 	};
 	server.use(
+		http.get(`*/workspaces/${workspaceSlug}/connections`, ({ request }) => {
+			record(request);
+			return HttpResponse.json([]);
+		}),
 		http.get(`*/workspaces/${workspaceSlug}/connections/catalog`, ({ request }) => {
 			record(request);
 			return HttpResponse.json([]);
@@ -300,16 +305,6 @@ function serveAcmeWorkspace() {
 	);
 }
 
-/** The connection's first sync job, as the server reports it. */
-const initialSyncJob = (status: SyncJob["status"]): Wire<SyncJob> => ({
-	id: 1,
-	status,
-	type: "INITIAL",
-	trigger: "LIFECYCLE",
-	cancelRequested: false,
-	createdAt: "2026-10-01T00:00:00Z",
-});
-
 /** Acme, suspended, for its owner. Its resume makes the next list read say it is active. */
 function serveSuspended() {
 	const list = { status: "SUSPENDED" as WorkspaceListItem["status"] };
@@ -321,6 +316,7 @@ function serveSuspended() {
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme", { displayName: "Acme", status: list.status })]),
 		),
+		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
 		http.patch("*/workspaces/acme/status", async ({ request }) => {
 			resumed.push(await request.json());
@@ -563,20 +559,16 @@ describe("the setup summary", () => {
 				status: 200,
 				body: { open: true, sources: [source] },
 			});
-			const status: Wire<ConnectionSyncStatus> = {
-				reference,
-				connectionId: 3,
-				kind: "GITHUB",
-				connectionState: "ACTIVE",
-				health: "HEALTHY",
-				freshness: "NEVER",
-				backfillSupported: true,
-				resourceCounts: { total: 4, pending: 4, errored: 0, stale: 0 },
-			};
-			const sync = serveRead<Wire<ConnectionSyncStatus>>("*/workspaces/acme/connections/3/sync", {
-				status: 200,
-				body: { ...status, activeJob: initialSyncJob("PENDING") },
+			const connection = (progress: Wire<ConnectionProgress>) => ({
+				status: 200 as const,
+				body: [{ id: 3, kind: "GITHUB", state: "ACTIVE", reference, progress }],
 			});
+			const included = { total: 4, pending: 4, errored: 0, stale: 0 };
+			const job = { id: 1, type: "RECONCILIATION" } as const;
+			const connections = serveRead<JsonBodyType>(
+				"*/workspaces/acme/connections",
+				connection({ included, activeJob: { ...job, status: "PENDING" } }),
+			);
 			renderSettingsRoute(false, [
 				{
 					kind: "GITHUB",
@@ -596,14 +588,10 @@ describe("the setup summary", () => {
 				expect(setupRow("GitHub repositories").textContent).toContain("Waiting for the first sync"),
 			);
 
-			sync.answer = {
-				status: 200,
-				body: {
-					...status,
-					activeJob: initialSyncJob("RUNNING"),
-					backfill: { state: "RUNNING", percent: 40 },
-				},
-			};
+			connections.answer = connection({
+				included,
+				activeJob: { ...job, status: "RUNNING", itemsProcessed: 2, itemsTotal: 5 },
+			});
 			await act(async () => {
 				await vi.advanceTimersByTimeAsync(SETUP_SYNC_POLL_MS);
 			});
@@ -612,16 +600,10 @@ describe("the setup summary", () => {
 			);
 
 			setup.answer = { status: 200, body: { open: true, sources: [{ ...source, ready: true }] } };
-			sync.answer = {
-				status: 200,
-				body: {
-					...status,
-					health: "HEALTHY",
-					lastSuccessfulSyncAt: "2026-10-01T01:00:00Z",
-					freshness: "FRESH",
-					resourceCounts: { total: 4, pending: 0, errored: 0, stale: 0 },
-				},
-			};
+			connections.answer = connection({
+				included: { ...included, pending: 0 },
+				lastSuccessfulSyncAt: "2026-10-01T01:00:00Z",
+			});
 			await act(async () => {
 				await vi.advanceTimersByTimeAsync(SETUP_SYNC_POLL_MS);
 			});
@@ -630,11 +612,11 @@ describe("the setup summary", () => {
 			);
 
 			// Settled: the summary stops asking.
-			const reads = sync.count;
+			const reads = connections.count;
 			await act(async () => {
 				await vi.advanceTimersByTimeAsync(SETUP_SYNC_POLL_MS * 3);
 			});
-			expect(sync.count).toBe(reads);
+			expect(connections.count).toBe(reads);
 		} finally {
 			vi.useRealTimers();
 		}
@@ -838,6 +820,7 @@ function renderTwoWorkspaces() {
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
+		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
 	);
 	return renderRouteAtWithRouter("/w/acme/admin/settings");

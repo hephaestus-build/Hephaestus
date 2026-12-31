@@ -7,6 +7,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -33,19 +34,23 @@ public class ActionBacklogSampler {
 
     private final AgentActionRepository actions;
     private final ActionUncertainty uncertainty;
-    private final Map<ActionKind, Map<ActionState, AtomicLong>> backlog = new EnumMap<>(ActionKind.class);
-    private final Map<ActionKind, AtomicLong> oldestDue = new EnumMap<>(ActionKind.class);
-    private final Map<ActionKind, AtomicLong> oldestOpen = new EnumMap<>(ActionKind.class);
+    private final ActionKinds kinds;
+    private final Map<ActionKind, Map<ActionState, AtomicLong>> backlog = new HashMap<>();
+    private final Map<ActionKind, AtomicLong> oldestDue = new HashMap<>();
+    private final Map<ActionKind, AtomicLong> oldestOpen = new HashMap<>();
     private final AtomicLong oldestPendingCheck = new AtomicLong();
     private final AtomicLong blockedWorkLanes = new AtomicLong();
     private final AtomicLong oldestBlockedWork = new AtomicLong();
     private final Counter failures;
 
-    ActionBacklogSampler(AgentActionRepository actions, ActionUncertainty uncertainty, MeterRegistry meters) {
+    ActionBacklogSampler(
+            AgentActionRepository actions, ActionUncertainty uncertainty, ActionKinds kinds, MeterRegistry meters) {
         this.actions = actions;
         this.uncertainty = uncertainty;
+        this.kinds = kinds;
         // Every series exists from the start, so an alert on a backlog that is still empty has a series to read.
-        for (ActionKind kind : ActionKind.values()) {
+        for (String name : kinds.names()) {
+            ActionKind kind = kinds.of(name);
             Map<ActionState, AtomicLong> states = new EnumMap<>(ActionState.class);
             for (ActionState state : OPEN) {
                 AtomicLong count = new AtomicLong();
@@ -89,11 +94,11 @@ public class ActionBacklogSampler {
     @Scheduled(fixedDelay = 30, initialDelay = 10, timeUnit = TimeUnit.SECONDS)
     public void sample() {
         try {
-            Map<ActionKind, Map<ActionState, Long>> counts = new EnumMap<>(ActionKind.class);
-            Map<ActionKind, Long> ages = new EnumMap<>(ActionKind.class);
-            Map<ActionKind, Long> openAges = new EnumMap<>(ActionKind.class);
-            for (var row : actions.backlog(ActionKind.names())) {
-                ActionKind kind = ActionKind.valueOf(row.getKind());
+            Map<ActionKind, Map<ActionState, Long>> counts = new HashMap<>();
+            Map<ActionKind, Long> ages = new HashMap<>();
+            Map<ActionKind, Long> openAges = new HashMap<>();
+            for (var row : actions.backlog(kinds.names())) {
+                ActionKind kind = kinds.of(row.getKind());
                 counts.computeIfAbsent(kind, ignored -> new EnumMap<>(ActionState.class))
                         .put(ActionState.valueOf(row.getState()), row.getActions());
                 ages.merge(kind, row.getOldestDueSeconds(), Math::max);

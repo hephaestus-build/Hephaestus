@@ -16,22 +16,13 @@ appliesWhen:
   otherwise: the change touches no Swift source file
 about: AUTHOR
 reads:
+  extensions:
+    - ".swift"
   sources:
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.repository.tree
       need: OPTIONAL
-scan:
-  itemKind: scm.file
-  include:
-    - "**/*.swift"
-  exclude: []
-  context:
-    - "**/*"
-  reads:
-    sources:
-      - source: scm.repository.tree
-        need: COMPLETE
 reviewedBy:
   by: HEPHAESTUS
   limits: []
@@ -42,13 +33,7 @@ guidance:
   goingWell: Every control carries a label and text scales with the user
   visualAlt: For an icon with no label, the screen reader says “Button”, so the user guesses. For an icon with a label, the screen reader says “Share, button”, so the user can share.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
-
-## On a change
-Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
-
-## Sources
-For an ITEM, the captured diff bounds the change. For a SCAN, the assigned file and pinned tree establish present state. Shared context is limited to the declared capture.
+Review the selected code at its pinned commit. Judge only what the captured diff introduces or materially changes. Use the declared context to check the change. Before you report a problem, show what the change introduced, made worse or required for this event. Do not claim to have compiled or executed code.
 
 ---
 
@@ -58,10 +43,7 @@ REVIEW FOCUS: the selected SwiftUI interface is usable with a screen reader and 
 Judge the interface code the selected code adds against a closed list of accessibility facts. (1) An icon-only control — a `Button`, `Toggle`, `Link` or tappable `Image` whose visible content is an `Image(systemName:)` or an asset image with no text — carries an `accessibilityLabel` (or a `Label` with a text title). (2) An image that carries information carries a label. Judge its role in the accessibility element it belongs to: an image whose information that element's text already gives — artwork beside the title it shows, in a container read as one element by `.accessibilityElement(children: .combine)` — adds nothing for a screen-reader user and is correctly hidden with `.accessibilityHidden(true)`; a label would repeat the text. An image used only for decoration, with no relevant information to convey, may also be hidden. An image that conveys relevant information absent from its accessible text is informative, whatever its source. (3) Text, and an SF Symbol shown with it, use a semantic font (`.font(.body)`, `.headline`, `.title2`, …) or a scaled custom font, not `.font(.system(size: 14))` or a fixed-size custom font — a symbol sized in points stays small when the text around it grows. (4) No text container is capped in height (`.frame(height:)`, `.lineLimit(1)` on body copy) in a way that clips at larger text. (5) A state shown by colour alone (red for error, green for done) is also shown by text, an icon or a trait. Judge selected lines only; an existing lapse the change did not touch is not the selected code's.
 
 ## Applicability
-This is a gate for a review of a change. The Applies when gate already records DOES_NOT_APPLY when the change touches no Swift source file. Past that gate, the practice applies when the change adds interface code that the closed list in the standard covers: a control, an image, text and its font, a height or line cap on text, or a state shown by color. Record DOES_NOT_APPLY, name the fact, and stop when the added Swift lines add none of these, such as model, networking or test code. Record COULD_NOT_DETERMINE only for an image whose informative or decorative role the checkout does not settle. Name the asset. In a scan, the In a scan section decides.
-
-## In a scan
-Judge every applicable control, image, font, layout cap, and color-only state in this file. Read complete modifier chains. A file with no applicable interface code does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+This is a gate for a review of a change. The Applies when gate already records DOES_NOT_APPLY when the change touches no Swift source file. Past that gate, the practice applies when the change adds interface code that the closed list in the standard covers: a control, an image, text and its font, a height or line cap on text, or a state shown by color. Record DOES_NOT_APPLY, name the fact, and stop when the added Swift lines add none of these, such as model, networking or test code. Record COULD_NOT_DETERMINE only for an image whose informative or decorative role the checkout does not settle. Name the asset.
 
 ## Sources
 1. The diff with markers: the added interface lines and the modifiers attached to them in the same expression. It establishes what each control and text carries. A modifier on the same view chain counts; one on a distant ancestor does not establish a label for an inner icon.

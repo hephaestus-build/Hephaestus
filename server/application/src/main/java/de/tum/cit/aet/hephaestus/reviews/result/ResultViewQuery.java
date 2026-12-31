@@ -57,7 +57,7 @@ public class ResultViewQuery {
     }
 
     /**
-     * Views for an operator's read of review results, lineage and scan reports. It shows every observation and
+     * Views for an operator's read of review results and their problems. It shows every observation and
      * never asks whether one counts, so it skips the feedback-mode read: each view's mode is null.
      */
     public List<ResultView> operatorViews(long workspaceId, Collection<ResultFacts> results) {

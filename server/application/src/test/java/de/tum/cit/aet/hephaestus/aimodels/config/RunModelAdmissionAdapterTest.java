@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.usage.AdmittedLlmModel;
@@ -83,14 +82,11 @@ class RunModelAdmissionAdapterTest extends BaseUnitTest {
     @Mock
     private WorkspaceModelAssignment assignment;
 
-    @Mock
-    private LlmConnectionHealth health;
-
     private RunModelAdmissionAdapter models;
 
     @BeforeEach
     void setUp() {
-        models = new RunModelAdmissionAdapter(assignments, resolver, admission, mapper, health);
+        models = new RunModelAdmissionAdapter(assignments, resolver, admission, mapper);
     }
 
     private void assignmentResolves() {
@@ -180,54 +176,11 @@ class RunModelAdmissionAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldPauseATargetWhoseConnectionBreakerIsOpen() {
-        when(health.isOpen(UsageFundingSource.WORKSPACE, 3L)).thenReturn(true);
-        when(health.isOpen(UsageFundingSource.INSTANCE, 4L)).thenReturn(false);
-
-        assertThat(models.isPaused(ROUTE.target())).isTrue();
-        assertThat(models.isPaused(new ModelTarget(UsageFundingSource.INSTANCE, 4L, 9L, null)))
-                .isFalse();
-    }
-
-    @Test
     void shouldRefuseToAdmitAnAssignmentOutsideTheRoutesWorkspace() {
         when(assignments.findByWorkspaceIdAndId(WORKSPACE_ID, ASSIGNMENT_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> models.admit(ROUTE)).isInstanceOf(LlmModelUnavailableException.class);
         verify(admission, never()).admit(assignment);
-    }
-
-    /** The mentor's question about a review's model: a changed model, slot or connection is no longer that model. */
-    @Test
-    void shouldSayWhetherTheRouteStillResolvesToAFrozenModel() {
-        var frozen = stored(STORED_WITHOUT_PRICE);
-        when(assignments.findByWorkspaceIdAndId(WORKSPACE_ID, ASSIGNMENT_ID)).thenReturn(Optional.of(assignment));
-        when(resolver.connectionRef(assignment)).thenReturn(REF);
-        when(resolver.resolveIfAvailable(assignment)).thenReturn(RESOLVED);
-        assertThat(models.stillResolvesTo(ROUTE, frozen)).isTrue();
-
-        var cloud = new ModelRoute(
-                WORKSPACE_ID, ASSIGNMENT_ID, UsageFundingSource.WORKSPACE, DataHandlingTier.CLOUD, ROUTE.target());
-        assertThat(models.stillResolvesTo(cloud, frozen))
-                .as("another tier slot")
-                .isFalse();
-        assertThat(models.stillResolvesTo(ROUTE, mapper.createObjectNode()))
-                .as("no readable model")
-                .isFalse();
-
-        when(resolver.resolveIfAvailable(assignment))
-                .thenReturn(new ResolvedLlmModel(
-                        "https://models.example/v1",
-                        "openai-responses",
-                        "model-2",
-                        16000,
-                        1000,
-                        ReasoningEffort.HIGH,
-                        false));
-        assertThat(models.stillResolvesTo(ROUTE, frozen)).as("another model").isFalse();
-        when(resolver.resolveIfAvailable(assignment)).thenReturn(null);
-        assertThat(models.stillResolvesTo(ROUTE, frozen)).as("not available").isFalse();
-        verify(admission, never()).admitIfAvailable(assignment);
     }
 
     @Test
@@ -323,21 +276,6 @@ class RunModelAdmissionAdapterTest extends BaseUnitTest {
         older.put("schemaVersion", 9);
 
         assertThatThrownBy(() -> models.read(older)).isInstanceOf(IllegalStateException.class);
-    }
-
-    @Test
-    void shouldKeepTheSessionLimitUnderItsStoredKeyWithoutChangingTheCallersJson() {
-        var frozen = (ObjectNode) stored(STORED_WITHOUT_PRICE);
-        frozen.remove("reviewSessionLimit");
-        var unchanged = frozen.deepCopy();
-
-        var limited = models.withSessionLimit(frozen, 4);
-
-        assertThat(frozen).isEqualTo(unchanged);
-        assertThat(models.sessionLimit(frozen)).isZero();
-        assertThat(limited.path("reviewSessionLimit").intValue()).isEqualTo(4);
-        assertThat(models.sessionLimit(limited)).isEqualTo(4);
-        assertThat(models.sessionLimit(stored(STORED_WITHOUT_PRICE))).isEqualTo(3);
     }
 
     @Test

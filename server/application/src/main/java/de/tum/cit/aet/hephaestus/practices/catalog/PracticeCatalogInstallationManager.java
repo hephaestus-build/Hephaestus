@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettings;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsRepository;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceCreatedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -31,6 +32,7 @@ public class PracticeCatalogInstallationManager {
     private final PracticeGroupRepository groupRepository;
     private final PracticeService practices;
     private final PracticeRepository practiceRepository;
+    private final WorkflowVersionService workflows;
 
     public PracticeCatalogInstallationManager(
             CatalogService catalog,
@@ -41,7 +43,8 @@ public class PracticeCatalogInstallationManager {
             PracticeGroupService groups,
             PracticeGroupRepository groupRepository,
             PracticeService practices,
-            PracticeRepository practiceRepository) {
+            PracticeRepository practiceRepository,
+            WorkflowVersionService workflows) {
         this.catalog = catalog;
         this.lock = lock;
         this.workspaces = workspaces;
@@ -51,6 +54,7 @@ public class PracticeCatalogInstallationManager {
         this.groupRepository = groupRepository;
         this.practices = practices;
         this.practiceRepository = practiceRepository;
+        this.workflows = workflows;
     }
 
     /**
@@ -80,6 +84,7 @@ public class PracticeCatalogInstallationManager {
                                 ? PracticeSettings.forNewTeamWorkspace(workspaceId)
                                 : new PracticeSettings(workspaceId)));
         if (stored.getCatalogInstalledAt() != null) return;
+        workflows.installShipped(workspaceId);
         var offered = catalog.effectiveCatalog();
         for (var group : offered.installableGroups()) {
             if (!groupRepository.existsByWorkspaceIdAndSlug(workspaceId, group.slug()))

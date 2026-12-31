@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import java.time.Instant;
 import java.util.Collection;
@@ -30,20 +29,21 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
     record ReadRow(UUID feedbackId, UUID resultId, @Nullable UUID problemId, int ordinal) {}
 
     @Query("""
-        SELECT DISTINCT p.id FROM TextSource b
-        JOIN Problem p ON p.resultId = b.resultId AND p.workspaceId = b.workspaceId
-            AND (b.problemId IS NULL OR b.problemId = p.id)
+        SELECT DISTINCT s.problemId FROM TextSource b
+        JOIN Sighting s ON s.resultId = b.resultId AND s.workspaceId = b.workspaceId AND s.seen = true
+            AND (b.problemId IS NULL OR b.problemId = s.problemId)
         WHERE b.workspaceId = :workspaceId AND b.feedbackId = :feedbackId
         """)
     List<UUID> findProblemIds(long workspaceId, UUID feedbackId);
 
     /** The problems that a feedback states, in the order of their results: the rows of {@link #findProblemIds}. */
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository$StatedProblem(p.id, p.summary)
-        FROM Problem p WHERE p.workspaceId = :workspaceId AND EXISTS (
-            SELECT 1 FROM TextSource b WHERE b.workspaceId = p.workspaceId AND b.feedbackId = :feedbackId
-                AND b.resultId = p.resultId AND (b.problemId IS NULL OR b.problemId = p.id))
-        ORDER BY p.resultId, p.position, p.id
+        SELECT new de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository$StatedProblem(
+            s.problemId, s.statement)
+        FROM Sighting s WHERE s.workspaceId = :workspaceId AND s.seen = true AND EXISTS (
+            SELECT 1 FROM TextSource b WHERE b.workspaceId = s.workspaceId AND b.feedbackId = :feedbackId
+                AND b.resultId = s.resultId AND (b.problemId IS NULL OR b.problemId = s.problemId))
+        ORDER BY s.resultId, s.position, s.problemId
         """)
     List<StatedProblem> findStatedProblems(long workspaceId, UUID feedbackId);
 
@@ -117,57 +117,6 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
         boolean getRefusesAi();
 
         boolean getDeliveryEnabled();
-    }
-
-    /**
-     * The problems whose matching feedback has a Disagree or Not applicable answer as of the cutoff, each with the newest
-     * such answer. A problem matches an earlier one by its identity, the source and the words that it quotes. With a
-     * review, its own feedback does not count. Without a review, an answer to feedback about the problem itself also
-     * counts.
-     *
-     * <p>For a review, a Disagree that the developer took back still counts when it removed the comment, because the
-     * review would post that comment again.
-     */
-    @Query(
-            value = """
-        SELECT DISTINCT ON (fresh.id) fresh.id AS problemId,
-          CASE WHEN answer.resolution IN ('DISAGREE','NOT_APPLICABLE') THEN answer.resolution ELSE 'DISAGREE' END AS resolution
-         FROM problem fresh JOIN result current_result ON current_result.id=fresh.result_id AND current_result.workspace_id=fresh.workspace_id
-         JOIN result prior ON prior.workspace_id=current_result.workspace_id AND prior.practice_id=current_result.practice_id
-           AND prior.item_id=current_result.item_id AND prior.person_account_id=current_result.person_account_id
-         JOIN problem old ON old.result_id=prior.id AND old.workspace_id=prior.workspace_id
-           AND (old.identity=fresh.identity OR (CAST(:reviewId AS uuid) IS NULL AND old.id=fresh.id))
-         JOIN text_source b ON b.result_id=prior.id AND b.workspace_id=prior.workspace_id AND (b.problem_id IS NULL OR b.problem_id=old.id)
-         JOIN feedback f ON f.id=b.feedback_id AND f.workspace_id=b.workspace_id AND f.person_account_id=current_result.person_account_id AND f.delivered_at IS NOT NULL
-           AND (CAST(:reviewId AS uuid) IS NULL OR f.review_id<>CAST(:reviewId AS uuid))
-         JOIN LATERAL (SELECT r.resolution, r.created_at FROM feedback_response r WHERE r.feedback_id=f.id AND r.workspace_id=f.workspace_id
-           AND r.created_at<:asOf
-           ORDER BY r.created_at DESC,r.id::text DESC LIMIT 1) answer ON true
-        WHERE fresh.workspace_id=:workspaceId AND fresh.id IN (:problemIds)
-          AND current_result.person_account_id=:developerId
-          AND (answer.resolution IN ('DISAGREE','NOT_APPLICABLE') OR (CAST(:reviewId AS uuid) IS NOT NULL
-            AND EXISTS (SELECT 1 FROM feedback_response earlier WHERE earlier.workspace_id=f.workspace_id
-              AND earlier.feedback_id=f.id AND earlier.resolution='DISAGREE' AND earlier.created_at<:asOf)
-            AND EXISTS (SELECT 1 FROM text_source rests JOIN feedback_copy c ON c.feedback_id=rests.feedback_id
-                AND c.workspace_id=rests.workspace_id
-              WHERE rests.workspace_id=prior.workspace_id AND rests.result_id=prior.id AND c.removal_asked_at<:asOf
-                AND EXISTS (SELECT 1 FROM\s""" + FeedbackCopyRepository.SUPPORT_OF_COPY + """
-                 support WHERE support.result_id=prior.id AND (support.problem_id IS NULL OR support.problem_id=old.id)))))
-          AND\s""" + FeedbackDisplayEvidence.COMMUNICATED + """
-        ORDER BY fresh.id, answer.created_at DESC, answer.resolution
-        """,
-            nativeQuery = true)
-    List<AnsweredProblem> findAnsweredProblems(
-            @Param("workspaceId") long workspaceId,
-            @Param("developerId") long developerId,
-            @Param("problemIds") Collection<UUID> problemIds,
-            @Param("asOf") Instant asOf,
-            @Param("reviewId") @Nullable UUID reviewId);
-
-    interface AnsweredProblem {
-        UUID getProblemId();
-
-        FeedbackResolution getResolution();
     }
 
     @WorkspaceAgnostic("Verified account absorption defers both owner-specific person-equality constraints")

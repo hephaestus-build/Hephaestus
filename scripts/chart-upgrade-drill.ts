@@ -3,7 +3,7 @@
  * scripts, then upgrade to the candidate with the candidate's chart. An upgrade from a release before 1.0.0, or to one
  * whose migration guide says "Stop every role", takes the three phases of docs/admin/upgrade.mdx § Stopped schema
  * upgrades; any other takes one rolling upgrade. Both end with the candidate's readiness and authenticated-read checks.
- * Entry-specific steps of a migration note, such as the conversation-sandbox cutover of an older release, are not part
+ * Entry-specific steps of a migration note, are not part
  * of the drill.
  *
  * After a rolling upgrade, the drill returns every role to the previous release on the migrated schema, as an operator
@@ -24,7 +24,6 @@ import {
 	RELEASE,
 	releaseKeys,
 	revision,
-	SANDBOXES,
 	secretData,
 	signInPod,
 } from "./kubernetes-cluster.ts";
@@ -175,17 +174,7 @@ try {
 			"--for=delete",
 			"pod",
 			"--selector",
-			"app.kubernetes.io/component=server",
-			"--timeout=20m",
-		]);
-		// The phase also ends every sandbox Pod and Job of the old servers.
-		await run("kubectl", [
-			"--namespace",
-			SANDBOXES,
-			"wait",
-			"--for=delete",
-			"pods,jobs",
-			"--all",
+			"app.kubernetes.io/component in (server,runtime)",
 			"--timeout=20m",
 		]);
 	}
@@ -247,8 +236,7 @@ async function keepsRenamedKeys() {
 
 /**
  * Returns the release to the Helm revision of the previous release, queues a review, and waits until the previous
- * release claims it: a sandbox leases the review's run, and the claim starts the job. A sandbox claims its own run when
- * it pulls, so only a cluster with sandboxes proves this claim (docs/contributor/database-migration.mdx § Claim of a
+ * release claims it. The claim starts the job (docs/contributor/database-migration.mdx § Claim of a
  * queued review). Hibernate does not validate the claim's native queries, so only a claim proves them. The rollback
  * applies the whole previous revision: its migration Job runs again and applies nothing, and a changed PostgreSQL
  * template restarts PostgreSQL.
@@ -347,7 +335,7 @@ async function previousReleaseClaims(release: string, previousRevision: number) 
 		WITH slots AS (SELECT jsonb_build_array(jsonb_build_object('slot', 'review', 'kind', 'CHAT', 'model',
 				jsonb_build_object('modelId', 'instance:' || m.id, 'providerProtocol', '${PROTOCOL}',
 					'providerModelId', m.upstream_model_id, 'reasoningEffort', lower(m.reasoning_effort),
-					'options', jsonb_build_object('practiceModelCalls', 36, 'practiceOutputTokens', 48000)))) AS models
+					'options', jsonb_build_object('practiceOutputTokens', 48000)))) AS models
 			${bound})
 		UPDATE review_practice SET method = jsonb_build_object('epoch', 1, 'modelDigest', review_model_digest(slots.models),
 			'models', slots.models)

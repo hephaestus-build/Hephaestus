@@ -45,6 +45,33 @@ export const documents: OutlineDocumentRow[] = [
 	},
 ];
 
+/** A document whose title, collection and editor are as long as Outline allows people to write them. */
+export const longDocument: OutlineDocumentRow = {
+	...document(
+		"long",
+		"Which entrance to use at East Quay while the footbridge and the riverside path are closed for repairs",
+		collection(
+			"long-name",
+			"Field notes of the routes along the river, the harbour and the old ferry",
+		),
+		{ lastEditedAt: daysBefore(2), revisions: 1240, unresolvedComments: 118 },
+	),
+	lastEditedBy: { ...editor, title: "Maximiliane Alexandrovna Featherstonehaugh-Cholmondeley" },
+};
+
+export const manyDocuments: OutlineDocumentRow[] = Array.from({ length: 60 }, (_, index) =>
+	document(
+		`guide-${index + 1}`,
+		`Route guide ${index + 1}`,
+		index % 3 === 0 ? handbook : fieldNotes,
+		{
+			lastEditedAt: daysBefore(index + 1),
+			revisions: (index % 9) + 1,
+			unresolvedComments: index % 4,
+		},
+	),
+);
+
 export const collections: OutlineCollectionRow[] = [fieldNotes, handbook].map(({ id, title }) => ({
 	id,
 	name: title,
@@ -92,7 +119,7 @@ export const now: OutlineInsights = {
 
 export const period: OutlineInsights = {
 	...now,
-	documents: { count: 11, query: "", before: { count: 7, query: "" } },
+	documents: { count: 11, query: "" },
 	days: [2, 5, 6, 12, 13, 19, 27].map((day, index) => ({
 		day: new Date(month.from.getTime() + day * millisecondsInDay),
 		documents: { count: (index % 3) + 1, query: "" },

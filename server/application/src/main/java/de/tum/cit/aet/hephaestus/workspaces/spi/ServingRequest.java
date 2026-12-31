@@ -55,7 +55,7 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
     /** A review of a board. It is about nobody, and it goes on for the member who asked and sent the copy. */
     public record Board(Person askedBy) implements Audience {}
 
-    /** Work that is about no person, such as a scan. */
+    /** Work that is about no person. */
     public record Nobody() implements Audience {}
 
     /**

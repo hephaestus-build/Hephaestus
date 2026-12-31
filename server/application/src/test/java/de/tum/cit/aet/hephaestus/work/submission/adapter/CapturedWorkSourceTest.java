@@ -33,7 +33,7 @@ class CapturedWorkSourceTest extends BaseUnitTest {
         when(facts.ofWorks(1L, List.of(7L)))
                 .thenReturn(List.of(
                         new CapturedVersionFacts.Fact(7L, ItemKind.CAPTURED_BOARD, 20L, UUID.randomUUID(), 1, true)));
-        var board = new ItemRef(1L, 3L, new ItemKind(ItemKind.CAPTURED_BOARD), 7L, null, null);
+        var board = new ItemRef(1L, 3L, new ItemKind(ItemKind.CAPTURED_BOARD), 7L, null);
 
         assertThat(source.permits(board, purpose))
                 .isEqualTo(new ClasspathSourceCatalogRegistry(mapper)

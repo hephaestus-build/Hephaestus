@@ -20,7 +20,6 @@ import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -79,9 +78,6 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private ConversationTurnRepository turnRepository;
-
-    @Autowired
-    private ConversationContextPathBuilder paths;
 
     @Autowired
     private SlackDataEraser slackContent;
@@ -352,8 +348,8 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldEraseEverySummaryAndSearchResultOfAMessageWhenTheDeveloperDeletesIt() {
         ConversationTurnService.Submission asked = ask(main, "Rebase secret");
         ConversationTurn answering = claim(asked);
-        // The host reads the turn's context, which binds the question to the attempt's basis.
-        paths.forTurn(workspace.getId(), answering.getId(), ZoneOffset.UTC);
+        // The host reads the turn's messages, which binds the question to the attempt's basis.
+        claims.read(answering);
         ConversationEntry answer = ended(
                 answering,
                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Noted the Rebase secret"));

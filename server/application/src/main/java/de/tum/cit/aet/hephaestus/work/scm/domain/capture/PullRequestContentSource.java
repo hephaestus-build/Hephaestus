@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -341,13 +342,20 @@ public class PullRequestContentSource {
         }
     }
 
+    /** Hands each commit of {@code range} to {@code consumer} as {@link #COMMITS_FILE} holds it, in no promised order. */
+    public void readCommits(
+            ReviewRepositoryPreparer.PreparedReview range, ScmCapturedWork work, Consumer<ObjectNode> consumer) {
+        gitRepositoryManager.forEachCommitBetween(
+                range.key(), range.base(), range.head(), commit -> consumer.accept(commitRecord(commit, work)));
+    }
+
     private void storeCommits(
             Map<String, byte[]> files, ReviewRepositoryPreparer.PreparedReview prepared, ScmCaptureContext capture) {
         var root = objectMapper.createObjectNode();
         var commits = root.putArray("commits");
         long[] bytes = {0};
         gitRepositoryManager.forEachCommitBetween(prepared.key(), prepared.base(), prepared.head(), commit -> {
-            ObjectNode record = commitRecord(commit, capture);
+            ObjectNode record = commitRecord(commit, capture.work());
             bytes[0] += objectMapper.writeValueAsBytes(record).length;
             if (bytes[0] > MAX_COMMIT_RECORD_BYTES)
                 throw new ItemCaptureException(
@@ -361,12 +369,12 @@ public class PullRequestContentSource {
         files.put(COMMITS_FILE, captured);
     }
 
-    private ObjectNode commitRecord(CommitDetails commit, ScmCaptureContext capture) {
+    private ObjectNode commitRecord(CommitDetails commit, ScmCapturedWork work) {
         var record = objectMapper.createObjectNode();
         record.put("sha", commit.sha());
         var message = withoutTrailerAddresses(commit.rawMessage());
         record.put("message", message);
-        var references = new IssueReferences(capture);
+        var references = new IssueReferences(work);
         references.collect("message", message);
         references.recordOccurrences(record);
         putName(record, "author", commit.authorName());

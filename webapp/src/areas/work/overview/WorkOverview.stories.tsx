@@ -24,9 +24,6 @@ const link = (target: string) => (
 );
 const links = {
 	listLink: (query: string) => link(`list:${query}`),
-	placeLink: (key: string) => link(`place:${key}`),
-	personLink: (key: string) => link(`person:${key}`),
-	itemLink: (id: string, at?: string) => link(at === undefined ? `item:${id}` : `item:${id}@${at}`),
 	chartLink: (chart: string, provider?: string) =>
 		link(provider === undefined ? `chart:${chart}` : `chart:${chart}:${provider}`),
 };
@@ -61,7 +58,6 @@ const meta = preview.meta({
 	args: {
 		state: { status: "ready", overview: worldOverview(WORLD) },
 		...links,
-		placesLink: (query) => link(`places:${query}`),
 	},
 });
 
@@ -111,8 +107,7 @@ export const Workspace = meta.story({
 });
 
 /**
- * "Show all charts" opens the places, the time to merge, the calendar, the code reviews and the new
- * contributors. The trends are a part of the page: `WorkspaceActivityPage` → `AllCharts` shows them.
+ * "Show all charts" opens the time to merge, the calendar and the code reviews.
  */
 export const AllCharts = meta.story({
 	play: async ({ canvas, userEvent }) => {
@@ -120,7 +115,6 @@ export const AllCharts = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
 		await expect(await canvas.findByRole("heading", { name: "Time to merge" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Code reviews" })).toBeVisible();
-		await expect(canvas.getByRole("heading", { name: /New contributors/u })).toBeVisible();
 	},
 });
 
@@ -209,6 +203,51 @@ export const ToolCardsWithGaps = meta.story({
 	},
 });
 
+/** The first counts of the cards in two and in four digits: the sizes that broke into two lines. */
+const TWO_AND_FOUR_DIGITS = {
+	status: "ready",
+	overview: {
+		...EVERY_BLOCK,
+		measures: EVERY_BLOCK.measures?.map((measure, index) => ({
+			...measure,
+			total: index % 2 === 0 ? 26 : 4826,
+		})),
+	},
+} as const;
+
+/** A number stands on one line and starts the line of its words, however narrow its card is. */
+async function expectNumbersOnOneLine(page: HTMLElement) {
+	const numbers = [...page.querySelectorAll<HTMLElement>("[data-slot=card] .type-display")];
+	await expect(numbers).toHaveLength(5);
+	const lines = numbers.map((number) => {
+		const text = document.createRange();
+		// The number inside its link: the box of the link starts higher than the text.
+		text.selectNodeContents(number.querySelector("button") ?? number);
+		return new Set([...text.getClientRects()].map(({ top }) => Math.round(top))).size;
+	});
+	await expect(lines).toEqual([1, 1, 1, 1, 1]);
+}
+
+/**
+ * Five cards in the narrowest row that holds them, as beside the sidebar on a screen of 1,360
+ * pixels. The words of a count take a second line, and its number never breaks.
+ */
+export const ToolCardsLongNumbers = meta.story({
+	args: { state: TWO_AND_FOUR_DIGITS },
+	decorators: [
+		(Story) => (
+			<div className="w-256">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas, canvasElement }) => {
+		await expect(canvas.getAllByText("4,826").length).toBeGreaterThan(0);
+		await expectCardsFillTheRow(canvasElement, 5);
+		await expectNumbersOnOneLine(canvasElement);
+	},
+});
+
 /** The widest page is no wider than a desktop: the cards stay in one row. */
 export const ToolCardsWide = meta.story({
 	globals: { viewport: { value: "wide" } },
@@ -227,21 +266,17 @@ export const ToolCardsTablet = meta.story({
 
 /** A phone: one card in a row. */
 export const ToolCardsPhone = meta.story({
+	args: { state: TWO_AND_FOUR_DIGITS },
 	globals: { viewport: { value: "phone390" } },
 	play: async ({ canvasElement }) => {
 		await expectCardsFillTheRow(canvasElement, 1);
+		await expectNumbersOnOneLine(canvasElement);
 		await expectNoPageOverflow();
 	},
 });
 
 const NO_CODE = new Set(["SLACK", "OUTLINE"]);
-const {
-	openWork: _,
-	flows: __,
-	reviewing: ___,
-	newcomers: ____,
-	...everyTool
-} = worldOverview(WORLD);
+const { openWork: _, flows: __, reviewing: ___, ...everyTool } = worldOverview(WORLD);
 
 /**
  * A workspace with Slack and Outline and no code: a card for each of the two, and among the charts
@@ -254,7 +289,6 @@ export const SlackAndOutlineOnly = meta.story({
 			overview: {
 				...everyTool,
 				measures: everyTool.measures?.filter(({ provider }) => NO_CODE.has(provider)),
-				places: everyTool.places?.filter(({ provider }) => NO_CODE.has(provider)),
 				years: everyTool.years?.filter(({ provider }) => NO_CODE.has(provider)),
 			},
 		},
@@ -265,8 +299,6 @@ export const SlackAndOutlineOnly = meta.story({
 		await expect(canvas.queryByRole("button", { name: "GitHub" })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
 		await expect(await canvas.findByRole("heading", { name: "Activity" })).toBeVisible();
-		await expect(canvas.getByRole("tab", { name: /Channels/u })).toBeVisible();
-		await expect(canvas.getByRole("tab", { name: /Collections/u })).toBeVisible();
 		for (const absent of ["Open work", "Time to merge", "Code reviews"]) {
 			await expect(canvas.queryByRole("heading", { name: absent })).toBeNull();
 		}

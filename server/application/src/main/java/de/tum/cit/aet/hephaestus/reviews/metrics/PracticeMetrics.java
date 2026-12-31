@@ -9,20 +9,13 @@ public final class PracticeMetrics {
     /** Reviews that recorded a failure to write feedback. */
     public static final String REVIEW_FEEDBACK_FAILED = "practice.review.feedback.failed";
 
-    public static final String AGENT_JOB_SERVER_ERROR = "agent.job.server.error";
-
     public static final String REVIEW_OCCASION_FAILURES = "practice.review.occasion.failures";
+    public static final String REVIEW_RUN_AGE = "practice.review.run.age_seconds";
     public static final String REVIEW_WAKE_AGE = "practice.review.wake.age_seconds";
-    /**
-     * How long a review waited for the answer whether it may go on, by {@code form} ({@code plain}, or {@code held} for
-     * a send or a start) and {@code answer} ({@code go}, {@code busy}, {@code wait}, {@code end}, {@code failed}).
-     */
-    public static final String REVIEW_PERMISSION = "agent.review.permission";
 
     /** Tries of the steps of review programs that ended, by {@code kind}, {@code status} and {@code reason}. */
-    public static final String REVIEW_STEPS_ENDED = "practice.review.steps.ended";
-
     public static final String REVIEW_ENDED = "practice.review.ended";
+
     public static final String REVIEW_ITEMS_ENDED = "practice.review.items.ended";
     public static final String TRIAL_ENDED = "practice.trial.ended";
     public static final String RESULT_RECORDED = "practice.result.recorded";

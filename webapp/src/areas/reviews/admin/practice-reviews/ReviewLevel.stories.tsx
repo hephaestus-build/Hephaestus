@@ -2,7 +2,7 @@ import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { DrawerBody, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 
-import type { ReviewDetail, ReviewFileCoverage, ReviewJob } from "@/api/types.gen";
+import type { ReviewDetail } from "@/api/types.gen";
 import { eventLabel } from "@/areas/reviews/practice-trace/fixtures";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import {
@@ -32,17 +32,15 @@ import { levelsOpenedBy, listOpenedBy } from "@/test/detail-stack";
 import {
 	personalReview,
 	reviewAccounts,
-	reviewDetailBackingOff,
 	reviewDetailCancelledOnBudget,
 	reviewDetailCompleted,
-	reviewDetailExpiredRuntime,
 	reviewDetailPreparationFailed,
-	reviewDetailProcessingFailed,
 	reviewDetailQueued,
 	reviewDetailRunning,
-	reviewDetailScanManyJobs,
+	reviewDetailManyJobs,
 	reviewDetailTimed,
 	reviewDetailTimedOut,
+	reviewDetailWithoutRuns,
 	reviewFeedbackChecksOf,
 	reviewTraceOf,
 	reviewCostTwoAttempts,
@@ -56,7 +54,7 @@ import { REQUEST_BLOCKED } from "./RequestReviewAction";
 import { callJournal } from "./review-call-fixtures";
 import { reviewLevel } from "./review-levels";
 import { CALLS_DESCRIPTION } from "./ReviewCalls";
-import { ReviewLevel, type ReviewLevelProps, JOBS_EXPIRED } from "./ReviewLevel";
+import { ReviewLevel, type ReviewLevelProps, NO_RUNS } from "./ReviewLevel";
 
 const ready = (review: ReviewDetail): ReviewLevelProps["review"] => ({ status: "ready", review });
 
@@ -178,14 +176,13 @@ export const Default = meta.story({
 	play: async ({ args, userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
-		// The fixed order of every sheet.
 		const headings = panel
 			.getAllByRole("heading", { level: 3 })
 			.map((heading) => heading.textContent);
 		await expect(headings).toStrictEqual([
+			"Results",
 			SHEET_SECTIONS.what,
 			SHEET_SECTIONS.state,
-			"Every practice",
 			SHEET_SECTIONS.technical,
 		]);
 		// Each practice stands under its state, and a withheld one says why.
@@ -223,7 +220,7 @@ export const Default = meta.story({
 });
 
 /**
- * A board review on an admin route: its status, cost and coverage, and none of its observations
+ * A board review on an admin route: its status and cost, and none of its observations
  * (ADR 0167 decision 3). Its title is the kind of work, and no list of observations opens from it.
  * Each of its times is a UTC day, so it says the date only and no wait or run time (ADR 0125
  * decision 14).
@@ -303,8 +300,8 @@ export const PersonalReview = meta.story({
 		await expect(panel.queryByRole("link", { name: /met|problems/iu })).toBeNull();
 		await expect(panel.getByText("Cost").closest("div")).toHaveTextContent("$");
 		await expect(panel.queryByText(/Review model calls|Tokens|Input from cache/u)).toBeNull();
-		await expect(panel.queryByText(/^Jobs$|Attempt/u)).toBeNull();
-		await expect(panel.queryByText(JOBS_EXPIRED)).toBeNull();
+		await expect(panel.queryByText(/^Runs$|Attempt/u)).toBeNull();
+		await expect(panel.queryByText(NO_RUNS)).toBeNull();
 	},
 });
 
@@ -562,10 +559,7 @@ export const Running = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("button", { name: "Cancel review" })).toBeEnabled();
 		await expect(panel.queryByRole("button", { name: "Request another review" })).toBeNull();
-		// Processing starts when the attempt ends, so a running attempt shows only its own status.
-		const execution = within(panel.getByRole("list", { name: "Jobs" }));
-		execution.getByText("Running");
-		await expect(execution.queryByText("Nothing to process")).toBeNull();
+		within(panel.getByRole("list", { name: "Runs" })).getByText("Running");
 	},
 });
 
@@ -684,9 +678,7 @@ export const Queued = meta.story({
 			/Queued.*asked for/u,
 		);
 		within(panelElement).getByText("Practices appear here as the review reaches them.");
-		const execution = within(within(panelElement).getByRole("list", { name: "Jobs" }));
-		execution.getByText("Queued");
-		await expect(execution.queryByText("Nothing to process")).toBeNull();
+		within(within(panelElement).getByRole("list", { name: "Runs" })).getByText("Queued");
 	},
 });
 
@@ -711,235 +703,53 @@ export const Continuing = meta.story({
 	},
 });
 
-export const BackingOff = meta.story({
-	args: { review: ready(reviewDetailBackingOff) },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		within(panel.getByRole("list", { name: "History" })).getByText("Retry due");
-		const execution = within(panel.getByRole("list", { name: "Jobs" }));
-		execution.getByText("Attempt 1");
-		execution.getByText("Attempt 2");
-		execution.getByText(/out of memory/u);
-		// The failed attempt ended with nothing to process; the queued retry has not reached processing.
-		await expect(execution.getByText("Nothing to process").closest("li")).toHaveTextContent(
-			"Attempt 1",
-		);
-	},
-});
-
-const REQUESTED = minutesBefore(30);
-const afterRequest = (seconds: number) => new Date(REQUESTED.getTime() + seconds * 1000);
-
-/**
- * A review whose job continued into a second attempt. The job keeps only that attempt's times; an
- * older review did not record its first start either.
- */
-function continuedReview(
-	status: ReviewDetail["status"],
-	job: Partial<ReviewJob>,
-	firstStartedAt: Date | null = null,
-): ReviewDetail {
-	const latest: ReviewJob = {
-		id: "0a0a0a0a-1111-4111-8111-000000000101",
-		attempt: 1,
-		status: "COMPLETED",
-		processingStatus: "DONE",
-		availableAt: afterRequest(890),
-		startedAt: afterRequest(894),
-		completedAt: afterRequest(1117),
-		errorMessage: null,
-		traceId: "4bf92f3577b34da6a3ce929d0e0e4799",
-		...job,
-	};
-	const done = status !== "RUNNING" && status !== "QUEUED";
-	return {
-		...reviewDetailCompleted,
-		status,
-		createdAt: REQUESTED,
-		orderedAt: REQUESTED,
-		completedAt: done ? afterRequest(1117) : null,
-		activeJobCount: done ? 0 : 1,
-		runtime: { firstStartedAt, jobs: [latest] },
-	};
-}
-
-/**
- * Asked for, then the first attempt ran for about a quarter of an hour, and its job continued as a
- * second attempt that started 4 s after it became available. The whole review took 19 min from its
- * request; the 15 min before the second attempt were not a queue, and its 4 min were not the run.
- */
-export const ContinuedPastItsFirstAttempt = meta.story({
-	args: {
-		review: ready(
-			continuedReview("PARTIAL", {
-				errorMessage: "The repository was unavailable.",
-				status: "FAILED",
-			}),
-		),
-	},
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		const status = panelElement.querySelector("[data-sheet-status]");
-		await expect(status).toHaveTextContent(/Partial.*19 min from request.*finished/u);
-		await expect(status).not.toHaveTextContent(/ran |4 min/u);
-		const historyList = panel.getByRole("list", { name: "History" });
-		const history = within(historyList);
-		await expect(history.queryByText("Started")).toBeNull();
-		await expect(history.getByText("Latest attempt started").closest("li")).toHaveTextContent(
-			"Attempt 2, after 4 s in the queue. When the review first started is no longer recorded.",
-		);
-		history.getByText("19 min after it was asked for");
-		await expect(historyList).not.toHaveTextContent(/15 min|running|Retry due/u);
-		const execution = panel.getByRole("list", { name: "Jobs" });
-		await expect(execution).toHaveTextContent("Attempt 2");
-		await expect(
-			within(execution).getByRole("button", { name: "Copy error for Attempt 2" }),
-		).toBeEnabled();
-		await expect(execution).toHaveTextContent("The repository was unavailable.");
-		// Traces and logs find an attempt by its job id; the random submission reference finds nothing.
-		await expect(execution).toHaveTextContent(
-			"Job ID 0a0a0a0a-1111-4111-8111-000000000101, as hephaestus.job.id in traces and job.id in logs",
-		);
-		await expect(execution).not.toHaveTextContent(/Trace ID|4bf92f3577b34da6a3ce929d0e0e4799/u);
-	},
-});
-
-/**
- * A first attempt keeps its start, but the review finishes a minute after the worker. The history
- * gives the whole elapsed time.
- */
-export const FirstAttemptKeepsItsStart = meta.story({
+/** The history gives the wait before the start and the whole time from the request to the end. */
+export const StartedAfterAWait = meta.story({
 	args: {
 		review: ready({
-			...continuedReview("COMPLETE", { attempt: 0, availableAt: REQUESTED }),
-			completedAt: afterRequest(1177),
+			...reviewDetailCompleted,
+			createdAt: minutesBefore(30),
+			orderedAt: minutesBefore(30),
+			firstStartedAt: minutesBefore(15),
+			completedAt: minutesBefore(10),
 		}),
 	},
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
 		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent(
 			/Complete.*20 min from request.*finished/u,
 		);
-		const history = within(panel.getByRole("list", { name: "History" }));
-		history.getByText("Started");
-		history.getByText("after 15 min in the queue");
-		history.getByText("20 min after it was asked for");
-		await expect(panel.getByRole("list", { name: "History" })).not.toHaveTextContent(/running/u);
-		await expect(history.queryByText("Latest attempt started")).toBeNull();
-		await expect(panel.getByRole("list", { name: "Jobs" })).toHaveTextContent("Attempt 1");
-	},
-});
-
-/** The review recorded its first start, so a second attempt takes nothing away from the history. */
-export const FirstStartStays = meta.story({
-	args: { review: ready(continuedReview("PARTIAL", {}, afterRequest(5))) },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		const historyList = panel.getByRole("list", { name: "History" });
-		const history = within(historyList);
+		const history = within(within(panelElement).getByRole("list", { name: "History" }));
 		await expect(history.getByText("Started").closest("li")).toHaveTextContent(
-			"after 5 s in the queue",
+			"after 15 min in the queue",
 		);
-		await expect(history.getByText("Latest attempt started").closest("li")).toHaveTextContent(
-			"Attempt 2, after 4 s in the queue.",
-		);
-		await expect(historyList).not.toHaveTextContent(/no longer recorded/u);
+		history.getByText("20 min after it was asked for");
 	},
 });
 
-/** The second attempt still runs: it names when that attempt started and claims no end. */
-export const ContinuedAndRunning = meta.story({
-	args: {
-		review: ready(
-			continuedReview("RUNNING", {
-				status: "RUNNING",
-				processingStatus: "NONE",
-				completedAt: null,
-			}),
-		),
+export const ManyRuns = meta.story({
+	args: { review: ready(reviewDetailManyJobs), onRequestReview: undefined },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const runs = within(panel.getByRole("list", { name: "Runs" })).getAllByRole("listitem");
+		await expect(runs).toHaveLength(reviewDetailManyJobs.runs.length);
 	},
+});
+
+/** Without a listed run the review keeps its request and its end, and claims no start. */
+export const WithoutRuns = meta.story({
+	args: { review: ready(reviewDetailWithoutRuns) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
-		const status = panelElement.querySelector("[data-sheet-status]");
-		await expect(status).toHaveTextContent(/Running.*asked for/u);
-		await expect(status).not.toHaveTextContent(/from request|started/u);
-		const historyList = panel.getByRole("list", { name: "History" });
-		const history = within(historyList);
-		history.getByText("Asked for");
-		history.getByText("Latest attempt started");
-		await expect(history.getAllByRole("listitem")).toHaveLength(2);
-		await expect(historyList).not.toHaveTextContent(/after it was asked for|running/u);
-	},
-});
-
-export const ScanWithManyRuns = meta.story({
-	args: { review: ready(reviewDetailScanManyJobs), onRequestReview: undefined },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByText("Review of the repository");
-		await expect(
-			panel.queryByRole("link", { name: "See every review of this work" }),
-		).not.toBeInTheDocument();
-		await expect(panel.queryByText("Feedback", { exact: true })).not.toBeInTheDocument();
-		await expect(panel.queryByText(/observations and feedback/u)).not.toBeInTheDocument();
-		await expect(panel.getByRole("link", { name: "Open the report" })).toHaveAttribute(
-			"href",
-			expect.stringContaining(`/admin/practices/reviews/${reviewDetailScanManyJobs.id}/report`),
-		);
-		const runs = within(panel.getByRole("list", { name: "Jobs" })).getAllByRole("listitem");
-		await expect(runs).toHaveLength(reviewDetailScanManyJobs.runtime?.jobs.length ?? 0);
-	},
-});
-
-export const PartialScan = meta.story({
-	args: {
-		review: ready({
-			...reviewDetailScanManyJobs,
-			status: "PARTIAL",
-			practices: reviewDetailScanManyJobs.practices.slice(0, 1).flatMap((practice) => [
-				{
-					...practice,
-					itemCounts: { listed: 4, reviewed: 4, withheld: 0, notReviewed: 0 },
-				},
-				{
-					...practice,
-					practiceSlug: "states-its-license",
-					practiceName: "The repository states its license",
-					level: "ITEM" as const,
-					itemCounts: { listed: 1, reviewed: 1, withheld: 0, notReviewed: 0 },
-				},
-			]),
-		}),
-		onRequestReview: undefined,
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText("Its observations cover only the work it reached.")).toBeVisible();
-		await expect(panel.getByText("Files: 4 reviewed, 4 listed")).toBeVisible();
-		// A practice about the repository itself judges no file, so its row counts none.
-		await expect(panel.getByText("The repository states its license")).toBeVisible();
-		await expect(panel.getAllByText(/^Files:/u)).toHaveLength(1);
-		await expect(panel.queryByText("Feedback", { exact: true })).not.toBeInTheDocument();
-	},
-});
-
-/** Without its execution details the review keeps its request and its end, and claims no start. */
-export const RuntimeExpired = meta.story({
-	args: { review: ready(reviewDetailExpiredRuntime) },
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		panel.getByText(JOBS_EXPIRED);
+		panel.getByText(NO_RUNS);
 		panel.getByRole("table", { name: PRACTICES });
 		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent(
 			/Failed.*5 min from request.*finished/u,
 		);
 		const history = within(panel.getByRole("list", { name: "History" }));
 		history.getByText("5 min after it was asked for");
-		await expect(history.queryByText(/^(?:Started|Latest attempt started)$/u)).toBeNull();
+		await expect(history.queryByText("Started")).toBeNull();
 		await expect(history.queryByText(/in the queue/u)).toBeNull();
 	},
 });
@@ -966,7 +776,7 @@ export const TimedOutAfterSomeResults = meta.story({
 		within(panel.getByRole("list", { name: "History" })).getByText(
 			"It ran past the time it is allowed and was stopped.",
 		);
-		panel.getByText(/exceeded the 1200s timeout/u);
+		panel.getByText("The time limit was reached.");
 		panel.getByText("Observations recorded before it stopped remain in this review.");
 		await expect(factValue(panelElement, "Observations")).toHaveTextContent(
 			"1 met, 1 not met · View problems",
@@ -997,14 +807,6 @@ export const FailedInPreparation = meta.story({
 			String(reviewDetailPreparationFailed.itemVersion),
 		);
 		panel.getByRole("button", { name: "Copy reviewed version" });
-	},
-});
-
-export const ProcessingFailed = meta.story({
-	args: { review: ready(reviewDetailProcessingFailed) },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		within(panel.getByRole("list", { name: "Jobs" })).getByText("Processing failed");
 	},
 });
 
@@ -1113,7 +915,7 @@ export const WithCalls = meta.story({
 		const headings = panel
 			.getAllByRole("heading", { level: 3 })
 			.map((heading) => heading.textContent);
-		await expect(headings.indexOf("Review calls")).toBe(headings.indexOf("Every practice") + 1);
+		await expect(headings.indexOf("Review calls")).toBe(headings.indexOf(SHEET_SECTIONS.state) + 1);
 		await expect(panel.getByText("Check issue link")).toBeVisible();
 	},
 });
@@ -1142,69 +944,6 @@ export const CallsFailed = meta.story({
 		await expect(panel.getByText("We could not load the review calls")).toBeVisible();
 		await userEvent.click(panel.getByRole("button", { name: "Retry" }));
 		await expect(args.calls?.status === "error" && args.calls.onRetry).toHaveBeenCalledOnce();
-	},
-});
-
-const COVERED: ReviewFileCoverage = {
-	reviewId: reviewDetailCompleted.id,
-	status: reviewDetailCompleted.status,
-	practices: [
-		{
-			practiceSlug: "thin-controllers",
-			practiceName: "Thin controllers",
-			level: "MEMBER",
-			item: null,
-			counts: { listed: 0, notReviewed: 1, reviewed: 1, withheld: 0 },
-		},
-	],
-	files: [
-		{
-			path: "server/src/review/ReviewController.java",
-			pairs: [
-				{ practiceSlug: "thin-controllers", status: "JUDGED", reason: null, resultId: "result-1" },
-			],
-		},
-		{
-			path: "server/src/review/ReviewService.java",
-			pairs: [
-				{ practiceSlug: "thin-controllers", status: "NOT_REVIEWED", reason: null, resultId: null },
-			],
-		},
-	],
-	fileCount: 2,
-	truncated: false,
-	excluded: [],
-	excludedCount: 0,
-	excludedTruncated: false,
-};
-
-/** The files each practice covered sit under every practice, and fold like the other sections. */
-export const WithFiles = meta.story({
-	args: { coverage: { status: "ready", coverage: COVERED } },
-	play: async ({ userEvent }) => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByRole("heading", { name: "Files" });
-		const server = await panel.findByRole("treeitem", { name: "server" });
-		// Its own headings sit under the section's.
-		panel.getByRole("heading", { level: 4, name: "Per file" });
-		await expect(server).toHaveTextContent("Partly reviewed");
-		await userEvent.click(panel.getByRole("button", { name: "Files" }));
-		await expect(panel.getByRole("button", { name: "Files" })).toHaveAttribute(
-			"aria-expanded",
-			"false",
-		);
-	},
-});
-
-export const FilesFailed = meta.story({
-	args: { coverage: { status: "error", pending: false, error: { status: 404 }, onRetry: fn() } },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		// Not foldable while it fails, so a saved fold cannot hide the failure.
-		await expect(panel.queryByRole("button", { name: "Files" })).toBeNull();
-		await expect(
-			await panel.findByText("We could not find the files this review covered"),
-		).toBeVisible();
 	},
 });
 

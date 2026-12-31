@@ -1,0 +1,910 @@
+package de.tum.cit.aet.hephaestus.mentor.together;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.Assertions.within;
+
+import de.tum.cit.aet.hephaestus.mentor.together.Answer.Done;
+import de.tum.cit.aet.hephaestus.mentor.together.Answer.Reason;
+import de.tum.cit.aet.hephaestus.mentor.together.Answer.Refused;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Look;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Result;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Send;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Start;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** The feedback plan of an item and the check before a send, against the reference cases of the session runtime. */
+class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final UUID P1 = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID P2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final UUID P3 = UUID.fromString("00000000-0000-0000-0000-000000000003");
+
+    @Autowired
+    private ItemPlans plans;
+
+    @Autowired
+    private ItemSends sends;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private SharedEventRecorder recorder;
+
+    private long ws;
+    private long item;
+    private long maya;
+    private long jonas;
+    private String work;
+
+    @BeforeEach
+    void setUpItem() {
+        User author = persistUser("plan-maya");
+        Workspace workspace = createWorkspace("plan", "Hephaestus", "plan-org", AccountType.ORG, author);
+        ws = workspace.getId();
+        maya = accountId(author);
+        jonas = accountId(persistUser("plan-jonas"));
+        item = newItem(ws, 7001);
+        work = Sessions.work(item);
+    }
+
+    @Test
+    void shouldChangeNothingWhenTheSameNewsArrivesAgain() {
+        review("review-1", "A", open(P1, maya));
+        Picture before = plans.picture(ws, item);
+
+        review("review-1", "A", open(P1, maya));
+
+        assertThat(plans.picture(ws, item)).isEqualTo(before);
+        long reply = plans.reply(ws, item, "reply-1", "t1");
+        assertThat(plans.reply(ws, item, "reply-1", "t1")).isEqualTo(reply);
+        assertThat(plans.push(ws, item, "push-1", "B")).isEqualTo(plans.push(ws, item, "push-1", "B"));
+        assertThat(plans.picture(ws, item).revision()).isEqualTo("B");
+    }
+
+    @Test
+    void shouldWakeOnlyTheSessionsThatTheNewsConcerns() {
+        String mayas = Sessions.mentor(ws, maya);
+
+        assertThat(wokenBy(() -> review("review-1", "A", open(P1, maya), open(P2, jonas))))
+                .containsExactlyInAnyOrder(work, mayas, Sessions.mentor(ws, jonas));
+        assertThat(wokenBy(() -> review("review-1", "A", open(P1, maya)))).isEmpty();
+        assertThat(wokenBy(() -> plans.resultChanged(ws, item, "look-1", P1, Look.CONFIRMED)))
+                .isEmpty();
+        assertThat(wokenBy(() -> plans.resultChanged(ws, item, "look-2", P1, Look.CHANGED)))
+                .containsExactlyInAnyOrder(work, mayas);
+        assertThat(wokenBy(() -> plans.push(ws, item, "push-1", "B"))).containsExactly(work);
+        assertThat(wokenBy(() -> sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)))))
+                .isEmpty();
+        // The tool refused the text after the session had ended its turn, so the session hears it.
+        assertThat(wokenBy(() -> sends.failed(ws, item, "w1", "no access"))).containsExactly(work);
+    }
+
+    @Test
+    void shouldPlanOneEntryForEachPersonAndPlace() {
+        review(
+                "review-1",
+                "A",
+                new Result(P1, List.of(People.person(maya), People.person(jonas)), true, false, false, null, null));
+
+        assertThat(plans.picture(ws, item).entries())
+                .extracting(Entry::key, Entry::state)
+                .containsExactlyInAnyOrder(
+                        tuple(key(P1, maya, Place.WORK), Entry.State.PLANNED),
+                        tuple(key(P1, maya, Place.PRIVATE), Entry.State.PLANNED),
+                        tuple(key(P1, jonas, Place.WORK), Entry.State.PLANNED),
+                        tuple(key(P1, jonas, Place.PRIVATE), Entry.State.PLANNED));
+    }
+
+    @Test
+    void shouldKeepWhatIsForOnePersonOnlyOffTheWork() {
+        review("review-1", "A", new Result(P1, List.of(People.person(jonas)), true, true, false, null, null));
+
+        assertThat(plans.picture(ws, item).entries())
+                .extracting(Entry::key)
+                .containsExactly(key(P1, jonas, Place.PRIVATE));
+        assertThat(sends.send(ws, item, tell("w0", n(), List.of(), key(P1, jonas, Place.PRIVATE))))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_YOURS));
+    }
+
+    @Test
+    void shouldPlanNoPrivateEntryForAToolAccountThatNoPersonHasLinked() {
+        String outsider = People.toolAccount(4711);
+
+        review("review-1", "A", new Result(P1, List.of(outsider), true, false, false, null, null));
+
+        assertThat(plans.picture(ws, item).entries())
+                .extracting(Entry::key)
+                .containsExactly(new EntryKey(P1, outsider, Place.WORK));
+        assertThat(sends.send(ws, item, tell("w1", n(), List.of(), new EntryKey(P1, outsider, Place.WORK))))
+                .isInstanceOf(Done.class);
+    }
+
+    @Test
+    void shouldLetNewsElsewherePassAndCarryAllNewsWithARefusal() {
+        review("review-1", "A", open(P1, maya));
+        long seen = n();
+        plans.reply(ws, item, "reply-other", "t2");
+        plans.reply(ws, item, "reply-here", "t1");
+
+        Answer<Intent> refused =
+                sends.send(ws, item, tell("w1", seen, List.of(Touch.thread("t1")), key(P1, maya, Place.WORK)));
+
+        assertThat(refused).isInstanceOfSatisfying(Refused.class, answer -> {
+            assertThat(answer.reason()).isEqualTo(Reason.STALE);
+            assertThat(newsIds(answer)).containsExactly("reply-other", "reply-here");
+        });
+        assertThat(sends.send(ws, item, tell("w2", n(), List.of(Touch.thread("t1")), key(P1, maya, Place.WORK))))
+                .isInstanceOf(Done.class);
+    }
+
+    @Test
+    void shouldNotStopASendForNewsThatItsTextDoesNotDependOn() {
+        review("review-1", "A", open(P1, maya));
+        long seen = n();
+        plans.reply(ws, item, "reply-other", "t2");
+
+        assertThat(sends.send(ws, item, tell("w0", seen, List.of(Touch.thread("t1")), key(P1, maya, Place.WORK))))
+                .isInstanceOf(Done.class);
+    }
+
+    @Test
+    void shouldDelayASendInABusyThreadByOneReading() {
+        review("review-1", "A", open(P1, maya));
+        long seen = n();
+        plans.reply(ws, item, "reply-1", "t1");
+        List<String> thread = List.of(Touch.thread("t1"));
+        assertThat(sends.send(ws, item, tell("w1", seen, thread, key(P1, maya, Place.WORK))))
+                .isInstanceOf(Refused.class);
+        long read = n();
+        // The thread stays busy after the sender read it.
+        plans.reply(ws, item, "reply-2", "t1");
+        plans.reply(ws, item, "reply-3", "t1");
+
+        assertThat(sends.send(ws, item, tell("w2", read, thread, key(P1, maya, Place.WORK))))
+                .isInstanceOf(Done.class);
+    }
+
+    @Test
+    void shouldRefuseEverySendThatWasDecidedBeforeANewRevision() {
+        review("review-1", "A", open(P1, maya));
+        long seen = n();
+        plans.push(ws, item, "push-1", "B");
+
+        assertThat(sends.send(ws, item, tell("w1", seen, List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOf(Refused.class);
+        // A reading does not let a sender pass a revision that it decided before.
+        assertThat(sends.send(ws, item, tell("w2", seen, List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOf(Refused.class);
+        assertThat(sends.send(ws, item, tell("w3", n(), List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOf(Done.class);
+    }
+
+    @Test
+    void shouldGiveAnEntryToOneSendAndReturnTheFirstAnswerForTheSameKey() {
+        review("review-1", "A", open(P1, maya));
+        Send first = tell("w1", n(), List.of(), key(P1, maya, Place.WORK));
+
+        Answer<Intent> saved = sends.send(ws, item, first);
+
+        assertThat(saved).isInstanceOf(Done.class);
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::held)
+                .containsExactly(Entry.State.SAYING, "w1");
+        assertThat(sends.send(ws, item, tell("w2", n(), List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.HELD));
+        assertThat(sends.send(ws, item, first))
+                .isInstanceOfSatisfying(
+                        Done.class, again -> assertThat(again.value()).isEqualTo(((Done<Intent>) saved).value()));
+    }
+
+    @Test
+    void shouldSayAnEntryOnlyFromAReceipt() {
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        assertThat(sends.attempt(ws, item, "w1").go()).isTrue();
+
+        sends.receipt(ws, item, "w1", "comment-9");
+
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::held, Entry::receipt, Entry::owes)
+                .containsExactly(Entry.State.SAID, null, "comment-9", false);
+        assertThat(sends.attempt(ws, item, "w1").go()).isFalse();
+    }
+
+    @Test
+    void shouldNotStartASendThatARevisionMadeUnwantedAndFreeItsEntryWhenItEnds() {
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        plans.push(ws, item, "push-1", "B");
+
+        ItemSends.Go go = sends.attempt(ws, item, "w1");
+
+        // The answer no changes nothing: the caller's transaction rolls back and reports the end on its own.
+        assertThat(go.start()).isEqualTo(Start.STOPPED_BEFORE_A_TRY);
+        assertThat(go.intent()).extracting(Intent::state).isEqualTo(Intent.State.SAVED);
+        assertThat(entry(P1, maya, Place.WORK).state()).isEqualTo(Entry.State.SAYING);
+        // The caller died before it reported the end: whoever asks again gets the same no and can end it.
+        assertThat(sends.attempt(ws, item, "w1")).isEqualTo(go);
+
+        sends.notAttempted(ws, item, "w1");
+        assertThat(sends.attempt(ws, item, "w1").start()).isEqualTo(Start.ENDED);
+
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::held)
+                .containsExactly(Entry.State.PLANNED, null);
+        assertThat(sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.STALE));
+    }
+
+    @Test
+    void shouldHoldTheEntryOfAnUnwantedSendWhoseTryMayStillLand() {
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
+        plans.push(ws, item, "push-1", "B");
+
+        assertThat(sends.attempt(ws, item, "w1").start()).isEqualTo(Start.STOPPED_AFTER_A_TRY);
+        assertThat(sends.attempt(ws, item, "w1").start()).isEqualTo(Start.STOPPED_AFTER_A_TRY);
+
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::held)
+                .containsExactly(Entry.State.SAYING, "w1");
+        sends.receipt(ws, item, "w1", "comment-9");
+        assertThat(entry(P1, maya, Place.WORK).state()).isEqualTo(Entry.State.SAID);
+    }
+
+    @Test
+    void shouldLetATryStartAgainWhileTheSendIsStillWanted() {
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+
+        assertThat(sends.attempt(ws, item, "w1").go()).isTrue();
+        // A try that met a rate limit wrote nothing and starts again.
+        assertThat(sends.attempt(ws, item, "w1").go()).isTrue();
+        plans.reply(ws, item, "reply-1", "t1");
+        assertThat(sends.attempt(ws, item, "w1").go()).isTrue();
+        assertThat(sends.attempt(ws, item, "unknown").intent()).isNull();
+    }
+
+    @Test
+    void shouldFreeTheEntryWithTheReasonWhenTheToolRefusesTheSend() {
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
+        long seen = n();
+
+        sends.failed(ws, item, "w1", "The line is not part of the change.");
+
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::held, Entry::reason)
+                .containsExactly(Entry.State.PLANNED, null, "The line is not part of the change.");
+        assertThat(sends.attempt(ws, item, "w1").go()).isFalse();
+        assertThat(sends.send(ws, item, tell("w2", seen, List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOfSatisfying(
+                        Refused.class,
+                        refused -> assertThat(newsWhat(refused))
+                                .containsExactly("the tool refused the text: The line is not part of the change."));
+        assertThat(sends.send(ws, item, tell("w3", n(), List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOf(Done.class);
+        assertThat(entry(P1, maya, Place.WORK).reason()).isNull();
+    }
+
+    @Test
+    void shouldHoldAnEntryWhoseSendNobodyCanProveUntilAPersonSaysItIsNotThere() {
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
+
+        sends.uncertain(ws, item, "w1");
+
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::held, Entry::unsure)
+                .containsExactly(Entry.State.SAYING, "w1", true);
+        assertThat(sends.attempt(ws, item, "w1").go()).isFalse();
+        assertThat(sends.send(ws, item, tell("w2", n(), List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.HELD));
+
+        sends.settle(ws, item, "w1", false);
+
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::held, Entry::unsure)
+                .containsExactly(Entry.State.PLANNED, null, false);
+    }
+
+    @Test
+    void shouldSayAnUnprovenSendWhenAPersonSawItOrItsReceiptArrives() {
+        review("review-1", "A", open(P1, maya), open(P2, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.send(ws, item, tell("w2", n(), List.of(), key(P2, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
+        sends.attempt(ws, item, "w2");
+        sends.uncertain(ws, item, "w1");
+        sends.uncertain(ws, item, "w2");
+
+        sends.settle(ws, item, "w1", true);
+        sends.receipt(ws, item, "w2", "comment-9");
+
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::unsure, Entry::receipt)
+                .containsExactly(Entry.State.SAID, false, "seen by a person");
+        assertThat(entry(P2, maya, Place.WORK))
+                .extracting(Entry::state, Entry::unsure, Entry::receipt)
+                .containsExactly(Entry.State.SAID, false, "comment-9");
+    }
+
+    @Test
+    void shouldStopEverySendWhenAnEndedSendLandedAfterAll() {
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
+        plans.push(ws, item, "push-1", "B");
+        sends.notAttempted(ws, item, "w1");
+        long seen = n();
+
+        sends.receipt(ws, item, "w1", "comment-9");
+
+        assertThat(entry(P1, maya, Place.WORK).state()).isEqualTo(Entry.State.PLANNED);
+        assertThat(sends.send(ws, item, tell("w2", seen, List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(newsWhat(refused)).containsExactly("sent after all"));
+    }
+
+    @Test
+    void shouldOweTheCorrectionWhenAToldResultIsWithdrawn() {
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
+        sends.receipt(ws, item, "w1", "comment-9");
+
+        plans.resultChanged(ws, item, "look-1", P1, Look.WITHDRAWN);
+
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::owes)
+                .containsExactly(Entry.State.SAID, true);
+        assertThat(entry(P1, maya, Place.PRIVATE))
+                .extracting(Entry::state, Entry::reason)
+                .containsExactly(Entry.State.CLOSED, "told on the work");
+        Send takeBack = new Send(
+                "w2",
+                work,
+                Intent.Kind.TAKE_BACK,
+                List.of(key(P1, maya, Place.WORK)),
+                List.of(),
+                n(),
+                "",
+                null,
+                Map.of());
+        assertThat(sends.send(ws, item, takeBack)).isInstanceOf(Done.class);
+        sends.attempt(ws, item, "w2");
+        sends.receipt(ws, item, "w2", "comment-10");
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::owes, Entry::tookBack, Entry::receipt)
+                .containsExactly(Entry.State.SAID, false, true, "comment-9");
+    }
+
+    @Test
+    void shouldOweTheCorrectionWhenTheResultChangesWhileItIsSent() {
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
+        plans.resultChanged(ws, item, "look-1", P1, Look.CHANGED);
+
+        sends.receipt(ws, item, "w1", "comment-9");
+
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::owes)
+                .containsExactly(Entry.State.SAID, true);
+    }
+
+    @Test
+    void shouldNotSayAgainWhatALaterReviewSeesAgainAndCloseWhatIsRepaired() {
+        review("review-1", "A", open(P1, maya), open(P2, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.attempt(ws, item, "w1");
+        sends.receipt(ws, item, "w1", "comment-9");
+        plans.push(ws, item, "push-1", "B");
+
+        review(
+                "review-2",
+                "B",
+                open(P1, maya),
+                new Result(P2, List.of(People.person(maya)), false, false, false, null, null));
+
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::owes)
+                .containsExactly(Entry.State.SAID, false);
+        assertThat(entry(P2, maya, Place.WORK))
+                .extracting(Entry::state, Entry::reason)
+                .containsExactly(Entry.State.CLOSED, "repaired");
+    }
+
+    @Test
+    void shouldGiveAPrivateEntryToItsMentorOnly() {
+        review(
+                "review-1",
+                "A",
+                new Result(P1, List.of(People.person(maya), People.person(jonas)), true, false, false, null, null));
+        String mentor = Sessions.mentor(ws, maya);
+        EntryKey own = key(P1, maya, Place.PRIVATE);
+
+        assertThat(plans.take(ws, item, mentor, "turn-1", List.of(key(P1, jonas, Place.PRIVATE)), false))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_YOURS));
+        assertThat(plans.take(ws, item, mentor, "turn-1", List.of(own), false)).isInstanceOf(Done.class);
+        assertThat(plans.take(ws, item, mentor, "turn-1", List.of(own), false)).isInstanceOf(Done.class);
+        assertThat(plans.take(ws, item, mentor, "turn-2", List.of(own), false))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.HELD));
+        assertThat(plans.held(ws, item, mentor)).containsExactly(new ItemPlans.Held(own, "turn-1"));
+
+        plans.spoken(ws, item, mentor, "turn-1", "An answer.");
+
+        assertThat(entry(P1, maya, Place.PRIVATE))
+                .extracting(Entry::state, Entry::held, Entry::receipt)
+                .containsExactly(Entry.State.SAID, null, "turn-1");
+        // One voice for one point: what the Mentor said in private is closed on the work.
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::elsewhere, Entry::reason)
+                .containsExactly(Entry.State.CLOSED, true, "told in private");
+    }
+
+    @Test
+    void shouldFreeAPrivateEntryWhoseAnswerNeverCame() {
+        review("review-1", "A", open(P1, maya));
+        String mentor = Sessions.mentor(ws, maya);
+        plans.take(ws, item, mentor, "turn-1", List.of(key(P1, maya, Place.PRIVATE)), false);
+
+        plans.spoken(ws, item, mentor, "turn-1", null);
+
+        assertThat(entry(P1, maya, Place.PRIVATE))
+                .extracting(Entry::state, Entry::held)
+                .containsExactly(Entry.State.PLANNED, null);
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::elsewhere)
+                .containsExactly(Entry.State.PLANNED, false);
+    }
+
+    @Test
+    void shouldGiveOnePointOneVoiceUnlessThePersonAsks() {
+        review("review-1", "A", open(P1, maya), open(P2, maya));
+        String mentor = Sessions.mentor(ws, maya);
+
+        assertThat(sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOf(Done.class);
+        assertThat(plans.take(ws, item, mentor, "turn-1", List.of(key(P1, maya, Place.PRIVATE)), false))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.TOLD));
+        assertThat(plans.take(ws, item, mentor, "turn-1", List.of(key(P1, maya, Place.PRIVATE)), true))
+                .isInstanceOf(Done.class);
+
+        plans.take(ws, item, mentor, "turn-2", List.of(key(P2, maya, Place.PRIVATE)), false);
+        assertThat(sends.send(ws, item, tell("w2", n(), List.of(), key(P2, maya, Place.WORK))))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.TOLD));
+        // The Mentor never answered: the work session can say it.
+        plans.spoken(ws, item, mentor, "turn-2", null);
+        assertThat(sends.send(ws, item, tell("w3", n(), List.of(), key(P2, maya, Place.WORK))))
+                .isInstanceOf(Done.class);
+    }
+
+    @Test
+    void shouldOpenThePrivatePlaceAgainWhenTheTextOnTheWorkNeverCame() {
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        assertThat(entry(P1, maya, Place.PRIVATE).elsewhere()).isTrue();
+
+        sends.notAttempted(ws, item, "w1");
+
+        assertThat(entry(P1, maya, Place.PRIVATE))
+                .extracting(Entry::state, Entry::elsewhere, Entry::reason)
+                .containsExactly(Entry.State.PLANNED, false, null);
+        assertThat(entry(P1, maya, Place.WORK).state()).isEqualTo(Entry.State.PLANNED);
+    }
+
+    @Test
+    void shouldKeepASeriousProblemOnTheWorkWhenItIsToldInPrivate() {
+        review("review-1", "A", new Result(P1, List.of(People.person(maya)), true, false, true, null, null));
+        String mentor = Sessions.mentor(ws, maya);
+
+        plans.take(ws, item, mentor, "turn-1", List.of(key(P1, maya, Place.PRIVATE)), false);
+        plans.spoken(ws, item, mentor, "turn-1", "An answer.");
+
+        assertThat(plans.picture(ws, item).problems())
+                .extracting(Problem::serious)
+                .containsExactly(true);
+        assertThat(entry(P1, maya, Place.WORK).state()).isEqualTo(Entry.State.PLANNED);
+        assertThat(sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOf(Done.class);
+    }
+
+    @Test
+    void shouldHoldBackUntilThePersonsDayAndStillSendWhatIsSerious() {
+        review(
+                "review-1",
+                "A",
+                open(P1, maya),
+                new Result(P2, List.of(People.person(maya)), true, false, true, null, null),
+                open(P3, jonas));
+        String mentor = Sessions.mentor(ws, maya);
+        long seen = n();
+        Instant day = Instant.now().plus(3, ChronoUnit.DAYS);
+
+        plans.quiet(ws, "quiet-1", mentor, maya, day);
+
+        assertThat(plans.quietUntil(ws, maya)).isCloseTo(day, within(1, ChronoUnit.MILLIS));
+        // The news stops what was decided before she said it.
+        assertThat(sends.send(ws, item, tell("w0", seen, List.of(), key(P2, maya, Place.WORK))))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.STALE));
+        assertThat(sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.QUIET));
+        assertThat(plans.take(ws, item, mentor, "turn-1", List.of(key(P1, maya, Place.PRIVATE)), false))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.QUIET));
+        assertThat(sends.send(ws, item, tell("w2", n(), List.of(), key(P2, maya, Place.WORK))))
+                .isInstanceOf(Done.class);
+        // The work session may leave out a serious finding, with a reason.
+        sends.notAttempted(ws, item, "w2");
+        assertThat(plans.leave(ws, item, work, key(P2, maya, Place.WORK), "not now", null))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NO_REASON));
+        assertThat(plans.leave(
+                        ws,
+                        item,
+                        work,
+                        key(P2, maya, Place.WORK),
+                        "said in the thread above",
+                        Entry.Because.SAID_THERE))
+                .isInstanceOf(Done.class);
+        assertThat(entry(P2, maya, Place.WORK).because()).isEqualTo(Entry.Because.SAID_THERE);
+        assertThat(sends.send(ws, item, tell("w3", n(), List.of(), key(P3, jonas, Place.WORK))))
+                .isInstanceOf(Done.class);
+
+        long before = n();
+        plans.quiet(ws, "quiet-2", mentor, maya, null);
+
+        assertThat(n()).isGreaterThan(before);
+        assertThat(plans.quietUntil(ws, maya)).isNull();
+        assertThat(sends.send(ws, item, tell("w4", n(), List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOf(Done.class);
+    }
+
+    @Test
+    void shouldEndAQuietTimeWhenItsDayHasCome() {
+        review("review-1", "A", open(P1, maya));
+        plans.quiet(
+                ws, "quiet-1", Sessions.mentor(ws, maya), maya, Instant.now().minus(1, ChronoUnit.MINUTES));
+        long before = n();
+
+        // A quiet time whose day has come holds nothing back, also before the clock has run.
+        assertThat(plans.quietUntil(ws, maya)).isNull();
+        QuietClock clock = new QuietClock(plans, Clock.systemUTC());
+        assertThat(clock.end(Instant.now())).isEqualTo(1);
+
+        assertThat(n()).isEqualTo(before + 1);
+        assertThat(clock.end(Instant.now())).isZero();
+        assertThat(sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOf(Done.class);
+    }
+
+    @Test
+    void shouldKeepALongerQuietTimeThatThePersonSetWhileTheClockRan() {
+        review("review-1", "A", open(P1, maya));
+        String mentor = Sessions.mentor(ws, maya);
+        plans.quiet(ws, "quiet-1", mentor, maya, Instant.now().minus(1, ChronoUnit.MINUTES));
+        List<ItemPlans.Over> read = plans.quietTimesOver(ws, Instant.now());
+        plans.quiet(ws, "quiet-2", mentor, maya, Instant.now().plus(3, ChronoUnit.DAYS));
+
+        assertThat(read)
+                .singleElement()
+                .satisfies(over ->
+                        assertThat(plans.endQuietTime(over, Instant.now())).isFalse());
+
+        assertThat(plans.quietUntil(ws, maya)).isNotNull();
+    }
+
+    @Test
+    void shouldSaveNothingWhenTheTextIsNotAboutAnEntryThatItClaims() {
+        review(
+                "review-1",
+                "A",
+                new Result(P1, List.of(People.person(maya)), true, false, false, null, List.of("nightly")),
+                new Result(
+                        P2,
+                        List.of(People.person(maya)),
+                        true,
+                        false,
+                        false,
+                        List.of(new Where("src/csv.ts", 5, null)),
+                        List.of("toCsv")));
+        List<EntryKey> both = List.of(key(P1, maya, Place.WORK), key(P2, maya, Place.WORK));
+        String text = "What does `nightly()` do if the upload fails?";
+
+        assertThat(sends.send(
+                        ws, item, new Send("w1", work, Intent.Kind.TELL, both, List.of(), n(), text, null, Map.of())))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_IN_TEXT));
+
+        assertThat(plans.picture(ws, item).entries()).extracting(Entry::state).containsOnly(Entry.State.PLANNED);
+        assertThat(plans.picture(ws, item).problems())
+                .extracting(Problem::where, Problem::names)
+                .containsExactly(
+                        tuple(List.of(), List.of("nightly")),
+                        tuple(List.of(new Where("src/csv.ts", 5, null)), List.of("toCsv")));
+        // The same key with a text that stands at the second problem's line is a new send.
+        Where anchor = new Where("src/csv.ts", 5, null);
+        assertThat(sends.send(
+                        ws, item, new Send("w1", work, Intent.Kind.TELL, both, List.of(), n(), text, anchor, Map.of())))
+                .isInstanceOf(Done.class);
+    }
+
+    @Test
+    void shouldKeepAPrivatePointOpenInBothPlacesWhenTheAnswerIsNotAboutIt() {
+        review(
+                "review-1",
+                "A",
+                new Result(P1, List.of(People.person(maya)), true, false, false, null, List.of("nightly")),
+                new Result(P2, List.of(People.person(maya)), true, false, false, null, List.of("toCsv")));
+        String mentor = Sessions.mentor(ws, maya);
+        plans.take(
+                ws, item, mentor, "turn-1", List.of(key(P1, maya, Place.PRIVATE), key(P2, maya, Place.PRIVATE)), false);
+
+        plans.spoken(ws, item, mentor, "turn-1", "What does `nightly` do if the upload fails?");
+
+        assertThat(entry(P1, maya, Place.PRIVATE).state()).isEqualTo(Entry.State.SAID);
+        assertThat(entry(P2, maya, Place.PRIVATE))
+                .extracting(Entry::state, Entry::reason)
+                .containsExactly(Entry.State.PLANNED, "the answer was not about it");
+        assertThat(entry(P2, maya, Place.WORK).state()).isEqualTo(Entry.State.PLANNED);
+        assertThat(plans.held(ws, item, mentor)).isEmpty();
+        // A correction is owed in words that no name can prove, and it is not said again.
+        plans.resultChanged(ws, item, "look-1", P1, Look.WITHDRAWN);
+        plans.take(ws, item, mentor, "turn-2", List.of(key(P1, maya, Place.PRIVATE)), false);
+        plans.spoken(ws, item, mentor, "turn-2", "I was wrong about that.");
+        assertThat(entry(P1, maya, Place.PRIVATE))
+                .extracting(Entry::state, Entry::owes, Entry::tookBack)
+                .containsExactly(Entry.State.SAID, false, true);
+    }
+
+    @Test
+    void shouldCloseWhatOnlyAnEndedMentorCouldTell() {
+        review("review-1", "A", open(P1, maya));
+        String mentor = Sessions.mentor(ws, maya);
+        plans.take(ws, item, mentor, "turn-1", List.of(key(P1, maya, Place.PRIVATE)), false);
+
+        long ended = plans.ended(ws, item, mentor);
+
+        assertThat(plans.ended(ws, item, mentor)).isEqualTo(ended);
+        assertThat(entry(P1, maya, Place.PRIVATE))
+                .extracting(Entry::state, Entry::held, Entry::reason)
+                .containsExactly(Entry.State.CLOSED, null, "the Mentor ended");
+        review("review-2", "A", open(P1, maya), open(P2, maya));
+        assertThat(entry(P2, maya, Place.PRIVATE).state()).isEqualTo(Entry.State.CLOSED);
+        assertThat(entry(P2, maya, Place.WORK).state()).isEqualTo(Entry.State.PLANNED);
+    }
+
+    @Test
+    void shouldStopASendOnceForAMentorsWordAndNeverForItsAuthor() {
+        review("review-1", "A", open(P1, maya));
+        long seen = n();
+        String mentor = Sessions.mentor(ws, maya);
+
+        assertThat(plans.advise(
+                        ws,
+                        item,
+                        "advice-0",
+                        mentor,
+                        maya,
+                        new ItemPlans.Word(Advice.Kind.WAIT, "until Friday", null, false)))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_RELEASED));
+        assertThat(plans.advise(
+                        ws,
+                        item,
+                        "advice-0",
+                        Sessions.mentor(ws, jonas),
+                        maya,
+                        new ItemPlans.Word(Advice.Kind.NOTHING, null, null, true)))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_YOURS));
+        plans.advise(
+                ws,
+                item,
+                "advice-1",
+                mentor,
+                maya,
+                new ItemPlans.Word(Advice.Kind.WAIT, "until Friday", "Friday", true));
+
+        assertThat(plans.picture(ws, item).advice())
+                .extracting(Advice::person, Advice::kind, Advice::text)
+                .containsExactly(tuple(maya, Advice.Kind.WAIT, "until Friday"));
+        assertThat(plans.since(ws, item, mentor, seen)).isEmpty();
+        assertThat(sends.send(ws, item, tell("w1", seen, List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOf(Refused.class);
+        assertThat(sends.send(ws, item, tell("w2", n(), List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOf(Done.class);
+    }
+
+    @Test
+    void shouldStopASendWhenTheBriefingAboutItsPersonChanges() {
+        review("review-1", "A", open(P1, maya), open(P2, jonas));
+        long seen = n();
+        plans.briefingChanged(ws, item, "briefing-1", Sessions.mentor(ws, maya), maya);
+
+        assertThat(sends.send(ws, item, tell("w1", seen, List.of(), key(P2, jonas, Place.WORK))))
+                .isInstanceOf(Done.class);
+        assertThat(sends.send(ws, item, tell("w2", seen, List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOf(Refused.class);
+        long read = n();
+        plans.briefingChanged(ws, item, "briefing-2", "workspace:" + ws, null);
+        assertThat(sends.send(ws, item, tell("w3", read, List.of(), key(P1, maya, Place.WORK))))
+                .isInstanceOf(Refused.class);
+    }
+
+    @Test
+    void shouldLetTheWriterOfAPlaceLeaveAProblemOutThere() {
+        review("review-1", "A", open(P1, maya));
+
+        assertThat(plans.leave(ws, item, Sessions.mentor(ws, maya), key(P1, maya, Place.WORK), "", null))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_YOURS));
+        assertThat(plans.leave(ws, item, work, key(P1, maya, Place.WORK), " ", null))
+                .isInstanceOfSatisfying(
+                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NO_REASON));
+        assertThat(entry(P1, maya, Place.WORK).state()).isEqualTo(Entry.State.PLANNED);
+        assertThat(plans.leave(ws, item, work, key(P1, maya, Place.WORK), "already fixed in the next commit", null))
+                .isInstanceOf(Done.class);
+
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::reason)
+                .containsExactly(Entry.State.CLOSED, "already fixed in the next commit");
+        assertThat(entry(P1, maya, Place.PRIVATE).state()).isEqualTo(Entry.State.PLANNED);
+    }
+
+    @Test
+    void shouldGiveTheEntryToOneOfTwoSendsAtTheSameTime() throws Exception {
+        review("review-1", "A", open(P1, maya));
+        long seen = n();
+        CountDownLatch start = new CountDownLatch(1);
+        List<CompletableFuture<Answer<Intent>>> tries = List.of("w1", "w2").stream()
+                .map(key -> CompletableFuture.supplyAsync(() -> {
+                    try {
+                        start.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return sends.send(ws, item, tell(key, seen, List.of(), key(P1, maya, Place.WORK)));
+                }))
+                .toList();
+        start.countDown();
+
+        List<Answer<Intent>> answers =
+                List.of(tries.get(0).get(30, TimeUnit.SECONDS), tries.get(1).get(30, TimeUnit.SECONDS));
+
+        assertThat(answers).filteredOn(Done.class::isInstance).hasSize(1);
+        assertThat(answers).filteredOn(Refused.class::isInstance).hasSize(1);
+    }
+
+    @Test
+    void shouldJoinTheTransactionOfItsCaller() {
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                    review("review-1", "A", open(P1, maya));
+                    throw new IllegalStateException("the caller's step fails");
+                }))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(plans.picture(ws, item).entries()).isEmpty();
+        assertThat(n()).isZero();
+    }
+
+    @Test
+    void shouldRefuseAnItemOfAnotherWorkspace() {
+        Workspace other =
+                createWorkspace("plan-other", "Other", "plan-other-org", AccountType.ORG, persistUser("plan-other"));
+
+        assertThatThrownBy(() -> plans.reply(other.getId(), item, "reply-1", "t1"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(plans.picture(other.getId(), item).entries()).isEmpty();
+    }
+
+    private List<String> wokenBy(Runnable step) {
+        int before = woken().size();
+        step.run();
+        List<String> all = woken();
+        return all.subList(before, all.size());
+    }
+
+    private List<String> woken() {
+        return recorder.of(SessionWoken.class, SessionWoken::workspaceId, ws).stream()
+                .map(SessionWoken::session)
+                .toList();
+    }
+
+    private void review(String id, String revision, Result... results) {
+        plans.reviewCompleted(ws, item, id, revision, List.of(results));
+    }
+
+    private static Result open(UUID problem, long person) {
+        return new Result(problem, List.of(People.person(person)), true, false, false, null, null);
+    }
+
+    private Send tell(String key, long seen, List<String> dependsOn, EntryKey... covers) {
+        // These problems have no place and no name, so the sender names the words that tell each entry.
+        Map<EntryKey, String> words = new LinkedHashMap<>();
+        for (EntryKey one : covers) {
+            words.put(one, "about " + one.text());
+        }
+        return new Send(
+                key,
+                work,
+                Intent.Kind.TELL,
+                List.of(covers),
+                dependsOn,
+                seen,
+                String.join(" ", words.values()),
+                null,
+                words);
+    }
+
+    private static EntryKey key(UUID problem, long person, Place place) {
+        return new EntryKey(problem, People.person(person), place);
+    }
+
+    private long n() {
+        return plans.picture(ws, item).n();
+    }
+
+    private Entry entry(UUID problem, long person, Place place) {
+        EntryKey key = key(problem, person, place);
+        return plans.picture(ws, item).entries().stream()
+                .filter(entry -> entry.key().equals(key))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static List<String> newsIds(Refused<?> refused) {
+        return refused.news().stream().map(News::id).toList();
+    }
+
+    private static List<String> newsWhat(Refused<?> refused) {
+        return refused.news().stream().map(News::what).toList();
+    }
+
+    private long newItem(long workspaceId, long sourceId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'scm.pull_request', ?) RETURNING id",
+                Long.class,
+                workspaceId,
+                sourceId));
+    }
+}

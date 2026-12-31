@@ -341,7 +341,7 @@ function StoredPassage({
 	let location;
 	if (code && hasText(path)) {
 		location =
-			startLine === null
+			startLine == null
 				? path
 				: codeCitationLocator({ path, startLine, endLine: endLine ?? undefined });
 	}

@@ -1,7 +1,7 @@
-import { CircleStopIcon, Trash2Icon } from "lucide-react";
+import { CircleStopIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
-import { connectionScope, scmSettings, type ScmSettings } from "@/areas/connections/lib/settings";
+import { connectionScope, scmSettings } from "@/areas/connections/lib/settings";
 import { AccountRef } from "@/integrations/items/AccountRef";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { useScopeGlyph } from "@/integrations/registry";
@@ -38,26 +38,6 @@ interface RepositoryItem {
 	nameWithOwner: string;
 }
 
-function StopDescription({ settings }: { settings: ScmSettings }) {
-	if (settings.keepsStoppedWork) {
-		return (
-			<>
-				Hephaestus stops syncing this project and leaves it out when it finds new projects in the
-				group. The project on GitLab is not affected. This workspace keeps the work Hephaestus
-				already synced from it, under Stopped projects, until you remove it there. To sync it again,
-				add it below with its current path.
-			</>
-		);
-	}
-	return (
-		<>
-			Hephaestus stops syncing this repository. The repository on {settings.name} is not affected.
-			If no other workspace on this instance still monitors it, Hephaestus also erases the work it
-			mirrored from it. Practice reviews and feedback can remain. To sync it again, add it below.
-		</>
-	);
-}
-
 function RepositoryRow({
 	repo,
 	settings,
@@ -65,15 +45,11 @@ function RepositoryRow({
 	onRemove,
 }: {
 	repo: RepositoryItem;
-	settings: ScmSettings;
+	settings: NonNullable<ReturnType<typeof scmSettings>>;
 	pending: boolean;
 	onRemove: (nameWithOwner: string) => void;
 }) {
 	const [open, setOpen] = useState(false);
-	// A GitLab Stop keeps the synced work, so it is not a destructive action there.
-	const keepsWork = settings.keepsStoppedWork;
-	const StopIcon = keepsWork ? CircleStopIcon : Trash2Icon;
-
 	const handleRemove = () => {
 		onRemove(repo.nameWithOwner);
 	};
@@ -102,7 +78,7 @@ function RepositoryRow({
 								size="icon"
 								aria-label={`Stop monitoring ${repo.nameWithOwner}`}
 							>
-								<StopIcon className="size-4" />
+								<CircleStopIcon className="size-4" />
 							</Button>
 						}
 					/>
@@ -110,16 +86,15 @@ function RepositoryRow({
 						<AlertDialogHeader>
 							<AlertDialogTitle>Stop monitoring {reference}?</AlertDialogTitle>
 							<AlertDialogDescription>
-								<StopDescription settings={settings} />
+								Hephaestus stops syncing this project and leaves it out when it finds new projects
+								in the group. The project on {settings.name} is not affected. This workspace keeps
+								the work Hephaestus already synced from it, under Stopped projects, until you remove
+								it there. To sync it again, add it below with its current path.
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-							<AlertDialogAction
-								pending={pending}
-								variant={keepsWork ? "default" : "destructive"}
-								onClick={handleRemove}
-							>
+							<AlertDialogAction pending={pending} onClick={handleRemove}>
 								{pending ? "Stopping…" : "Stop monitoring"}
 							</AlertDialogAction>
 						</AlertDialogFooter>

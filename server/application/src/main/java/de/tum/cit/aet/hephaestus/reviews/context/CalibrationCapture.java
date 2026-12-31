@@ -25,10 +25,14 @@ import tools.jackson.databind.JsonNode;
 @Getter
 @Table(
         name = "calibration_capture",
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uk_calibration_capture_owner",
-                        columnNames = {"id", "workspace_id", "account_id"}),
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_calibration_capture_owner",
+                    columnNames = {"id", "workspace_id", "account_id"}),
+            @UniqueConstraint(
+                    name = "uk_calibration_capture_workspace",
+                    columnNames = {"id", "workspace_id"}),
+        },
         indexes = {
             @Index(name = "idx_calibration_capture_list", columnList = "account_id,workspace_id,captured_at,id"),
             @Index(name = "idx_calibration_capture_item", columnList = "workspace_id,item_id"),
@@ -62,6 +66,10 @@ public class CalibrationCapture {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     private JsonNode dependencies;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "runtime_case", columnDefinition = "jsonb")
+    private @Nullable JsonNode runtimeCase;
 
     /** The owner's own words. No test reads them. */
     @Column(length = 4000)

@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemState;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -25,7 +25,7 @@ class FeedbackThreadEvidence {
     private final ThreadEvidence results;
     private final ObjectMapper mapper;
 
-    /** Whether every cited problem is gone, and the results whose lineage decided it. */
+    /** Whether every cited problem is gone, and the results that decided it. */
     record Standing(boolean allGone, Set<UUID> deciding) {}
 
     /**
@@ -65,10 +65,9 @@ class FeedbackThreadEvidence {
         var gone = new HashSet<UUID>();
         boolean present = false;
         for (var row : rows) {
-            if (row.unchained()) continue;
             deciding.add(row.resultId());
-            if (ProblemBaselineState.ABSENT.name().equals(row.comparison())) gone.add(row.problemId());
-            else present = true;
+            if (row.state() == ProblemState.OPEN) present = true;
+            else gone.add(row.problemId());
         }
         return new Standing(!present && gone.containsAll(cited), Set.copyOf(deciding));
     }

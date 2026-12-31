@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -26,10 +25,7 @@ import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -122,7 +118,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         var anotherDeveloper =
                 historyItem(data.member(scenario.workspace().getId()), "scm.pull_request_review", scenario.item());
         data.result(anotherDeveloper, ResultOutcome.NOT_MET, at.plusSeconds(3));
-        data.result(historyItem(scenario.account(), "scm.file", scenario.item()), ResultOutcome.MET, at.plusSeconds(4));
         var otherParent = historyItem(scenario.account(), "scm.pull_request", scenario.item());
         data.result(
                 historyItem(scenario.account(), "scm.pull_request_review", otherParent.item()),
@@ -192,8 +187,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                             definition,
                             new ReviewOn(List.of(new ItemEventName("scm.pull_request_review.submitted")), Map.of())),
                     AboutRole.REVIEWER);
-        } else if (kind.equals("scm.file")) {
-            definition = DefinitionTestFixtures.withReviewOn(definition, new ReviewOn(List.of(), Map.of()));
         }
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
@@ -207,12 +200,12 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowOnlyTheReadersObservationAfterTheReviewEndsAndUntilOff() {
+    void shouldShowOnlyTheReadersObservationDuringAndAfterTheReviewUntilOff() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now(), ReviewStatus.RUNNING);
         var other = data.member(scenario.workspace().getId());
         jdbc.update("""
             INSERT INTO result SELECT (jsonb_populate_record(r,
-                jsonb_build_object('id',gen_random_uuid(),'person_account_id',?::bigint))).*
+                jsonb_build_object('id',gen_random_uuid(),'about_account_id',?::bigint))).*
             FROM result r WHERE id=?
             """, other.getId(), result.getId());
         var path = "/practices/items/" + scenario.item().getId() + "/own-trace?reviewId=" + result.getReviewId();
@@ -221,7 +214,9 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.results.length()")
-                .isEqualTo(0);
+                .isEqualTo(1)
+                .jsonPath("$.results[0].id")
+                .isEqualTo(result.getId().toString());
         jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", result.getReviewId());
         get(path)
                 .expectStatus()
@@ -444,33 +439,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotGrantARepositoryScanThroughAnOwnItemRequestReceipt() {
-        var repository = index.upsert(new ItemRegistration(
-                scenario.workspace().getId(), new ItemKind("scm.repository"), 987_654_321L, null, null));
-        var at = Instant.now();
-        var review = reviews.saveAndFlush(Review.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(scenario.workspace().getId())
-                .itemId(repository.itemId())
-                .itemKind(repository.kind().value())
-                .kind(ReviewKind.SCAN)
-                .origin(ReviewOrigin.REQUEST)
-                .versionKind(ReviewVersionKind.REPOSITORY_COMMIT)
-                .audience(ReviewAudience.OPERATIONAL)
-                .requestedById(Objects.requireNonNull(scenario.account().getId()))
-                .status(ReviewStatus.QUEUED)
-                .budgetUsd(new BigDecimal("1.0000"))
-                .orderedAt(at)
-                .createdAt(at)
-                .build());
-
-        get("/practice-profile/reviews/" + review.getId())
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-    }
-
-    @Test
     void shouldKeepAnotherDevelopersResultsOutOfTheRequestersReceipt() {
         var other = new Scenario(
                 scenario.workspace(), data.member(scenario.workspace().getId()), scenario.practice(), scenario.item());
@@ -617,8 +585,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     void itemFilterKeepsOnlyTheReviewsOfThatWork() {
         var at = Instant.now();
         var first = data.result(scenario, ResultOutcome.NOT_MET, at);
-        // One current result per work and practice: the second review replaces the first.
-        data.end(first, at.plusMillis(500));
         var second = data.result(scenario, ResultOutcome.MET, at.plusSeconds(1));
         var other = historyItem(scenario.account(), "scm.issue", scenario.item());
         data.result(other, ResultOutcome.MET, at.plusSeconds(2));
@@ -647,7 +613,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     void statusFilterIsAppliedBeforePagination() {
         var at = Instant.now();
         var complete = data.result(scenario, ResultOutcome.MET, at);
-        data.end(complete, at.plusMillis(500));
         var partial = data.result(
                 scenario,
                 ResultOutcome.NOT_MET,
@@ -701,7 +666,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     void shouldGiveEachReviewItsPlaceOnTheWorkWhenAFilterHidesTheOthers() {
         var at = Instant.now();
         var complete = data.result(scenario, ResultOutcome.MET, at.minus(Duration.ofDays(40)));
-        data.end(complete, at.minus(Duration.ofDays(39)));
         var partial = data.result(
                 scenario, ResultOutcome.NOT_MET, at, ReviewStatus.PARTIAL, ReviewStopReason.RESULT_WITHHELD);
 
@@ -745,17 +709,5 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .doesNotExist()
                 .jsonPath("$.content[0].results[0].problems.length()")
                 .isEqualTo(0);
-    }
-
-    @Test
-    void endedResultsStillHaveAReviewHistory() {
-        var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        data.end(r, Instant.now().plusSeconds(1));
-        get("/practice-profile/reviews")
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.totalElements")
-                .isEqualTo(1);
     }
 }

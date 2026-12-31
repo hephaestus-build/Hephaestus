@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRuntime;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -15,10 +16,12 @@ class DefaultConversationReadinessQuery implements ConversationReadinessQuery {
 
     private static final Logger log = LoggerFactory.getLogger(DefaultConversationReadinessQuery.class);
 
+    private final MentorRuntime runtime;
     private final RunModelRoutes routes;
     private final WorkspaceQueries workspaceQueries;
 
-    DefaultConversationReadinessQuery(RunModelRoutes routes, WorkspaceQueries workspaceQueries) {
+    DefaultConversationReadinessQuery(MentorRuntime runtime, RunModelRoutes routes, WorkspaceQueries workspaceQueries) {
+        this.runtime = runtime;
         this.routes = routes;
         this.workspaceQueries = workspaceQueries;
     }
@@ -37,6 +40,7 @@ class DefaultConversationReadinessQuery implements ConversationReadinessQuery {
     }
 
     private boolean ready(long workspaceId, BooleanSupplier served) {
+        if (!runtime.isPresent()) return false;
         try {
             boolean active = workspaceQueries
                     .findById(workspaceId)

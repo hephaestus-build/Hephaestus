@@ -113,7 +113,7 @@ public class BoardReviewReads {
                 .orElse(null);
         if (result == null
                 || result.getItemId() != board.itemId()
-                || !review.getItemVersion().equals(result.getItemVersion())
+                || !review.getItemVersion().equals(result.getRevision())
                 || !presentation.readableOnBoard(workspaceId, Set.of(resultId)).contains(resultId))
             return EvidencePiece.UNAVAILABLE;
         var elements = presentation.citedElements(workspaceId, List.of(result)).getOrDefault(resultId, List.of());

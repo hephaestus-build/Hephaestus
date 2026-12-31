@@ -6,7 +6,7 @@ import org.springframework.core.env.Environment;
 
 /**
  * The role a container boots, and the flag that switches it off. The server is the only role: it receives provider
- * deliveries, serves the API, and runs the agent sandboxes and their gateway (ADR 0005). Beans gate on
+ * deliveries and serves the API (ADR 0005). Beans gate on
  * {@link ConditionalOnServerRole}.
  */
 public enum RuntimeRole {
@@ -16,8 +16,8 @@ public enum RuntimeRole {
 
     public static final String SERVER_PROPERTY = PROPERTY_PREFIX + ".server.enabled";
 
-    /** Enables agent jobs and the LLM proxy on the server, off when unset. */
-    public static final String AGENT_ENABLED_PROPERTY = "hephaestus.agent.enabled";
+    /** The address of the agent runtime. Without it, the server starts no review. */
+    private static final String AGENT_RUNTIME_PROPERTY = PROPERTY_PREFIX + ".url";
 
     private final String property;
 
@@ -28,6 +28,11 @@ public enum RuntimeRole {
     /** The flag that switches this role off. */
     public String property() {
         return property;
+    }
+
+    /** Whether this server has an agent runtime that can do a review. */
+    public static boolean hasAgentRuntime(Environment environment) {
+        return environment.containsProperty(AGENT_RUNTIME_PROPERTY);
     }
 
     /** The roles this process booted with, read from the flags so no role-conditional bean is needed. */

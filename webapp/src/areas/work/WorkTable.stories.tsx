@@ -2,7 +2,7 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { groupOptions, typeGroups, weekGroups } from "@/stories/work-groups";
+import { groupOptions, issueGroups, typeGroups, weekGroups } from "@/stories/work-groups";
 
 import { WorkTable } from "./WorkTable";
 
@@ -33,13 +33,33 @@ export const ByType = meta.story({
 			"href",
 			"#list:of=activity&type=github.pull_request",
 		);
-		await userEvent.click(table.getByRole("button", { name: "Pull requests" }));
-		await expect(table.getByRole("link", { name: "Show all Pull requests" })).toHaveAttribute(
-			"href",
-			"#list:of=activity&type=github.pull_request",
-		);
+		await userEvent.click(table.getByRole("button", { name: "Pull requests, GitHub" }));
+		await expect(
+			table.getByRole("link", { name: "Show all Pull requests, GitHub" }),
+		).toHaveAttribute("href", "#list:of=activity&type=github.pull_request");
 		const rows = within(table.getByRole("list"));
 		await expect(rows.getAllByRole("listitem")).toHaveLength(2);
+	},
+});
+
+/** Two tools with the same word for a type: each row names its tool, for the eye and for a screen reader. */
+export const SameWordInTwoTools = meta.story({
+	args: { state: { status: "ready", groups: issueGroups } },
+	play: async ({ canvas }) => {
+		const table = within(canvas.getByRole("table", { name: "Work" }));
+		await expect(table.getByRole("button", { name: "Issues, GitHub" })).toBeVisible();
+		await expect(table.getByRole("button", { name: "Issues, GitLab" })).toBeVisible();
+		await expect(table.getByText("GitHub")).toBeVisible();
+		await expect(table.getByText("GitLab")).toBeVisible();
+	},
+});
+
+/** The groups of one tool need no name of the tool. */
+export const OneTool = meta.story({
+	args: { state: { status: "ready", groups: issueGroups.slice(0, 1) }, toolName: "GitHub" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Issues" })).toBeVisible();
+		await expect(canvas.queryByText("GitHub")).toBeNull();
 	},
 });
 
@@ -73,7 +93,7 @@ export const NotComplete = meta.story({
 			status: "ready",
 			groups: typeGroups,
 			cut: true,
-			incomplete: ["Atlas GitLab"],
+			incomplete: ["connection:880000013"],
 			refreshFailure: { error: new Error("Unavailable"), onRetry, pending: false },
 		},
 	},
@@ -81,8 +101,23 @@ export const NotComplete = meta.story({
 		await expect(canvas.getByText("We could not refresh work")).toBeVisible();
 		await expect(canvas.getByText("Only the first groups are shown.")).toBeVisible();
 		await expect(
-			canvas.getByText("Atlas GitLab did not answer in full, so some work can be missing."),
+			canvas.getByText("Some work can be missing, because not every tool answered in full."),
 		).toBeVisible();
+		await expect(canvas.queryByText(/connection:/u)).toBeNull();
+	},
+});
+
+/** The page shows one tool, so the sentence names it. */
+export const OneToolNotComplete = meta.story({
+	args: {
+		state: { status: "ready", groups: typeGroups, incomplete: ["connection:880000013"] },
+		toolName: "GitLab",
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Some work can be missing, because GitLab did not answer in full."),
+		).toBeVisible();
+		await expect(canvas.queryByText(/connection:/u)).toBeNull();
 	},
 });
 

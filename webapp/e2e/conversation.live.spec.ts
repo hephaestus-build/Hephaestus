@@ -13,10 +13,9 @@ import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data
 import { expect, loginAsDevAdmin, test } from "./fixtures";
 import { E2E_BASE_URL } from "./urls.ts";
 
-// Hephaestus answering for real: a server with the agent runtime on (the `e2e` profile, not `playwright`) and its
-// sandboxes in a k3d cluster, as `vp run dev` starts them, and an OpenAI-compatible model. The model is read and provisioned by the same code as
-// `scripts/e2e-setup.ts`, so the variables and defaults are the same. The key goes to the server in a
-// request body and nowhere else.
+// Hephaestus answering for real: a server with the `e2e` profile (not `playwright`), its workflow runtime, and an
+// OpenAI-compatible model. The model is read and provisioned by the same code as `scripts/e2e-setup.ts`, so the
+// variables and defaults are the same. The key goes to the server in a request body and nowhere else.
 const ASSIGNMENTS = "/api/workspaces/e2e/model-assignments";
 const LIVE_SLOT = `${ASSIGNMENTS}/CONVERSATION?dataHandlingTier=CLOUD`;
 const AI_CHOICE = "/api/user/ai-choice";

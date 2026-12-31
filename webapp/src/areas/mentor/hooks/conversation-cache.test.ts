@@ -34,7 +34,6 @@ import {
 	conversationOptions,
 	conversationThreadOptions,
 	type ConversationThreadPage,
-	inOrder,
 	observeScopeEpoch,
 	patchShownEntry,
 } from "./conversation-cache";
@@ -53,6 +52,7 @@ function entry(seq: number, fields: Partial<ConversationEntry> = {}): Conversati
 	return {
 		id: `e0000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
 		conversationId: MAIN,
+		position: seq,
 		seq,
 		kind: "ANSWER",
 		surface: "APP",
@@ -84,6 +84,7 @@ function turn(
 		status,
 		attempt: status === "QUEUED" ? 0 : 1,
 		maxAttempts: 2,
+		position: 2,
 		scopeEpoch: 0,
 		surface: "APP",
 		createdAt: new Date(Date.UTC(2026, 9, 9, 9, 0)),
@@ -117,6 +118,7 @@ function conversation(fields: Partial<Conversation> = {}) {
 	queryClient.setQueryData<Conversation>(conversationKey, {
 		id: MAIN,
 		latestSeq: 3,
+		position: 0,
 		scopeEpoch: 0,
 		activeTurns: [],
 		threads: [],
@@ -230,7 +232,8 @@ describe("applyEntry", () => {
 			pages<CursorPageDtoConversationEntry>({ content: [entry(1, { kind: "USER" }), entry(2)] }),
 		);
 
-		applyEntry(queryClient, SLUG, entry(2, { deleted: true, text: "" }));
+		applyEntry(queryClient, SLUG, entry(2, { deleted: true, text: "", position: 4 }));
+		applyEntry(queryClient, SLUG, entry(2, { position: 3 }));
 		applyEntry(queryClient, SLUG, entry(1, { kind: "USER", deleted: true, text: "" }));
 
 		const shown =
@@ -299,6 +302,7 @@ describe("applySnapshot", () => {
 		await applySnapshot(queryClient, SLUG, {
 			id: MAIN,
 			latestSeq: 2,
+			position: 0,
 			scopeEpoch: 0,
 			activeTurns: [],
 			threads: [],
@@ -323,11 +327,13 @@ describe("applySnapshot", () => {
 			parentEntryId: PARENT,
 			replyCount: 2,
 			latestSeq: 2,
+			position: 0,
 		};
 
 		await applySnapshot(queryClient, SLUG, {
 			id: MAIN,
 			latestSeq: 1,
+			position: 0,
 			scopeEpoch: 0,
 			activeTurns: [],
 			threads: [summary],
@@ -358,7 +364,11 @@ describe("applyTurn", () => {
 	it("marks a failed turn's question failed and takes the turn off the running ones", () => {
 		conversation({ activeTurns: [turn("RUNNING")] });
 
-		applyTurn(queryClient, SLUG, turn("FAILED", { error: "Hephaestus took too long to answer." }));
+		applyTurn(
+			queryClient,
+			SLUG,
+			turn("FAILED", { position: 4, error: "Hephaestus took too long to answer." }),
+		);
 
 		expect(queryClient.getQueryData<Conversation>(conversationKey)?.activeTurns).toStrictEqual([]);
 		const question =
@@ -394,7 +404,11 @@ describe("applyTurn", () => {
 		const question = entry(1, { kind: "USER", turnId: turn("QUEUED").id, turnStatus: "QUEUED" });
 		conversation({ activeTurns: [] });
 
-		applyTurn(queryClient, SLUG, turn("FAILED", { error: "Hephaestus took too long to answer." }));
+		applyTurn(
+			queryClient,
+			SLUG,
+			turn("FAILED", { position: 4, error: "Hephaestus took too long to answer." }),
+		);
 		applySubmission(queryClient, SLUG, { question, turn: turn("QUEUED") });
 
 		expect(queryClient.getQueryData<Conversation>(conversationKey)?.activeTurns).toStrictEqual([]);
@@ -411,19 +425,19 @@ describe("applyTurn", () => {
 				.getQueryData<Conversation>(conversationKey)
 				?.activeTurns.map(({ status, attempt }) => `${status} ${attempt}`);
 
-		applyTurn(queryClient, SLUG, turn("RUNNING", { attempt: 1 }));
-		applyTurn(queryClient, SLUG, turn("QUEUED", { attempt: 1 }));
+		applyTurn(queryClient, SLUG, turn("RUNNING", { attempt: 1, position: 3 }));
+		applyTurn(queryClient, SLUG, turn("QUEUED", { attempt: 1, position: 4 }));
 		expect(statuses()).toStrictEqual(["QUEUED 1"]);
 		expect(mainEntries()[0]?.turnStatus).toBe("QUEUED");
 
-		applyTurn(queryClient, SLUG, turn("RUNNING", { attempt: 2 }));
+		applyTurn(queryClient, SLUG, turn("RUNNING", { attempt: 2, position: 5 }));
 		expect(statuses()).toStrictEqual(["RUNNING 2"]);
 	});
 
 	it("drops a send's answer that arrives after the turn already started", () => {
 		conversation({ activeTurns: [] });
 
-		applyTurn(queryClient, SLUG, turn("RUNNING", { attempt: 1 }));
+		applyTurn(queryClient, SLUG, turn("RUNNING", { attempt: 1, position: 3 }));
 		applyTurn(queryClient, SLUG, turn("QUEUED", { attempt: 0 }));
 
 		expect(
@@ -441,8 +455,9 @@ describe("applyTurn", () => {
 		await applySnapshot(queryClient, SLUG, {
 			id: MAIN,
 			latestSeq: 1,
+			position: 0,
 			scopeEpoch: 0,
-			activeTurns: [turn("RUNNING", { attempt: 1 })],
+			activeTurns: [turn("RUNNING", { attempt: 1, position: 3 })],
 			threads: [],
 		});
 
@@ -484,7 +499,7 @@ describe("applyTurn", () => {
 		queryClient.setQueryData(
 			entriesKey,
 			pages<CursorPageDtoConversationEntry>({
-				content: [entry(1, { kind: "USER", turnId, turnStatus: "STOPPED" })],
+				content: [entry(1, { kind: "USER", turnId, position: 5, turnStatus: "STOPPED" })],
 			}),
 		);
 		conversation({ activeTurns: [] });
@@ -592,10 +607,20 @@ describe("a read in flight", () => {
 		// Both reads are from before Hephaestus answered: the question still runs, and no answer is stored.
 		const read = () => HttpResponse.json({ content: [question] }, { headers: scopeEpochHeader(0) });
 		server.use(
-			http.get("*/workspaces/acme/conversation/entries", async () => {
-				await response.promise;
-				return read();
-			}),
+			http.get(
+				"*/workspaces/acme/conversation/entries",
+				async () => {
+					await response.promise;
+					return read();
+				},
+				{ once: true },
+			),
+			http.get("*/workspaces/acme/conversation/entries", () =>
+				HttpResponse.json(
+					{ content: [question, entry(2, { kind: "ANSWER", turnId })] },
+					{ headers: scopeEpochHeader(0, 2) },
+				),
+			),
 		);
 		server.use(http.get("*/workspaces/acme/conversation/entries", read, { once: true }));
 		const refetch = await refetchOnFocus(
@@ -603,23 +628,32 @@ describe("a read in flight", () => {
 				new InfiniteQueryObserver(client, { ...conversationEntriesOptions(SLUG), staleTime: 0 }),
 		);
 
-		inOrder(queryClient, SLUG, () =>
-			applyEntry(queryClient, SLUG, entry(2, { kind: "ANSWER", turnId })),
-		);
+		applyEntry(queryClient, SLUG, entry(2, { kind: "ANSWER", turnId }));
+		expect(mainSeqs()).toStrictEqual([1, 2]);
 		response.resolve();
 		await refetch.landed();
 
-		// The answer is written again over the older response, as soon as it lands.
+		// The stale read cannot replace the live answer.
 		await vi.waitFor(() => expect(mainSeqs()).toStrictEqual([1, 2]));
 	});
 
 	it("keeps a reply that arrives live while a refetch on focus of the thread is in flight", async () => {
 		const response = deferred();
 		server.use(
-			http.get("*/workspaces/acme/conversation/entries/:entryId/thread", async () => {
-				await response.promise;
-				return readThreadWithReply();
-			}),
+			http.get(
+				"*/workspaces/acme/conversation/entries/:entryId/thread",
+				async () => {
+					await response.promise;
+					return readThreadWithReply();
+				},
+				{ once: true },
+			),
+			http.get("*/workspaces/acme/conversation/entries/:entryId/thread", () =>
+				HttpResponse.json(
+					{ parent: entry(1, { id: PARENT }), replies: { content: [reply(1), reply(2)] } },
+					{ headers: scopeEpochHeader(0, 2) },
+				),
+			),
 		);
 		server.use(
 			http.get("*/workspaces/acme/conversation/entries/:entryId/thread", readThreadWithReply, {
@@ -634,7 +668,8 @@ describe("a read in flight", () => {
 				}),
 		);
 
-		inOrder(queryClient, SLUG, () => applyEntry(queryClient, SLUG, reply(2)));
+		applyEntry(queryClient, SLUG, reply(2));
+		expect(threadSeqs()).toStrictEqual([1, 2]);
 		response.resolve();
 		await refetch.landed();
 
@@ -652,6 +687,7 @@ describe("conversation removal", () => {
 		const snapshot: Conversation = {
 			id: MAIN,
 			latestSeq: 3,
+			position: 0,
 			scopeEpoch: 0,
 			activeTurns: [stale],
 			threads: [],
@@ -776,7 +812,7 @@ describe("a read from an older scope", () => {
 		server.use(
 			http.get("*/workspaces/acme/conversation", () =>
 				HttpResponse.json(
-					{ id: MAIN, latestSeq: 1, scopeEpoch: 1, activeTurns: [], threads: [] },
+					{ id: MAIN, position: 0, latestSeq: 1, scopeEpoch: 1, activeTurns: [], threads: [] },
 					{ headers: scopeEpochHeader(1) },
 				),
 			),
@@ -842,7 +878,7 @@ describe("a read from an older scope", () => {
 				const epoch = Math.min(stateEpochs.length, 1);
 				stateEpochs.push(epoch);
 				return HttpResponse.json(
-					{ id: MAIN, latestSeq: 1, scopeEpoch: epoch, activeTurns: [], threads: [] },
+					{ id: MAIN, position: 0, latestSeq: 1, scopeEpoch: epoch, activeTurns: [], threads: [] },
 					{ headers: scopeEpochHeader(epoch) },
 				);
 			}),
@@ -880,4 +916,164 @@ describe("a read from an older scope", () => {
 			queryClient.infiniteQuery({ ...conversationEntriesOptions(SLUG), retry: false }),
 		).rejects.toThrow(/X-Conversation-Scope-Epoch/u);
 	});
+});
+
+it("keeps other conversations out of the main page and each other", () => {
+	const first = conversationEntriesOptions(SLUG, "one");
+	const second = conversationEntriesOptions(SLUG, "two");
+	expect(first.queryKey).not.toStrictEqual(second.queryKey);
+	expect(first.queryKey).not.toStrictEqual(conversationEntriesOptions(SLUG).queryKey);
+	expect(conversationOptions(SLUG, "one").queryKey).not.toStrictEqual(
+		conversationOptions(SLUG).queryKey,
+	);
+	expect(first.initialPageParam).toStrictEqual({
+		path: { workspaceSlug: SLUG },
+		query: { conversation: "one" },
+	});
+});
+
+it("applies a live answer only in the open conversation and drops every partial answer on erasure", () => {
+	const room = "c0000000-0000-4000-8000-000000000022";
+	const activeTurns = [
+		turn("RUNNING", { partial: { activity: "THINKING", stage: "Thinking", text: "private" } }),
+	];
+	conversation({ activeTurns });
+	const state = conversationOptions(SLUG, room).queryKey;
+	const items = conversationEntriesOptions(SLUG, room).queryKey;
+	queryClient.setQueryData(state, {
+		id: room,
+		latestSeq: 0,
+		position: 0,
+		scopeEpoch: 0,
+		activeTurns,
+		threads: [],
+	});
+	queryClient.setQueryData(entriesKey, pages({ content: [entry(1)] }));
+	queryClient.setQueryData(items, pages({ content: [] }));
+	const answer = entry(2, { conversationId: room });
+	applyEntry(queryClient, SLUG, answer, room);
+	expect(mainSeqs()).toStrictEqual([1]);
+	expect(queryClient.getQueryData(items)?.pages[0]?.content).toStrictEqual([answer]);
+	expect(queryClient.getQueryData<Conversation>(conversationKey)?.lastAnswerAt).toBeUndefined();
+	expect(queryClient.getQueryData(state)?.lastAnswerAt).toStrictEqual(answer.createdAt);
+	observeScopeEpoch(queryClient, SLUG, 1);
+	for (const key of [conversationKey, state]) {
+		expect(queryClient.getQueryData<Conversation>(key)?.activeTurns[0]?.partial).toBeUndefined();
+	}
+});
+
+it("keeps the latest edit and vote when the message sequence did not move", () => {
+	conversation();
+	queryClient.setQueryData(
+		entriesKey,
+		pages<CursorPageDtoConversationEntry>({ content: [entry(1)] }),
+	);
+	applyEntry(queryClient, SLUG, entry(1, { position: 5, text: "Edited" }));
+	applyVote(queryClient, SLUG, entry(1, { position: 7, vote: "HELPFUL" }));
+	applyEntry(queryClient, SLUG, entry(1, { position: 4, text: "Older" }));
+	applyVote(queryClient, SLUG, entry(1, { position: 6, vote: "NOT_HELPFUL" }));
+	expect(mainEntries()).toMatchObject([{ seq: 1, position: 7, text: "Edited", vote: "HELPFUL" }]);
+});
+it("reads edits on reconnect even when latestSeq is unchanged and rejects a late page", async () => {
+	const original = entry(1);
+	const latest = entry(1, { position: 5, text: "After reconnect", vote: "HELPFUL" });
+	const read = () =>
+		HttpResponse.json({ content: [original] }, { headers: scopeEpochHeader(0, 1) });
+	server.use(
+		http.get("*/workspaces/acme/conversation/entries", read, { once: true }),
+		http.get("*/workspaces/acme/conversation/entries", read, { once: true }),
+		http.get("*/workspaces/acme/conversation/entries", () =>
+			HttpResponse.json({ content: [latest] }, { headers: scopeEpochHeader(0, 5) }),
+		),
+	);
+	const observer = new InfiniteQueryObserver(queryClient, conversationEntriesOptions(SLUG));
+	onTestFinished(observer.subscribe(() => undefined));
+	await vi.waitFor(() => expect(mainEntries()).toMatchObject([{ text: original.text }]));
+	const snapshot = {
+		id: MAIN,
+		position: 5,
+		latestSeq: 1,
+		activeTurns: [],
+		threads: [],
+		scopeEpoch: 0,
+	};
+	await applySnapshot(queryClient, SLUG, snapshot);
+	await applySnapshot(queryClient, SLUG, {
+		...snapshot,
+		position: 3,
+		activeTurns: [turn("RUNNING", { position: 3 })],
+	});
+	expect(mainEntries()).toMatchObject([{ text: "After reconnect", vote: "HELPFUL" }]);
+	expect(queryClient.getQueryData<Conversation>(conversationKey)?.activeTurns).toStrictEqual([]);
+});
+it("does not roll back a partial answer within the same turn and attempt", () => {
+	conversation();
+	applyTurn(
+		queryClient,
+		SLUG,
+		turn("RUNNING", {
+			position: 8,
+			partial: { text: "Two lines", activity: "WRITING", stage: "Writing" },
+		}),
+	);
+	applyTurn(
+		queryClient,
+		SLUG,
+		turn("RUNNING", {
+			position: 6,
+			partial: { text: "Two", activity: "WRITING", stage: "Writing" },
+		}),
+	);
+	expect(
+		queryClient.getQueryData<Conversation>(conversationKey)?.activeTurns[0]?.partial?.text,
+	).toBe("Two lines");
+});
+it("rejects a page with no position", async () => {
+	server.use(
+		http.get("*/workspaces/acme/conversation/entries", () =>
+			HttpResponse.json({ content: [] }, { headers: { "X-Conversation-Scope-Epoch": "0" } }),
+		),
+	);
+	await expect(
+		queryClient.infiniteQuery({ ...conversationEntriesOptions(SLUG), retry: false }),
+	).rejects.toThrow(/position/u);
+});
+
+it("keeps the active edit when an older cursor page completes after it", async () => {
+	const release = deferred();
+	const waiting = deferred();
+	const read = () =>
+		HttpResponse.json(
+			{ content: [entry(2)], nextCursor: "older" },
+			{ headers: scopeEpochHeader(0, 2) },
+		);
+	server.use(
+		http.get("*/workspaces/acme/conversation/entries", read, { once: true }),
+		http.get("*/workspaces/acme/conversation/entries", async () => {
+			waiting.resolve();
+			await release.promise;
+			return HttpResponse.json({ content: [entry(1)] }, { headers: scopeEpochHeader(0, 2) });
+		}),
+	);
+	const observer = new InfiniteQueryObserver(queryClient, conversationEntriesOptions(SLUG));
+	onTestFinished(observer.subscribe(() => undefined));
+	await vi.waitFor(() => expect(mainSeqs()).toStrictEqual([2]));
+	const older = observer.fetchNextPage();
+	await waiting.promise;
+	applyEntry(queryClient, SLUG, entry(2, { position: 4, text: "Live edit" }));
+	release.resolve();
+	await older;
+	expect(mainEntries()[0]).toMatchObject({ text: "Live edit", position: 4 });
+});
+
+it("does not restore a withdrawn answer from a late event after reconnect", async () => {
+	server.use(
+		http.get("*/workspaces/acme/conversation/entries", () =>
+			HttpResponse.json({ content: [entry(1)] }, { headers: scopeEpochHeader(1, 5) }),
+		),
+	);
+	await queryClient.infiniteQuery(conversationEntriesOptions(SLUG));
+	applyEntry(queryClient, SLUG, entry(2, { position: 4, text: "Withdrawn" }));
+	applyEntry(queryClient, SLUG, entry(3, { position: 6, text: "New" }));
+	expect(mainSeqs()).toStrictEqual([1, 3]);
 });

@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-// Membership alone is insufficient; every endpoint must restrict reads to the authenticated developer.
+// Membership alone is insufficient: the list is the authenticated developer's, and ResultReaders decides on one result.
 @ConditionalOnServerRole
 @WorkspaceScopedController
 @TeamOnly
@@ -43,6 +43,7 @@ public class ResultController {
     private final ResultQueryService resultQueryService;
     private final OpenEvidence evidence;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @Operation(
             operationId = "listOwnResults",
@@ -67,11 +68,11 @@ public class ResultController {
             content = @Content(schema = @Schema(implementation = ResultDetailDTO.class)))
     @ApiResponse(
             responseCode = "404",
-            description = "Result not found or not owned by current user",
+            description = "Result not found, or the current user may not read it",
             content = @Content(schema = @Schema(hidden = true)))
     public ResponseEntity<ResultDetailDTO> getPracticeResult(
             WorkspaceContext workspaceContext, @PathVariable UUID resultId) {
-        var result = resultQueryService.ownResult(workspaceContext.id(), resultId);
+        var result = resultQueryService.result(workspaceContext.id(), resultId);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(new ResultPieces(evidence, workspaceContext.id(), resultId).open(result));

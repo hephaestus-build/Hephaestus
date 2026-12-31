@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDetailDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -50,7 +51,17 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class FeedbackReviewController {
     private final FeedbackReadService reader;
     private final FeedbackStoreService store;
+    private final ResultReaders readers;
 
+    private ReviewFeedbackDetailDTO read(long workspaceId, UUID feedbackId) {
+        return readers.withQuotes(workspaceId, account(), access -> reader.detail(workspaceId, feedbackId, access));
+    }
+
+    private static long account() {
+        return SecurityUtils.getCurrentAccountId().orElseThrow();
+    }
+
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/feedback")
     @Operation(operationId = "listReviewFeedback")
     public OffsetPageDTO<ReviewFeedbackDTO> list(
@@ -58,7 +69,10 @@ public class FeedbackReviewController {
             @Valid @ParameterObject @ModelAttribute FeedbackQueryFilter filter,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
-        return OffsetPageDTO.from(reader.list(workspace.id(), filter, PageRequest.of(page, size)));
+        return OffsetPageDTO.from(readers.withQuotes(
+                workspace.id(),
+                account(),
+                access -> reader.list(workspace.id(), filter, PageRequest.of(page, size), access)));
     }
 
     @GetMapping("/feedback/locations")
@@ -75,6 +89,7 @@ public class FeedbackReviewController {
         return reader.reasons(workspace.id(), filter);
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/feedback/{feedbackId}")
     @ApiResponse(responseCode = "200", description = "The feedback")
     @ApiResponse(
@@ -86,7 +101,7 @@ public class FeedbackReviewController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "getReviewFeedback")
     public ReviewFeedbackDetailDTO detail(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
-        return reader.detail(workspace.id(), feedbackId);
+        return read(workspace.id(), feedbackId);
     }
 
     @GetMapping("/feedback/{feedbackId}/decisions")
@@ -112,7 +127,7 @@ public class FeedbackReviewController {
         reader.requireShown(workspace.id(), feedbackId);
         store.retry(
                 workspace.id(), feedbackId, SecurityUtils.getCurrentAccountId().orElseThrow());
-        return ResponseEntity.accepted().body(reader.detail(workspace.id(), feedbackId));
+        return ResponseEntity.accepted().body(read(workspace.id(), feedbackId));
     }
 
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "FEEDBACK_DELIVERY_RECHECK")
@@ -124,7 +139,7 @@ public class FeedbackReviewController {
         reader.requireShown(workspace.id(), feedbackId);
         store.recheck(
                 workspace.id(), feedbackId, SecurityUtils.getCurrentAccountId().orElseThrow());
-        return ResponseEntity.accepted().body(reader.detail(workspace.id(), feedbackId));
+        return ResponseEntity.accepted().body(read(workspace.id(), feedbackId));
     }
 
     @GetMapping("/{reviewId}/feedback-checks")

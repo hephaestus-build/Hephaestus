@@ -16,22 +16,13 @@ appliesWhen:
   otherwise: the change touches no Swift source file
 about: AUTHOR
 reads:
+  extensions:
+    - ".swift"
   sources:
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.repository.tree
       need: OPTIONAL
-scan:
-  itemKind: scm.file
-  include:
-    - "**/*.swift"
-  exclude: []
-  context:
-    - "**/*"
-  reads:
-    sources:
-      - source: scm.repository.tree
-        need: COMPLETE
 reviewedBy:
   by: HEPHAESTUS
   limits: []
@@ -42,13 +33,7 @@ guidance:
   goingWell: Each piece of state lives at the level that owns it
   visualAlt: "Cart per view: ListView and BadgeView each create their own Cart(), so the views drift apart. Cart passed down: CartView creates Cart() once and passes the cart to both child views, so the views agree."
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
-
-## On a change
-Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
-
-## Sources
-For an ITEM, the captured diff bounds the change. For a SCAN, the assigned file and pinned tree establish present state. Shared context is limited to the declared capture.
+Review the selected code at its pinned commit. Judge only what the captured diff introduces or materially changes. Use the declared context to check the change. Before you report a problem, show what the change introduced, made worse or required for this event. Do not claim to have compiled or executed code.
 
 ---
 
@@ -58,10 +43,7 @@ REVIEW FOCUS: each piece of SwiftUI state declared where it is owned — view-lo
 Judge the state declarations the selected code adds to SwiftUI views against four rules. (1) A value one view owns and mutates is `@State` (or `@AppStorage` for a persisted setting); a `let` or plain `var` that the view mutates is a lapse. (2) A model shared by more than one view is one object: `@Observable` (or `ObservableObject`) created once by its owner and reached through `@Environment`, `@Bindable` or a passed reference — a child view that creates its own instance of a shared model (`@State private var store = Store()` in a child, `StateObject` for a model the parent already holds) is a lapse. (3) A child that edits a parent's value takes a `Binding` (`@Binding`, `$value`), not a copy it mutates. (4) A value derivable from other state (a count, a filtered list, a formatted string) is a computed property, not a second stored variable kept in sync by hand. Judge declarations and how they are wired, never naming or file layout.
 
 ## Applicability
-This is a gate for a review of a change. The Applies when gate already records DOES_NOT_APPLY when the change touches no Swift source file. Past that gate, the practice applies when the change adds or changes a state declaration in a SwiftUI view, or a connection that passes state between views: a binding, or a model that a view creates, observes or injects. Record DOES_NOT_APPLY, name the fact, and stop when the added Swift lines add or change no such declaration or connection. Record COULD_NOT_DETERMINE only when the diff and the checkout cannot tell whether a model is shared or owned by this view alone. Name the type and the fact that would settle it. In a scan, the In a scan section decides.
-
-## In a scan
-Judge every SwiftUI state declaration and state connection in this file against the same four standards. Read parent and model definitions when needed. A file with no applicable declaration or connection does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+This is a gate for a review of a change. The Applies when gate already records DOES_NOT_APPLY when the change touches no Swift source file. Past that gate, the practice applies when the change adds or changes a state declaration in a SwiftUI view, or a connection that passes state between views: a binding, or a model that a view creates, observes or injects. Record DOES_NOT_APPLY, name the fact, and stop when the added Swift lines add or change no such declaration or connection. Record COULD_NOT_DETERMINE only when the diff and the checkout cannot tell whether a model is shared or owned by this view alone. Name the type and the fact that would settle it.
 
 ## Sources
 1. The diff with markers: the added declarations and the wiring that hands state between views (`init` arguments, `.environment(…)`, `$` bindings). It establishes what was declared where. It never establishes what unchanged views hold.

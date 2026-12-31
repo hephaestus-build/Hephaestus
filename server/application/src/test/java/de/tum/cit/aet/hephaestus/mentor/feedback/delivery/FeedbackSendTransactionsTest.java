@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
@@ -104,7 +103,7 @@ class FeedbackSendTransactionsTest {
         return new ActionAttempt(
                 UUID.randomUUID(),
                 1L,
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 "feedback:" + id + ":1:POST",
                 "v0:key",
                 JsonNodeFactory.instance.objectNode(),

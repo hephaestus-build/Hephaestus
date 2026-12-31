@@ -9,9 +9,7 @@ import { ITEM_KIND } from "@/lib/item-kinds";
 import { isVisibleReference } from "@/lib/item-reference";
 
 import type {
-	OverviewCoverage,
 	OverviewMeasure,
-	OverviewNewcomer,
 	OverviewFlow,
 	OverviewOpenWork,
 	OverviewReviewing,
@@ -22,8 +20,6 @@ import type {
 export interface OverviewReads {
 	/** The period as the page says it: "Last 30 days" and "Previous 30 days". */
 	period: { label: string; previous: string };
-	/** The people read of the same period: `getActivityPeopleOptions`. */
-	people?: ActivityPeople;
 	/**
 	 * The counts per tool and day of the same period: `getSourceActivitySummaryOptions`. The read
 	 * counts only what is outside code repositories, so a scope with only code has none.
@@ -95,46 +91,6 @@ export function groupsOfSources<T extends { source: ProviderReference }>(
 	return groups.filter(
 		({ source }) => isVisibleReference(source) && read.has(source.origin.sourceKey),
 	);
-}
-
-/** What the numbers rest on, where the people read says that the history is not complete. */
-export function coverageOf(people: ActivityPeople): OverviewCoverage | undefined {
-	const { completeRepositories, totalRepositories, since } = people.coverage;
-	const missing = totalRepositories - completeRepositories;
-	const late = since !== undefined && since > people.from ? since : undefined;
-	if (missing <= 0 && late === undefined) {
-		return undefined;
-	}
-	return {
-		since: late,
-		incomplete:
-			missing > 0
-				? {
-						count: missing,
-						of: totalRepositories,
-						noun: { one: "repository", many: "repositories" },
-					}
-				: undefined,
-	};
-}
-
-/**
- * People whose first recorded contribution falls in the period. The read names the day and not
- * the contribution. Automation is never a new contributor.
- */
-export function newcomersOf(people: ActivityPeople): OverviewNewcomer[] {
-	const first = new Set(people.highlights.firstContributors);
-	const rows: OverviewNewcomer[] = [];
-	for (const row of people.people) {
-		if (
-			row.kind === "PERSON" &&
-			first.has(row.person.id) &&
-			row.firstContributionAt !== undefined
-		) {
-			rows.push({ person: row.person, at: row.firstContributionAt });
-		}
-	}
-	return rows.sort((a, b) => b.at.getTime() - a.at.getTime());
 }
 
 /** The start of every UTC day of a period, oldest first. */
@@ -280,13 +236,11 @@ export function measuresOf(
 }
 
 /**
- * The overview that today's reads can fill: how complete the history is, new contributors, the
- * counts per tool, the open requests by lane and the year of each type. A block that no read gives is
+ * The overview that today's reads can fill: the counts per tool, the open requests by lane and the year of each type. A block that no read gives is
  * left out, so the page shows nothing for it.
  */
 export function overviewFromReads({
 	period,
-	people,
 	summary,
 	activityLabel,
 	sources,
@@ -296,19 +250,16 @@ export function overviewFromReads({
 	reviewing,
 	years,
 }: OverviewReads): WorkOverviewData {
-	const newcomers = people === undefined ? [] : newcomersOf(people);
 	const measures = [
 		...(workType === undefined ? [] : codeMeasuresOf(sources ?? [], workType)),
 		...(summary === undefined ? [] : measuresOf(summary, activityLabel)),
 	];
-	const counted = summary?.current ?? people;
+	const counted = summary?.current ?? sources?.[0]?.people;
 	return {
 		period: {
 			...period,
 			span: counted === undefined ? undefined : { from: counted.from, to: counted.to },
 		},
-		coverage: people === undefined ? undefined : coverageOf(people),
-		newcomers: newcomers.length > 0 ? { rows: newcomers } : undefined,
 		openWork: openWork !== undefined && openWork.length > 0 ? openWork : undefined,
 		flows: flows !== undefined && flows.length > 0 ? flows : undefined,
 		reviewing: reviewing !== undefined && reviewing.length > 0 ? reviewing : undefined,

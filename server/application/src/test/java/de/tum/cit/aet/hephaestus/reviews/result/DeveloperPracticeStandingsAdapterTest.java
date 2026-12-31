@@ -57,7 +57,8 @@ class DeveloperPracticeStandingsAdapterTest {
                     visibility,
                     practices,
                     new PracticeTrendService(new TrendProperties(), clock),
-                    clock),
+                    clock,
+                    mock(QuotesInText.class)),
             clock);
 
     @BeforeEach

@@ -1,12 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.ObjectProvider;
 import tools.jackson.databind.JsonNode;
@@ -22,17 +25,17 @@ import tools.jackson.databind.JsonNode;
  */
 final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store {
     private final ExternalFeedbackPersonDataStore copies;
-    private final PersonConversationReplies replies;
     private final FeedbackCopyLocationPersonDataStore places;
+    private final RunningActions actions;
     private final ObjectProvider<SlackReplyDeletion> deletion;
 
     SlackReplyDeletionPersonDataStore(
             ExternalFeedbackPersonDataStore copies,
-            PersonConversationReplies replies,
             FeedbackCopyLocationPersonDataStore places,
+            RunningActions actions,
             ObjectProvider<SlackReplyDeletion> deletion) {
+        this.actions = actions;
         this.copies = copies;
-        this.replies = replies;
         this.places = places;
         this.deletion = deletion;
     }
@@ -45,12 +48,18 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store
     @Override
     public PersonDataSelection select(PersonScope person) {
         if (deletion.getIfAvailable() == null) return new PersonDataSelection(List.of());
-        var messages = Stream.concat(
-                        copies.deletableSlackReplies(copies.select(person)).stream(),
-                        places.deletableSlackReplies(places.select(person)).stream())
-                .distinct()
+        // Read pending writes before receipts. A send that ends between these reads has a receipt.
+        var account = person.accountId();
+        var pending = account == null
+                ? List.<ExternalDelivery>of()
+                : actions.overdueSlackReplies(account, RunningActions.SLACK_SEND_LIMIT);
+        var messages = Stream.of(
+                        copies.slackReplies(copies.select(person)),
+                        places.externalDeliveries(places.select(person)),
+                        pending)
+                .flatMap(List::stream)
                 .toList();
-        return new PersonDataSelection(replies.answersForErasure(person.accountId(), messages).stream()
+        return new PersonDataSelection(SlackReplyDeletion.grouped(messages).stream()
                 .filter(answer -> SlackReplyDeletion.namesMessage(answer.locator())
                         || SlackReplyDeletion.listsUnconfirmed(answer.locator()))
                 .map(reply -> new PersonDataSelection.RowKey(
@@ -59,7 +68,7 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store
     }
 
     /**
-     * It holds no row of its own. A reply that is left is named by a feedback copy, a place of one, or an entry, and
+     * It holds no row of its own. A reply that is left is named by a feedback copy, a place of one, or an answer location, and
      * their stores count it. This step then runs again before them.
      */
     @Override
@@ -76,15 +85,33 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store
         return false;
     }
 
-    /** The copies and the answers are exported with {@code feedback_copy} and {@code conversation_entry}. */
+    /** The copy and location stores control what the export can show. */
     @Override
     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
         return List.of();
     }
 
-    /** Slack deleted the replies before this step, and the request's completion drops their record. */
+    /**
+     * Slack deleted the replies before this step, or an administrator resolved them, and the request's completion drops
+     * their record. The locations of the person's own answers go here: a send that ended after the admission has one
+     * that only this step's selection names. An answer that this step did not settle keeps its location, and the
+     * location step then stops.
+     */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+        if (selection.rows().isEmpty()) return 0;
+        var settled = Set.copyOf(places.externalDeliveries(selection));
+        // The line of a DM covers its possible posts only while it counts all of them.
+        var lines = places.externalDeliveries(select(frozenScope)).stream()
+                .filter(settled::contains)
+                .flatMap(line -> Stream.ofNullable(SlackReplyDeletion.unconfirmedDm(line.locator()))
+                        .map(dm -> new ExternalDelivery(line.workspaceId(), dm)))
+                .collect(Collectors.toSet());
+        places.forgetAnswers(frozenScope, answer -> {
+            String dm = SlackReplyDeletion.unconfirmedDm(answer.locator());
+            return settled.contains(answer)
+                    || (dm != null && lines.contains(new ExternalDelivery(answer.workspaceId(), dm)));
+        });
         return selection.rows().size();
     }
 }

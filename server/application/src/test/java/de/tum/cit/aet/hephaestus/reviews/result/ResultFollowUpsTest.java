@@ -9,10 +9,13 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
@@ -22,27 +25,27 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.node.JsonNodeFactory;
 
 class ResultFollowUpsTest extends BaseUnitTest {
     @Test
     void shouldReadEachRecordedVersionAndDropTheLinkWhenTheLaterResultLosesAccess() {
-        var lineage = mock(ProblemLineageRepository.class);
+        var sightings = mock(SightingRepository.class);
         var results = mock(ResultFactsQuery.class);
         var visibility = mock(ResultVisibilityPolicy.class);
         var evidence = mock(Evidence.class);
-        var query = new ResultFollowUps(lineage, results, visibility, evidence);
+        var query = new ResultFollowUps(sightings, results, visibility, evidence);
         var prior = result("old");
         var next = result("new");
         var problem = UUID.randomUUID();
-        var laterProblem = UUID.randomUUID();
-        var link = mock(ProblemLineageRepository.FollowUp.class);
+        var link = mock(SightingRepository.FollowUp.class);
         when(link.getResultId()).thenReturn(next.getId());
-        when(link.getPriorProblemId()).thenReturn(problem);
-        when(link.getProblemId()).thenReturn(laterProblem);
-        when(link.getComparison()).thenReturn(ProblemBaselineState.UPDATED);
+        when(link.getProblemId()).thenReturn(problem);
+        when(link.getSeen()).thenReturn(true);
         when(link.getBaseVersion()).thenReturn("base-2");
-        when(lineage.followUps(1, prior.getId(), 2, "work", 3, 4)).thenReturn(List.of(link));
+        when(sightings.findFollowUps(1, prior.getId())).thenReturn(List.of(link));
+        when(sightings.findSeen(1, List.of(prior.getId(), next.getId())))
+                .thenReturn(List.of(
+                        sighting(prior, problem, "One caller fails"), sighting(next, problem, "Two callers fail")));
         when(results.facts(1, List.of(next.getId()))).thenReturn(List.of(next.facts()));
         when(visibility.permitsShown(eq(1L), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenReturn(Set.of(next.getId()))
@@ -79,7 +82,7 @@ class ResultFollowUpsTest extends BaseUnitTest {
         assertThat(read.reviewedHead()).isEqualTo("head-1");
         assertThat(read.followUps()).singleElement().satisfies(pair -> {
             assertThat(pair.priorProblemId()).isEqualTo(problem);
-            assertThat(pair.problemId()).isEqualTo(laterProblem);
+            assertThat(pair.problemId()).isEqualTo(problem);
             assertThat(pair.resultId()).isEqualTo(next.getId());
             assertThat(pair.reviewedHead()).isEqualTo("head-2");
             assertThat(pair.comparison()).isEqualTo(ProblemBaselineState.UPDATED);
@@ -96,15 +99,28 @@ class ResultFollowUpsTest extends BaseUnitTest {
                 .workspaceId(1)
                 .itemId(2)
                 .itemKind("work")
-                .itemVersion(version)
+                .revision(version)
                 .practiceId(3)
                 .practiceVersionId(5L)
-                .developerId(4L)
+                .aboutAccountId(4L)
+                .aboutRole("AUTHOR")
                 .outcome(ResultOutcome.NOT_MET)
                 .summary("Problem")
                 .explanation("Detail")
-                .evidence(JsonNodeFactory.instance.objectNode())
                 .recordedAt(Instant.EPOCH)
+                .build();
+    }
+
+    private static Sighting sighting(Result result, UUID problem, String explanation) {
+        return Sighting.builder()
+                .workspaceId(1)
+                .resultId(result.getId())
+                .problemId(problem)
+                .seen(true)
+                .position(0)
+                .severity(Severity.MAJOR)
+                .statement("A recorded problem")
+                .explanation(explanation)
                 .build();
     }
 }

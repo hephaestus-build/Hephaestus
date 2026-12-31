@@ -27,16 +27,6 @@ import { type ReviewController, useReviewController } from "./use-review-control
 
 const reviewId = reviewDetailCompleted.id;
 
-function withProcessing(review: ReviewDetail, processingStatus: "PENDING" | "DONE"): ReviewDetail {
-	return {
-		...review,
-		runtime: {
-			firstStartedAt: null,
-			jobs: (review.runtime?.jobs ?? []).map((job) => ({ ...job, processingStatus })),
-		},
-	};
-}
-
 /** The read of whether a review of one work is queued or running. */
 function activeOf(itemId: string) {
 	return listReviewsQueryKey({
@@ -53,14 +43,12 @@ function render(client: QueryClient) {
 	});
 }
 
-function processingOf(controller: ReviewController): string | undefined {
-	return controller.review.status === "ready"
-		? controller.review.review.runtime?.jobs[0]?.processingStatus
-		: undefined;
+function statusOf(controller: ReviewController): ReviewDetail["status"] | undefined {
+	return controller.review.status === "ready" ? controller.review.review.status : undefined;
 }
 
-describe("a review whose results are still processed", () => {
-	it("polls until processing ends, then reads its feedback checks, row and work's reviews again", async () => {
+describe("a review that runs", () => {
+	it("polls until it ends, then reads its feedback checks, row and work's reviews again", async () => {
 		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 		const rowKey = listReviewsQueryKey({
 			path: { workspaceSlug: "demo" },
@@ -80,11 +68,11 @@ describe("a review whose results are still processed", () => {
 		server.use(
 			http.get(
 				"*/workspaces/demo/practices/reviews/:reviewId",
-				() => HttpResponse.json(withProcessing(reviewDetailCompleted, "PENDING")),
+				() => HttpResponse.json({ ...reviewDetailCompleted, status: "RUNNING" }),
 				{ once: true },
 			),
 			http.get("*/workspaces/demo/practices/reviews/:reviewId", () =>
-				HttpResponse.json(withProcessing(reviewDetailCompleted, "DONE")),
+				HttpResponse.json(reviewDetailCompleted),
 			),
 			http.get("*/workspaces/demo/practices/reviews/:reviewId/feedback-checks", () => {
 				checksRead += 1;
@@ -98,13 +86,13 @@ describe("a review whose results are still processed", () => {
 			await waitFor(() =>
 				expect(result.current.feedbackChecks).toStrictEqual({ status: "ready", checks: [] }),
 			);
-			await waitFor(() => expect(processingOf(result.current)).toBe("PENDING"));
+			await waitFor(() => expect(statusOf(result.current)).toBe("RUNNING"));
 			const before = checksRead;
 			for (const key of [rowKey, workKey, otherWorkKey, countKey, otherCountKey]) {
 				client.setQueryData(key, { content: [] });
 			}
 			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-			await waitFor(() => expect(processingOf(result.current)).toBe("DONE"));
+			await waitFor(() => expect(statusOf(result.current)).toBe("COMPLETE"));
 			await waitFor(() => expect(checksRead).toBeGreaterThan(before));
 			expect(client.getQueryState(rowKey)?.isInvalidated).toBe(true);
 			expect(client.getQueryState(countKey)?.isInvalidated).toBe(true);
@@ -188,8 +176,7 @@ describe("what the observations of a review say", () => {
 		server.use(
 			http.get("*/workspaces/demo/practices/reviews/:reviewId", () => {
 				reviewReads += 1;
-				// Its processing goes on after the end, as it does until the feedback is out.
-				return HttpResponse.json({ ...withProcessing(reviewDetailCompleted, "PENDING"), status });
+				return HttpResponse.json({ ...reviewDetailCompleted, status });
 			}),
 			http.get("*/workspaces/demo/practices/reviews/:reviewId/feedback-checks", () =>
 				HttpResponse.json([]),
@@ -458,7 +445,6 @@ describe("a loaded review whose next read fails", () => {
 			);
 			expect(callStateOf(current())).toBeUndefined();
 			expect(current().trace).toBeUndefined();
-			expect(current().coverage).toBeUndefined();
 			expect(current().nothingPosted).toBeUndefined();
 		});
 	});

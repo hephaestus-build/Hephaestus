@@ -403,9 +403,9 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
                     .findByRepositoryIdAndNumber(testRepository.getId(), 42)
                     .orElseThrow();
             var holder = items.upsert(new ItemRegistration(
-                    testWorkspace.getId(), ScmItemEvents.REPOSITORY, testRepository.getId(), null, null));
-            var item = items.upsert(new ItemRegistration(
-                    testWorkspace.getId(), ScmItemEvents.ISSUE, issue.getId(), holder.itemId(), null));
+                    testWorkspace.getId(), ScmItemEvents.REPOSITORY, testRepository.getId(), null));
+            var item = items.upsert(
+                    new ItemRegistration(testWorkspace.getId(), ScmItemEvents.ISSUE, issue.getId(), holder.itemId()));
             jdbc.update("""
                     INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at)
                     VALUES (9104,?,?,'Discussion before deletion','https://github.com/comment/9104',now())

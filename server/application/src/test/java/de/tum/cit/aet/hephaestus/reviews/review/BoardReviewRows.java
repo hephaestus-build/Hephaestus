@@ -130,7 +130,7 @@ public final class BoardReviewRows {
                 .param("ws", basis.getWorkspaceId())
                 .param("review", review)
                 .param("item", basis.getItemId())
-                .param("developer", Objects.requireNonNull(basis.getDeveloperId()))
+                .param("developer", Objects.requireNonNull(basis.getAboutAccountId()))
                 .param("destination", destination)
                 .param("state", state)
                 .param("reason", stopReason)
@@ -149,7 +149,7 @@ public final class BoardReviewRows {
                 .param("ws", basis.getWorkspaceId())
                 .param("feedback", feedback)
                 .param("result", basis.getId())
-                .param("developer", Objects.requireNonNull(basis.getDeveloperId()))
+                .param("developer", Objects.requireNonNull(basis.getAboutAccountId()))
                 .update();
     }
 

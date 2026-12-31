@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -57,7 +58,7 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
 
     @Test
     void missingCurrentAccountReturnsItemWithoutSomeoneElsesFeedback() {
-        var ref = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null, null);
+        var ref = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null);
         when(items.atUrl(1, "https://example.test/item")).thenReturn(Optional.of(ref));
         when(references.items(1, List.of(7L))).thenReturn(Map.of(7L, item()));
         when(developer.currentDeveloperId()).thenReturn(Optional.empty());
@@ -67,7 +68,7 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNameThePracticesOfAPieceOnlyWhenEveryResultBehindItMayBeShown() {
-        var ref = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null, null);
+        var ref = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null);
         var shown = mock(DeliveredRow.class);
         var withheld = mock(DeliveredRow.class);
         var shownId = UUID.randomUUID();
@@ -130,15 +131,11 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
                 null,
                 7,
                 null,
-                3L,
+                About.account(3, "AUTHOR"),
                 ResultOutcome.NOT_MET,
-                null,
                 null,
                 false,
                 Instant.EPOCH,
-                null,
-                null,
-                false,
                 false,
                 null);
     }

@@ -7,13 +7,9 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadStopReason;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.WorkReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.WorkReason.Conclusion;
-import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -36,9 +32,6 @@ class WorkReasonCatalogTest {
         register(registered, ActionStopReason.values());
         register(registered, AgentRunStopReason.values());
         for (var reason : ConversationTurn.FailureReason.values()) registered.add(reason.workReason());
-        register(registered, MentorRequest.EndReason.values());
-        register(registered, MentorAttempt.EndReason.values());
-        register(registered, MentorEvent.Reason.values());
         register(registered, ReviewJobCancellationReason.values());
         // These two values describe old rows only. HistoryOnlyValuesTest keeps them out of new work.
         var currentReviewReasons = EnumSet.complementOf(
@@ -50,15 +43,6 @@ class WorkReasonCatalogTest {
         for (var code : ReviewWithholdings.DELIBERATE)
             registered.add(WorkReason.valueOf(code.toUpperCase(Locale.ROOT)));
         registered.add(WorkReason.COPY_AUTHORITY_UNAVAILABLE);
-
-        // Only these producer decisions can withhold feedback for a team at the seal.
-        register(
-                registered,
-                FeedbackProducerReason.BOARD_REVIEWS_OFF,
-                FeedbackProducerReason.NOT_REQUESTED,
-                FeedbackProducerReason.NO_CURRENT_BOARD,
-                FeedbackProducerReason.BOARD_REVIEWS_OFF,
-                FeedbackProducerReason.EVENT_MISMATCH);
 
         assertThat(registered).isEqualTo(EnumSet.allOf(WorkReason.class));
     }
@@ -76,7 +60,6 @@ class WorkReasonCatalogTest {
         assertThat(ConversationTurn.FailureReason.CONTEXT_ERASED.workReason().conclusion())
                 .isEqualTo(Conclusion.CANCELLED);
         assertThat(WorkReason.DELIVERY_UNCONFIRMED.conclusion()).isEqualTo(Conclusion.UNKNOWN);
-        assertThat(WorkReason.PROVIDER_REFUSED.conclusion()).isEqualTo(Conclusion.FAILED);
         assertThat(FeedbackThreadStopReason.FAILED.workReason().conclusion()).isEqualTo(Conclusion.UNKNOWN);
         assertThat(FeedbackThreadStopReason.UNAVAILABLE.workReason().conclusion())
                 .isEqualTo(Conclusion.WITHHELD);

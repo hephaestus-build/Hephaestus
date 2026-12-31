@@ -1,21 +1,7 @@
-# A managed cluster of several nodes on which the release has no cluster-admin:
-# docs/admin/managed-cluster.mdx. The cluster's admins apply the admin bundle, which holds every
-# cluster-scoped object, so the chart renders namespaced objects only. Sandboxes run on the cluster's
-# default runtime with hostUsers: false.
-#
-# Sandboxes are on. The operator states sandbox.namespace and networkPolicy.kubernetesApi, and
-# the chart refuses to render without them (docs/admin/managed-cluster.mdx).
+# A cluster administrator installs these classes before the release.
 priorityClasses:
-  # The admin bundle (deploy/platform/hephaestus-cluster-admin.yaml) creates these three.
   create: false
   roles: hephaestus-roles
-  conversations: hephaestus-conversations
-  reviews: hephaestus-reviews
-sandbox:
-  enabled: true
-  # Twelve reviews of 512 MiB at once, across the sandbox nodes.
-  reviewMemory: 6144Mi
-  # The agent-sandbox controller runs in the release namespace with Roles; the admin bundle grants
-  # it the one read-only ClusterRole that its caches need.
-  controller:
-    enabled: true
+  backups: hephaestus-backups
+server:
+  databasePool: { maximumPoolSize: 63 }

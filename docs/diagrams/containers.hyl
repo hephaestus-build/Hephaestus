@@ -1,5 +1,5 @@
 // Container view: Hephaestus, what runs and what each part reaches. Page: docs/contributor/system-design.mdx.
-// The logical view: no namespace, no node, no owner. An unlabelled protocol is HTTPS. The deployment view (deployment-cluster.hyl) shows those.
+// The logical view: no namespace, no node, no owner. An unlabelled protocol is HTTPS.
 // Every box sits at an absolute position around the Server, so each edge is straight or orthogonal.
 // Stacked boxes keep at least 24 units between them.
 // Outline positions: 0 is the right middle, 0.25 the bottom middle, 0.5 the left middle and 0.75 the top middle.
@@ -11,10 +11,10 @@ umlDiagram(showComponentKeyword = false) {
         height = 260
     }
     component("PostgreSQL", keywords = list("database")) layout {
-        pos = apos(-55, 205)
+        pos = apos(-75, 205)
         width = 170
     }
-    component("Sandbox, one per subject", keywords = list("untrusted")) layout {
+    component("Workflow runtime") layout {
         pos = apos(0, 320)
         width = 260
     }
@@ -51,8 +51,10 @@ umlDiagram(showComponentKeyword = false) {
         pos = apos(400, 75)
         width = 180
     }
-    controller = component("agent-sandbox controller", keywords = list("upstream")) layout {
-        pos = apos(400, 205)
+    storage = component("Object storage", keywords = list("external")) styles {
+        class += "ext"
+    } layout {
+        pos = apos(400, 175)
         width = 180
     }
     webapp --> Server with {
@@ -73,7 +75,7 @@ umlDiagram(showComponentKeyword = false) {
     }
     Server --> model with {
         over = start(0.94712).line(end(0.5))
-        label("model calls, API key", 0.5, 22)
+        label("model checks, API key", 0.5, 22)
     }
     Server --> mail with {
         over = start(0.01923).line(end(0.5))
@@ -81,23 +83,31 @@ umlDiagram(showComponentKeyword = false) {
     }
     Server --> k8s with {
         over = start(0.09135).line(end(0.5))
-        label("SandboxClaim, ServiceAccount", 0.455, 22)
+        label("status reads, ServiceAccount", 0.455, 22)
     }
-    controller --> k8s with {
-        over = start(0.75).line(end(0.25))
-        label("watches claims, creates Pods", 0.5, 113)
-    }
-    controller ..> `Sandbox, one per subject` with {
-        over = start(0.25).line(apos(400, 320)).line(end(0))
-        label("«instantiate»", 0.75, -22)
+    Server --> storage with {
+        over = start(0.1154).line(apos(140, 100)).line(apos(140, 175)).line(end(0.5))
+        label("evidence, access key", 0.8333, 22)
     }
     Server --> PostgreSQL with {
-        over = start(0.3542).line(end(0.7574))
+        over = start(0.3542).line(end(0.78676))
         label("TCP 5432, database login", 0.4, -100)
     }
-    `Sandbox, one per subject` --> Server with {
-        over = start(0.7981).line(end(0.1458))
-        label("HTTP 8081, sandbox token", 0.2, 100)
+    Server --> `Workflow runtime` with {
+        over = start(0.19792).line(end(0.77404))
+        label("HTTP 8787, service token", 0.78, -100)
+    }
+    `Workflow runtime` --> Server with {
+        over = start(0.79808).line(end(0.14583))
+        label("HTTP 8098, service token", 0.45, -100)
+    }
+    `Workflow runtime` --> model with {
+        over = start(0).line(apos(540, 320)).line(apos(540, -75)).line(end(0))
+        label("model calls, API key", 0.15, -8)
+    }
+    `Workflow runtime` --> storage with {
+        over = start(0.95).line(apos(400, 312.4)).line(end(0.25))
+        label("run state, access key", 0.35, 22)
     }
     legendExternal(-300, 410)
 }

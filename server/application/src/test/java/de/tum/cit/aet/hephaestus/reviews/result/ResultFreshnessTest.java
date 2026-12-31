@@ -17,18 +17,15 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewWriters;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessDecision;
-import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSourceFingerprints;
@@ -63,12 +60,13 @@ class ResultFreshnessTest {
 
     private final ReviewPracticeRepository practices = mock(ReviewPracticeRepository.class);
     private final ProductItemQuery items = mock(ProductItemQuery.class);
-    private final ResultFreshness freshness = new ResultFreshness(practices, items);
-    private final ItemRef item = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 70L, null, null);
+    private final ResultRepository results = mock(ResultRepository.class);
+    private final ResultFreshness freshness = new ResultFreshness(practices, items, results);
+    private final ItemRef item = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 70L, null);
 
     @Test
     void shouldReadEachSubmittedVersionWhenResultsOfTheSameBoardShareARead() {
-        var board = new ItemRef(1, 7, new ItemKind("design.board"), 70L, null, null);
+        var board = new ItemRef(1, 7, new ItemKind("design.board"), 70L, null);
         var elements = new SourceKind("design.work.elements");
         var first = result();
         var second = result();
@@ -185,7 +183,6 @@ class ResultFreshnessTest {
                 List.of(),
                 new JsonMapper(),
                 List.of(reader),
-                ScanScopesFixtures.repositories(),
                 mock(ReviewWriters.class));
         var occasion = UUID.randomUUID();
         var base = "a".repeat(40);
@@ -234,7 +231,7 @@ class ResultFreshnessTest {
                                 decision(CAPTURED_AT, Map.of(LINKED.value(), FINGERPRINT)),
                                 null)));
 
-        assertThat(new ResultFreshness(practices, query)
+        assertThat(new ResultFreshness(practices, query, results)
                         .freshness(1, facts(List.of(diffResult, recordResult)), Map.of(7L, item)))
                 .containsEntry(
                         recordResult.getId(),
@@ -244,17 +241,28 @@ class ResultFreshnessTest {
 
     @Test
     void shouldDistinguishAReplacementFromMissingWork() {
-        var ended = result();
-        ended.end(ResultEndReason.REPLACED, ended.getRecordedAt().plusSeconds(1));
-        var missing = result();
-        var rows = facts(List.of(ended, missing));
-        var states = freshness.freshness(1, rows, Map.of());
-        assertThat(states.get(ended.getId()))
+        var replaced = result();
+        var missing = Result.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(1)
+                .reviewId(UUID.randomUUID())
+                .practiceId(3)
+                .itemId(8)
+                .outcome(ResultOutcome.MET)
+                .recordedAt(CAPTURED_AT.plusSeconds(600))
+                .build();
+        when(results.findReplacedIds(eq(1L), any())).thenReturn(List.of(replaced.getId(), missing.getId()));
+
+        var states = freshness.freshness(1, facts(List.of(replaced, missing)), Map.of(7L, item));
+
+        assertThat(states.get(replaced.getId()))
                 .extracting(Freshness::validity)
-                .isEqualTo(new ResultValidity.Old(ResultEndReason.REPLACED, false));
+                .isEqualTo(new ResultValidity.Old(NoLongerHolds.NEWER_RESULT, false));
         assertThat(states.get(missing.getId()))
+                .as("work that is gone comes before a newer result")
                 .extracting(Freshness::validity)
-                .isEqualTo(new ResultValidity.Old(ResultEndReason.REMOVED, false));
+                .isEqualTo(new ResultValidity.Old(NoLongerHolds.WORK_GONE, false));
+        verifyNoInteractions(items);
     }
 
     @Test
@@ -269,17 +277,9 @@ class ResultFreshnessTest {
     }
 
     @Test
-    void shouldReadTheCaptureTimeFromTheReadinessDecisionThatACaptureRecords() {
+    void shouldKeepTheCaptureTimeOfAResultWhoseWorkCannotBeRead() {
         var result = result();
-        ObjectNode facts = new JsonMapper()
-                .valueToTree(new AutomatedReviewReadinessDecision(
-                        "issue-traceability-and-lifecycle",
-                        CAPTURED_AT,
-                        false,
-                        List.of(AutomatedReviewReadinessReason.NO_AUTOMATED_REVIEW),
-                        List.of()));
-        facts.putObject("sourceFingerprints").put(LINKED.value(), FINGERPRINT);
-        captured(result, facts);
+        captured(result, decision(CAPTURED_AT, Map.of(LINKED.value(), FINGERPRINT)));
         when(items.read(eq(item), eq(Set.of(LINKED)), any(), isNull()))
                 .thenReturn(new ProductItemQuery.FingerprintRead(Map.of(), null));
 

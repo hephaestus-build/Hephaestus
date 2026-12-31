@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAnswers;
 import java.time.Instant;
 import java.util.Collection;
@@ -36,24 +36,24 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
     List<ReviewAnswers.Link> matchingAnswers(
             long workspaceId, Collection<UUID> resultIds, String signal, Pageable page);
 
-    /** The developer's open Not met results of the practice, each piece of work once. */
-    @Query("""
-        SELECT r FROM Result r
-        WHERE r.workspaceId = :workspaceId AND r.developerId = :developerId
-          AND r.practiceId = :practiceId AND r.endedAt IS NULL
-          AND r.outcome = de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome.NOT_MET
-          AND r.evidenceVersion =\s""" + EvidenceVersion.CAPTURED + """
-          AND r.recordedAt > :since
-          AND NOT EXISTS (SELECT m.id FROM ResultMark m WHERE m.resultId = r.id
-              AND m.workspaceId = r.workspaceId AND m.kind = :incorrect AND m.removedAt IS NULL)
-        ORDER BY r.recordedAt DESC, r.id DESC
-        """)
+    /** The developer's Not met results of the practice that no newer result replaced. */
+    @Query(
+            value = """
+        SELECT r.* FROM result r
+        WHERE r.workspace_id = :workspaceId AND r.about_account_id = :developerId
+          AND r.practice_id = :practiceId AND NOT\s""" + ResultRepository.REPLACED + """
+          AND r.outcome = 'NOT_MET'
+          AND r.recorded_at > :since AND r.evidence_version =\s""" + EvidenceVersion.CAPTURED + "\n" + """
+          AND NOT\s"""
+                    + ResultRepository.MARKED_INCORRECT + """
+        ORDER BY r.recorded_at DESC, r.id DESC
+        """,
+            nativeQuery = true)
     List<Result> findPageSupport(
             @Param("workspaceId") long workspaceId,
             @Param("developerId") long developerId,
             @Param("practiceId") long practiceId,
-            @Param("since") Instant since,
-            @Param("incorrect") ResultMarkKind incorrect);
+            @Param("since") Instant since);
 
     String LOCATED = """
         WITH located AS (

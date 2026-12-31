@@ -30,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -71,6 +72,21 @@ class ReviewJobRetentionServiceTest extends BaseUnitTest {
                 transactionTemplate,
                 meterRegistry,
                 runs);
+    }
+
+    @Test
+    @DisplayName("stored job contents expire on every server, without the old agent setting")
+    void shouldRunWithoutTheAgentSetting() {
+        new ApplicationContextRunner()
+                .withBean(ReviewJobRepository.class, () -> jobRepository)
+                .withBean(EvidenceFolderPersonDataCatalog.class, () -> evidenceCopies)
+                .withBean(ReviewRetentionProperties.class, () -> AGENT_PROPS)
+                .withBean(Clock.class, () -> Clock.fixed(NOW, ZoneOffset.UTC))
+                .withBean(TransactionTemplate.class, () -> transactionTemplate)
+                .withBean(SimpleMeterRegistry.class, () -> meterRegistry)
+                .withBean(AgentRuns.class, () -> runs)
+                .withUserConfiguration(ReviewJobRetentionService.class)
+                .run(context -> assertThat(context).hasSingleBean(ReviewJobRetentionService.class));
     }
 
     @Test

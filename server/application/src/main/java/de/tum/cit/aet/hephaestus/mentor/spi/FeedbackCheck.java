@@ -9,7 +9,7 @@ public record FeedbackCheck(
         @Nullable FeedbackStopReason reason,
         Instant checkedAt,
         FeedbackCheckFacts facts) {
-    /** This check of feedback that rests on a result that Reviews says has ended. */
+    /** This check of feedback that rests on a result that Reviews says no longer holds. */
     public FeedbackCheck withEndedResult(boolean workChanged) {
         if (!allowed
                 && (!workChanged

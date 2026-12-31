@@ -31,14 +31,6 @@ class ReviewLifecycleTest extends BaseUnitTest {
 
     @ParameterizedTest
     @EnumSource(ReviewStatus.class)
-    void shouldRequeueOnlyARunningReview(ReviewStatus before) {
-        var review = Review.builder().status(before).build();
-        assertThat(review.requeue()).isEqualTo(before == ReviewStatus.RUNNING);
-        assertThat(review.getStatus()).isEqualTo(before == ReviewStatus.RUNNING ? ReviewStatus.QUEUED : before);
-    }
-
-    @ParameterizedTest
-    @EnumSource(ReviewStatus.class)
     void shouldRequestCancellationOnlyOnceBeforeTheReviewEnds(ReviewStatus before) {
         var review = Review.builder().status(before).build();
         boolean active = before == ReviewStatus.QUEUED || before == ReviewStatus.RUNNING;
@@ -80,12 +72,10 @@ class ReviewLifecycleTest extends BaseUnitTest {
     void shouldKeepTheFirstStartAndTheWholeEndWhileRefusingLaterMoves() {
         var review = Review.builder().build();
         assertThat(review.start(NOW)).isTrue();
-        assertThat(review.requeue()).isTrue();
         assertThat(review.start(NOW.plusSeconds(60))).isTrue();
         assertThat(review.getChecks().path("startedAt").asString()).isEqualTo(NOW.toString());
         review.end(ReviewStatus.COMPLETE, null, NOW.plusSeconds(120));
         assertThat(review.start(NOW.plusSeconds(180))).isFalse();
-        assertThat(review.requeue()).isFalse();
         assertThat(review.requestCancel()).isFalse();
         assertThatThrownBy(
                         () -> review.end(ReviewStatus.FAILED, ReviewStopReason.EXECUTION_FAILED, NOW.plusSeconds(180)))

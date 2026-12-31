@@ -13,13 +13,9 @@ public record ReviewScheduleDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String itemKind,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewCadence cadence,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        Integer lookbackDays,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int lookbackDays,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean enabled,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        String budgetUsd,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String version,

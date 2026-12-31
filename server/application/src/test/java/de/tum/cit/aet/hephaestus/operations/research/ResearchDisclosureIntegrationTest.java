@@ -273,14 +273,17 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         // Only migration creates version-0 rows; the write guard must keep refusing them.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
+            // The practice version stays as migration retained it; only capture-contract fields go.
             jdbc.update(
-                    // The practice version stays as migration retained it; only capture-contract fields go.
-                    "UPDATE result SET evidence_version=0,item_version=NULL,facts=NULL,"
-                            + "evidence=CAST(? AS jsonb) WHERE workspace_id=? AND id=?",
-                    "{\"citations\":[{\"quote\":\"SENTINEL_EVIDENCE_QUOTE ghp_SENTINELSECRETTOKEN\","
-                            + "\"url\":\"https://sentinel.example/pr/1\"}]}",
+                    "UPDATE result SET evidence_version=0,revision=NULL,facts=NULL WHERE workspace_id=? AND id=?",
                     result.getWorkspaceId(),
                     result.getId());
+            assertThat(jdbc.update(
+                            "UPDATE evidence SET quote='SENTINEL_EVIDENCE_QUOTE ghp_SENTINELSECRETTOKEN',"
+                                    + "path='https://sentinel.example/pr/1' WHERE workspace_id=? AND result_id=?",
+                            result.getWorkspaceId(),
+                            result.getId()))
+                    .isPositive();
         });
     }
 
@@ -292,7 +295,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 id,
                 result.getWorkspaceId(),
                 result.getReviewId(),
-                result.getDeveloperId(),
+                result.getAboutAccountId(),
                 body,
                 Timestamp.from(at));
         jdbc.update(
@@ -302,7 +305,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 result.getWorkspaceId(),
                 id,
                 result.getId(),
-                result.getDeveloperId());
+                result.getAboutAccountId());
         return id;
     }
 
@@ -329,7 +332,6 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
         Result migrated = data.result(course, ResultOutcome.NOT_MET, at.minusSeconds(60));
-        data.end(migrated, at.minusSeconds(30));
         legacy(migrated);
         Result current = data.result(course, ResultOutcome.NOT_MET, at);
         UUID piece = feedback(current, "SENTINEL_FEEDBACK_BODY https://sentinel.example");
@@ -360,7 +362,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 ResultOutcome.NOT_MET,
                 at.plusSeconds(120),
                 at.plusSeconds(120),
-                Objects.requireNonNull(current.getItemVersion()));
+                Objects.requireNonNull(current.getRevision()));
         // A consenting person in another workspace.
         Scenario other = data.scenario();
         decide(Objects.requireNonNull(other.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
@@ -377,13 +379,13 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         assertThat(json).doesNotContain(course.workspace().getWorkspaceSlug());
         var dataset = mapper.readValue(released.bytes(), ResearchDataset.class);
         long owned = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM result WHERE workspace_id=? AND person_account_id=?",
+                "SELECT count(*) FROM result WHERE workspace_id=? AND about_account_id=?",
                 Long.class,
                 workspace,
                 participant));
         long ownedProblems = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM problem p JOIN result r ON r.id=p.result_id AND r.workspace_id=p.workspace_id"
-                        + " WHERE r.workspace_id=? AND r.person_account_id=?",
+                "SELECT count(*) FROM sighting s JOIN result r ON r.id=s.result_id AND r.workspace_id=s.workspace_id"
+                        + " WHERE s.seen AND r.workspace_id=? AND r.about_account_id=?",
                 Long.class,
                 workspace,
                 participant));
@@ -476,7 +478,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 ResultOutcome.NOT_MET,
                 at.plusSeconds(30),
                 at.plusSeconds(30),
-                Objects.requireNonNull(own.getItemVersion()));
+                Objects.requireNonNull(own.getRevision()));
 
         ResearchSnapshot snapshot = snapshot(workspace);
 
@@ -504,7 +506,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 ResultOutcome.MET,
                 at.plusSeconds(30),
                 at.plusSeconds(30),
-                Objects.requireNonNull(own.getItemVersion()));
+                Objects.requireNonNull(own.getRevision()));
 
         var released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
         var file = mapper.readTree(released.bytes());
@@ -712,7 +714,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 ResultOutcome.MET,
                 at.minus(30, ChronoUnit.DAYS),
                 at.minus(30, ChronoUnit.DAYS),
-                Objects.requireNonNull(own.getItemVersion()));
+                Objects.requireNonNull(own.getRevision()));
 
         var released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
         assertThat(released.keys()).containsOnlyKeys(a);

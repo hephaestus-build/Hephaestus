@@ -87,7 +87,7 @@ class SlackJoinAdapter implements ActionAdapter {
 
     @Override
     public ActionKind kind() {
-        return ActionKind.SLACK_JOIN;
+        return SlackChannelJoinActions.KIND;
     }
 
     /** A join that ends has no way back, so it waits for the resume. */

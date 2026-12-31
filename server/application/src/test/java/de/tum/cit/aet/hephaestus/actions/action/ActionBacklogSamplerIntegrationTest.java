@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.actions.action;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -27,6 +28,9 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
     private AgentActionRepository repository;
 
     @Autowired
+    private ActionKinds kinds;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -39,7 +43,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
     void createSampler() {
         // Micrometer gauges hold their state object by weak reference. The fixture keeps the sampler, which owns that
         // state, for the meter's lifetime, as the Spring singleton does.
-        sampler = new ActionBacklogSampler(repository, new ActionUncertainty(repository), meters);
+        sampler = new ActionBacklogSampler(repository, new ActionUncertainty(repository), kinds, meters);
     }
 
     @Test
@@ -48,7 +52,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
         double before = admitted();
         String key = "key:" + UUID.randomUUID();
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 null,
                 "lane:" + UUID.randomUUID(),
                 key,
@@ -78,7 +82,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCountAnActionWhoseLeaseExpiredAsDueFromTheEndOfItsLease() {
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 null,
                 "lane:" + UUID.randomUUID(),
                 "key:" + UUID.randomUUID(),
@@ -102,7 +106,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldMeasureADeferredActionFromItsAdmission() {
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 null,
                 "lane:" + UUID.randomUUID(),
                 "key:" + UUID.randomUUID(),

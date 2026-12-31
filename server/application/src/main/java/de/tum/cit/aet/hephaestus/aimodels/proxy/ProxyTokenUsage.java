@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
@@ -14,19 +15,9 @@ import tools.jackson.databind.JsonNode;
 public record ProxyTokenUsage(
         int billableInputTokens, int outputTokens, int reasoningTokens, int cacheReadTokens, int cacheWriteTokens) {
 
-    /** The prompt total: the billable input and the cache reads and writes that it excludes. */
-    public long promptTokens() {
-        return (long) billableInputTokens + cacheReadTokens + cacheWriteTokens;
-    }
-
-    /**
-     * The input that counts against the provider's rate limit. Anthropic counts no cache reads there, and every other
-     * provider counts the whole prompt.
-     */
-    long rateInputTokens(LlmApiProtocol protocol) {
-        return protocol == LlmApiProtocol.ANTHROPIC_MESSAGES
-                ? (long) billableInputTokens + cacheWriteTokens
-                : promptTokens();
+    LlmUsageRecorder.CallUsage toCallUsage() {
+        return new LlmUsageRecorder.CallUsage(
+                billableInputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens, 0);
     }
 
     /**

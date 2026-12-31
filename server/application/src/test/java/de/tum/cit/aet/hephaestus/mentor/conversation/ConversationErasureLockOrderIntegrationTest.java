@@ -17,8 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * One row per lock-order pair of an erasure and a turn's handoff ({@code docs/contributor/transactions.mdx} § 6). Each
- * row runs both sides at a meeting point, in both orders, and repeats ({@link ConversationErasureInterleavings}). The
- * gateway's own rows, with a claimed sandbox, are in {@code TurnSandboxRunKindIntegrationTest}.
+ * row runs both sides at a meeting point, in both orders, and repeats ({@link ConversationErasureInterleavings}).
  */
 class ConversationErasureLockOrderIntegrationTest extends AbstractWorkspaceIntegrationTest {
 

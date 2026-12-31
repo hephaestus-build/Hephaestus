@@ -179,7 +179,7 @@ class AdmittedWorkControllerIntegrationTest extends AbstractWorkspaceIntegration
 
     private String item(Workspace workspace, long board) {
         var ref = index.upsert(
-                new ItemRegistration(workspace.getId(), new ItemKind(ItemKind.CAPTURED_BOARD), board, null, null));
+                new ItemRegistration(workspace.getId(), new ItemKind(ItemKind.CAPTURED_BOARD), board, null));
         return Long.toString(ref.itemId());
     }
 

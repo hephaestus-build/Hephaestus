@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogLock;
 import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
-import de.tum.cit.aet.hephaestus.practices.files.ShippedPractices;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.List;
@@ -14,9 +13,10 @@ import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The only writer of workflow packages. The caller has decided that the workspace may save one. */
+/** Stores the workflow packages that a practice catalog supplies. The caller has decided that the workspace may save one. */
 @Service
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
@@ -30,6 +30,12 @@ public class WorkflowVersionService {
     private final WorkspaceLocks workspaces;
     private final OwnerScope owners;
     private final StoredWorkflows stored;
+
+    /** The catalog installer holds the catalog and workspace locks and has bound the workspace owner. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void installShipped(long workspaceId) {
+        rows.installShipped(workspaceId, ShippedWorkflows.RELEASE);
+    }
 
     /** What a practice of this kind can choose: each fitting check of the newest version of each package. */
     @Transactional
@@ -47,7 +53,8 @@ public class WorkflowVersionService {
     public long save(long workspaceId, String workflowKey, Map<String, String> files, @Nullable String sourceCommit) {
         if (!WorkflowFiles.isKey(workflowKey))
             throw new InvalidInputException(
-                    "Write the key of a workflow package in lowercase letters, digits and single hyphens, with at most 64 characters.");
+                    "Write the key of a workflow package in lowercase letters, digits and single hyphens, with at most"
+                            + " 64 characters.");
         if (sourceCommit != null && !COMMIT.matcher(sourceCommit).matches())
             throw new InvalidInputException("Write the source commit as 7 to 64 lowercase hexadecimal digits.");
         catalog.acquire();
@@ -78,7 +85,7 @@ public class WorkflowVersionService {
             if (name.equals("default")) return stored.defaultWorkflow().files();
             return rows.findFirstByWorkspaceIdAndWorkflowKeyOrderByVersionDesc(workspaceId, name)
                     .map(WorkflowVersion::getFiles)
-                    .orElseGet(() -> ShippedPractices.workflows().getOrDefault(name, Map.of()));
+                    .orElseGet(() -> ShippedWorkflows.bundled().getOrDefault(name, Map.of()));
         });
     }
 }

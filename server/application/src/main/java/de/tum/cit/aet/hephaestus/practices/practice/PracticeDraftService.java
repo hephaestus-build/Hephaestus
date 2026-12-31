@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -14,6 +16,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeProposalDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.SavePracticeDraftRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.SavePracticeDraftRequestDTO.WorkflowBaseDTO;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
@@ -53,6 +56,7 @@ public class PracticeDraftService {
     private final PracticeVersionService versions;
     private final PracticeDraftRequests requests;
     private final PracticeChanges changes;
+    private final Optional<RuntimeClient> runtime;
     private final AuditLog audit;
     private final PracticeTrials trials;
 
@@ -65,14 +69,18 @@ public class PracticeDraftService {
     /** Saves a folder. Not in a transaction: {@link PracticeChanges} reads the practice under its own lock. */
     public PracticeDraftDTO save(
             WorkspaceContext ctx, String slug, Map<String, String> folder, @Nullable Long expectedVersionId) {
-        return save(ctx, requests.folder(ctx, slug, folder, expectedVersionId, List.of()))
+        return save(ctx, requests.folder(ctx, slug, folder, expectedVersionId, List.of()), null)
                 .getFirst();
     }
 
     /** Saves a folder or an edit, and the same workflow package for the shared practices: all of them or none. */
     public List<PracticeDraftDTO> save(WorkspaceContext ctx, String slug, SavePracticeDraftRequestDTO request) {
         var folder = request.files();
-        if (folder == null) return save(ctx, requests.edit(ctx, slug, request));
+        if (folder == null) {
+            if (request.workflowBase() != null)
+                throw new InvalidInputException("Send workflowBase with the files of a workflow.");
+            return save(ctx, requests.edit(ctx, slug, request), null);
+        }
         if (request.definition() != null
                 || request.instructions() != null
                 || request.workflow() != null
@@ -86,7 +94,8 @@ public class PracticeDraftService {
                         slug,
                         folder,
                         expected == null ? null : Long.valueOf(expected),
-                        request.shared() == null ? List.of() : request.shared()));
+                        request.shared() == null ? List.of() : request.shared()),
+                request.workflowBase());
     }
 
     /** Refuses a slug that this workspace has neither in use nor as a draft. */
@@ -94,8 +103,19 @@ public class PracticeDraftService {
         requests.find(ctx, slug);
     }
 
-    private List<PracticeDraftDTO> save(WorkspaceContext ctx, PracticeDraftRequests.Read read) {
-        var saved = changes.save(ctx, read.drafts());
+    private List<PracticeDraftDTO> save(
+            WorkspaceContext ctx, PracticeDraftRequests.Read read, @Nullable WorkflowBaseDTO base) {
+        PracticeChanges.Compiled compiled = null;
+        if (runtime.isPresent() && read.drafts().getFirst().check() instanceof PracticeChanges.Check.Packaged pkg) {
+            var folder = pkg.folder();
+            String source = folder.files().get("workflow.ts");
+            if (folder.files().size() != 1 || source == null || source.length() > 262144)
+                throw new InvalidInputException("Put the workflow in workflow.ts.");
+            long account = PersonAct.fromPrincipal().requireSelf();
+            compiled = new PracticeChanges.Compiled(
+                    account, base, runtime.orElseThrow().compile(ctx.id(), account, folder.key(), source));
+        } else if (base != null) throw new InvalidInputException("Send workflowBase with the files of a workflow.");
+        var saved = changes.save(ctx, read.drafts(), compiled);
         return IntStream.range(0, saved.size())
                 .mapToObj(i ->
                         view(saved.get(i).practice(), saved.get(i).version(), i == 0 ? read.warnings() : List.of()))

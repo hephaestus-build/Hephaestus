@@ -4,12 +4,15 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistory;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -23,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
@@ -43,6 +47,7 @@ public class OwnItemTraceQueryService {
     private final EvidenceAuthorization authorization;
     private final ItemDescriptorRegistry itemOptions;
     private final ReviewLiveQueryService liveReviews;
+    private final RunHistory history;
 
     /** A request receipt is visible before a first observation. It does not enter the list of observations. */
     public @Nullable OwnItemTraceDTO latest(long ws, long itemId) {
@@ -71,6 +76,10 @@ public class OwnItemTraceQueryService {
         return trace(ws, itemId, item, review, found);
     }
 
+    public FollowedItemTraceDTO followed(long ws, UUID reviewId) {
+        return followed(ws, reviewQuery.require(ws, reviewId).getItemId(), reviewId);
+    }
+
     /** The trace with the progress of its review. It also opens for the person of a practice that has no result yet. */
     public FollowedItemTraceDTO followed(long ws, long itemId, UUID reviewId) {
         var item = query.requireItem(ws, itemId);
@@ -78,23 +87,27 @@ public class OwnItemTraceQueryService {
         var state = liveReviews.requireOwn(ws, itemId, reviewId, account);
         var live = state.live();
         var review = reviewQuery.require(ws, reviewId);
-        if (!live.status().isTerminal() || state.practices().isEmpty()) {
-            return new FollowedItemTraceDTO(item, reviewQuery.ownRef(review), List.of(), List.of(), live);
-        }
-        return FollowedItemTraceDTO.of(
-                trace(
+        var trace = state.practices().isEmpty()
+                ? new OwnItemTraceDTO(item, reviewQuery.ownRef(review), List.of(), List.of())
+                : trace(
                         ws,
                         itemId,
                         item,
                         review,
                         results.ownItemAnswers(
-                                ws, reviewId, itemId, account, state.practices().toArray(Long[]::new))),
-                live);
+                                ws, reviewId, itemId, account, state.practices().toArray(Long[]::new)));
+        var execution = history.ownSummary(
+                review,
+                account,
+                state.practices(),
+                trace.results().stream().map(ResultListDTO::id).collect(Collectors.toSet()));
+        return new FollowedItemTraceDTO(
+                item, trace.review(), trace.events(), trace.results(), live, execution.runs(), execution.outcomes());
     }
 
     private List<Result> found(long ws, long itemId, UUID reviewId, long account) {
         return results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws, reviewId).stream()
-                .filter(r -> Objects.equals(r.getDeveloperId(), account) && r.getItemId() == itemId)
+                .filter(r -> ResultReaders.isAbout(r, account) && r.getItemId() == itemId)
                 .toList();
     }
 

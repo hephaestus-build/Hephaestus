@@ -52,8 +52,8 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
         var finished = oldTerminalJob(workspace);
         ReviewJobFixtures.storedReport(finished, objectMapper.createObjectNode().put("receipt", "delivered"));
         var refused = oldTerminalJob(workspace);
-        refused.dropReport(RefusalOutcome.AUTHORITY_CHANGED);
         jobRepository.saveAllAndFlush(List.of(pending, unsettled, finished, refused));
+        runtimeJdbc.update("UPDATE review_job SET outcome = 'AUTHORITY_CHANGED' WHERE id = ?", refused.getId());
         owners.ofWorkspaceJob(workspace.getId());
         var keptCopy = CapturedCopies.store(runtimeJdbc, workspace.getId(), pending.getId());
         CapturedCopies.store(runtimeJdbc, workspace.getId(), finished.getId());
@@ -82,22 +82,6 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
         assertThat(CapturedCopies.withFiles(runtimeJdbc, pending.getId(), finished.getId()))
                 .as("the stored files go with their job, before its receipt is retired")
                 .containsExactly(keptCopy);
-    }
-
-    @Test
-    @Transactional
-    void shouldBlockAPurgeUntilEveryEndedJobIsSettled() {
-        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("purge-unsettled"));
-        var ended = oldJob(workspace, ReviewJobStatus.CANCELLED);
-        ended.setCompletedAt(Instant.now().minus(Duration.ofDays(1)));
-        ended = jobRepository.saveAndFlush(ended);
-        assertThat(ended.getProcessingStatus()).isEqualTo(ProcessingStatus.NONE);
-
-        assertThat(jobRepository.existsPurgeBlockingWork(workspace.getId())).isTrue();
-
-        ended.setProcessingStatus(ProcessingStatus.FAILED);
-        jobRepository.saveAndFlush(ended);
-        assertThat(jobRepository.existsPurgeBlockingWork(workspace.getId())).isFalse();
     }
 
     private ReviewJob oldTerminalJob(Workspace workspace) {

@@ -10,37 +10,15 @@ Workspace admins choose coverage, models and feedback mode in the web app, as [P
 
 ## Chart values
 
-These chart values change how practice review runs.
+This chart value changes how practice review runs.
 [Helm chart reference](./helm-chart) gives the defaults and the other values.
 
 | Value | Effect on practice review |
 | --- | --- |
-| `sandbox.enabled` | Turns the review runtime on. Without it, the server runs no practice review and no conversation turn. |
-| `sandbox.reviewMemory` | The memory that the sandbox nodes give review Pods. The number of reviews that run at once is this value divided by the request of one review sandbox. [Sandbox sizes](./sandboxes#sandbox-sizes) gives the calculation. |
-| `sandbox.templates.review.resources` | The requests and limits of each review sandbox Pod. |
-| `sandbox.gateway.maxConnections` | The connections that the server's sandbox gateway holds open. A review holds about 54, and 170 at most. |
-| `config.mentorReviewEnabled` | Turns on the mentor's feedback for boards, in each workspace that takes board reviews. It is off by default. It also needs `sandbox.enabled`. It changes nothing for other reviews. [Feedback for boards](#feedback-for-boards) tells what happens while it is off. |
-| `server.gitCache.sizeLimit` | The size of the volume that holds repository mirrors and attempt folders on each server. |
-| `server.drainTimeoutSeconds` | How long a stopping server finishes its running reviews. A review that still runs at the end stops and runs again. |
+| `server.gitCache.sizeLimit` | The size of the volume that holds repository mirrors and temporary evidence copies on each server. |
 
-Reviews run as sandbox Pods in the sandbox namespace (`sandbox.namespace`).
-The chart's NetworkPolicies let a sandbox reach only the gateway port of the servers: no DNS, no Kubernetes API and no database.
-Model calls and source reads go through that gateway.
-[Sandboxes](./sandboxes) gives the prerequisites and the templates.
-
-### Feedback for boards
-
-Turn on the mentor's board feedback before members ask for board reviews:
-
-```yaml title="values.yaml"
-config:
-  mentorReviewEnabled: true
-```
-
-While the value is `false`, a board review still runs, but the mentor writes no feedback for it.
-The finished results wait for the mentor for at most two hours.
-If you turn the value on within that time, the mentor writes the feedback.
-After two hours, the review gets no feedback from the mentor, also when you turn the value on later.
+Reviews run in the workflow runtime, one Pod of the release.
+[Workflow runtime](./sandboxes) gives its prerequisites, its sizes and its isolation.
 
 ## Fixed settings
 
@@ -50,12 +28,10 @@ Each one explains a review that starts late, is refused, or stops early.
 | Setting | Fixed value |
 | --- | --- |
 | Reviews that one person can request by hand | 5 for each workspace in one hour |
-| Maximum agents in one review | 1,000 |
-| Attempts of a review after a retryable failure | 5 |
-| Time from submission that a review waits through a provider outage or rate limit, without spending a retry | 2 hours (`hephaestus.agent.capacity.model-outage-window`). After it, the review closes as Partial with Provider unavailable. |
+| Workflows whose code runs at once | 4, and 4 more that these workflows call |
+| Wait for one answer of a model | 25 minutes |
 
-The token budget and deadline apply to the whole review.
-An agent also has limits on the number of model calls and the size of its answer.
+The deadline applies to the whole review, and a spent budget also stops it.
 If a review reaches a limit, saved results remain available.
 Each open practice ends with its reason when the review can go no further.
 [Result facts](../contributor/practice-review-pipeline.mdx#scripts-and-coverage) describe the material each workflow read.
@@ -78,10 +54,10 @@ Open the history of the work item to see why a review waits and when the next ch
 The server checks for due reviews every 10 seconds.
 Work that still needs a version has a separate check every 15 minutes.
 
-While the agent is off, the server records each new event but does not decide whether a review starts.
+While the server has no [address of the workflow runtime](./runtime-roles#reviews-and-conversations), it records each new event but does not decide whether a review starts.
 The history then shows the event as recorded, without a reason, also if a rule would refuse the review.
 An event that came too late, or that waits for a version which can no longer come, still gets its reason.
-After you turn the agent on, the server checks the event when its next check is due.
+After you set the address, the server checks the event when its next check is due.
 By default, this is one hour after the server recorded the event.
 An event that is still pending seven days after it occurred expires.
 
@@ -116,7 +92,7 @@ A resume does not send that feedback and does not start those reviews. The next 
 
 ### Review batch reports
 
-Workspace admins can read the skip counts in [Past work](/user/practice-reviews#review-past-work) or beside the [recurring check](/user/repository-reviews#review-repositories-on-a-schedule) in **Review settings**.
+Workspace admins can read the skip counts in [Past work](/user/practice-reviews#review-past-work) or beside the [recurring check](/user/practice-reviews#keep-checking-new-work) in **Reviews → Settings**.
 Use the reason to check the workspace's practices or its review scope.
 A batch does not wait for a person in the commits of a pull request. It skips that pull request, and a later batch can review it.
 
@@ -129,7 +105,6 @@ The copies are a cache. A missing mirror is cloned again on the next sync or rev
 | --- | --- | --- |
 | Capture spools and context snapshots | `.evidence-spool/<workspaceId>/` | When the capture closes. The server retries a failed removal. |
 | Repository mirrors and checkout caches | The mirror of each repository and its `hephaestus-checkouts` directory | When the workspace stops monitoring the repository, or when the cache is full |
-| Attempt inputs and input archives | `jobs/<workspaceId>/<jobId>/` | As [Data retention](./data-retention.mdx#server-disk) gives |
 
 At startup, the server removes abandoned spool copies before it admits work.
 If it cannot read a directory or remove a copy, it logs `event.name=evidence.spool.cleanup.failed` and does not start.
@@ -141,19 +116,6 @@ Treat the volume as sensitive storage.
 A server is ready when it can serve its API.
 Readiness does not include practice review, so a ready server can still run no reviews.
 
-### Review health
-
-An authorized request to `/actuator/health` on the [management listener](./monitoring.mdx#scrape-metrics) shows the `practiceReview` component:
-
-| Status | Detail | Meaning |
-| --- | --- | --- |
-| `UP` | `reviewsEnabled=false` | `sandbox.enabled` is false. The server runs no reviews. |
-| `UP` | `reviewsEnabled=true` | The server can run reviews. |
-| `OUT_OF_SERVICE` | `reason=GIT_CHECKOUT_DISABLED` | Repository checkout is off. The chart always turns it on, so this status does not occur on the chart. |
-
-A workspace without a model for practice review does not change the server's health.
-Reviews that need that model show the refusal under **Practices → Practice reviews → Reviews**, and `practice.review.refused` counts it.
-
 ### Queue health
 
 The server exports these meters.
@@ -162,19 +124,14 @@ The server exports these meters.
 | Meter | Meaning |
 | --- | --- |
 | `practice.review.occasion.failures` | Number of times the server could not check pending review occasions. It still processes finished jobs. |
-| `practice.review.wake.age_seconds` | The time in seconds that the oldest due check has waited. This is a request that no worker finished, or an event whose next check time has passed. `0` when no check is due or the agent is off. After a failed read, the worker waits five minutes before it tries again. In Practice reviews, the history of the work item shows when the next check is due. |
-| `agent.run.oldest_due_age_seconds` | By `kind` and `band`: the time since the oldest due run became due. `0` when no run is due. Growth that continues means that the reviews have no capacity. |
-| `agent.run.due` | By `kind` and `band`: queued runs whose `available_at` has passed and that have no hold in force. An expired `model_pool`, `source` or `source_paused` hold counts as due. |
-| `agent.run.runs` | Runs that have not ended, by `kind`, `band`, `state` (`queued` or `leased`) and `hold_reason`. `state="queued",hold_reason="budget"` separates a workspace that spent its budget from an idle instance. `hold_reason="source"` counts the reviews that wait because a tool refuses access to their work. Such a hold lasts one hour. `hold_reason="source_paused"` counts reviews that wait because access to a tool, Slack channel or saved case is paused. |
-| `agent.run.sampler.failure` | Samples that failed. The gauges then keep their last values. |
-| `agent.run.claim.wait` | By `kind` and `band`: the time from a run's `available_at` to its claim. A run that returns to the queue waits again from its new `available_at`. |
-| `agent.job.infra.retry.requeued` | Attempts that run again after a retryable failure, by `cause`: `preparation`, `sandbox`, `server_unreachable`, `provider_unreachable` or `rate_limited`. A requeue for `rate_limited` spends no retry. A requeue for `provider_unreachable` spends one only if the last recorded failure is no outage. Examples are HTTP 401 from the provider and a call that lost its place in the model call pool. |
-| `agent.run.reaped` | Runs that the server took back. `kind=review,outcome=attempts_exhausted` counts reviews that failed because each attempt's holder stopped. |
+| `practice.review.wake.age_seconds` | The time in seconds that the oldest due check has waited. This is a request that no worker finished, or an event whose next check time has passed. `0` when no check is due. After a failed read, the worker waits five minutes before it tries again. In Practice reviews, the history of the work item shows when the next check is due. |
+| `practice.review.run.age_seconds` | The time in seconds since the last progress of the review that waits longest, or since its expected wake. `0` when no review runs. |
+| `practice.review.ended` | Reviews that ended, by `status` and `reason`. |
+| `practice.review.items.ended` | Practices of ended reviews, by `state` and `reason`. |
 | `practice.review.feedback.failed` | Each review whose feedback workflow recorded a failure. |
 | `agent.job.retention.stripped`, `agent.job.retention.deleted` | Rows that the retention sweep pruned. |
-| `llm.budget.exhausted`, `llm.budget.blocked` | A crossed budget cap, and work that a cap refused. `surface="model_call"` counts model calls of a running job that the model proxy refused. |
-| `practice.review.refused` | Refused reviews, by `phase` (`submission` or `execution`) and `reason`. The reason `STORED_RECORD_INVALID` counts a record that Hephaestus stored and cannot read. Only a repair of the record helps. The reason `EVENT_HEAD_NOT_STORED` counts GitLab webhooks of a new comment that starts a discussion on a diff line. It counts only those that name another commit than the stored merge request has. If such a webhook creates a review, the review gets no feedback. The reason `VERSION_UNAVAILABLE` counts that review too. |
-| `practice_review_items_ended_total{state="withheld",reason="evidence_too_large"}` | The evidence exceeded a capture or read limit. Check the review for `too-large`. For a scoped diff, compare `scope_lines` with `diff_lines` and `call_budget` in `practice.scope`. Check the practice criteria if this recurs on small changes. The next readiness edge selects the practice again. |
+| `llm.budget.exhausted`, `llm.budget.blocked` | A crossed budget cap, and work that a cap refused. `surface="model_call"` counts model calls that the instance cap refused. |
+| `practice.review.refused` | Work that could not enter a review, by `phase` and `reason`. The reason `STORED_RECORD_INVALID` counts a record that Hephaestus stored and cannot read. Only a repair of the record helps. The reason `EVENT_HEAD_NOT_STORED` counts GitLab webhooks of a new comment that starts a discussion on a diff line. It counts only those that name another commit than the stored merge request has. |
 
 ## Why a workflow stopped [#the-trace-line]
 
@@ -201,7 +158,6 @@ For a result refusal, see [result admission](/contributor/practice-review-pipeli
 
 - **Current results and open problems.**
   The server compares up to 4,096 distinct practice versions with the current versions in one selection.
-  This limit also applies to the open problems in the report of a repository review.
   If a selection exceeds the limit, the server returns HTTP 422 before it counts or pages the results.
   Check `http_server_requests_seconds_count{status="422"}` by route and confirm the reason in the response.
   Filter results by practice or date.
@@ -225,4 +181,3 @@ For a result refusal, see [result admission](/contributor/practice-review-pipeli
   A workflow can supply its own instructions. Check the version in use before you change the model.
 
 [Data retention](./data-retention) gives how long jobs, item events, results and usage records stay.
-[Repository reviews](/user/repository-reviews) gives the limits of a repository review.

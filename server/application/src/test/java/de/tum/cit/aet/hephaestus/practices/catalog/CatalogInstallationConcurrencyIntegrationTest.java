@@ -184,7 +184,6 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
                 definition.reviewedBy(),
                 "Committed catalog criteria",
                 definition.script(),
-                definition.scan(),
                 definition.lineNotes(),
                 definition.guidance());
         var writeReady = new CountDownLatch(1);

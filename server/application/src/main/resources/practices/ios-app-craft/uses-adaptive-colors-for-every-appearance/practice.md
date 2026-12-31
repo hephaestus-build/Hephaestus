@@ -16,22 +16,13 @@ appliesWhen:
   otherwise: the change touches no Swift source file
 about: AUTHOR
 reads:
+  extensions:
+    - ".swift"
   sources:
     - source: scm.pull-request.diff
       need: COMPLETE
     - source: scm.repository.tree
       need: OPTIONAL
-scan:
-  itemKind: scm.file
-  include:
-    - "**/*.swift"
-  exclude: []
-  context:
-    - "**/*"
-  reads:
-    sources:
-      - source: scm.repository.tree
-        need: COMPLETE
 reviewedBy:
   by: HEPHAESTUS
   limits: []
@@ -42,13 +33,7 @@ guidance:
   goingWell: Colors adapt to light and dark appearance alike
   visualAlt: With text in .black, Coffee €3 shows in light appearance and vanishes in dark. With text in .primary, Coffee €3 shows in both light and dark.
 ---
-Review the selected code at its pinned commit. On an ITEM review, use the captured change to prove which occurrences it introduces or materially changes. In a scan, read the whole assigned file and assess every relevant occurrence. Use context files to check the assigned file. Do not claim to have compiled or executed code.
-
-## On a change
-Judge only the occurrences introduced or materially changed by this change. Prove introduced, worsened, or an event duty from captured evidence before returning a problem.
-
-## Sources
-For an ITEM, the captured diff bounds the change. For a SCAN, the assigned file and pinned tree establish present state. Shared context is limited to the declared capture.
+Review the selected code at its pinned commit. Judge only what the captured diff introduces or materially changes. Use the declared context to check the change. Before you report a problem, show what the change introduced, made worse or required for this event. Do not claim to have compiled or executed code.
 
 ---
 
@@ -58,10 +43,7 @@ REVIEW FOCUS: the selected interface takes its colors from colors that resolve p
 Judge each color the selected code contains to SwiftUI views by what it resolves to, never by its spelling. A literal holds one value in every appearance: a color built from fixed components (`Color(red:green:blue:)`, `Color(white:)`, `Color(hex:)` or another hex-parsing initializer, `UIColor(red:green:blue:alpha:)`), white or black (`Color.white`, `.black`), a fixed UIKit constant such as `UIColor.green` or `UIColor.gray`, or a color converted from one of these (`Color(uiColor: .green)`), with or without opacity. An adaptive color resolves per appearance: SwiftUI's standard colors, which Apple documents as context-dependent (such as `Color.green` or `.gray` where a `Color` is expected); UIKit's dynamic colors (such as `UIColor.systemGreen`, `UIColor.label`, `UIColor.link`, or one built with `UIColor(dynamicProvider:)`); semantic styles (`.primary`, `.secondary`); materials (`.regularMaterial`); the accent (`.accentColor`, `.tint`); and an asset color whose colorset carries a dark appearance. These are examples of each kind, not complete lists. One spelling can name different types: `.green` passed to `foregroundStyle` is SwiftUI's standard color, while `Color(.green)` converts UIKit's fixed `UIColor.green` unless the app defines an asset of that name. A name the app defines — a `Color` or `UIColor` extension, an asset, a property named like a system color — is whatever its definition says. Read the expression's type and, for the app's own names, the definition or colorset; when neither the diff nor the checkout settles it, the color is unclassified. A literal is not a lapse where the color is the content: text or a symbol over a fill or image the same view sets, a brand color deliberately constant, a shadow or a translucent scrim over an image. Judge the selected lines only.
 
 ## Applicability
-This is a gate for a review of a change. The Applies when gate already records DOES_NOT_APPLY when the change touches no Swift source file. Past that gate, the practice applies when the added lines contain a color expression that SwiftUI view code uses: a `Color` or `UIColor` value, a semantic style, a material, the accent or a color name the app defines. Record DOES_NOT_APPLY, name the fact, and stop when the added lines contain no such color expression. Record COULD_NOT_DETERMINE only when a color that decides the outcome stays unclassified: an asset whose colorset the checkout does not carry, or an app-defined name whose definition it does not show. Name it. In a scan, the In a scan section decides.
-
-## In a scan
-Judge every color expression in SwiftUI views in this file. Read named definitions and colorset appearances. A file with no applicable color expression does not apply. Cite the assigned file at the pinned commit. Read the full file and relevant permitted context. If a required read fails, withhold the result.
+This is a gate for a review of a change. The Applies when gate already records DOES_NOT_APPLY when the change touches no Swift source file. Past that gate, the practice applies when the added lines contain a color expression that SwiftUI view code uses: a `Color` or `UIColor` value, a semantic style, a material, the accent or a color name the app defines. Record DOES_NOT_APPLY, name the fact, and stop when the added lines contain no such color expression. Record COULD_NOT_DETERMINE only when a color that decides the outcome stays unclassified: an asset whose colorset the checkout does not carry, or an app-defined name whose definition it does not show. Name it.
 
 ## Sources
 1. The diff with markers: each added color expression and the modifier chain it sits in — what it colors (text, background, fill) and what fill the same view sets around it. It establishes the literal and its role. It never establishes an unchanged view's colors.

@@ -28,22 +28,10 @@ class ReviewBatchLifecycleTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldEndAPausedScheduledBatchAtItsSpentCapWithoutAPauseReason() {
-        var batch = new ReviewBatch();
-        batch.resume();
-        batch.pause(ReviewBatchPauseReason.BUDGET_EXHAUSTED);
-
-        batch.exhaustBudget(Instant.EPOCH);
-        assertThat(batch.getStatus()).isEqualTo(ReviewBatchStatus.BUDGET_EXHAUSTED);
-        assertThat(batch.getPauseReason()).isNull();
-    }
-
-    @Test
-    void shouldRefuseToCompleteOrExhaustABatchThatWasNeverConfirmed() {
+    void shouldRefuseToCompleteABatchThatWasNeverConfirmed() {
         var batch = new ReviewBatch();
 
         assertThatIllegalStateException().isThrownBy(() -> batch.complete(Instant.EPOCH));
-        assertThatIllegalStateException().isThrownBy(() -> batch.exhaustBudget(Instant.EPOCH));
         assertThat(batch.getStatus()).isEqualTo(ReviewBatchStatus.AWAITING_CONFIRMATION);
         assertThat(batch.getFinishedAt()).isNull();
     }

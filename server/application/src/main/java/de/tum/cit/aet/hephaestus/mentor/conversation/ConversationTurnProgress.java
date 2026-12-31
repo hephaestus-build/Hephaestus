@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import java.io.ByteArrayOutputStream;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -33,8 +32,8 @@ public class ConversationTurnProgress {
     /** The largest snapshot kept; a larger one is dropped, and the reader shows the last one it kept. */
     public static final int MAX_SNAPSHOT_CHARS = 256 * 1024;
 
-    /** The largest update that the gateway passes. */
-    public static final int MAX_UPDATE_BYTES = GatewayLimits.MAX_TURN_UPDATE_BYTES;
+    /** The largest update of a partial answer, as UTF-8 JSON; its text may escape characters. */
+    public static final int MAX_UPDATE_BYTES = 1024 * 1024;
 
     /** Raw bytes in one frame: Base64 and the frame's fields stay below PostgreSQL's 8000-byte notification limit. */
     static final int FRAME_BYTES = 4096;
@@ -269,24 +268,6 @@ public class ConversationTurnProgress {
     void resync() {
         snapshots.invalidateAll();
         assemblies.invalidateAll();
-    }
-
-    /**
-     * Whether an update from the loop could be one of its attempt's updates: a sequence after its base, and a whole
-     * snapshot that readers would keep. Whether a change applies, only a reader with its base knows.
-     */
-    public static boolean wellFormed(Update update) {
-        String text = update.text();
-        if (text == null
-                || update.sequence() <= 0
-                || update.baseSequence() < 0
-                || update.baseSequence() >= update.sequence()
-                || update.prefix() < 0
-                || update.suffix() < 0) {
-            return false;
-        }
-        return update.baseSequence() != 0
-                || (update.prefix() == 0 && update.suffix() == 0 && text.length() <= MAX_SNAPSHOT_CHARS);
     }
 
     /**

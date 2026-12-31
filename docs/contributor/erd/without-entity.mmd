@@ -13,6 +13,12 @@ erDiagram
         BIGINT account_id PK,FK
     }
 
+    AttemptPublicKey {
+        VARCHAR(36) kid PK
+        TIMESTAMPTZ not_after "NOT NULL"
+        BYTEA public_key "NOT NULL"
+    }
+
     AuthRateLimitBucket {
         VARCHAR(255) id PK
         BYTEA state
@@ -43,6 +49,88 @@ erDiagram
         TIMESTAMPTZ last_resubmission_date
     }
 
+    MentorAttempt {
+        UUID id PK,UK
+        UUID request_id FK "NOT NULL"
+        INTEGER request_version "NOT NULL"
+        VARCHAR(16) work_class "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(32) end_reason
+        INTEGER claims "NOT NULL"
+        BIGINT lease_epoch "NOT NULL"
+        UUID lease_token
+        TIMESTAMPTZ leased_until
+        TIMESTAMPTZ due_at "NOT NULL"
+        TIMESTAMPTZ deadline "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ ended_at
+        BIGINT route_workspace_id
+        BIGINT route_model_id
+        BIGINT route_connection_id
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(16) route_model_catalog
+        BIGINT board_id FK,UK "NOT NULL"
+    }
+
+    MentorAttemptBasi {
+        UUID attempt_id PK,FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        TIMESTAMPTZ oldest_edge_at
+        TIMESTAMPTZ recorded_at "NOT NULL"
+        BIGINT board_id FK,UK "NOT NULL"
+    }
+
+    MentorAttemptBasisEdge {
+        UUID attempt_id PK,FK
+        INTEGER ordinal PK
+        BIGINT workspace_id FK "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        VARCHAR(64) ref_id "NOT NULL"
+        VARCHAR(64) ref_revision
+        TIMESTAMPTZ ref_at
+        BIGINT board_id FK "NOT NULL"
+    }
+
+    MentorBoardOwner {
+        BIGINT workspace_id PK,FK
+        BIGINT board_id PK,FK
+    }
+
+    MentorEvent {
+        UUID id PK
+        VARCHAR(32) kind "NOT NULL"
+        UUID request_id FK
+        VARCHAR(16) disposition "NOT NULL"
+        VARCHAR(32) reason
+        TIMESTAMPTZ occurred_at "NOT NULL"
+        TIMESTAMPTZ received_at "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID review_id FK,UK
+        UUID job_id
+        VARCHAR(64) admission_digest
+        BIGINT board_id FK "NOT NULL"
+    }
+
+    MentorRequest {
+        UUID id PK,UK
+        INTEGER version "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        TIMESTAMPTZ opened_at "NOT NULL"
+        TIMESTAMPTZ deadline "NOT NULL"
+        VARCHAR(32) end_reason
+        TIMESTAMPTZ settled_at
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        UUID event_id UK
+        UUID review_id FK
+        VARCHAR(32) work_outcome
+        VARCHAR(32) advice_outcome
+        VARCHAR(32) contact_outcome
+        VARCHAR(32) post_outcome
+        VARCHAR(32) work_refusal
+        BIGINT board_id FK,UK "NOT NULL"
+    }
+
     RestoreBarrier {
         SMALLINT id PK
         TIMESTAMPTZ held_since
@@ -71,6 +159,7 @@ erDiagram
     }
 
     Account["Account · Accounts"]
+    CapturedWork["CapturedWork · Work"]
     Feedback["Feedback · Mentor"]
     Review["Review · Reviews"]
     Workspace["Workspace · Workspaces"]
@@ -78,13 +167,24 @@ erDiagram
     %% Relationships
     %% One-to-One relationships
     Account ||--|| AccountPublicActivityHiddenByDefault : has
+    MentorAttempt ||--|| MentorAttemptBasi : references
+    Review ||--|| MentorEvent : has
 
     %% One-to-Many relationships
     Feedback ||--o{ CardCommand : copy_feedback_id
     Feedback ||--o{ CardCommand : feedback_id
     Workspace ||--o{ CardCommand : has
+    CapturedWork ||--o{ MentorAttempt : references
+    MentorRequest ||--o{ MentorAttempt : references
+    MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : references
+    CapturedWork ||--o{ MentorEvent : references
+    MentorRequest ||--o{ MentorEvent : references
+    CapturedWork ||--o{ MentorRequest : references
+    Review ||--o{ MentorRequest : has
 
     %% Many-to-Many relationships
+    CapturedWork }o--o{ MentorBoardOwner : references
+    Workspace }o--o{ MentorBoardOwner : has
     Account }o--o{ ReviewPerson : reviewed
     Review }o--o{ ReviewPerson : reviewed
 
@@ -95,6 +195,7 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class CapturedWork referenceEntity
     class Feedback referenceEntity
     class Review referenceEntity
     class Workspace referenceEntity

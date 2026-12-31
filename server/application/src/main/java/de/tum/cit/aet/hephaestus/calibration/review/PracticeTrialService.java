@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
@@ -103,15 +102,6 @@ public class PracticeTrialService {
         return reviews.request(trial);
     }
 
-    /** Whether only a scan reviews the kind, such as a file, for a practice of the item that holds it. */
-    private boolean isReviewedOnlyByScans(ItemKind kind) {
-        return descriptors
-                .descriptorFor(kind)
-                .map(descriptor ->
-                        descriptor.reviewCapabilities().scanItemKinds().contains(kind))
-                .orElse(false);
-    }
-
     private ReviewRequest.ReviewRequestBuilder trialRequest(
             long workspaceId, StartTrialRequestDTO request, long accountId) {
         // A draft practice exists to be tried, so the trial reads drafts too.
@@ -124,7 +114,7 @@ public class PracticeTrialService {
             if (request.itemUrl() == null) throw new EntityNotFoundException("Item", String.valueOf(request.itemId()));
             throw unknownAddress();
         }
-        if (item.kind().isCapturedWork() || isReviewedOnlyByScans(item.kind()))
+        if (item.kind().isCapturedWork() || !descriptors.require(item.kind()).reviewable())
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TRIAL_KIND_UNREADABLE);
         return ReviewRequest.builder()
@@ -271,13 +261,6 @@ public class PracticeTrialService {
     }
 
     private static List<TrialCitationDTO> citations(List<EvidenceCitation> citations) {
-        return citations.stream()
-                .map(citation -> new TrialCitationDTO(
-                        citation.sourceKind().value(),
-                        citation.path(),
-                        citation.startLine(),
-                        citation.endLine(),
-                        citation.shownQuote()))
-                .toList();
+        return citations.stream().map(TrialCitationDTO::of).toList();
     }
 }

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.model;
 
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
@@ -59,12 +58,6 @@ public class ReviewPractice {
     @Column(name = "practice_version_id")
     private @Nullable Long practiceVersionId;
 
-    /** Whether the practice reviews the reviewed item or each listed member of it, fixed when the review is recorded. */
-    @Setter(AccessLevel.NONE)
-    @Enumerated(EnumType.STRING)
-    @Column(name = "level", nullable = false, updatable = false, length = 8)
-    private PracticeLevel level;
-
     /**
      * Whom the pinned definition is about, fixed when the review is recorded. Null for a practice that is about the
      * work: nobody holds a role in it, so a result of it that names a person is refused.
@@ -85,12 +78,6 @@ public class ReviewPractice {
     @Column(name = "reason", length = 48)
     private @Nullable String reason;
 
-    @Column(name = "items_listed")
-    private @Nullable Integer itemsListed;
-
-    @Column(name = "listing_complete")
-    private @Nullable Boolean listingComplete;
-
     @RawObservationAccess
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "capture_decision", columnDefinition = "jsonb")
@@ -108,17 +95,6 @@ public class ReviewPractice {
     @Enumerated(EnumType.STRING)
     @Column(name = "sealed_feedback_mode", length = 16)
     private @Nullable FeedbackMode sealedFeedbackMode;
-
-    /** Capture decided the practice: Ready to run, or Withheld or Failed with its reason. */
-    public void decideCapture(ReviewPracticeStatus decision, @Nullable String decisionReason) {
-        if (status == decision) return;
-        move(decision);
-        reason = decisionReason;
-    }
-
-    public boolean checksMembers() {
-        return level == PracticeLevel.MEMBER;
-    }
 
     public void start() {
         move(ReviewPracticeStatus.RUNNING);

@@ -28,7 +28,6 @@ public class ScmItemAccess {
     private final ItemIndexService items;
     public static final ScmItemQueryRepository.KindNames KINDS = new ScmItemQueryRepository.KindNames(
             ScmItemEvents.REPOSITORY.value(),
-            ScmItemEvents.FILE.value(),
             ScmItemEvents.PULL_REQUEST_REVIEW.value(),
             ScmItemEvents.PULL_REQUEST.value(),
             ScmItemEvents.ISSUE.value());

@@ -54,7 +54,7 @@ await test("anything that is not a digest is refused rather than deployed", asyn
 
 await test("the image environment key uses the canonical image name", () => {
 	assert.equal(environmentKey("server"), "HEPHAESTUS_IMAGE_SERVER");
-	assert.equal(environmentKey("agent"), "HEPHAESTUS_IMAGE_AGENT");
+	assert.equal(environmentKey("runtime"), "HEPHAESTUS_IMAGE_RUNTIME");
 });
 
 const failure = (stderr: string) => Object.assign(new Error("Command failed"), { stderr });

@@ -1,9 +1,10 @@
 import { useQuery, useQueries } from "@tanstack/react-query";
-import { lazyRouteComponent, useLocation } from "@tanstack/react-router";
-import { Suspense } from "react";
+import { lazyRouteComponent, useLocation, useNavigate } from "@tanstack/react-router";
+import { Suspense, useEffect } from "react";
 
 import { getOwnResultOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { GetWorkItemResponse, WorkResult, VisibleReference } from "@/api/types.gen";
+import { chooseSubject, openSubject, subjectAt } from "@/areas/mentor/lib/question-subject";
 import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { WorkItemDetails, type WorkItemState } from "@/areas/work/items/WorkItemDetails";
@@ -12,11 +13,13 @@ import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { WorkLink } from "@/components/patterns/details/WorkLink";
 import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import type { Artwork, OwnItem } from "@/integrations/define-integration";
-import type { Arrival } from "@/integrations/items/ArrivalTarget";
-import { refKey } from "@/integrations/items/ladder";
+import { type Arrival, AskAboutPart } from "@/integrations/items/ArrivalTarget";
+import { partLabel } from "@/integrations/items/item-part";
+import { refKey, refText } from "@/integrations/items/ladder";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
 import { typeOfReference, useArtwork } from "@/integrations/registry";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
@@ -77,6 +80,30 @@ export function WorkItem({
 	const query = useOpenedItem(workspaceSlug, itemId, type);
 	const artwork = useArtwork(query.data?.item.reference.origin.provider);
 	const requestReview = query.data?.actions?.find(({ kind }) => kind === "REQUEST_REVIEW");
+	const {
+		name: workName,
+		partIn,
+		revision: seen,
+	} = subjectIn(query.isSuccess && query.isFetchedAfterMount ? query.data : undefined, selected);
+	useEffect(
+		() =>
+			workName === undefined
+				? undefined
+				: openSubject(workspaceSlug, {
+						about: subjectAt(itemId, { part: partIn, revision: seen }),
+						label: workName,
+					}),
+		[workspaceSlug, itemId, partIn, seen, workName],
+	);
+	const navigate = useNavigate();
+	const canAsk = useConversationAnswers();
+	const askAboutPart = (anchor: string) => {
+		chooseSubject(workspaceSlug, {
+			about: subjectAt(itemId, { part: anchor, revision: seen }),
+			label: ["a comment", workName].filter(hasText).join(" on "),
+		});
+		void navigate({ to: "/w/$workspaceSlug/conversation", params: { workspaceSlug } });
+	};
 	// A closing reference identifies the issue but may omit its state. Closing a
 	// request does not imply the issue was closed.
 	const peers =
@@ -257,45 +284,47 @@ export function WorkItem({
 		};
 	});
 	return (
-		<WorkItemDetails
-			state={state}
-			at={at ?? target.at}
-			part={selected}
-			itemLink={pageLink}
-			partLink={
-				partLink ??
-				((anchor) => (
-					<WorkLink
-						workspaceSlug={workspaceSlug}
-						itemId={itemId}
-						itemType={type}
-						hash={encodeURI(anchor).replaceAll("#", "%23")}
-					/>
-				))
-			}
-			frame={
-				panel
-					? "panel"
-					: {
-							back: (
-								<PageBack
-									parent={
-										selected === undefined
-											? {
-													path: `/w/${encodeURIComponent(workspaceSlug)}/work`,
-													name: entryLabel("activity"),
-												}
-											: {
-													path: `/w/${encodeURIComponent(workspaceSlug)}/work/items/${encodeURIComponent(itemId)}`,
-													search: type === undefined ? undefined : { type },
-													name: state.status === "ready" ? state.reference.noun.one : "item",
-												}
-									}
-								/>
-							),
-						}
-			}
-		/>
+		<AskAboutPart value={canAsk ? askAboutPart : undefined}>
+			<WorkItemDetails
+				state={state}
+				at={at ?? target.at}
+				part={selected}
+				itemLink={pageLink}
+				partLink={
+					partLink ??
+					((anchor) => (
+						<WorkLink
+							workspaceSlug={workspaceSlug}
+							itemId={itemId}
+							itemType={type}
+							hash={encodeURI(anchor).replaceAll("#", "%23")}
+						/>
+					))
+				}
+				frame={
+					panel
+						? "panel"
+						: {
+								back: (
+									<PageBack
+										parent={
+											selected === undefined
+												? {
+														path: `/w/${encodeURIComponent(workspaceSlug)}/work`,
+														name: entryLabel("activity"),
+													}
+												: {
+														path: `/w/${encodeURIComponent(workspaceSlug)}/work/items/${encodeURIComponent(itemId)}`,
+														search: type === undefined ? undefined : { type },
+														name: state.status === "ready" ? state.reference.noun.one : "item",
+													}
+										}
+									/>
+								),
+							}
+				}
+			/>
+		</AskAboutPart>
 	);
 }
 
@@ -334,10 +363,7 @@ function ObservationEvidence({
 	}
 	let note = claimCurrentnessNote(record);
 	if (record.currentness === "STALE") {
-		note =
-			record.endReason === "WORK_CHANGED"
-				? `The ${reference.noun.one} changed after this review.`
-				: "This observation is out of date.";
+		note = "This observation is out of date.";
 	}
 	const problems = record.problems.filter((problem) => problem.resultId === result.resultId);
 	const { explanationAt, ...passages } = additionalEvidence(
@@ -373,6 +399,23 @@ function ObservationEvidence({
 			</CitationEvidence>
 		</div>
 	);
+}
+
+/** How a question names the open work. A part that the tool does not find here is not named. */
+function subjectIn(
+	detail: GetWorkItemResponse | OwnItem | undefined,
+	selected: string | undefined,
+) {
+	const reference = detail?.item.reference;
+	if (!detail || !isAvailableReference(reference)) {
+		return {};
+	}
+	const part = hasText(selected) ? partLabel(selected, detail) : null;
+	return {
+		name: [refText(reference, "named"), part].filter(hasText).join(" · "),
+		partIn: hasText(part) ? selected : undefined,
+		revision: detail.revision,
+	};
 }
 
 /** The router decodes words in a fragment, but preserves escaped separators and percent signs. */

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
+import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewOccasion;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventView;
@@ -16,21 +17,20 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
-import org.springframework.transaction.annotation.Transactional;
 
 public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUID> {
     @Modifying
     @Query(value = """
-        INSERT INTO review_occasion(id,workspace_id,item_id,event_id,name,item_version,occurred_at,state,decided_at,retry_at)
+        INSERT INTO review_occasion(id,workspace_id,item_id,event_id,name,item_version,occurred_at,state,decided_at,retry_at,waiting_since)
         VALUES (:eventId,:workspaceId,:#{#fact.itemId()},:eventId,:#{#fact.name().value()},:#{#fact.itemVersion()},
-                :#{#fact.occurredAt()},'RECORDED',:now,CAST(:retryAt AS timestamptz))
-        ON CONFLICT (id) DO UPDATE SET item_version=excluded.item_version, retry_at=excluded.retry_at
+                :#{#fact.occurredAt()},'RECORDED',:now,:now,:now)
+        ON CONFLICT (id) DO UPDATE SET item_version=excluded.item_version, retry_at=excluded.retry_at,
+            waiting_since=:now,claim_id=NULL,claim_until=NULL,source_unavailable=false
         WHERE review_occasion.workspace_id=:workspaceId AND review_occasion.item_id=excluded.item_id
-            AND ((review_occasion.item_version IS NULL AND excluded.item_version IS NOT NULL)
-                OR (review_occasion.state='RECORDED' AND review_occasion.retry_at IS NULL AND review_occasion.wake_id IS NULL))
+            AND review_occasion.item_version IS NULL AND excluded.item_version IS NOT NULL
             AND review_occasion.state IN ('RECORDED','WAITING')
         """, nativeQuery = true)
-    int record(long workspaceId, UUID eventId, ItemEventView fact, Instant now, @Nullable Instant retryAt);
+    int record(long workspaceId, UUID eventId, ItemEventView fact, Instant now);
 
     /** Those of these events that have no occasion with a version. */
     @Query(value = """
@@ -61,58 +61,51 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
             nativeQuery = true)
     long settled(long workspaceId, long itemId, UUID[] ids);
 
-    @Modifying
-    @Query(value = """
-        UPDATE review_occasion SET wake_id=:wake, wake_at=coalesce(wake_at,:now),wake_offered_at=:now, wake_attempted_at=NULL,wake_retry_at=NULL, source_unavailable=false
-        WHERE workspace_id=:workspaceId AND item_id=:itemId AND id=:eventId AND event_id IS NOT NULL
-        """, nativeQuery = true)
-    int offer(long workspaceId, long itemId, UUID eventId, UUID wake, Instant now);
+    @WorkspaceAgnostic("The migration lock applies to every workspace and reads no table.")
+    @Query(value = "SELECT " + MaintenanceBarrier.LIFTED, nativeQuery = true)
+    boolean maintenanceBarrierLifted();
 
     @Modifying
     @Query(value = """
-        INSERT INTO review_occasion(id,workspace_id,item_id,state,decided_at,wake_id,wake_at)
-        VALUES (:wake,:workspaceId,:itemId,'OBSERVED',:now,:wake,:now)
-        ON CONFLICT (workspace_id,item_id) WHERE event_id IS NULL
-        DO UPDATE SET wake_id=excluded.wake_id, wake_offered_at=:now, wake_attempted_at=NULL,wake_retry_at=NULL, source_unavailable=false
+        UPDATE review_occasion SET claim_id=:claim, claim_until=CAST(:now AS timestamptz) + interval '10 minutes', last_attempted_at=:now,
+            waiting_since=coalesce(waiting_since,retry_at)
+        WHERE workspace_id=:workspaceId AND item_id=:itemId AND id=:id AND retry_at<=:now
+            AND (claim_until IS NULL OR claim_until<=:now)
+            AND (waiting_since IS NOT NULL OR (:enabled AND item_version IS NOT NULL))
+            AND\s""" + MaintenanceBarrier.LIFTED, nativeQuery = true)
+    int claim(long workspaceId, long itemId, UUID id, UUID claim, Instant now, boolean enabled);
+
+    @Query(value = """
+        SELECT id FROM review_occasion
+        WHERE workspace_id=:workspaceId AND item_id=:itemId AND id=:id AND claim_id=:claim AND claim_until>:now
+        FOR UPDATE
         """, nativeQuery = true)
-    int observe(long workspaceId, long itemId, UUID wake, Instant now);
+    Optional<UUID> lockClaim(long workspaceId, long itemId, UUID id, UUID claim, Instant now);
 
     @Modifying
     @Query(value = """
-        UPDATE review_occasion SET wake_id=NULL,wake_at=NULL,wake_offered_at=NULL,wake_attempted_at=NULL,wake_retry_at=NULL, source_unavailable=false
-        WHERE workspace_id=:workspaceId AND id=:eventId AND wake_id=:wake
+        UPDATE review_occasion SET claim_id=NULL,claim_until=NULL,waiting_since=NULL,source_unavailable=false,
+            retry_at=CASE WHEN state IN ('RECORDED','WAITING') AND item_version IS NOT NULL THEN CAST(:retryAt AS timestamptz) END
+        WHERE workspace_id=:workspaceId AND id=:id AND claim_id=:claim
         """, nativeQuery = true)
-    void complete(long workspaceId, UUID eventId, UUID wake);
+    void release(long workspaceId, UUID id, UUID claim, Instant retryAt);
 
     @Modifying
     @Query(value = """
-        DELETE FROM review_occasion WHERE workspace_id=:workspaceId AND item_id=:itemId
-        AND event_id IS NULL AND wake_id=:wake
+        UPDATE review_occasion SET source_unavailable=:capture,retry_at=:retryAt,claim_id=NULL,claim_until=NULL
+        WHERE workspace_id=:workspaceId AND id=:id AND claim_id=:claim AND claim_until>:now
         """, nativeQuery = true)
-    void observed(long workspaceId, long itemId, UUID wake);
+    int failed(long workspaceId, UUID id, UUID claim, Instant now, Instant retryAt, boolean capture);
 
-    @Modifying
     @Query(value = """
-        UPDATE review_occasion SET wake_attempted_at=:now,wake_retry_at=NULL
-        WHERE workspace_id=:workspaceId AND item_id=:itemId AND wake_id=:wake AND wake_attempted_at IS NULL
+        SELECT EXISTS(SELECT FROM review WHERE workspace_id=:workspaceId AND item_id=:itemId
+            AND item_version=:version AND kind='ITEM')
         """, nativeQuery = true)
-    int attemptWake(long workspaceId, long itemId, UUID wake, Instant now);
-
-    @Modifying
-    @Query(value = """
-        UPDATE review_occasion SET source_unavailable=:capture,wake_retry_at=:retryAt
-        WHERE workspace_id=:workspaceId AND item_id=:itemId AND wake_id=:wake
-        """, nativeQuery = true)
-    int failed(long workspaceId, long itemId, UUID wake, Instant retryAt, boolean capture);
+    boolean reviewed(long workspaceId, long itemId, String version);
 
     @WorkspaceAgnostic("The monitor reads the time of the oldest unfinished wake across all workspaces.")
     @Query(value = "SELECT public.oldest_review_wake()", nativeQuery = true)
     Optional<Instant> oldestWake();
-
-    @Transactional
-    @WorkspaceAgnostic("The owner function claims pending keys. A worker binds the stored workspace.")
-    @Query(value = "SELECT * FROM public.due_review_wakes(:due,:batch)", nativeQuery = true)
-    List<ReviewWakeEvent> due(Instant due, int batch);
 
     @WorkspaceAgnostic("The owner function returns only due keys. Each transaction binds the stored workspace.")
     @Query(value = """
@@ -150,10 +143,8 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
     }
 
     @Query(value = """
-        SELECT q.state,q.reason,q.occurred_at AS "occurredAt", q.retry_at AS "retryAt",
-            (q.wake_id IS NOT NULL OR q.item_version IS NULL) AS busy
-        FROM review_occasion q
-        WHERE q.workspace_id=:workspaceId AND q.item_id=:itemId AND q.event_id=:id AND q.id=:id FOR UPDATE OF q
+        SELECT q.state,q.reason,q.occurred_at AS "occurredAt",q.retry_at AS "retryAt"
+        FROM review_occasion q WHERE q.workspace_id=:workspaceId AND q.item_id=:itemId AND q.id=:id FOR UPDATE
         """, nativeQuery = true)
     Optional<DueRow> lockDue(long workspaceId, long itemId, UUID id);
 
@@ -163,18 +154,17 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         @Nullable
         String getReason();
 
+        @Nullable
         Instant getOccurredAt();
 
         @Nullable
         Instant getRetryAt();
-
-        boolean getBusy();
     }
 
     @Modifying
     @Query(value = """
         DELETE FROM review_occasion q WHERE q.workspace_id=:workspaceId AND q.id=:id
-          AND q.decided_at < :before AND q.state IN ('STARTED','WITHHELD','EXPIRED') AND q.wake_id IS NULL
+          AND q.decided_at < :before AND q.state IN ('STARTED','WITHHELD','EXPIRED') AND q.retry_at IS NULL
           AND NOT EXISTS (SELECT FROM review r WHERE r.workspace_id=q.workspace_id AND r.event_id=q.id)
         """, nativeQuery = true)
     void retire(long workspaceId, UUID id, Instant before);
@@ -185,13 +175,6 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         AND state='WAITING' AND reason IN ('QUIET_WINDOW','REVIEW_IN_PROGRESS') AND (retry_at IS NULL OR retry_at<=:dueBy)
         """, nativeQuery = true)
     void postponeHeld(long workspaceId, long itemId, Collection<UUID> ids, Instant dueBy, Instant retryAt);
-
-    @Modifying
-    @Query(value = """
-        UPDATE review_occasion SET last_attempted_at=:now,retry_at=:retryAt
-        WHERE workspace_id=:workspaceId AND id=:id AND state IN ('RECORDED','WAITING')
-        """, nativeQuery = true)
-    int attempted(long workspaceId, UUID id, Instant now, Instant retryAt);
 
     /** One snapshot reads the queues of all workspaces, and a transaction can bind only one of them. */
     @Query(value = """
@@ -245,7 +228,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
             value =
                     "UPDATE review_occasion SET decided_at = CASE WHEN state = 'WAITING' AND reason IN ('QUIET_WINDOW','REVIEW_IN_PROGRESS') "
                             + "THEN decided_at ELSE :now END, "
-                            + "state = 'WAITING', reason = :reason, retry_at = :until "
+                            + "state = 'WAITING', reason = :reason, retry_at = :until, claim_id=NULL, claim_until=NULL, waiting_since=NULL, source_unavailable=false "
                             + "WHERE workspace_id = :workspaceId AND item_id = :itemId AND id IN (:ids) AND state IN ('RECORDED','WAITING')",
             nativeQuery = true)
     int hold(
@@ -266,7 +249,11 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
     @Modifying
     @Query(value = """
         UPDATE review_occasion SET state=:#{#decision.to().name()}, reason=:#{#decision.reason()?.name()},
-            decided_at=:#{#decision.at()}, retry_at=:#{#decision.retryAt()}
+            decided_at=:#{#decision.at()}, claim_id=NULL,claim_until=NULL,
+            retry_at=CASE WHEN waiting_since IS NOT NULL AND claim_id IS NULL AND :#{#decision.to().name()} IN ('EXPIRED','WITHHELD')
+                          THEN retry_at ELSE :#{#decision.retryAt()} END,
+            waiting_since=CASE WHEN claim_id IS NULL AND :#{#decision.to().name()} IN ('EXPIRED','WITHHELD')
+                               THEN waiting_since END, source_unavailable=false
         WHERE workspace_id=:workspaceId AND id=:id AND state=:#{#decision.from().name()}
         """, nativeQuery = true)
     int decide(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("decision") Decision decision);

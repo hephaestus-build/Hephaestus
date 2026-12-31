@@ -1,12 +1,12 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import {
-	getConnectionSyncStatusOptions,
 	getFeedbackModeRollupOptions,
 	getIntegrationCatalogOptions,
 	getWorkspaceOptions,
 	getWorkspaceSetupOptions,
 	listModelAssignmentsOptions,
+	listOptions,
 	listPracticesOptions,
 	listReviewsOptions,
 } from "@/api/@tanstack/react-query.gen";
@@ -15,7 +15,6 @@ import {
 	type FirstReviewFact,
 	type PracticeReviewsFact,
 	type SyncFact,
-	progressConnection,
 	setupSources,
 	syncFact,
 	type ReviewModelFact,
@@ -40,7 +39,7 @@ function fresh<TData>(query: UseQueryResult<TData, unknown>): TData | undefined 
 	return query.isError ? undefined : query.data;
 }
 
-/** While the first sync is waiting or running, the summary reads the sync status again this often. */
+/** While a first sync is waiting or running, the summary reads the connections again this often. */
 export const SETUP_SYNC_POLL_MS = 15_000;
 
 function inFlight(fact: SyncFact): boolean {
@@ -87,15 +86,14 @@ export function useWorkspaceSetup(
 	});
 	const catalog = fresh(catalogQuery);
 	const sources = fresh(setupQuery)?.sources;
-	const connectionId = progressConnection(sources, catalog);
-	// These pages poll while the first sync is waiting or running, and stop once the fact settles.
-	const statusQuery = useQuery({
-		...getConnectionSyncStatusOptions({
-			path: { workspaceSlug, connectionId: connectionId ?? -1 },
-		}),
-		enabled: enabled && connectionId !== undefined,
+	// These pages poll while a first sync is waiting or running, and stop once the facts settle.
+	const connectionsQuery = useQuery({
+		...listOptions({ path }),
+		enabled,
 		refetchInterval: (query) =>
-			query.state.data !== undefined && inFlight(syncFact(query.state.data))
+			query.state.data?.some(
+				({ progress }) => progress !== undefined && inFlight(syncFact(progress)),
+			) === true
 				? SETUP_SYNC_POLL_MS
 				: false,
 	});
@@ -114,7 +112,7 @@ export function useWorkspaceSetup(
 		workspaceQuery,
 		catalogQuery,
 		setupQuery,
-		...(connectionId === undefined ? [] : [statusQuery]),
+		connectionsQuery,
 		practicesQuery,
 		bindingsQuery,
 		rollupQuery,
@@ -144,11 +142,7 @@ export function useWorkspaceSetup(
 	const practices = fresh(practicesQuery);
 	const rollup = fresh(rollupQuery);
 	const facts: WorkspaceSetupFacts = {
-		sources: setupSources(
-			sources,
-			catalog,
-			connectionId === undefined ? undefined : fresh(statusQuery),
-		),
+		sources: setupSources(sources, catalog, fresh(connectionsQuery)),
 		practiceReviews: practiceReviewsFact(workspace),
 		practices:
 			practices === undefined

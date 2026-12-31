@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
-import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -96,22 +95,6 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
                 .isEmpty();
         assertThat(staleEntry)
                 .as("listed every-role beans that are gated now, or no longer a bean")
-                .isEmpty();
-    }
-
-    @Test
-    void shouldKeepAgentRuntimeGatesOutOfThePilotModules() {
-        var gated = classes.stream()
-                .filter(PilotRoleCoverageTest::isPilot)
-                .filter(type -> type.isAnnotatedWith(ConditionalOnAgentRuntime.class)
-                        || type.getMethods().stream()
-                                .anyMatch(method -> method.isAnnotatedWith(ConditionalOnAgentRuntime.class)))
-                .map(JavaClass::getFullName)
-                .sorted()
-                .toList();
-
-        assertThat(gated)
-                .as("pilot classes that load only with the agent runtime")
                 .isEmpty();
     }
 

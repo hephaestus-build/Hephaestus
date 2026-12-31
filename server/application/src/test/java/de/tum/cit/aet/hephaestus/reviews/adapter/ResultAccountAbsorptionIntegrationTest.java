@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -92,6 +93,45 @@ class ResultAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
             move.get(30, TimeUnit.SECONDS);
         }
         assertThat(owner(link)).isEqualTo(link.target());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepAcceptedTargetsAndCloseOnlyThePendingDuplicateOnAbsorption(boolean pending) {
+        var link = link(Account.Status.UNCLAIMED, Account.Status.ACTIVE);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var run = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,
+                    queued_at,last_position) VALUES (?,?,?,'{}','[]',now(),0)
+                """, link.workspace(), link.review(), run);
+        var accepted = UUID.randomUUID();
+        var original = UUID.randomUUID();
+        for (var id : new UUID[] {accepted, original}) {
+            boolean open = pending && id.equals(original);
+            long account = id.equals(accepted) ? link.target() : link.source();
+            owner.update("""
+                    INSERT INTO review_target(id,workspace_id,review_id,run_id,practice_version_id,practice_id,
+                        item_id,person_account_id,role,closed_at,closure_digest)
+                    SELECT ?,workspace_id,review_id,?,practice_version_id,practice_id,item_id,?,'AUTHOR',
+                        CASE WHEN ? THEN NULL ELSE now() END,?
+                    FROM result WHERE workspace_id=? AND id=?
+                    """, id, run, account, open, open ? null : id.toString(), link.workspace(), link.result());
+        }
+        people.absorbUnclaimed(verifiedClaim(link.target(), link.source(), link.identity()));
+        assertThat(owner.queryForList("""
+                SELECT person_account_id FROM review_target WHERE workspace_id=? AND run_id=?
+                """, Long.class, link.workspace(), run))
+                .containsExactly(link.target(), link.target());
+        assertThat(owner.queryForObject("""
+                SELECT closure_digest FROM review_target WHERE workspace_id=? AND id=? AND closed_at IS NOT NULL
+                """, String.class, link.workspace(), accepted))
+                .isEqualTo(accepted.toString());
+        assertThat(owner.queryForObject("""
+                SELECT coalesce(reason,closure_digest) FROM review_target
+                WHERE workspace_id=? AND id=? AND closed_at IS NOT NULL
+                """, String.class, link.workspace(), original))
+                .isEqualTo(pending ? "ACCOUNT_ABSORBED" : original.toString());
     }
 
     @ParameterizedTest
@@ -174,7 +214,7 @@ class ResultAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
 
     private long owner(Link link) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT person_account_id FROM result WHERE id=? AND workspace_id=?",
+                "SELECT about_account_id FROM result WHERE id=? AND workspace_id=?",
                 Long.class,
                 link.result(),
                 link.workspace()));

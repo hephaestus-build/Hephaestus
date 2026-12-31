@@ -1,7 +1,7 @@
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { mockDefinitionOptions, mockScan } from "@/areas/practices/admin/practice-editor/fixtures";
+import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
 import { definitionOf } from "@/mocks/fixtures/practice";
 import {
 	realPracticeDefinition,
@@ -47,7 +47,6 @@ export const Complete = meta.story({
 		await expect(row("Reads")?.querySelector("svg")).toBeVisible();
 		await expect(row("Reads")).toHaveTextContent("Pull request details (required)");
 		await expect(row("Script")).toHaveTextContent("Practice script");
-		await expect(row("Repository reviews")).toHaveTextContent("Not used in repository reviews");
 		await expect(row("Version")).toHaveTextContent("Version 4");
 		await expect(canvas.queryByText(/definePracticeScript/u)).not.toBeInTheDocument();
 		// What a screen reader announces: a collapsed button in an `h3`, in Safari's Tab order.
@@ -97,32 +96,16 @@ export const StandardWorkflow = meta.story({
 	},
 });
 
-export const UsedInRepositoryReviews = meta.story({
-	args: { kind: "scm.pull_request", definition: { ...definition, scan: mockScan } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Include: **/*.ts, **/*.tsx")).toBeVisible();
-		await expect(canvas.getByText("Exclude: **/*.gen.ts")).toBeVisible();
-		await expect(canvas.queryByText(/Item kind:|scm\.repository\.tree/u)).not.toBeInTheDocument();
-	},
-});
-
-export const NotForRepositoryReviews = meta.story({
-	args: { kind: "scm.issue", definition: definitionOf({ reviewOn: { events: [], state: {} } }) },
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("Repository reviews do not cover this kind of work"),
-		).toBeVisible();
-		await expect(canvas.getByText("Only when someone asks")).toBeVisible();
-	},
-});
-
-export const AboutTheRepository = meta.story({
+export const ReadsOnlySomeFiles = meta.story({
 	args: {
-		kind: "scm.repository",
-		definition: definitionOf({ reviewOn: { events: [], state: {} } }),
+		kind: "scm.pull_request",
+		definition: {
+			...definition,
+			reads: { ...definition.reads, extensions: [".java", ".ts"] },
+		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Judges the repository itself")).toBeVisible();
+		await expect(canvas.getByText("Only files ending in .java, .ts")).toBeVisible();
 	},
 });
 

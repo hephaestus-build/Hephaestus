@@ -41,9 +41,6 @@ vp run test:load:webhook-burst
 export AUTH_TOKEN=... WORKSPACE_SLUG=capacity-test
 export ARTIFACT_IDS=101,102,103,104,105
 export REVIEW_REQUESTS=5 CONVERSATION_VUS=5 REVIEW_VUS=2
-# Copy the actual deployed values from the isolated host; neither value changes that host.
-export SANDBOX_API_MAX_REQUEST_BYTES=4194304
-export SANDBOX_API_REQUESTS_PER_MINUTE=120
 vp run test:load:detection-conversation
 ```
 
@@ -65,8 +62,6 @@ export LOAD_TEST_NETWORK=host BASE_URL=http://127.0.0.1:8080
 ```
 
 `BASE_URL` is the externally reachable application root (without `/api`); every scenario uses it.
-The gateway remains private, and only the detection+conversation workload crosses it, so only that
-scenario takes and records the gateway limits.
 Optional workload inputs are documented by the scenario's defaults.
 Keep conversation traffic running long enough to overlap practice reviews; the default conversation phase is
 10 minutes, while slow reviews can take longer. Each conversation VU asks once at the top level of the
@@ -94,7 +89,7 @@ vp run report:load:baseline load-results/<scenario>-<timestamp>
 
 This renders the saved `baseline-template.md` to `<run-directory>/baseline.md`, reporting every
 threshold and metric without recomputing k6's verdict. It requires every threshold captured by
-`k6 inspect`, valid runner metadata, and the gateway limits the scenario records. A setup failure or
+`k6 inspect` and valid runner metadata. A setup failure or
 interrupted export with missing evidence is rejected. Any digest-pinned run stays renderable, and
 the document names the k6 image the run used and whether the checkout has moved on since. A passing
 k6 result alone does not qualify a host: supply the companion operator evidence listed in the
@@ -156,9 +151,8 @@ k6's verdict. Do not maintain a second set of threshold values in documentation.
   interval. They include the provider's own latency: compare them with a direct call to the provider.
   A provider gateway that buffers its event stream delivers the whole answer at once, so the first
   text then arrives with the end of the turn.
-- These are workload budgets, not an isolated gateway latency SLO or time-to-first-token SLO.
-  Inspect gateway metrics for [the dedicated connector](https://github.com/hephaestus-build/Hephaestus/issues/1730)
-  and reject capacity qualification on `429`/`413` or provider throttling, including failures hidden
+- These are workload budgets, not an isolated provider latency SLO or time-to-first-token SLO.
+  Reject capacity qualification on `429`/`413` or provider throttling, including failures hidden
   inside streamed responses. Do not raise the production limiter just to make a benchmark pass.
 - k6 cannot prove CPU, memory, disk, queue drain or ingest reconciliation from HTTP summaries.
   The operator evidence and qualification rule above remain mandatory.

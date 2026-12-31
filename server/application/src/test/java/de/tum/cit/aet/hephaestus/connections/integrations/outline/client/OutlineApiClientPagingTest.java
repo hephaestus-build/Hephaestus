@@ -84,10 +84,11 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
         var stable = clientAnswering(page -> page == 0 ? fullPage(0) : """
             {"data":[{"id":"doc-0-99","updatedAt":"2026-01-01T00:00:00.000Z"},{"id":"next"}]}
             """, calls);
-        assertThat(stable.comments(SERVER_URL, TOKEN, "doc", Supplier::get)).hasSize(101);
+        assertThat(OutlineActivity.comments(stable, SERVER_URL, TOKEN, "doc", Supplier::get))
+                .hasSize(101);
         assertThat(calls).hasValue(2);
         var shifted = clientAnswering(OutlineApiClientPagingTest::fullPage, new AtomicInteger());
-        assertThatThrownBy(() -> shifted.comments(SERVER_URL, TOKEN, "doc", Supplier::get))
+        assertThatThrownBy(() -> OutlineActivity.comments(shifted, SERVER_URL, TOKEN, "doc", Supplier::get))
                 .isInstanceOf(OutlineApiException.class);
     }
 
@@ -102,7 +103,8 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
             "createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:01Z",
             "data":{"type":"doc","content":[{"type":"text","text":"answer"}]}}]}
             """;
-        var rows = clientAnswering(page -> body, new AtomicInteger()).comments(SERVER_URL, TOKEN, "doc", Supplier::get);
+        var rows = OutlineActivity.comments(
+                clientAnswering(page -> body, new AtomicInteger()), SERVER_URL, TOKEN, "doc", Supplier::get);
         var comments = GrantedOutlineContent.comments("doc", rows);
         assertThat(comments.getFirst().body()).isEqualTo("words");
         assertThat(comments.getFirst().anchor()).isEqualTo("passage");
@@ -116,10 +118,11 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
 
     @Test
     void shouldKeepOnlyDatedNativeRevisionsOfTheRequestedDocument() {
-        var rows = clientAnswering(page -> """
+        var client = clientAnswering(page -> """
             {"data":[{"id":"r","createdAt":"2026-01-01T00:00:00Z","documentId":"doc","createdById":"editor"},
             {"id":"gone","deletedAt":"2026-01-01T00:00:01Z","documentId":"doc"}]}
-            """, new AtomicInteger()).revisions(SERVER_URL, TOKEN, "doc", Supplier::get);
+            """, new AtomicInteger());
+        var rows = OutlineActivity.revisions(client, SERVER_URL, TOKEN, "doc", Supplier::get);
         var revisions = GrantedOutlineContent.revisions("doc", rows);
         assertThat(revisions).hasSize(1);
         assertThat(revisions.getFirst().id()).isEqualTo("r");

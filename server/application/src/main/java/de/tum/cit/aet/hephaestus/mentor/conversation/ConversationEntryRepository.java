@@ -65,14 +65,6 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
         boolean getRedactionPending();
     }
 
-    /** How many messages a conversation holds after a sequence number, and when the newest was written. */
-    interface MessageSpan {
-        long getCount();
-
-        @Nullable
-        Instant getNewest();
-    }
-
     /**
      * A developer's delete of their whole conversation hides the entry {@code e}: it was erased at or before the marker
      * of its tree ({@link Conversation#getClearedThrough}), and no thread under it keeps words. An entry that is not
@@ -363,53 +355,6 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                 .collect(Collectors.toSet());
     }
 
-    /**
-     * The newest message on these surfaces before a sequence number that is not redacted: the developer's or Hephaestus's.
-     */
-    Optional<ConversationEntry>
-            findFirstByWorkspaceIdAndConversationIdAndSeqLessThanAndKindInAndSurfaceInAndRedactedAtIsNullOrderBySeqDesc(
-                    Long workspaceId,
-                    UUID conversationId,
-                    long seq,
-                    Collection<ConversationEntry.Kind> kinds,
-                    Collection<ConversationEntry.Surface> surfaces);
-
-    /**
-     * The newest message of these kinds on these surfaces before a sequence number, also a redacted one: an older message
-     * must not stand in for one that was erased. A message without a text of its own counts only in a turn that is done:
-     * its answer can be the words of a link. In a turn that failed or was stopped, it counts as no answer.
-     */
-    @Query("""
-            SELECT e FROM ConversationEntry e
-            WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId AND e.seq < :seq
-              AND e.kind IN :kinds AND e.surface IN :surfaces
-              AND (e.text <> '' OR e.redactedAt IS NOT NULL OR EXISTS (
-                SELECT t.id FROM ConversationTurn t
-                WHERE t.id = e.turnId AND t.workspaceId = :workspaceId
-                  AND t.status = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn.Status.DONE))
-            ORDER BY e.seq DESC
-            LIMIT 1
-            """)
-    Optional<ConversationEntry> findLastAnsweredOrRedacted(
-            @Param("workspaceId") Long workspaceId,
-            @Param("conversationId") UUID conversationId,
-            @Param("seq") long seq,
-            @Param("kinds") Collection<ConversationEntry.Kind> kinds,
-            @Param("surfaces") Collection<ConversationEntry.Surface> surfaces);
-
-    @Query("""
-            SELECT COUNT(e) AS count, MAX(e.createdAt) AS newest FROM ConversationEntry e
-            WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId AND e.seq > :afterSeq
-              AND e.kind IN (de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.USER,
-                             de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER)
-              AND e.surface IN :surfaces AND e.redactedAt IS NULL
-            """)
-    MessageSpan findMessageSpan(
-            @Param("workspaceId") Long workspaceId,
-            @Param("conversationId") UUID conversationId,
-            @Param("afterSeq") long afterSeq,
-            @Param("surfaces") Collection<ConversationEntry.Surface> surfaces);
-
     Optional<ConversationEntry> findByWorkspaceIdAndRequestId(Long workspaceId, String requestId);
 
     Optional<ConversationEntry> findByWorkspaceIdAndTurnIdAndKind(
@@ -547,33 +492,6 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     List<Head> findHeadsByWorkspaceIdAndConversationId(
             @Param("workspaceId") Long workspaceId,
             @Param("conversationId") UUID conversationId,
-            @Param("removedAt") @Nullable Instant removedAt);
-
-    interface ModelAnchor {
-        UUID getId();
-
-        Instant getCreatedAt();
-
-        long getSeq();
-
-        @Nullable
-        String getText();
-    }
-
-    @Query(value = """
-            SELECT e.id AS "id", e.created_at AS "createdAt", e.seq AS "seq",
-                   CASE WHEN e.redacted_at IS NULL AND NOT
-            """ + UNPROVEN + """
-                    AND
-            """ + MODEL_HISTORY + """
-                   THEN e.text END AS "text"
-            FROM conversation_entry e
-            """ + MODEL_HISTORY_JOINS + """
-            WHERE e.workspace_id = :workspaceId AND e.id IN (:ids)
-            """, nativeQuery = true)
-    List<ModelAnchor> findModelAnchors(
-            @Param("workspaceId") long workspaceId,
-            @Param("ids") Collection<UUID> ids,
             @Param("removedAt") @Nullable Instant removedAt);
 
     /**

@@ -261,8 +261,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         long space = id(workspace);
         long account = accountId(reader);
         long connection = WorkspaceTestFixtures.sourceId(space);
-        var root = index.importRoot(
-                new ItemRegistration(space, ScmItemEvents.REPOSITORY, id(repo), null, null), connection);
+        var root = index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, id(repo), null), connection);
         var work = new PullRequest();
         work.setNativeId(nativeIds.incrementAndGet());
         work.setProviderId(repo.getProviderId());
@@ -292,8 +291,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
                             counts, false, List.of(new HeadPipelineDetails.Suite("unit", counts)))));
         }
         var stored = pulls.saveAndFlush(work);
-        var item = index.upsert(
-                new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, stored.getId(), root.itemId(), null));
+        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, stored.getId(), root.itemId()));
         var page = references.page(space).onConnection(connection);
         var place = page.repository(repo.getProviderId(), id(repo), repo.getNameWithOwner(), repo.getHtmlUrl());
         var ref = (ProviderReference.Visible)
@@ -432,10 +430,13 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
                         type == IdentityProviderType.GITHUB
                                 ? new String[] {"Turn 2", "Turn 3", "Turn 4"}
                                 : new String[] {"Turn 2"});
+        // The Mentor finds a thread by the id of the tool, so the page names it by the same one.
+        jdbc.update("UPDATE pull_request_review_thread SET node_id='PRRT_7' WHERE id=?", thread);
         var discussions =
                 details.read(item, account, ref, revision).orElseThrow().discussions();
         assertThat(discussions.partial()).isFalse();
         assertThat(discussions.threads()).singleElement().satisfies(discussion -> {
+            assertThat(discussion.id()).isEqualTo("PRRT_7");
             assertThat(discussion.resolved()).isTrue();
             assertThat(discussion.outdated()).isFalse();
             var position = Objects.requireNonNull(discussion.anchor());

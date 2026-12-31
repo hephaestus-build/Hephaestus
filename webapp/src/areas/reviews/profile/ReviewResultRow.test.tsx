@@ -32,6 +32,7 @@ function renderOpen(props: Partial<ReviewResultRowProps> = {}) {
 
 const citation = (path: string): EvidenceCitation => ({
 	sourceKind: "scm.pull-request.diff",
+	hidden: null,
 	sourcePath: "owner/repo#1",
 	path,
 	side: "NEW",
@@ -46,6 +47,7 @@ const citation = (path: string): EvidenceCitation => ({
 const core = (quote: string): EvidenceCitation => ({
 	...citation("inputs/context/metadata.json"),
 	sourceKind: "scm.pull-request.core",
+	hidden: null,
 	side: null,
 	quote,
 });

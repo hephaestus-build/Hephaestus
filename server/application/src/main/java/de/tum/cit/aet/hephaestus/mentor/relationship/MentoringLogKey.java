@@ -20,13 +20,6 @@ public enum MentoringLogKey {
     RUN_EPOCH("run.epoch", OPERATIONAL_CLASS, Integer.class, Pattern.compile("[0-9]{1,10}")),
     REVIEW_ID("review.id", CORRELATION_HANDLE, UUID.class, null),
     JOB_ID("job.id", CORRELATION_HANDLE, UUID.class, null),
-    EVENT_DISPOSITION("mentor.event.disposition", OPERATIONAL_CLASS, Enum.class, null),
-    EVENT_REASON("mentor.event.reason", OPERATIONAL_CLASS, Enum.class, null),
-    REQUEST_STATE("mentor.request.state", OPERATIONAL_CLASS, Enum.class, null),
-    REQUEST_END_REASON("mentor.request.end_reason", OPERATIONAL_CLASS, Enum.class, null),
-    REQUEST_WORK("mentor.request.work", OPERATIONAL_CLASS, Enum.class, null),
-    REQUEST_ADVICE("mentor.request.advice", OPERATIONAL_CLASS, Enum.class, null),
-    REQUEST_CONTACT("mentor.request.contact", OPERATIONAL_CLASS, Enum.class, null),
     DURATION("mentoring.duration_ms", OPERATIONAL_CLASS, Duration.class, null),
     KIND("kind", OPERATIONAL_CLASS, MentoringLogEvent.class, null);
 

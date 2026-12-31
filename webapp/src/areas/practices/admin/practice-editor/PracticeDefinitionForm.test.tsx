@@ -7,7 +7,7 @@ import { pageBridge } from "@/lib/page-tools/bridge";
 import { deferred } from "@/test/async";
 import { renderWithRouter } from "@/test/router-harness";
 
-import { mockDefinitionOptions, mockScan, practiceValueOf } from "./fixtures";
+import { mockDefinitionOptions, practiceValueOf } from "./fixtures";
 import {
 	PracticeDefinitionForm,
 	type PracticeDefinitionSubmission,
@@ -75,21 +75,20 @@ async function fillValidDraft() {
 describe("the definition an edit submits", () => {
 	it("gives back an untouched practice as the one closed definition it loaded", async () => {
 		const onSubmit = vi.fn<Submit>();
-		await renderEditForm(onSubmit, practiceValueOf({ scan: mockScan }));
+		await renderEditForm(onSubmit, practiceValueOf());
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
-		expect(submitted(onSubmit)).toStrictEqual(practiceValueOf({ scan: mockScan }));
+		expect(submitted(onSubmit)).toStrictEqual(practiceValueOf());
 	});
 
-	it("preserves saved scan settings after a name change without showing scan controls", async () => {
-		const scan = mockScan;
+	it("preserves the file extensions after a name change", async () => {
+		const reads = { ...practiceValueOf().definition.reads, extensions: [".java", ".ts"] };
 		const onSubmit = vi.fn<Submit>();
-		await renderEditForm(onSubmit, practiceValueOf({ scan }));
-		expect(screen.queryByRole("switch", { name: "Include in scans" })).toBeNull();
+		await renderEditForm(onSubmit, practiceValueOf({ reads }));
 		fireEvent.change(nameField(), { target: { value: "Explain every change" } });
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
-		expect(submitted(onSubmit).definition.scan).toStrictEqual(scan);
+		expect(submitted(onSubmit).definition.reads).toStrictEqual(reads);
 	});
 
 	it("shows the kind of an existing practice without offering to change it", async () => {
@@ -128,13 +127,13 @@ describe("the definition an edit submits", () => {
 });
 
 describe("Reviewed by", () => {
-	it("keeps the read sources and scan with Nobody and leaves the old script out of the save", async () => {
+	it("keeps the read sources with Nobody and leaves the old script out of the save", async () => {
 		const onSubmit = vi.fn<Submit>();
-		const value = practiceValueOf({ script: "export default 1;", scan: mockScan });
+		const value = practiceValueOf({ script: "export default 1;" });
 		await renderEditForm(onSubmit, value);
 		fireEvent.click(screen.getByRole("radio", { name: /^Nobody/u }));
 		screen.getByText(
-			"Hephaestus keeps the read sources and the repository review settings unused while it does not review this practice. Choose Hephaestus again to use them.",
+			"Hephaestus keeps the read sources unused while it does not review this practice. Choose Hephaestus again to use them.",
 		);
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
@@ -143,7 +142,6 @@ describe("Reviewed by", () => {
 			reviewedBy: { by: "NOBODY", humanReason: null },
 			reads: value.definition.reads,
 			script: null,
-			scan: mockScan,
 		});
 	});
 

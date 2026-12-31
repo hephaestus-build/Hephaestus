@@ -517,12 +517,15 @@ public class SecurityConfig {
                 // A header not listed here never leaves the browser when the SPA runs on another origin, as in dev.
                 // Every endpoint that hands out an ETag reads it back from If-Match (EntityTagPrecondition).
                 HttpHeaders.IF_MATCH,
-                // A scan or a review batch estimate that is sent again names its first request with this key.
+                // A review batch estimate that is sent again names its first request with this key.
                 "Idempotency-Key"));
         // Retry-After tells the SPA how long a refused editor or sign-in call must wait; a browser hides it from
         // a cross-origin script unless it is listed.
-        configuration.setExposedHeaders(
-                List.of(RequestReference.HEADER, ConversationScopeEpoch.HEADER, HttpHeaders.RETRY_AFTER));
+        configuration.setExposedHeaders(List.of(
+                RequestReference.HEADER,
+                ConversationScopeEpoch.HEADER,
+                ConversationScopeEpoch.POSITION_HEADER,
+                HttpHeaders.RETRY_AFTER));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

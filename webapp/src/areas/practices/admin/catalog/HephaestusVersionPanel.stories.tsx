@@ -100,7 +100,6 @@ export const StandardWorkflow = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "View Hephaestus default" }));
 		await expect(await canvas.findByText("Standard")).toBeVisible();
-		await expect(canvas.getByText("Not used in repository reviews")).toBeVisible();
 	},
 });
 

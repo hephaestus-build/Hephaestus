@@ -16,13 +16,11 @@ class JobEvidenceMaintenanceConfigurationTest extends BaseUnitTest {
             .withPropertyValues("spring.profiles.active=default")
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(JobEvidenceMaintenanceConfiguration.class)
-            .withBean(JobEvidenceFiles.class, () -> mock(JobEvidenceFiles.class))
-            .withBean(EvidenceReconciler.class, () -> mock(EvidenceReconciler.class))
-            .withBean(EvidenceErasureNotifications.class, () -> mock(EvidenceErasureNotifications.class));
+            .withBean(EvidenceReconciler.class, () -> mock(EvidenceReconciler.class));
 
     @Test
-    void shouldScheduleEvidenceReconciliationOnTheServerWithoutAgentJobs() {
-        context.withPropertyValues("hephaestus.agent.enabled=false").run(app -> {
+    void shouldScheduleEvidenceReconciliationOnTheServer() {
+        context.run(app -> {
             assertThat(app).hasNotFailed();
             assertThat(app.getBeansOfType(ScheduledTaskHolder.class).values().stream()
                             .flatMap(holder -> holder.getScheduledTasks().stream()))

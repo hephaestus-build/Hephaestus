@@ -58,7 +58,8 @@ export function StatTile({
 					<div className="flex min-h-7 items-baseline gap-1.5">
 						<span
 							className={cn(
-								"text-2xl leading-none type-display tabular-nums",
+								// A number never breaks: the words beside it take the next line.
+								"text-2xl leading-none type-display wrap-normal tabular-nums",
 								variant === "muted" ? "text-muted-foreground" : "text-foreground",
 							)}
 						>

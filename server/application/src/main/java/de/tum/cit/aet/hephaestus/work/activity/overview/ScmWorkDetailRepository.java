@@ -235,7 +235,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
           SELECT c.id,'issue_comment',c.author_id,c.body,NULL,NULL,NULL,NULL,c.html_url FROM issue_comment c
           WHERE c.issue_id=:sourceId AND c.provider_id=:providerId AND NOT c.authored_text_erased
           UNION ALL
-          SELECT c.id,'review_comment',c.author_id,c.body,c.path,CASE WHEN c.line>0 THEN c.line END,CAST(thread.id AS text),NULL,c.html_url FROM pull_request_review_comment c
+          SELECT c.id,'review_comment',c.author_id,c.body,c.path,CASE WHEN c.line>0 THEN c.line END,COALESCE(thread.node_id,CAST(thread.id AS text)),NULL,c.html_url FROM pull_request_review_comment c
           LEFT JOIN pull_request_review_thread thread ON thread.id=c.thread_id AND thread.pull_request_id=c.pull_request_id AND thread.provider_id=c.provider_id
           WHERE c.pull_request_id=:sourceId AND c.provider_id=:providerId AND NOT c.authored_text_erased
             AND\s""" + PullRequestReviewCommentRepository.SUBMITTED + """
@@ -263,8 +263,9 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
     List<Event> history(
             long workspaceId, long connectionId, long sourceId, long providerId, Set<String> kinds, int maximum);
 
+    /** @param threadId the id of the tool, which the Mentor reads too, or the id of the row if the tool gave none */
     record Reply(
-            long threadId,
+            String threadId,
             @Nullable Boolean resolved,
             @Nullable Boolean outdated,
             long id,
@@ -289,7 +290,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
 
     // Limit conversations separately from the activity feed. Each comment needs its own event on this import.
     @NativeQuery("""
-        SELECT t.id, CASE t.state WHEN 'RESOLVED' THEN true WHEN 'UNRESOLVED' THEN false END, t.outdated,
+        SELECT COALESCE(t.node_id,CAST(t.id AS text)), CASE t.state WHEN 'RESOLVED' THEN true WHEN 'UNRESOLVED' THEN false END, t.outdated,
                c.id, COALESCE(c.created_at,e.occurred_at), c.body, c.html_url,
                a.id,a.login,a.name,a.avatar_url,a.html_url,
                CASE WHEN t.root_comment_id IS NULL THEN c.in_reply_to_id IS NULL ELSE t.root_comment_id=c.id END,

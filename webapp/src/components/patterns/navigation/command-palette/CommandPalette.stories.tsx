@@ -110,7 +110,7 @@ export const Default = meta.story({
 	args: { canAskAboutPage: true },
 	play: async () => {
 		const field = await search();
-		await expect(screen.queryByRole("option", { name: "Ask about this page" })).toBeNull();
+		await expect(screen.queryByRole("option", { name: "Ask from this page" })).toBeNull();
 		await waitFor(async () => expect(field).toHaveFocus());
 		// Summoned from the keyboard many times a day, so it neither fades nor scales (§ Motion).
 		await expect(screen.getByRole("dialog").className).not.toMatch(/starting-style|ending-style/u);
@@ -186,7 +186,7 @@ export const NoWorkspace = meta.story({
 			);
 		await expect(names).toStrictEqual([
 			"Settings",
-			"Goal and plans: Goal",
+			"Goals and plans: Goals",
 			"Feedback you sent",
 			"Your AI choice",
 			"Toggle sidebar",
@@ -484,7 +484,7 @@ export const AskAboutThisPage = meta.story({
 		const field = await search();
 		const you = within(screen.getByRole("group", { name: "Workspace" }));
 		await expect(you.getByRole("option", { name: /^Ask Hephaestus/u })).toBeVisible();
-		const action = { name: "Ask about this page" };
+		const action = { name: "Ask from this page" };
 		await expect(you.getByRole("option", action)).toHaveAttribute("data-agent-confirm");
 		await userEvent.type(field, "teams");
 		await expect(screen.queryByRole("option", action)).toBeNull();
@@ -506,7 +506,7 @@ export const AskHephaestus = meta.story({
 	args: { onAsk: fn() },
 	play: async ({ args }) => {
 		const field = await search();
-		await expect(screen.queryByRole("option", { name: "Ask about this page" })).toBeNull();
+		await expect(screen.queryByRole("option", { name: "Ask from this page" })).toBeNull();
 		await userEvent.type(field, "teams");
 		await waitFor(async () => expect(rows().at(-1)).toBe("Ask Hephaestus: “teams”"));
 		await userEvent.type(field, " that review my work?");
@@ -619,5 +619,28 @@ export const WithTheShortcutsSheet = meta.story({
 		await waitFor(async () => expect(sheet.contains(document.activeElement)).toBe(true));
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
+	},
+});
+
+export const FindReview = meta.story({
+	args: {
+		dataPages: [
+			{
+				kind: "data-page",
+				group: "My reviews",
+				label: "Fix the login form",
+				keywords: ["review"],
+				id: "review:acme:login",
+				link: {
+					to: "/w/$workspaceSlug/reviews/$reviewId",
+					params: { workspaceSlug: "acme", reviewId: "6c2a1585-8d81-46d4-b8f4-224736b680d7" },
+				},
+			},
+		],
+	},
+	play: async ({ args }) => {
+		await userEvent.type(await search(), "login");
+		await userEvent.click(screen.getByRole("option", { name: /Fix the login form/u }));
+		await expect(args.onRun).toHaveBeenCalled();
 	},
 });

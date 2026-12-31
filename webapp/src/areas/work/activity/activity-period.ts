@@ -1,4 +1,4 @@
-import { addDays, addHours, differenceInCalendarDays, subDays } from "date-fns";
+import { addDays, addHours, differenceInCalendarDays } from "date-fns";
 
 import type { GetActivityPeopleData } from "@/api/types.gen";
 import type { FilterOption } from "@/components/patterns/results/FilterToggle";
@@ -115,21 +115,8 @@ export function periodLabel(period: ActivityPeriod): string {
 		: formatDayRange(period.from, period.to);
 }
 
-/**
- * The days a copy names, since a pasted "Last 90 days" ages: "12 July – 10 October 2026". A preset
- * ends `now` and starts its days before, as the server counts it. All of the history is "All time".
- */
-export function periodDays(period: ActivityPeriod, now: Date): string {
-	if (period.kind === "custom") {
-		return formatDayRange(period.from, period.to);
-	}
-	return period.preset === "all"
-		? PRESET_LABELS.all.label
-		: formatDayRange(subDays(now, ACTIVITY_RANGE_DEFS[period.preset].days), now);
-}
-
 /** The period of the same length just before a period, by its name after "than": "the previous 30 days". */
-export function previousPeriodName(period: ActivityPeriod): string | undefined {
+function previousPeriodName(period: ActivityPeriod): string | undefined {
 	return period.kind === "preset"
 		? PRESET_LABELS[period.preset].previous
 		: daysBefore(differenceInCalendarDays(period.to, period.from) + 1);

@@ -161,13 +161,20 @@ BEGIN
             jsonb_build_object('sandboxId', pg_temp.key(300 + seeded.n), 'words', 'goes')));
         PERFORM pg_temp.put('result', base || jsonb_build_object('id', pg_temp.key(30 + seeded.n),
             'review_id', pg_temp.key(10 + seeded.n), 'practice_id', 979800 + seeded.practice, 'item_id', 979800 + seeded.item,
-            'item_kind', seeded.item_kind, 'person_account_id', CASE WHEN seeded.n = 6 THEN 979801 END, 'outcome', 'NOT_MET',
+            'item_kind', seeded.item_kind, 'person_account_id', CASE WHEN seeded.n = 6 THEN 979801 END,
+            'about_account_id', CASE WHEN seeded.n = 6 THEN 979801 END, 'about_role', CASE WHEN seeded.n = 6 THEN 'AUTHOR' END,
+            'outcome', 'NOT_MET',
             'severity', 'MINOR', 'summary', 'Seeded', 'evidence_version', 0,
             'ended_at', CASE WHEN seeded.n = 2 THEN now() + interval '1 second' END,
             'end_reason', CASE WHEN seeded.n = 2 THEN 'SETUP_REMOVED' END));
         PERFORM pg_temp.put('problem', base || jsonb_build_object('id', pg_temp.key(400 + seeded.n),
             'result_id', pg_temp.key(30 + seeded.n), 'position', 0, 'severity', 'MINOR', 'summary', 'Seeded',
-            'explanation', 'Seeded', 'citations', '[]'::jsonb));
+            'explanation', 'Seeded', 'citations', '[]'::jsonb,
+            'item_id', 979800 + seeded.item, 'practice_id', 979800 + seeded.practice, 'key', 'seeded',
+            'about_account_id', CASE WHEN seeded.n = 6 THEN 979801 END, 'about_role', CASE WHEN seeded.n = 6 THEN 'AUTHOR' END));
+        PERFORM pg_temp.put('sighting', base || jsonb_build_object('result_id', pg_temp.key(30 + seeded.n),
+            'problem_id', pg_temp.key(400 + seeded.n), 'seen', true, 'position', 0, 'severity', 'MINOR',
+            'statement', 'Seeded', 'explanation', 'Seeded'));
         PERFORM pg_temp.put('review_item', base || jsonb_build_object('review_id', pg_temp.key(10 + seeded.n),
             'practice_id', 979800 + seeded.practice, 'item_id', 979800 + seeded.item, 'item_kind', seeded.item_kind,
             'item_version', 'seeded', 'state', 'JUDGED', 'result_id', pg_temp.key(30 + seeded.n),

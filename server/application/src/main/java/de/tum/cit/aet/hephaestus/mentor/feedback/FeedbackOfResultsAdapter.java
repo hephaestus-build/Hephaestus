@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.result.QuotesInText.Words;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -30,6 +32,7 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
     private final FeedbackBasisRead basis;
     private final FeedbackCopyRepository copies;
     private final ReviewFeedbackRead decisions;
+    private final FeedbackQuotes quotes;
 
     @Override
     public Map<UUID, FeedbackAfterReviewDTO> afterReviews(long workspaceId, Collection<UUID> reviewIds, boolean own) {
@@ -37,7 +40,7 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
     }
 
     @Override
-    public List<Piece> forStaff(long workspaceId, Collection<UUID> resultIds) {
+    public List<Piece> forStaff(long workspaceId, Collection<UUID> resultIds, QuoteAccess access) {
         if (resultIds.isEmpty()) return List.of();
         var based = feedback.idsBasedOn(workspaceId, resultIds.toArray(UUID[]::new));
         if (based.isEmpty()) return List.of();
@@ -56,6 +59,7 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
                 ? Collections.<UUID, List<FeedbackCopy>>emptyMap()
                 : copies.findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc(workspaceId, onWork).stream()
                         .collect(Collectors.groupingBy(FeedbackCopy::getFeedbackId));
+        var words = quotes.of(workspaceId, onWork, access);
         var asked = Set.copyOf(resultIds);
         var pieces = new ArrayList<Piece>();
         for (var row : rows) {
@@ -69,7 +73,12 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
             if (Collections.disjoint(readable, asked)) continue;
             pieces.add(
                     row.getDestination() == FeedbackDestination.ON_WORK
-                            ? onWork(row, readable, snapshot.readable(), copiesOf.getOrDefault(id, List.of()))
+                            ? onWork(
+                                    row,
+                                    readable,
+                                    snapshot.readable(),
+                                    Objects.requireNonNull(words.get(id)),
+                                    copiesOf.getOrDefault(id, List.of()))
                             : new OnPracticePage(
                                     id,
                                     readable.stream().filter(asked::contains).toList()));
@@ -77,20 +86,22 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
         return List.copyOf(pieces);
     }
 
-    private static OnWork onWork(Feedback row, List<UUID> resultIds, boolean readable, List<FeedbackCopy> copies) {
+    private static OnWork onWork(
+            Feedback row, List<UUID> resultIds, boolean readable, Words quotes, List<FeedbackCopy> copies) {
+        var body = row.getBody();
         boolean folded = StaffStopReasons.folded(row.getStopReason());
         var shown = copies.stream()
                 .filter(copy -> copy.getKind() != FeedbackCopyKind.CHAT_TURN)
                 .filter(copy ->
                         !StaffStopReasons.hidesCopy(row.getDestination(), row.getStopReason(), copy.getStopReason()))
                 .toList();
-        boolean words = row.getBody() != null || shown.stream().anyMatch(copy -> copy.getBody() != null);
+        boolean words = body != null || shown.stream().anyMatch(copy -> copy.getBody() != null);
         return new OnWork(
                 row.getId(),
                 resultIds,
                 state(row.getState()),
                 row.getDeliveredAt(),
-                readable && !folded ? row.getBody() : null,
+                readable && !folded && body != null ? quotes.shown(body) : null,
                 !readable && !folded && words,
                 shown.stream().map(FeedbackOfResultsAdapter::copy).toList());
     }

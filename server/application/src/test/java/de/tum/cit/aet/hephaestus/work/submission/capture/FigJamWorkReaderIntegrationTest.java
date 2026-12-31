@@ -79,7 +79,7 @@ class FigJamWorkReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long item(long board) {
-        return index.upsert(new ItemRegistration(ws, new ItemKind(ItemKind.CAPTURED_BOARD), board, null, null))
+        return index.upsert(new ItemRegistration(ws, new ItemKind(ItemKind.CAPTURED_BOARD), board, null))
                 .itemId();
     }
 

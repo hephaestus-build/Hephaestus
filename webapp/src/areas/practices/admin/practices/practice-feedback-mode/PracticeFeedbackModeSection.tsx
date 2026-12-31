@@ -161,7 +161,7 @@ export interface PracticeFeedbackModeSectionProps {
 	onSetPracticeWorkCopy: (practice: Practice, enabled: boolean) => void;
 	/** `null` makes every selected practice inherit again. */
 	onBulkSetFeedbackMode: (practiceSlugs: string[], feedbackMode: FeedbackMode | null) => void;
-	/** Each selected practice keeps its reads, script and scan, unused unless Hephaestus reviews it. */
+	/** Each selected practice keeps its reads and script, unused unless Hephaestus reviews it. */
 	onBulkSetReviewer: (practiceSlugs: string[], reviewer: BulkReviewer) => void;
 }
 

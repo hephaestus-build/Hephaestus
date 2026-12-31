@@ -21,13 +21,13 @@ final class RestoredOwnerContent {
     private final JdbcTemplate jdbc;
     private final RestoredMessageDeletions messages;
     private final RestoredConversationDeletions conversations;
-    private final RestoredRecordDeletions records;
+    private final List<RestoredRecordDeletions> records;
 
     RestoredOwnerContent(
             JdbcTemplate jdbc,
             RestoredMessageDeletions messages,
             RestoredConversationDeletions conversations,
-            RestoredRecordDeletions records) {
+            List<RestoredRecordDeletions> records) {
         this.jdbc = jdbc;
         this.messages = messages;
         this.conversations = conversations;
@@ -51,7 +51,7 @@ final class RestoredOwnerContent {
         }
         if (recordIds.isEmpty()) return;
 
-        // The manifest has goal IDs only. The owning adapter checks them under each account's row policy.
+        // The manifest has record IDs only. Each owning adapter checks them under each account's row policy.
         long afterId = 0L;
         while (true) {
             var page = jdbc.query(
@@ -60,7 +60,7 @@ final class RestoredOwnerContent {
                     afterId,
                     PAGE_SIZE);
             if (page.isEmpty()) return;
-            for (long accountId : page) records.deleteAgain(accountId, recordIds);
+            for (long accountId : page) for (var owner : records) owner.deleteAgain(accountId, recordIds);
             afterId = page.getLast();
         }
     }

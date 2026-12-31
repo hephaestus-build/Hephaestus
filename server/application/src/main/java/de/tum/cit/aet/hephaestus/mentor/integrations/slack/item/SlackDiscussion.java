@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.integrations.slack.item;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackDependencies;
@@ -12,6 +14,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -45,6 +48,7 @@ class SlackDiscussion implements ThreadDiscussion {
     private final SlackMessageRepository messages;
     private final ThreadItemSource source;
     private final SlackThreadProjector projector;
+    private final GitProviderRegistry providers;
     private final ObjectMapper json;
     private final Clock clock;
     private final TransactionOperations transactions;
@@ -59,9 +63,11 @@ class SlackDiscussion implements ThreadDiscussion {
             SourceOperations.Access access, ItemRef item, String revision, Function<Grant, Optional<T>> read) {
         if (!access.audience().equals("PERSONAL") || access.workspaceId() != item.workspaceId() || revision.isBlank())
             return Optional.empty();
-        var purpose = access.ownerKind().equals("calibration")
-                ? SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW
-                : SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
+        var purpose = switch (access.ownerKind()) {
+            case "mentor" -> SourceUsePurpose.CONVERSATIONAL_MENTORING;
+            case "calibration" -> SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
+            default -> SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
+        };
         return admitted(access.accountId(), item, purpose, revision, read);
     }
 
@@ -216,6 +222,7 @@ class SlackDiscussion implements ThreadDiscussion {
             dependencies.add(grant.dependency());
             var team = grant.team().teamId();
             long workspaceId = item.workspaceId();
+            var provider = providers.findProviderId("SLACK", "https://slack.com");
             for (var turn : grant.payload().path("messages")) {
                 var ts = turn.path("ts").asString("");
                 var author = turn.path("author").asString("");
@@ -225,6 +232,8 @@ class SlackDiscussion implements ThreadDiscussion {
                 dependencies.add(SlackDependencies.message(
                         workspaceId, team, grant.thread().getSlackChannelId(), ts));
                 dependencies.add(SlackDependencies.author(workspaceId, team, author));
+                provider.ifPresent(
+                        slack -> dependencies.add(SourceDependencies.writer(new PersonIdentity(slack, author, team))));
                 long account = turn.path("accountId").asLong(0);
                 if (account > 0) {
                     accounts.add(account);
@@ -289,7 +298,10 @@ class SlackDiscussion implements ThreadDiscussion {
     @Override
     public List<SourceOperations.Section> read(SourceOperations.Access access, ItemSnapshot pinned) {
         var discussion = open(access, pinned).orElse(null);
-        if (discussion == null) return List.of();
+        var connection = pinned.integration();
+        // Without the provider nobody could find these words again to erase them.
+        var provider = providers.findProviderId("SLACK", "https://slack.com");
+        if (discussion == null || connection == null || provider.isEmpty()) return List.of();
         String revision = pinned.version().value();
         var entries = discussion.messages().stream()
                 .map(message -> {
@@ -309,7 +321,9 @@ class SlackDiscussion implements ThreadDiscussion {
                             null,
                             List.of(),
                             ThreadItemDescriptor.RECORD_SOURCE,
-                            null);
+                            null,
+                            List.of(new PersonIdentity(
+                                    provider.get(), message.author(), connection.providerAccountId())));
                 })
                 .toList();
         return List.of(new SourceOperations.Section(

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.PracticeProfileOverviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.PracticeTrendService;
@@ -30,6 +32,7 @@ public class PracticeProfileOverviewController {
 
     private final PracticeProfileOverviewService overviewService;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/overview")
     @Operation(
             operationId = "getOwnPracticeProfileOverview",

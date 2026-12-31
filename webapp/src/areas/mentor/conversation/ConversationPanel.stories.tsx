@@ -61,8 +61,8 @@ const conversation = (
 				onSend={fn()}
 				context={
 					<RemovableToken
-						label="From Practices page"
-						removeLabel="Do not send this page with your message"
+						label="About Pull request #482"
+						removeLabel="Do not ask about this work"
 						onRemove={fn()}
 					/>
 				}
@@ -82,7 +82,7 @@ function OnPage({
 	return (
 		<main className="p-8">
 			<Button ref={trigger} onClick={() => setOpen(true)}>
-				Ask about this page
+				Ask from this page
 			</Button>
 			<ConversationPanel
 				{...args}
@@ -126,7 +126,7 @@ const meta = preview.meta({
 /** The draft takes focus on open. Closing the panel returns to the action that opened it. */
 export const Open = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		const button = canvas.getByRole("button", { name: "Ask about this page" });
+		const button = canvas.getByRole("button", { name: "Ask from this page" });
 		await userEvent.tab();
 		await expect(button).toHaveFocus();
 		await userEvent.keyboard("{Enter}");
@@ -157,7 +157,7 @@ export const ThreadOnTablet = meta.story({
 	globals: { viewport: { value: "tablet" } },
 	render: (args) => <OnPage {...args} canOpenThread />,
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Ask about this page" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Ask from this page" }));
 		await userEvent.click(await screen.findByRole("button", { name: "1 reply" }));
 		const panel = await screen.findByRole("dialog", { name: "Thread" });
 		await expectSettledVisible(panel);
@@ -180,7 +180,7 @@ export const ThreadPushed = meta.story({
 		children: threadTimeline(),
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Ask about this page" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Ask from this page" }));
 		const panel = await screen.findByRole("dialog", { name: "Thread" });
 		await expectSettledVisible(panel);
 		await userEvent.click(screen.getByRole("button", { name: "Back to the conversation" }));
@@ -197,7 +197,7 @@ export const EscapeInThread = meta.story({
 	args: { children: threadTimeline() },
 	render: (args) => <OnPage {...args} canOpenThread />,
 	play: async ({ canvas, userEvent }) => {
-		const button = canvas.getByRole("button", { name: "Ask about this page" });
+		const button = canvas.getByRole("button", { name: "Ask from this page" });
 		await userEvent.click(button);
 		await userEvent.click(await screen.findByRole("button", { name: "1 reply" }));
 		await expectSettledVisible(await screen.findByRole("dialog", { name: "Thread" }));

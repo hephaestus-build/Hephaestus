@@ -142,7 +142,7 @@ class ReviewWritersTest extends BaseUnitTest {
     }
 
     private static ItemSnapshot work(String kind, RoleHolder... holders) {
-        return ItemFixtures.snapshot(new ItemRef(1L, 2L, new ItemKind(kind), 20L, null, null), Map.of())
+        return ItemFixtures.snapshot(new ItemRef(1L, 2L, new ItemKind(kind), 20L, null), Map.of())
                 .roles(List.of(holders))
                 .build();
     }

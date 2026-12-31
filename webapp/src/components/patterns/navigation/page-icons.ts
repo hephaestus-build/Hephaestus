@@ -33,6 +33,8 @@ export const pageIcons: Partial<Record<PageId, LucideIcon>> = {
 	"practices-across-the-workspace": PracticeIcon,
 	teams: Users,
 	"practice-reviews": ReviewIcon,
+	runs: History,
+	workflows: FlaskConical,
 	"sent-feedback": MentoringIcon,
 	integrations: ConnectionIcon,
 	"workspace-ai-models": AiIcon,

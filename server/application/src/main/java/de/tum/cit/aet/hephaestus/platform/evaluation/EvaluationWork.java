@@ -9,6 +9,11 @@ public interface EvaluationWork {
 
     List<Item> items(List<Long> workspaceIds);
 
+    /** Work that another process holds. No database snapshot can show it. */
+    interface Outside {
+        List<Item> items(List<Long> workspaceIds);
+    }
+
     /** The tenant roots visible in the same snapshot as the queues. */
     interface Workspaces {
         List<Long> ids();

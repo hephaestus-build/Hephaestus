@@ -47,6 +47,14 @@ interface ProductFeedbackFilingRepository extends JpaRepository<ProductFeedbackF
                     """, nativeQuery = true)
     Optional<UUID> claimableAnswer(@Param("now") Instant now);
 
+    /** Reports that still wait for a draft that started before this instant. */
+    @Query(value = """
+                    SELECT * FROM product_feedback_filing
+                    WHERE state IN ('DRAFT_QUEUED', 'DRAFTING', 'DRAFT_WAITING') AND drafting_started_at <= :before
+                    ORDER BY drafting_started_at LIMIT 100
+                    """, nativeQuery = true)
+    List<ProductFeedbackFiling> expiredDrafts(@Param("before") Instant before);
+
     /** A routed report that goes to no repository, so the hourly GitHub limit does not hold it back. */
     @Query(value = """
                     SELECT feedback_id FROM product_feedback_filing

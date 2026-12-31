@@ -278,8 +278,7 @@ class GitHubMisfiledWorkIntegrationTest extends BaseIntegrationTest {
 
     private long itemOf(Repository repository) {
         return items.importRoot(
-                        new ItemRegistration(
-                                workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
+                        new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
                         Objects.requireNonNull(workspace.getMembershipConnectionId()))
                 .itemId();
     }

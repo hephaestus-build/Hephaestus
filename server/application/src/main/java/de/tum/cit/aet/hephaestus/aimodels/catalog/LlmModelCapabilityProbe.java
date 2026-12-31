@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -13,12 +13,13 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** Uses synthetic text only. Network calls run outside the catalog's database transactions. */
 @Service
+@ConditionalOnServerRole
 public class LlmModelCapabilityProbe {
-    private final ObjectProvider<LlmModelProbeGateway> gateways;
+    private final LlmModelProbeGateway gateway;
     private final ObjectMapper mapper;
 
-    LlmModelCapabilityProbe(ObjectProvider<LlmModelProbeGateway> gateways, ObjectMapper mapper) {
-        this.gateways = gateways;
+    LlmModelCapabilityProbe(LlmModelProbeGateway gateway, ObjectMapper mapper) {
+        this.gateway = gateway;
         this.mapper = mapper;
     }
 
@@ -28,8 +29,6 @@ public class LlmModelCapabilityProbe {
      * names its error class and establishes nothing.
      */
     public LlmModelCapabilitiesDTO probe(LlmModelResolver.ConnectionRef modelRef, LlmProbeTarget target, String model) {
-        LlmModelProbeGateway gateway = gateways.getIfAvailable();
-        if (gateway == null) return LlmModelCapabilitiesDTO.notFinished(ToolChoiceTestError.PROBE_UNAVAILABLE);
         UUID probeId = UUID.randomUUID();
         try {
             // A bad key, wrong endpoint or failed model is not evidence that forced choice is unsupported.
@@ -69,19 +68,16 @@ public class LlmModelCapabilityProbe {
     }
 
     private static ToolChoiceTestError failure(LlmModelProbeGateway.Answer answer) {
-        String refusal = answer.refusal();
-        if (refusal != null) return refusalError(refusal);
+        var refusal = answer.refusal();
+        if (refusal != null)
+            return refusal == LlmModelProbeGateway.Refusal.BUDGET
+                    ? ToolChoiceTestError.BUDGET
+                    : ToolChoiceTestError.PROBE_UNAVAILABLE;
         return switch (answer.status()) {
             case 401, 403 -> ToolChoiceTestError.AUTH;
             case 408, 504 -> ToolChoiceTestError.TIMEOUT;
             default -> ToolChoiceTestError.PROVIDER_ERROR;
         };
-    }
-
-    private static ToolChoiceTestError refusalError(String refusal) {
-        return LlmModelProbeGateway.isBudgetRefusal(refusal)
-                ? ToolChoiceTestError.BUDGET
-                : ToolChoiceTestError.PROBE_UNAVAILABLE;
     }
 
     private static boolean timedOut(Throwable failure) {

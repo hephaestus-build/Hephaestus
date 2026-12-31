@@ -108,6 +108,20 @@ class ReviewModelBindingsAdapterTest extends BaseUnitTest {
         assertThat(choices.forReview(1L, 22L)).isEqualTo(BoardReviewChoices.Answer.PERMITTED);
     }
 
+    /** The model of a review with a question reads the words of the requester and the work of the developer. */
+    @Test
+    void shouldGiveTheRequesterOnlyAModelThatAlsoServesTheDeveloper() {
+        var model = new ModelTarget(UsageFundingSource.WORKSPACE, 3L, 4L, 1L);
+        when(routing.route(1L, RunModelUse.PRACTICE_REVIEW, 22L))
+                .thenReturn(Optional.of(
+                        new ModelRoute(1L, 2L, UsageFundingSource.WORKSPACE, DataHandlingTier.CLOUD, model)));
+        when(routing.allowsInReview(1L, 23L, model)).thenReturn(false);
+
+        assertThat(adapter.modelsForRequester(1L, 22L, List.of(23L)))
+                .singleElement()
+                .satisfies(slot -> assertThat(slot.model()).isNull());
+    }
+
     @Test
     void shouldNameAnOutageOnlyWhenNoReviewModelIsReady() {
         when(routing.hasReadyModel(1L, RunModelUse.PRACTICE_REVIEW)).thenReturn(true);

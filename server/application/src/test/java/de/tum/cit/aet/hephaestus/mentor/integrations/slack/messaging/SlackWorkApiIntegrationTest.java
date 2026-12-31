@@ -129,7 +129,7 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
         threads.upsertOnMessage(ws, TEAM, CHANNEL, root, root, reader);
         var thread = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(ws, TEAM, CHANNEL, root)
                 .orElseThrow();
-        var item = index.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, thread.getId(), null, null), source);
+        var item = index.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, thread.getId(), null), source);
         return new Work("slack-contract", reader, stranger, Map.of("slack.thread", Long.toString(item.itemId())));
     }
 
