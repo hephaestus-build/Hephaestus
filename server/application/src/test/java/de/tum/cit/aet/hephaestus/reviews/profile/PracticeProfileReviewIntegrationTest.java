@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,6 +45,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -400,6 +402,68 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldLetOnlyTheAuthorStopOrRepeatTheirReview() {
+        long workspace = scenario.workspace().getId();
+        var author = data.member(workspace);
+        var result = data.result(
+                new Scenario(scenario.workspace(), author, scenario.practice(), scenario.item()),
+                ResultOutcome.MET,
+                Instant.now(),
+                ReviewStatus.RUNNING);
+        UUID review = result.getReviewId();
+        UUID run = UUID.randomUUID();
+        UUID target = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,queued_at,last_position)
+            VALUES (?,?,?,'{}','[]',now(),0)
+            """, workspace, review, run);
+        jdbc.update("""
+            INSERT INTO review_target(id,workspace_id,review_id,run_id,practice_version_id,practice_id,item_id,
+                person_account_id,role,closed_at,result_id)
+            SELECT ?,workspace_id,review_id,?,practice_version_id,practice_id,item_id,?,'AUTHOR',now(),id
+            FROM result WHERE workspace_id=? AND id=?
+            """, target, run, author.getId(), workspace, result.getId());
+        String stop = "/my-reviews/" + review + "/runs/" + run + "/stop";
+        String again = "/my-reviews/" + review + "/runs/" + run + "/targets/" + target + "/again";
+        String unknown = "/my-reviews/" + UUID.randomUUID() + "/runs/" + UUID.randomUUID();
+        // The owner of the workspace has the rights of an admin.
+        for (var other : List.of(data.member(workspace), scenario.account())) {
+            assertThat(refusal(other, stop)).isEqualTo(refusal(other, unknown + "/stop"));
+            assertThat(refusal(other, again))
+                    .isEqualTo(refusal(other, unknown + "/targets/" + UUID.randomUUID() + "/again"));
+        }
+        assertThat(reviews.findById(review).orElseThrow())
+                .satisfies(kept -> assertThat(kept.getStatus()).isEqualTo(ReviewStatus.RUNNING))
+                .satisfies(kept -> assertThat(kept.isCancelRequested()).isFalse());
+        assertThat(reviews.count()).isEqualTo(1);
+
+        post(author, again).expectStatus().isOk();
+        post(author, stop).expectStatus().is2xxSuccessful();
+        assertThat(reviews.findById(review).orElseThrow())
+                .matches(stopped -> stopped.isCancelRequested() || stopped.getStatus() == ReviewStatus.CANCELLED);
+    }
+
+    private WebTestClient.ResponseSpec post(Account account, String path) {
+        return http.post()
+                .uri(root() + path)
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + account.getId()))
+                .exchange();
+    }
+
+    /** The words of the 404, without what names the request itself. */
+    private Map<String, Object> refusal(Account account, String path) {
+        var body = new HashMap<>(Objects.requireNonNull(post(account, path)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .returnResult()
+                .getResponseBody()));
+        assertThat(body).containsKey("detail");
+        body.keySet().removeAll(Set.of("instance", "traceId", "timestamp"));
+        return body;
     }
 
     @Test
