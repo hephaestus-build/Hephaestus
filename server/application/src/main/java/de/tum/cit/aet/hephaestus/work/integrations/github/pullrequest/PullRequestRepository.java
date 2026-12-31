@@ -149,6 +149,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
      * here still compares under it. The wait is at most one sync transaction: a page of pull requests on GitHub, one
      * merge request on GitLab.
      */
+    @WorkspaceAgnostic("Sync reads one shared repository under its source grant")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM PullRequest p WHERE p.repository.id = :repositoryId AND p.number = :number")
     Optional<PullRequest> findForUpdateByRepositoryIdAndNumber(
@@ -169,13 +170,13 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
         """)
     Optional<PullRequest> findByIdWithRepository(@Param("id") Long id);
 
-    List<PullRequest> findAllByRepository_Id(Long repositoryId);
-
     /** The pull requests of a repository in {@code state} that hold check runs read for some head. */
+    @WorkspaceAgnostic("Sync reads one shared repository under its source grant")
     List<PullRequest> findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(
             Long repositoryId, GitHubWork.State state);
 
     /** The pull requests whose head is {@code headRefOid}: the ones a check on that commit is about. */
+    @WorkspaceAgnostic("Sync reads one shared repository under its source grant")
     List<PullRequest> findAllByRepository_IdAndHeadRefOid(Long repositoryId, String headRefOid);
 
     /**
@@ -183,6 +184,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
      * {@link #findForUpdateByRepositoryIdAndNumber} locks one: for a writer that compares a dated check observation
      * with the stored one.
      */
+    @WorkspaceAgnostic("Sync reads one shared repository under its source grant")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query(
             "SELECT p FROM PullRequest p WHERE p.repository.id = :repositoryId AND p.headRefOid = :headRefOid AND p.deletedAt IS NULL ORDER BY p.id")
@@ -410,6 +412,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("mergeCommitSha") @Nullable String mergeCommitSha);
 
     /** The pull requests of one repository. Counterpart to {@link IssueRepository#findStoredIssues}. */
+    @WorkspaceAgnostic("Sync reads one shared repository under its source grant")
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.work.integrations.github.issue.StoredItem(i.number, i.deletedAt)
         FROM PullRequest i WHERE i.repository.id = :repositoryId
