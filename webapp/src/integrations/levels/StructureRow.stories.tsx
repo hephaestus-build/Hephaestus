@@ -14,14 +14,14 @@ import { storyAvatar } from "@/stories/people-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { GitHubIcon } from "@/stories/tool-marks";
 
-import { PlaceRow } from "./PlaceRow";
+import { StructureRow } from "./StructureRow";
 
 const meta = preview.meta({
-	component: PlaceRow,
+	component: StructureRow,
 	parameters: { layout: "padded" },
 	args: {
-		place: { name: "ingest", icon: BookMarkedIcon },
-		link: <a href="#place" />,
+		structure: { name: "ingest", icon: BookMarkedIcon },
+		link: <a href="#structure" />,
 		detail: "Repository · tidewater",
 	},
 	// The cell stands in a table with a column list, as on the pages: the widths hold and the name cuts.
@@ -55,10 +55,13 @@ const meta = preview.meta({
 	],
 });
 
-/** A place without a picture of its own shows the icon of its kind. The name opens the place. */
+/** Something without a picture of its own shows the icon of its kind. The name opens it. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "ingest" })).toHaveAttribute("href", "#place");
+		await expect(canvas.getByRole("link", { name: "ingest" })).toHaveAttribute(
+			"href",
+			"#structure",
+		);
 		await expect(canvas.getByText("Repository · tidewater")).toBeVisible();
 	},
 });
@@ -66,7 +69,7 @@ export const Default = meta.story({
 /** An organization shows its own picture with the tool's mark on the corner. */
 export const WithPicture = meta.story({
 	args: {
-		place: {
+		structure: {
 			name: "Tidewater",
 			icon: BuildingIcon,
 			mark: GitHubIcon,
@@ -79,9 +82,13 @@ export const WithPicture = meta.story({
 	},
 });
 
-/** A place the reader cannot open is text. */
+/** What the reader cannot open is text. */
 export const NotALink = meta.story({
-	args: { place: { name: "release-captains", icon: HashIcon }, link: undefined, detail: "Channel" },
+	args: {
+		structure: { name: "release-captains", icon: HashIcon },
+		link: undefined,
+		detail: "Channel",
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("link")).toBeNull();
 		await expect(canvas.getByText("release-captains")).toBeVisible();
@@ -91,7 +98,7 @@ export const NotALink = meta.story({
 /** A long path cuts at the cell's edge, and the row keeps its height. */
 export const LongName = meta.story({
 	args: {
-		place: {
+		structure: {
 			name: "course-ws26-team-03-realtime-collaboration-and-offline-synchronisation",
 			icon: BookMarkedIcon,
 		},
