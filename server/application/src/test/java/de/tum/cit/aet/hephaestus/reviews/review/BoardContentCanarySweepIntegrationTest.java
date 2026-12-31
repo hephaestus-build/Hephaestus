@@ -392,9 +392,13 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/work/github/organizations", "Organizations that the reader sees."),
             Map.entry(W + "/work/github/organizations/{id}/members", "People in one organization, with their roles."),
             Map.entry(W + "/work/github/repositories", "Repositories that the reader can open."),
-            Map.entry(W + "/work/github/repositories/{id}/access", "People who can open one repository, with their roles."),
+            Map.entry(
+                    W + "/work/github/repositories/{id}/access",
+                    "People who can open one repository, with their roles."),
             Map.entry(W + "/work/github/pull-requests", "Pull requests that the reader can open; no board is one."),
-            Map.entry(W + "/work/github/pull-requests/{itemId}", "One pull request that the reader can open; no board is one."),
+            Map.entry(
+                    W + "/work/github/pull-requests/{itemId}",
+                    "One pull request that the reader can open; no board is one."),
             Map.entry(W + "/work/github/issues", "Issues that the reader can open; no board is one."),
             Map.entry(W + "/work/github/issues/{itemId}", "One issue that the reader can open; no board is one."),
             Map.entry(W + "/work/github/insights", "Counts and times of pull requests and issues."),
@@ -405,7 +409,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/work/gitlab/memberships", "Groups of people, as the reader sees them."),
             Map.entry(W + "/work/gitlab/projects/{id}/members", "People in one project, with their roles."),
             Map.entry(W + "/work/gitlab/merge-requests", "Merge requests that the reader can open; no board is one."),
-            Map.entry(W + "/work/gitlab/merge-requests/{itemId}", "One merge request that the reader can open; no board is one."),
+            Map.entry(
+                    W + "/work/gitlab/merge-requests/{itemId}",
+                    "One merge request that the reader can open; no board is one."),
             Map.entry(W + "/work/gitlab/issues", "Issues that the reader can open; no board is one."),
             Map.entry(W + "/work/gitlab/issues/{itemId}", "One issue that the reader can open; no board is one."),
             Map.entry(W + "/work/gitlab/insights", "Counts and times of merge requests and issues."),

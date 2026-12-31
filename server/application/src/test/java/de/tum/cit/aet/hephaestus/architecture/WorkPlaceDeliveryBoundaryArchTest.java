@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.contract.Messages;
 import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions;
+import de.tum.cit.aet.hephaestus.actions.integrations.scm.WorkComments;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentBatch;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateReceipt;
@@ -98,7 +99,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     InlineCommentWriter.class.getName(),
                     Set.of("postPackage", "changeWords"),
                     // It posts and changes only a comment that a session proposed, through the outbox.
-                    Set.of(BASE_PACKAGE + ".actions.integrations.scm.WorkComments")),
+                    Set.of(WorkComments.class.getName())),
             new Door(
                     SummaryCommentWriter.class.getName(),
                     Set.of("updateSummary"),
