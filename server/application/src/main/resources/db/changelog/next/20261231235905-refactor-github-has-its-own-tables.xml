@@ -195,8 +195,13 @@ CREATE FUNCTION github.new_name(was text, old text, new text) RETURNS text LANGU
     SELECT CASE new WHEN 'review' THEN replace(n, '_pr_review_', '_review_') WHEN 'review_comment' THEN replace(n, '_pr_review_comment_', '_review_comment_') WHEN 'review_thread' THEN replace(n, '_pr_review_thread_', '_review_thread_')
         WHEN 'connected_repository' THEN replace(n, '_monitor_', '_connected_repository_') WHEN 'repository_access' THEN replace(n, '_monitor_reader', '_reader') WHEN 'stopped_repository' THEN regexp_replace(n, '_stop_', '_stopped_repository_')
         WHEN 'pull_request_commit' THEN replace(n, '_pr_id', '_pull_request') ELSE n END FROM (SELECT replace(was, old, new) AS n) x $$;
+-- These two are on the list of older tables without an owner policy. The check of that list reads a rename only on a line of its own.
+ALTER TABLE public.repository_to_monitor SET SCHEMA github;
+ALTER TABLE github.repository_to_monitor RENAME TO connected_repository;
+ALTER TABLE public.workspace_team_settings SET SCHEMA github;
+ALTER TABLE github.workspace_team_settings RENAME TO workspace_team;
 DO $$ DECLARE k record; to_name text; BEGIN
-    FOR k IN SELECT * FROM github.renamed LOOP
+    FOR k IN SELECT * FROM github.renamed WHERE old NOT IN ('repository_to_monitor', 'workspace_team_settings') LOOP
         EXECUTE format('ALTER TABLE public.%I SET SCHEMA github', k.old);
         IF k.old <> k.name THEN EXECUTE format('ALTER TABLE github.%I RENAME TO %I', k.old, k.name); END IF;
     END LOOP;
