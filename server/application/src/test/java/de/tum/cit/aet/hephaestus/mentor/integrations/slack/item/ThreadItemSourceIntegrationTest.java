@@ -520,16 +520,20 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseTheHumanStandingWhenTheChannelConsentIsNoLongerActive() {
+    void shouldRefuseANewReviewAndTheHumanStandingWhenTheChannelConsentIsNoLongerActive() {
         var fixture = fixture();
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
+                .isTrue();
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isTrue();
         jdbc.update(
                 "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND"
                         + " slack_channel_id='C1'",
                 fixture.item().workspaceId());
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
+                .isFalse();
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isFalse();
     }
 

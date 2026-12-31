@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistory;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunSummaries;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -48,7 +48,7 @@ class ReviewDetailQueryServiceTest {
         when(runtime.usage(anyLong(), any())).thenReturn(new ReviewUsageSnapshot(null, false, 0, 0, 0, List.of()));
 
         var detail = new ReviewDetailQueryService(
-                        live, summaries, runtime, mock(ReviewReferences.class), mock(RunHistory.class))
+                        live, summaries, runtime, mock(ReviewReferences.class), mock(RunSummaries.class))
                 .detailForRequester(1L, id, 2L);
 
         assertThat(detail.live()).isEqualTo(new ReviewLiveDTO(ReviewStatus.FAILED, false, null, List.of(), null));

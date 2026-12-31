@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ItemEventDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistory;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunSummaries;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -61,7 +61,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
     private final ResultPresentation presentation = mock(ResultPresentation.class);
     private final CurrentDeveloperLookup developer = mock(CurrentDeveloperLookup.class);
     private final EvidenceAuthorization authorization = mock(EvidenceAuthorization.class);
-    private final RunHistory history = mock(RunHistory.class);
+    private final RunSummaries history = mock(RunSummaries.class);
     private final OwnItemTraceQueryService service = new OwnItemTraceQueryService(
             query,
             reviews,
@@ -83,7 +83,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
                         new ReviewLiveDTO(ReviewStatus.RUNNING, false, null, List.of(), null), Set.of(1L)));
 
         when(history.ownSummary(any(), anyLong(), any(), any()))
-                .thenReturn(new RunHistory.Summary(List.of(), List.of()));
+                .thenReturn(new RunSummaries.Summary(List.of(), List.of()));
         var found = result(DEVELOPER, ITEM);
         when(results.ownItemAnswers(WORKSPACE, reviewId, ITEM, DEVELOPER, new Long[] {1L}))
                 .thenReturn(List.of(found));
