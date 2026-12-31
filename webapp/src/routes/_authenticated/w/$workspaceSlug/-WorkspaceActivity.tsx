@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
+import { getRouteApi, useRouter } from "@tanstack/react-router";
 import {
 	getActivityBySourceOptions,
 	getSourceActivitySummaryOptions,
@@ -23,6 +23,7 @@ import { combineReadFailures, panelState } from "@/lib/panel-state";
 import { activityPersonName } from "@/areas/work/activity/activity-people-rows";
 import { useActivityFilters } from "./-use-activity-filters";
 import { WorkLevels } from "./-WorkLevels";
+import { WorkTablePart } from "./-WorkTablePart";
 
 import { isVisibleReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
@@ -65,7 +66,6 @@ import {
 	sourcesOf,
 } from "@/areas/work/overview/overview-reads";
 import { WorkspaceActivityPage } from "@/areas/work/overview/WorkspaceActivityPage";
-import { groupLink } from "@/areas/work/work-pages";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { Button } from "@/components/ui/button";
@@ -372,20 +372,7 @@ export function WorkspaceActivity() {
 				headingId={HEADING_ID}
 				syncing={syncing}
 				view={pageView(search.list)}
-				groupings={[
-					{
-						key: "person",
-						label: "Person",
-						link: <Link {...groupLink(workspaceSlug, search, "person")} />,
-					},
-				]}
-				rowPersonLink={(row) => (
-					<WorkLevelLink
-						level={personLevel(row.account.person.login)}
-						levelSearch={row.sourceKey === undefined ? undefined : { source: row.sourceKey }}
-					/>
-				)}
-				rowItemLink={(id) => <WorkLevelLink level={itemLevel(id)} />}
+				table={<WorkTablePart workspaceSlug={workspaceSlug} />}
 				period={period}
 				onPeriodChange={(next: ActivityPeriod) => setView(periodSearch(next))}
 				team={search.team}

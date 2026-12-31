@@ -46,12 +46,11 @@ import {
 } from "./chart-detail";
 import { OverviewFlows } from "./OverviewFlows";
 import { PlaceName } from "./OverviewPlaceTables";
-import type { OverviewLinks } from "./work-overview";
 import { Tool } from "./WorkOverview";
 
 type MarkLinkOf = (patch: WorkQuery) => ReactElement | undefined;
 
-export interface ChartDetailProps extends Pick<OverviewLinks, "itemLink"> {
+export interface ChartDetailProps {
 	state: PanelState<{ detail: ChartDetailData }>;
 	/** The period of the detail. The host keeps it in the address of the drawer; the page keeps its own. */
 	period?: ChartPeriod;

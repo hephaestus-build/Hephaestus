@@ -181,7 +181,6 @@ const meta = preview.meta({
 		period: "month",
 		onPeriodChange: fn(),
 		markLink: (patch) => link(`mark:${filterText(patch)}`),
-		itemLink: (id) => link(`item:${id}`),
 	},
 });
 

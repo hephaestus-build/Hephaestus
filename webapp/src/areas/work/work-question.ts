@@ -7,7 +7,7 @@ import { fromDayParam } from "@/lib/date-range-search";
 import { type ActivityPeriod, periodUtcDays } from "./activity/activity-period";
 import type { WorkQuery } from "./work-address";
 
-type Filters = Omit<NonNullable<GetWorkCountsData["query"]>, "by">;
+export type WorkFilters = Omit<NonNullable<GetWorkCountsData["query"]>, "by">;
 
 const texts = z.array(z.string()).optional();
 
@@ -25,13 +25,13 @@ const filters = z.strictObject({
 	to: z.string().optional(),
 	stage: z.enum(["opened", "review", "merged"]).optional(),
 	measure: z.enum(["first-review", "merge"]).optional(),
-}) satisfies z.ZodType<Filters>;
+}) satisfies z.ZodType<WorkFilters>;
 
 /** Facts that only stored work has. A question with one of them is not about a period of activity. */
 const STORED = ["status", "role", "stage", "measure"] as const;
 
 export interface WorkQuestion {
-	filters: Filters;
+	filters: WorkFilters;
 	/** The days that the question names. Without them it asks for the work as it is now. */
 	period?: ActivityPeriod;
 }

@@ -1,45 +1,26 @@
-import { hashKey, type QueryKey, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import {
 	getWorkCountsOptions,
 	listWorkItemsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
-import type { WorkItemRow } from "@/api/types.gen";
 import type { WorkQuestion } from "@/areas/work/work-question";
-import type { WorkItem } from "@/areas/work/work-reads";
+import { itemOfRow } from "@/areas/work/work-rows";
 import type { WorkListProps } from "@/areas/work/WorkList";
 import { workTypeOfKey } from "@/integrations/registry";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-const SIZE = 20;
+import { readPerConnection } from "./read-per-connection";
 
-function rowOf(row: WorkItemRow): WorkItem {
-	const { id, reference, status, people, openedAt, lastEventAt, waitingSince } = row;
-	return {
-		id,
-		reference,
-		tool: reference.origin.provider,
-		kind: reference.kind,
-		draft: status === "draft",
-		labels: [],
-		people,
-		openedAt,
-		lastEventAt,
-		reviewRequestedAt: waitingSince,
-		reason: waitingSince && "requests",
-	};
-}
+const SIZE = 20;
 
 export interface WorkListRequest {
 	workspaceSlug: string;
 	/** `undefined` reads nothing. */
 	question: WorkQuestion | undefined;
-	/**
-	 * The keys of the connections that the reader sees, in one order. When one leaves the
-	 * workspace the list is read again, because a kept answer can hold its work.
-	 */
+	/** The keys of the connections that the reader sees, in one order. */
 	connections: readonly string[];
 }
 
@@ -52,7 +33,7 @@ export function useWorkList({
 	| Pick<WorkListProps, "state" | "onMore" | "loadingMore" | "typeFilter" | "current">
 	| undefined {
 	const path = { workspaceSlug };
-	const queryKeyHashFn = (key: QueryKey) => hashKey([key, connections]);
+	const queryKeyHashFn = readPerConnection(connections);
 	const options = {
 		...listWorkItemsInfiniteOptions({ path, query: { ...question?.filters, size: SIZE } }),
 		initialPageParam: { path, query: { cursor: undefined } },
@@ -81,7 +62,7 @@ export function useWorkList({
 		read,
 		(pages) => ({
 			page: {
-				content: pages.flatMap(({ content }) => content.map((row) => rowOf(row))),
+				content: pages.flatMap(({ content }) => content.map((row) => itemOfRow(row))),
 				nextCursor: pages.at(-1)?.nextCursor,
 			},
 			total,

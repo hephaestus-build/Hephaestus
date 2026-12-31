@@ -1,8 +1,6 @@
 import { getRouteApi, lazyRouteComponent } from "@tanstack/react-router";
 import { Suspense } from "react";
 
-import type { ProviderReference } from "@/api/types.gen";
-
 import { type ActivityPeriod, periodLabel } from "@/areas/work/activity/activity-period";
 import { chartDays, chartLevelOf } from "@/areas/work/chart-level";
 import { useWorkList } from "@/areas/work/hooks/use-work-list";
@@ -18,7 +16,8 @@ import { LevelLoading } from "@/integrations/levels/LevelStates";
 import { ListLevelHeader } from "@/integrations/levels/ListLevelHeader";
 import type { WorkLevelAt } from "@/integrations/levels/WorkLevelStack";
 import { workTypeOfKey } from "@/integrations/registry";
-import { isVisibleReference } from "@/lib/item-reference";
+
+import { useWorkConnections } from "./-use-work-connections";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
@@ -81,20 +80,9 @@ export function useListLevel(
 	const list = useWorkList({
 		workspaceSlug,
 		question,
-		connections: connectionsOf([
-			...sites.workspace.activitySources,
-			...sites.workspace.workSources,
-			...grants,
-		]),
+		connections: (useWorkConnections(workspaceSlug) ?? []).map(({ sourceKey }) => sourceKey),
 	});
 	return { level, days, list, sites, loading: workspace === undefined };
-}
-
-function connectionsOf(sources: readonly ProviderReference[]) {
-	const keys = sources.flatMap((source) =>
-		isVisibleReference(source) ? [source.origin.sourceKey] : [],
-	);
-	return [...new Set(keys)].sort();
 }
 
 export type ListLevelRead = ReturnType<typeof useListLevel>;

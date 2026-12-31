@@ -448,35 +448,6 @@ function threeConnectionsOfWhichOneLeaves() {
 			],
 		},
 	}));
-	// A request for the reader's review in each connection.
-	const own = sites.map((source, index) => ({
-		source,
-		current: personDetail,
-		openWork: {
-			...openWork,
-			reviewRequests: {
-				content: [
-					{
-						id: 80 + index,
-						type: "PULL_REQUEST",
-						reference: exampleWireReference({
-							provider: "GITHUB",
-							kind: "scm.pull_request",
-							id: String(80 + index),
-							sourceKey: source.origin.sourceKey,
-							title: `Pull request ${80 + index}`,
-							nativeLabel: `#${80 + index}`,
-							url: `https://github.com/acme/app/pull/${80 + index}`,
-							state: { code: "OPEN", name: "Open" },
-						}),
-						state: "OPEN",
-						isDraft: false,
-					},
-				],
-				hasMore: false,
-			},
-		},
-	}));
 	const rows = sites.map((source, index) => {
 		const { id, work } = workItem(70 + index);
 		assert(work);
@@ -491,14 +462,23 @@ function threeConnectionsOfWhichOneLeaves() {
 	});
 	return {
 		keys,
-		left: "Zed",
-		stay: ["Yan", "Xia"],
 		groups,
-		own,
 		rows,
 		all: workspaceListItem("acme", { activitySources: sites }),
 		without: workspaceListItem("acme", { activitySources: sites.slice(1) }),
 	};
+}
+
+/** Answers what waits for the reader: the reviews that are asked of them, and their own work. */
+function serveAttention(
+	{ reviews = [], returned = [] }: { reviews?: unknown[]; returned?: unknown[] },
+	record?: (request: Request) => void,
+) {
+	return http.get("*/workspaces/acme/work/items", ({ request }) => {
+		record?.(request);
+		const role = new URL(request.url).searchParams.get("role");
+		return HttpResponse.json({ content: role === "reviewer" ? reviews : returned });
+	});
 }
 
 /** The table of the counts, as it stands now: a new answer draws it again. */
@@ -650,28 +630,31 @@ describe("Your activity", () => {
 		expect(activityTable().getAllByText(stays.name).length).toBeGreaterThan(0);
 	});
 
-	it("drops your open work of a connection that left the workspace, and keeps that of the other connections", async () => {
-		const { keys, own, all, without } = threeConnectionsOfWhichOneLeaves();
+	it("reads what waits for you again when a connection left the workspace, and drops its work", async () => {
+		const { keys, rows, all, without } = threeConnectionsOfWhichOneLeaves();
+		const waiting = rows.map((row) => ({ ...row, status: "review" }));
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([all])),
 			http.get("*/workspaces/acme", () =>
 				HttpResponse.json({ ...all, hasScmIdentity: true, ownActivitySources: keys }),
 			),
-			http.get("*/workspaces/acme/activity/me/by-source", () => HttpResponse.json(own)),
+			http.get("*/workspaces/acme/activity/me/by-source", () => HttpResponse.json([])),
+			serveAttention({ reviews: waiting }),
 		);
 		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=yours");
-		await screen.findByRole("region", { name: "Needs your attention" }, ROUTE_RENDER_WAIT);
-		await screen.findAllByText("Pull request 80");
-		expect(screen.getAllByText("Pull request 81").length).toBeGreaterThan(0);
+		await screen.findByText("Pull request 70", undefined, ROUTE_RENDER_WAIT);
+		screen.getByText("Pull request 71");
 
-		// The address stays, so the read by connection keeps its answer, which still holds the first.
-		server.use(http.get("*/workspaces", () => HttpResponse.json([without])));
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([without])),
+			serveAttention({ reviews: waiting.slice(1) }),
+		);
 		await act(async () => {
 			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		});
-		await waitFor(() => expect(screen.queryAllByText("Pull request 80")).toHaveLength(0));
-		expect(screen.getAllByText("Pull request 81").length).toBeGreaterThan(0);
-		expect(screen.getAllByText("Pull request 82").length).toBeGreaterThan(0);
+		await waitFor(() => expect(screen.queryByText("Pull request 70")).toBeNull());
+		await screen.findByText("Pull request 71");
+		screen.getByText("Pull request 72");
 	});
 
 	it("starts with the card of your code tool: your requests merged, then opened, your reviews and your issues closed", async () => {
@@ -714,9 +697,12 @@ describe("Your activity", () => {
 	});
 
 	it("asks for your work of a tool in the days of the page, whatever its connections are", async () => {
-		const { all } = threeConnectionsOfWhichOneLeaves();
+		const { keys, all } = threeConnectionsOfWhichOneLeaves();
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([all])),
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json({ ...all, hasScmIdentity: true, ownActivitySources: keys }),
+			),
 			http.get("*/workspaces/acme/activity/me/by-source", () => HttpResponse.json([])),
 			http.get("*/workspaces/acme/work/items", ({ request }) => {
 				record(request);
@@ -729,9 +715,11 @@ describe("Your activity", () => {
 		await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT);
 		await openWorkOfGitHub(router);
 		await within(await screen.findByRole("dialog")).findByText("No work in this period");
-		expect(readsOf("/work/items").map((url) => url.searchParams.toString())).toStrictEqual([
-			"tool=github&person=me&of=activity&from=2026-09-01&to=2026-10-01&size=20",
-		]);
+		expect(
+			readsOf("/work/items")
+				.map((url) => url.searchParams.toString())
+				.filter((query) => !query.includes("role=")),
+		).toStrictEqual(["tool=github&person=me&of=activity&from=2026-09-01&to=2026-10-01&size=20"]);
 	});
 
 	it("copies a fresh page for the selected tool without a code account", async () => {
@@ -1824,9 +1812,40 @@ describe("Your activity", () => {
 			}
 		});
 
-		it("starts with what waits for you, then your open work by type", async () => {
-			serveReviewRequests();
-			renderRouteAtWithRouter("/w/acme/work?view=yours");
+		it("starts with what waits for you, then your work of the period by type", async () => {
+			const { rows } = threeConnectionsOfWhichOneLeaves();
+			const [asked, returned] = rows;
+			const items: string[] = [];
+			const counted: string[] = [];
+			server.use(
+				serveAttention(
+					{
+						reviews: [{ ...asked, status: "review" }],
+						returned: [{ ...returned, status: "failed" }],
+					},
+					(request) => {
+						items.push(new URL(request.url).searchParams.toString());
+					},
+				),
+				http.get("*/workspaces/acme/work/counts", ({ request }) => {
+					counted.push(new URL(request.url).searchParams.toString());
+					return HttpResponse.json({
+						asOf: "2026-09-30T12:00:00Z",
+						groups: [
+							{
+								by: { type: "github.pull_request" },
+								query: "of=activity&type=github.pull_request",
+								count: 4,
+								latest: [],
+							},
+						],
+						moreGroups: false,
+						incomplete: [],
+					} satisfies Wire<WorkCounts>);
+				}),
+			);
+			// The table had a group "by place". An address that still names it shows the first group.
+			renderRouteAtWithRouter("/w/acme/work?view=yours&by=place&from=2026-09-01&to=2026-09-30");
 			const waiting = within(
 				await screen.findByRole("region", { name: "Needs your attention" }, ROUTE_RENDER_WAIT),
 			);
@@ -1834,13 +1853,17 @@ describe("Your activity", () => {
 			// The row is its tool's own row, and says why it waits in the words of its tool.
 			expect(waiting.queryByRole("table")).toBeNull();
 			await expect(waiting.findAllByText("Review requested")).resolves.toHaveLength(1);
-			expect(waiting.getAllByText("Pull request 45").length).toBeGreaterThan(0);
-			// The table holds the rest, by type.
-			const table = within(screen.getByRole("table", { name: "Work" }));
+			waiting.getByText("Pull request 71");
+			const table = within(await screen.findByRole("table", { name: "Work" }));
 			table.getByRole("button", { name: "Pull requests" });
-			table.getByRole("button", { name: "Issues" });
-			expect(table.queryByRole("button", { name: "Needs your attention" })).toBeNull();
-			expect(table.queryByRole("columnheader", { name: "Working on" })).toBeNull();
+			table.getByRole("columnheader", { name: "Type" });
+			expect(items).toStrictEqual([
+				"person=me&role=reviewer&status=review&size=10",
+				"person=me&role=author&status=changes&status=failed&size=10",
+			]);
+			expect(counted.filter((query) => query.includes("by=type"))).toStrictEqual([
+				"person=me&of=activity&from=2026-09-01&to=2026-10-01&by=type",
+			]);
 		});
 
 		it("offers no review of someone else's pull request that asks for your review", async () => {
@@ -3129,29 +3152,24 @@ describe("Workspace activity", () => {
 		expect(detail.queryAllByText(/\b417\b/u)).toHaveLength(0);
 	});
 
-	it("drops the people and the counts of a connection that left the workspace, and keeps the other connections of its tool", async () => {
-		const { left, stay, groups, all, without } = threeConnectionsOfWhichOneLeaves();
+	it("drops the counts of a connection that left the workspace, and keeps the other connections of its tool", async () => {
+		const { groups, all, without } = threeConnectionsOfWhichOneLeaves();
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([all])),
 			http.get("*/workspaces/acme/activity/by-source", () => HttpResponse.json(groups)),
 		);
 		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
 		const page = within(await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT));
-		await page.findAllByText(left);
 		// The card of the tool adds up its three connections.
-		expect(page.getAllByText("423").length).toBeGreaterThan(0);
+		await page.findAllByText("423");
 
 		// The address stays, so the read by connection keeps its answer, which still holds the first.
 		server.use(http.get("*/workspaces", () => HttpResponse.json([without])));
 		await act(async () => {
 			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		});
-		await waitFor(() => expect(page.queryAllByText(left)).toHaveLength(0));
-		expect(page.queryAllByText("423")).toHaveLength(0);
+		await waitFor(() => expect(page.queryAllByText("423")).toHaveLength(0));
 		expect(page.getAllByText("23").length).toBeGreaterThan(0);
-		for (const name of stay) {
-			expect(page.getAllByText(name).length).toBeGreaterThan(0);
-		}
 	});
 
 	it("reads the list of work again when a connection left the workspace, and drops its work", async () => {
