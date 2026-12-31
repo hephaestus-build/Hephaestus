@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
@@ -1514,9 +1515,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(developer));
         try {
-            var during = strengths(standings.getStandings(workspaceId), slug);
+            var during = strengths(standings.getStandings(workspaceId, QuoteAccess.CLOSED), slug);
             assertThat(withdrawn).isTrue();
-            var after = strengths(standings.getStandings(workspaceId), slug);
+            var after = strengths(standings.getStandings(workspaceId, QuoteAccess.CLOSED), slug);
 
             assertThat(during).as("both works, read as of the read's start").hasSize(2);
             assertThat(after).as("the next read, after the withdrawal").isEmpty();

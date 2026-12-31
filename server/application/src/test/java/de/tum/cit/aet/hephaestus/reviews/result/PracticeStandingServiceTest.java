@@ -66,7 +66,8 @@ class PracticeStandingServiceTest {
             visibility,
             practices,
             new PracticeTrendService(new TrendProperties(), clock),
-            clock);
+            clock,
+            mock(QuotesInText.class));
 
     @BeforeEach
     void data() {
@@ -201,12 +202,12 @@ class PracticeStandingServiceTest {
     @Test
     void shouldGiveAStoppedPracticeNoStanding() {
         add(1, ResultOutcome.MET);
-        assertThat(service.getStandings(1L)).hasSize(1);
+        assertThat(service.getStandings(1L, QuoteAccess.CLOSED)).hasSize(1);
 
         when(practices.inUse(1L))
                 .thenReturn(List.of(ReviewTestData.stopped(data.getFirst().practice())));
 
-        assertThat(service.getStandings(1L)).isEmpty();
+        assertThat(service.getStandings(1L, QuoteAccess.CLOSED)).isEmpty();
     }
 
     @Test
@@ -572,7 +573,7 @@ class PracticeStandingServiceTest {
     }
 
     private PracticeStandingDTO card() {
-        return service.getStandings(1L).getFirst();
+        return service.getStandings(1L, QuoteAccess.CLOSED).getFirst();
     }
 
     private void add(long id, ResultOutcome outcome) {

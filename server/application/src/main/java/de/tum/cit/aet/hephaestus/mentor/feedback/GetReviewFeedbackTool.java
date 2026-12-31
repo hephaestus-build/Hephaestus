@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -25,12 +26,14 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class GetReviewFeedbackTool implements McpTool {
     private final FeedbackReadService service;
+    private final ResultReaders readers;
     private final WorkReadAccess work;
     private final JsonMapper mapper;
     private final McpSchema.Tool definition;
 
-    GetReviewFeedbackTool(FeedbackReadService service, WorkReadAccess work, JsonMapper mapper) {
+    GetReviewFeedbackTool(FeedbackReadService service, ResultReaders readers, WorkReadAccess work, JsonMapper mapper) {
         this.service = service;
+        this.readers = readers;
         this.work = work;
         this.mapper = mapper;
         this.definition = McpTools.readTool(
@@ -62,16 +65,17 @@ class GetReviewFeedbackTool implements McpTool {
         long ws = WorkspaceContextHolder.getContext().id();
         long account = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        var feedback = service.detail(ws, McpTools.requiredId(arguments, "feedbackId"));
+        var id = McpTools.requiredId(arguments, "feedbackId");
+        var feedback = readers.withQuotes(ws, account, access -> service.detail(ws, id, access));
         var items = new HashSet<WorkReadAccess.Reviewed>();
         feedback.basis()
                 .forEach(source -> items.add(new WorkReadAccess.Reviewed(
                         source.result().reviewId(),
                         Long.parseLong(source.result().item().id()))));
         if (feedback.item() != null) {
-            long id = Long.parseLong(feedback.item().id());
-            if (items.stream().noneMatch(entry -> entry.itemId() == id))
-                items.add(new WorkReadAccess.Reviewed(null, id));
+            long item = Long.parseLong(feedback.item().id());
+            if (items.stream().noneMatch(entry -> entry.itemId() == item))
+                items.add(new WorkReadAccess.Reviewed(null, item));
         }
         work.requireReadable(ws, items, account);
         var fields = McpTools.fields(mapper, feedback);
