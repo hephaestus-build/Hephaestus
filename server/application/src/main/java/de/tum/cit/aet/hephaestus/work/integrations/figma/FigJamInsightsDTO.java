@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO;
+import de.tum.cit.aet.hephaestus.work.api.WorkCountDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
