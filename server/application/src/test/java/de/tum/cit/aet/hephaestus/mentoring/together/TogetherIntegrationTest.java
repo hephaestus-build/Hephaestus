@@ -92,6 +92,35 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldSayInThePlanThatASessionDidNotFinishAndKeepThePointsOpen() {
+        String look = "{'session':'%s','matter':{'kind':'item','id':'%d'}}";
+        long before =
+                call(work, "look", look, work, item).path("item").path("n").asLong();
+
+        together.unfinished(ws, work, "The turn took too long.", List.of());
+
+        JsonNode plan = call(work, "look", look, work, item).path("item");
+        // It is no news, so it wakes nobody.
+        assertThat(plan.path("n").asLong()).isEqualTo(before);
+        assertThat(plan.path("entries")).hasSize(2).allSatisfy(entry -> {
+            assertThat(entry.path("state").asString()).isEqualTo("planned");
+            assertThat(entry.path("reason").asString(""))
+                    .isEqualTo(
+                            entry.path("key").asString().equals(onWork)
+                                    ? "Hephaestus did not finish. The turn took too long."
+                                    : "");
+        });
+
+        // A Mentor names the items that it read. It marks only the points that it can tell.
+        together.unfinished(ws, mentor, "The turn could not finish.", List.of(Long.toString(item)));
+        assertThat(call(work, "look", look, work, item).path("item").path("entries"))
+                .extracting(entry -> entry.path("reason").asString(""))
+                .containsExactlyInAnyOrder(
+                        "Hephaestus did not finish. The turn took too long.",
+                        "Hephaestus did not finish. The turn could not finish.");
+    }
+
+    @Test
     void shouldKeepAnItemFromAMentorWhileItsPersonMayNotOpenIt() {
         String look = "{'session':'%s','matter':{'kind':'item','id':'%d'}}";
         String take = "{'item':'%d','mentor':'%s','token':'m1','entries':['%s']}";

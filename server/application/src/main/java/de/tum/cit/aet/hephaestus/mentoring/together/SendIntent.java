@@ -10,6 +10,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.io.Serializable;
 import java.util.List;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -53,6 +54,11 @@ class SendIntent {
     @Column(name = "covers", nullable = false, columnDefinition = "text[]")
     private String[] covers;
 
+    /** For each covered entry, in the same order, the parts of the text that tell it, separated by a comma. */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "parts", nullable = false, columnDefinition = "text[]")
+    private String[] parts;
+
     @JdbcTypeCode(SqlTypes.ARRAY)
     @Column(name = "depends_on", nullable = false, columnDefinition = "text[]")
     private String[] dependsOn;
@@ -65,7 +71,7 @@ class SendIntent {
     @Column(name = "state", nullable = false, length = 16)
     private Intent.State state;
 
-    /** Why the tool refused it. */
+    /** Why the tool refused it, or why it was not sent. */
     @Column(name = "reason", columnDefinition = "TEXT")
     private @Nullable String reason;
 
@@ -79,6 +85,7 @@ class SendIntent {
             String by,
             Intent.Kind kind,
             List<EntryKey> covers,
+            List<List<String>> parts,
             List<String> dependsOn,
             long seen) {
         this.id = new Id(itemId, key);
@@ -86,6 +93,7 @@ class SendIntent {
         this.by = by;
         this.kind = kind;
         this.covers = covers.stream().map(EntryKey::text).toArray(String[]::new);
+        this.parts = parts.stream().map(some -> String.join(",", some)).toArray(String[]::new);
         this.dependsOn = dependsOn.toArray(String[]::new);
         this.seen = seen;
         this.state = Intent.State.SAVED;
@@ -99,6 +107,12 @@ class SendIntent {
         return List.of(covers).stream().map(EntryKey::parse).toList();
     }
 
+    List<List<String>> told() {
+        return Stream.of(parts)
+                .map(some -> some.isEmpty() ? List.<String>of() : List.of(some.split(",")))
+                .toList();
+    }
+
     List<String> grounds() {
         return List.of(dependsOn);
     }
@@ -107,9 +121,17 @@ class SendIntent {
         state = next;
     }
 
+    void because(@Nullable String why) {
+        reason = why;
+    }
+
     void failed(String why) {
         state = Intent.State.FAILED;
         reason = why;
+    }
+
+    long itemId() {
+        return id.itemId();
     }
 
     boolean open() {
@@ -118,10 +140,11 @@ class SendIntent {
 
     void confirmed(String nativeId) {
         state = Intent.State.CONFIRMED;
+        reason = null;
         receipt = nativeId;
     }
 
     Intent intent() {
-        return new Intent(id.key(), by, kind, covered(), grounds(), seen, state, reason, receipt);
+        return new Intent(id.key(), by, kind, covered(), told(), grounds(), seen, state, reason, receipt);
     }
 }

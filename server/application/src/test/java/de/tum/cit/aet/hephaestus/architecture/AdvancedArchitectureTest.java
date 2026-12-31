@@ -253,6 +253,8 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
                             || javaClass.getSimpleName().endsWith("Tracker")
                             // The owner of silent mode answers for it itself.
                             || javaClass.getSimpleName().equals("SilentModeService")
+                            // So does the owner of the emergency stop.
+                            || javaClass.getSimpleName().equals("EmergencyStopService")
                             // So does the owner of the restore barrier for its last hold.
                             || javaClass.getSimpleName().equals("RestoreBarrier")
                             || javaClass.getSimpleName().endsWith("Manifest")

@@ -94,14 +94,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         }
         var payload = replies.payload(body);
         // Nothing takes a person's erasure back.
-        if (payload.erased() != null) return true;
-        if (payload.removal() != null) return removals.isCurrent(workspaceId, payload.removal());
-        return true;
-    }
-
-    @Override
-    public boolean takesBack(JsonNode payload) {
-        return replies.payload(payload).takesBack();
+        return payload.removal() == null || removals.isCurrent(workspaceId, payload.removal());
     }
 
     private void requireWriteAllowed() {
@@ -119,9 +112,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     private Plan removal(ActionAttempt attempt) {
         var payload = replies.payload(attempt.payload());
         if (payload.erased() != null) return new Finished(removals.erase(attempt, payload.erased()));
-        if (payload.removal() != null) return new Finished(removals.execute(attempt, payload.removal()));
-        // An earlier release asked for a post. Nothing has its text any more.
-        return new Finished(unavailable(attempt, ActionStopReason.WITHDRAWN));
+        return new Finished(removals.execute(attempt, Objects.requireNonNull(payload.removal())));
     }
 
     private Plan notice(ActionAttempt attempt) {
@@ -233,9 +224,6 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     @Override
     public CheckResult check(ActionCheck check) {
-        // An answer of an earlier release. Nothing can post it any more, and nothing says whom it answered.
-        if (check.kind().equals(SlackMessageAdapter.POST))
-            return new CheckResult.Unprovable(ActionStopReason.WITHDRAWN.name());
         if (check.kind().equals(SlackMessageAdapter.NOTICE)) return checkNotice(check);
         if (check.kind().equals(SlackMessageAdapter.CONSENT)) return checkAnnouncement(check);
         throw new IllegalArgumentException(check.kind().name());

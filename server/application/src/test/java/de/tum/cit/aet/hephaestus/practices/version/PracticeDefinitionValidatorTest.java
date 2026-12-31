@@ -229,7 +229,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         var scripted = DefinitionTestFixtures.withScript(DefinitionTestFixtures.definition(), "export default {};");
         assertThatThrownBy(() -> validator.validate(kind, scripted))
                 .isInstanceOf(InvalidInputException.class)
-                .hasMessage("Practice scripts are now workflows. Save a workflow folder with this practice."
+                .hasMessage("Practice scripts are now workflows. Save a workflow.ts with this practice."
                         + " The guide \"Practice files\" has two examples.");
     }
 

@@ -10,11 +10,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
-import de.tum.cit.aet.hephaestus.ai.runtime.WorkspaceTextErasures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.BoardTextRun;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
@@ -79,20 +77,6 @@ class RuntimeControlsTest {
         assertThatThrownBy(() -> controls.deliver(request)).isInstanceOf(IllegalStateException.class);
         controls.deliver(request);
         verify(client, times(2)).control(5, run.getRunId(), "system", 1, "PERSONAL", true);
-    }
-
-    @Test
-    void shouldEraseTheTextRunsOfABoardWithItsReviewAndNotWithAStop() {
-        var board = Review.builder()
-                .workspaceId(5)
-                .id(review.getId())
-                .audience(ReviewAudience.BOARD)
-                .build();
-        controls.request(board, false);
-        verifyNoInteractions(events);
-        controls.request(board, true);
-        for (var text : BoardTextRun.of(review.getId()))
-            verify(events).publishEvent(new WorkspaceTextErasures.Erase(5, text.id()));
     }
 
     @Test

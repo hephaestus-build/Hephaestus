@@ -33,6 +33,13 @@ public interface MentorAuthorization {
     /** As {@link #recheck(ScopeStamp, Audience)}, with what a busy answer does to the caller's work. */
     Recheck recheck(ScopeStamp stamp, Audience audience, OnBusy onBusy);
 
+    /**
+     * Whether the account is active and a current member of the workspace. Holds both until the caller's transaction
+     * ends, so a block and a leave commit after the caller. It holds the membership and not the workspace, because each
+     * change of a setting writes the workspace. A busy answer fails the work.
+     */
+    Recheck holdMember(long accountId, long workspaceId);
+
     /** What a busy answer does to the caller's work. Only the count of busy answers depends on it. */
     enum OnBusy {
         /** The work fails, and runs again later. */

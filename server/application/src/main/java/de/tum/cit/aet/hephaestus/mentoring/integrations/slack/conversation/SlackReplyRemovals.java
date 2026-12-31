@@ -45,7 +45,7 @@ public class SlackReplyRemovals {
     private static final String REPLY = "slack_reply:";
 
     /**
-     * What an action takes back. An action of an earlier release can have neither field: it wanted to post an answer.
+     * What an action takes back: an answer that goes with its question, or one that goes for a person's erasure.
      *
      * @param entryId the answer, or the question for one of an earlier release
      * @param removal the answer that goes with its question; {@code null} for a person's erasure
@@ -55,11 +55,7 @@ public class SlackReplyRemovals {
     public record Payload(
             UUID entryId,
             @Nullable Removal removal,
-            @Nullable String erased) {
-        boolean takesBack() {
-            return removal != null || erased != null;
-        }
-    }
+            @Nullable String erased) {}
 
     /**
      * The answer to a question that its author deleted.

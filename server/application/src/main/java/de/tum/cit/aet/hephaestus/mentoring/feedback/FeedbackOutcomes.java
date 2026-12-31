@@ -58,18 +58,15 @@ public class FeedbackOutcomes {
     private final MeterRegistry registry;
     private final FeedbackRepository feedback;
     private final FeedbackReviews reviews;
-    private final CommandAnswers answers;
 
     /**
      * Registers every settled state and every first delivery at zero. A series that first appears with a count has no
      * earlier sample, so {@code increase()} would miss it after each start.
      */
-    public FeedbackOutcomes(
-            MeterRegistry registry, FeedbackRepository feedback, FeedbackReviews reviews, CommandAnswers answers) {
+    public FeedbackOutcomes(MeterRegistry registry, FeedbackRepository feedback, FeedbackReviews reviews) {
         this.registry = registry;
         this.feedback = feedback;
         this.reviews = reviews;
-        this.answers = answers;
         for (FeedbackDestination destination : FeedbackDestination.values()) {
             for (FeedbackState state : SETTLED) {
                 if (state != FeedbackState.WITHHELD) settled(destination, state, null);
@@ -87,7 +84,6 @@ public class FeedbackOutcomes {
     /** Counts the state that new feedback starts in. Call after its row is written. */
     public void created(Feedback row) {
         if (!SETTLED.contains(row.getState())) return;
-        reportWithheld(row, row.getState());
         Counter counter = settled(row.getDestination(), row.getState(), row.getStopReason());
         afterCommit(() -> {
             counter.increment();
@@ -136,7 +132,6 @@ public class FeedbackOutcomes {
     private void moved(
             Feedback row, FeedbackState state, @Nullable FeedbackStopReason reason, @Nullable Instant deliveredAt) {
         // A new reason counts too: a withholding that could still end can become one that lasts.
-        if (state != row.getState() || reason != row.getStopReason()) reportWithheld(row, state);
         List<Runnable> counts = new ArrayList<>(3);
         if (state != row.getState() && SETTLED.contains(state)) {
             counts.add(settled(row.getDestination(), state, reason)::increment);
@@ -157,12 +152,6 @@ public class FeedbackOutcomes {
             }
         }
         if (!counts.isEmpty()) afterCommit(() -> counts.forEach(Runnable::run));
-    }
-
-    /** Nothing may follow on the work, so a comment that asked for the review may get its answer. */
-    private void reportWithheld(Feedback row, FeedbackState state) {
-        if (state == FeedbackState.WITHHELD && row.getDestination() == FeedbackDestination.ON_WORK)
-            answers.decidedOnWork(row.getWorkspaceId(), row.getReviewId());
     }
 
     private static void logSettled(Feedback row, FeedbackState state, @Nullable FeedbackStopReason reason) {

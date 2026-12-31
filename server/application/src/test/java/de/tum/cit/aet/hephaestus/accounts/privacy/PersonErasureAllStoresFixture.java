@@ -604,7 +604,6 @@ final class PersonErasureAllStoresFixture {
         seedBoardReview(person, practice, now, later);
         seedHostPairing(person);
         personalAnswer(person.account());
-        seedMentorCheckIn(person);
         seedMentoringPlanPerson(person);
         seedFeedbackPlan(person);
         seedMentorContactSettings(person);
@@ -1038,17 +1037,6 @@ final class PersonErasureAllStoresFixture {
                 VALUES (?, 'OFTEN', 'SLACK_DM', true, 1, now(), now())
                 """, person.account());
         seeded.add(new SeededRow("mentor_contact_settings", Map.of("account_id", person.account())));
-    }
-
-    /** The person's agreed check-in. Row-level security hides the row from an unbound application role. */
-    private void seedMentorCheckIn(Subject person) {
-        UUID checkIn = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_check_in(id, account_id, request_id, weekday, local_time, time_zone, state, revision,
-                    created_at, updated_at)
-                VALUES (?, ?, gen_random_uuid(), 'MONDAY', '09:00', 'Europe/Berlin', 'ACTIVE', 1, now(), now())
-                """, checkIn, person.account());
-        seeded.add(new SeededRow("mentor_check_in", Map.of("id", checkIn)));
     }
 
     /**

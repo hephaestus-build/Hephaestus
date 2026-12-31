@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -33,7 +32,6 @@ public class ReviewTermination {
     private final ReviewItemRepository memberships;
     private final ReviewReadinessEdge readinessEdge;
     private final ReviewClosure closure;
-    private final ReviewFeedbackWriting feedback;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -67,26 +65,23 @@ public class ReviewTermination {
                 && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
                         workspaceId, reviewId, List.of(ReviewItemState.JUDGED)))
             reason = ReviewStopReason.EXECUTION_INCOMPLETE;
-        if ((status == ReviewStatus.COMPLETE || status == ReviewStatus.PARTIAL)
-                && completion.completedAndSealed()
-                && ReviewFeedbackWriting.isOpen(review)
-                && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
-                        workspaceId, reviewId, List.of(ReviewItemState.JUDGED))) {
-            if (completion.reason() == ReviewStopReason.AUTHORITY_CHANGED
-                    || completion.reason() == ReviewStopReason.PRACTICES_DISABLED) feedback.modelUnavailable(review);
-            else feedback.record(review, FeedbackWriting.FAILED, false);
-        }
         closure.close(review, status, reason, completion.completedAt(), completion.completedAndSealed());
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean cancel(long workspaceId, UUID reviewId) {
+        return cancel(workspaceId, reviewId, ReviewStopReason.CANCELLED);
+    }
+
+    /** @param reason why Hephaestus cancels the review */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean cancel(long workspaceId, UUID reviewId, ReviewStopReason reason) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         if (review.getStatus().isTerminal()) return false;
         if (!review.requestCancel()) return true;
-        events.publishEvent(new ReviewCancellationRequested(reviewId, workspaceId, ReviewStopReason.CANCELLED));
+        events.publishEvent(new ReviewCancellationRequested(reviewId, workspaceId, reason));
         if (!readinessEdge.hasOpenRun(workspaceId, reviewId))
-            closure.close(review, ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED, clock.instant());
+            closure.close(review, ReviewStatus.CANCELLED, reason, clock.instant());
         return true;
     }
 

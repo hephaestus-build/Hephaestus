@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -46,6 +47,21 @@ class SessionCalls {
             Supplier<ServingAnswer.Go> hold,
             Function<ServingAnswer.Go, ModelRoute> route) {}
 
+    /**
+     * The permission, or the reason against it. A paused workspace is an answer, so the engine does not ask again as it
+     * does after a failure. While somebody changes the rights of a person, the call fails and the engine repeats it.
+     */
+    static ServingAnswer.Go go(ServingAnswer answer) {
+        return switch (answer) {
+            case ServingAnswer.Go go -> go;
+            case ServingAnswer.Wait(var reason)
+            when reason == WaitReason.BUSY ->
+                throw new IllegalStateException("Somebody changes the rights of a person");
+            case ServingAnswer.Wait _ -> throw new IllegalArgumentException("paused");
+            case ServingAnswer.Ended _ -> throw new SecurityException();
+        };
+    }
+
     <T> T held(Caller caller, Function<ServingAnswer.Go, T> work) {
         return Objects.requireNonNull(
                 transactions.execute(status -> work.apply(caller.hold().get())));
@@ -66,6 +82,14 @@ class SessionCalls {
             // It carries no content, so a session whose person left reports its last turn too.
             case "ended" -> {
                 turns.ended(caller.workspace(), caller.session(), text(body, "end"));
+                var unfinished = body.get("unfinished");
+                if (unfinished != null) {
+                    var items = list(unfinished.path("items")).stream()
+                            .map(JsonNode::asString)
+                            .toList();
+                    transactions.executeWithoutResult(status -> together.unfinished(
+                            caller.workspace(), caller.session(), text(unfinished, "reason"), items));
+                }
                 yield JsonNodeFactory.instance.objectNode().put("recorded", true);
             }
             case "practices" -> held(caller, go -> practices(caller.workspace()));

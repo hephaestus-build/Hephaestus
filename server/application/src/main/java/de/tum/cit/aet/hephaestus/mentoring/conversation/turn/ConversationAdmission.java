@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorRuntime;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmBudgetExhaustedException;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmBudgetNotChosenException;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmUnpricedUsageBlockedException;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
@@ -44,6 +45,7 @@ public class ConversationAdmission {
     private final RunModelStarts models;
     private final RunModelBudgets budgets;
     private final MeterRegistry meters;
+    private final EmergencyStop stop;
 
     /** Why Hephaestus declines the account, for a caller that must answer before it stores anything. */
     public Optional<ConversationRefusal> refusal(long workspaceId, long accountId) {
@@ -92,6 +94,7 @@ public class ConversationAdmission {
         if (removals.removedAccounts(Set.of(accountId)).contains(accountId)) {
             throw new ConversationRefusedException(ConversationRefusal.PERSON_ERASED);
         }
+        if (stop.isOn()) throw new ConversationRefusedException(ConversationRefusal.PAUSED);
         if (!runtime.isPresent()) throw new ConversationRefusedException(ConversationRefusal.UNAVAILABLE);
         return routes.route(workspaceId, RunModelUse.CONVERSATION, accountId)
                 .orElseThrow(() -> new ConversationRefusedException(refusalWithoutModel(workspaceId, accountId)));

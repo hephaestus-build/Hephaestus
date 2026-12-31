@@ -80,13 +80,12 @@ The folder name is the practice's slug: lowercase letters and digits, with singl
 | `guide.md` | The text of the **Guide** tab | No |
 | `figures/<name>.svg` | A figure of the guide. `guide.md` shows it by its path, `figures/<name>.svg`. [Practice visual rules](./practice-visual-rules.mdx) has the syntax. | No |
 | `visual.svg` | The practice visual | No |
-| `workflow.ts` | The program | For a workflow package |
-| `lib/<name>.ts` | Helper code | No |
+| `workflow.ts` | The workflow | No |
 
-For Standard, omit the package. Write the instructions in the body of `practice.md`.
+For Standard, omit `workflow.ts`. Write the instructions in the body of `practice.md`.
 Save the folder as UTF-8.
-A package can have up to 64 files.
-Hephaestus converts line endings in the package to LF.
+Put the whole workflow in `workflow.ts`, with its prompts and helper functions. It can have up to 262,144 characters.
+Hephaestus converts line endings in `workflow.ts` to LF.
 
 A folder holds no other files.
 The whole folder is at most 768 KiB. Some parts also have a limit of their own: 50,000 characters for the criteria and 12,000 for `guide.md`.

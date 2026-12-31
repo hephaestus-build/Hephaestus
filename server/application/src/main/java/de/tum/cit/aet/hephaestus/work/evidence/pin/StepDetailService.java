@@ -85,8 +85,19 @@ class StepDetailService implements StepDetails {
             evidence.check(access, origin);
             // A source can be removed during the PUT. Its removal reaches this row only after `begin`.
             continued(workspace, continued);
-            if (!index.publish(workspace, id, version)) throw new SecurityException();
+            // The engine repeats a request that takes long. The other request can have published the same text
+            // meanwhile.
+            if (!index.publish(workspace, id, version) && !published(workspace, key, input))
+                throw new SecurityException();
         }
+    }
+
+    private boolean published(long workspace, String key, String input) {
+        return index.find(workspace, key)
+                .filter(row -> row.state().equals("ready"))
+                .map(ArtifactIndex.Stored::metadata)
+                .filter(metadata -> input.equals(metadata.requestDigest()))
+                .isPresent();
     }
 
     /** The first part of each text. All parts of a text carry the same people, sources and expiry. */

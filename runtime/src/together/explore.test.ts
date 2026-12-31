@@ -204,7 +204,7 @@ await test("news elsewhere on the item stops nothing, and a refusal carries all 
 });
 
 const late = (five: string, six: string) => ({
-	anchor: { path: "src/late.ts", line: 7 },
+	notes: [{ text: "Look here.", anchor: { path: "src/late.ts", line: 7 } }],
 	words: { "P5|maya|work": five, "P6|maya|work": six },
 });
 const words = (text: string) => ({ words: { "P4|maya|work": text } });
@@ -225,7 +225,7 @@ await test("a point is told only by a text that is about it", () => {
 	const tell = (
 		problems: string[],
 		text: string,
-		more: { anchor?: protocol.Where; words?: Record<string, string> } = {},
+		more: { notes?: protocol.Placed[]; words?: Record<string, string> } = {},
 	) => {
 		const answer = protocol.send(structuredClone(item), {
 			key: "w0",
@@ -245,13 +245,14 @@ await test("a point is told only by a text that is about it", () => {
 	assert.equal(tell(["P1", "P2"], "What do `nightly()` and the `km` column do?"), "told");
 	// A part of a word is not the name.
 	assert.equal(tell(["P2"], "It took 12kmh and 12km."), "notInText");
-	// The place of the comment, or its line in the text.
+	// The place of a note, or its line in the text.
+	const text = "What if it fails?";
 	assert.equal(
-		tell(["P1"], "What if it fails?", { anchor: { path: "src/export.ts", line: 13 } }),
+		tell(["P1"], "", { notes: [{ text, anchor: { path: "src/export.ts", line: 13 } }] }),
 		"told",
 	);
 	assert.equal(
-		tell(["P2"], "What if it fails?", { anchor: { path: "src/csv.ts", line: 6 } }),
+		tell(["P2"], "", { notes: [{ text, anchor: { path: "src/csv.ts", line: 6 } }] }),
 		"notInText",
 	);
 	assert.equal(tell(["P3"], "In src/csv.ts line 40, what if it fails?"), "told");
@@ -272,10 +273,10 @@ await test("a point is told only by a text that is about it", () => {
 		{ ...open, problem: "P6", where: [{ path: "src/late.ts", line: 7 }] },
 	]);
 
-	const text = "It has no limit and no name.";
-	assert.equal(tell(["P5", "P6"], text, { anchor: late("", "").anchor }), "notInText");
-	assert.equal(tell(["P5", "P6"], text, late("no limit", "no limit")), "notInText");
-	assert.equal(tell(["P5", "P6"], text, late("no limit", "no name")), "told");
+	const both = "It has no limit and no name.";
+	assert.equal(tell(["P5", "P6"], both, { notes: late("", "").notes }), "notInText");
+	assert.equal(tell(["P5", "P6"], both, late("no limit", "no limit")), "notInText");
+	assert.equal(tell(["P5", "P6"], both, late("no limit", "no name")), "told");
 	// The next review says that P3 moved.
 	protocol.reviewCompleted(item, "review-3", "B", [
 		{ ...open, problem: "P3", where: [{ path: "src/csv.ts", line: 60 }] },
@@ -345,4 +346,32 @@ await test("the place and the names of a finding come from its statement and its
 			names: [],
 		},
 	);
+});
+
+await test("a part that the tool did not take leaves its point open", () => {
+	const item = protocol.newItem("team", "work:pr-7", "A");
+	const open = { people: ["maya"], state: "open" as const };
+	protocol.reviewCompleted(item, "review-1", "A", [
+		{ ...open, problem: "P1", names: ["nightly"] },
+		{ ...open, problem: "P2", where: [{ path: "src/csv.ts", line: 5 }] },
+	]);
+	const covers = ["P1|maya|work", "P2|maya|work"];
+	const saved = protocol.send(item, {
+		key: "w1",
+		by: "work:pr-7",
+		kind: "tell",
+		covers,
+		dependsOn: [],
+		seen: item.n,
+		text: "`nightly` hides the error.",
+		notes: [{ text: "This has no header.", anchor: { path: "src/csv.ts", line: 5 } }],
+	});
+	assert.partialDeepStrictEqual(saved, { ok: true, intent: { parts: [["summary"], ["n0"]] } });
+	assert.equal(protocol.attempt(item, "w1").go, true);
+	protocol.receipt(item, "w1", "native-1", ["n0"]);
+	assert.equal(item.entries["P1|maya|work"]?.state, "said");
+	assert.partialDeepStrictEqual(item.entries["P2|maya|work"], {
+		state: "planned",
+		reason: "the tool did not take this part of the comment",
+	});
 });

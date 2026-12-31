@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Performed;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -39,6 +40,9 @@ import tools.jackson.databind.ObjectMapper;
 final class DeclaredActionAdapter implements ActionAdapter {
     private static final Logger log = LoggerFactory.getLogger(DeclaredActionAdapter.class);
     private static final Duration REREAD = Duration.ofMinutes(1);
+    /** The outbox row holds no longer reference. */
+    private static final int MAX_OUTBOX_REF = 998;
+
     private static final String EGRESS_OPERATION = "declared-action";
 
     /**
@@ -66,6 +70,7 @@ final class DeclaredActionAdapter implements ActionAdapter {
     private final ToolActionStore store;
     private final ConnectionLocks connections;
     private final OutboundEgressGuard egress;
+    private final SilentModeQuery silentMode;
     private final ObjectMapper mapper;
 
     DeclaredActionAdapter(
@@ -75,6 +80,7 @@ final class DeclaredActionAdapter implements ActionAdapter {
             ToolActionStore store,
             ConnectionLocks connections,
             OutboundEgressGuard egress,
+            SilentModeQuery silentMode,
             ObjectMapper mapper) {
         this.kind = kind;
         this.catalog = catalog;
@@ -82,6 +88,7 @@ final class DeclaredActionAdapter implements ActionAdapter {
         this.store = store;
         this.connections = connections;
         this.egress = egress;
+        this.silentMode = silentMode;
         this.mapper = mapper;
     }
 
@@ -101,10 +108,12 @@ final class DeclaredActionAdapter implements ActionAdapter {
         ActionPerformer performer = session.performer();
         Call call = call(workspaceId, payload, attempt.deliveryKey());
         boolean readable = !(declaration.proof() instanceof Proof.None);
+        // The lookup of an earlier write can have to delete what it prepared, so it waits until deliveries go again.
+        if (attempt.writeStarted() && !egress.deliveryAllowed(EGRESS_OPERATION)) return new ActionResult.Defer(REREAD);
         if (readable && (attempt.writeStarted() || attempt.lookFirst())) {
             switch (find(performer, call)) {
                 case Found.Present present -> {
-                    return new ActionResult.Done(present.nativeId());
+                    return done(workspaceId, payload, present.nativeId());
                 }
                 case Found.Absent _ -> {
                     if (attempt.writeStarted()) return new ActionResult.Absent(REREAD, true);
@@ -119,11 +128,23 @@ final class DeclaredActionAdapter implements ActionAdapter {
             return refuse(workspaceId, payload, "The workspace switched the action off.");
         if (performer.allowed(call.target(), call.as()) instanceof Allowed.No no)
             return refuse(workspaceId, payload, no.reason());
-        if (!egress.deliveryAllowed(EGRESS_OPERATION)) return new ActionResult.Defer(REREAD);
-        if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+        if (!egress.deliveryAllowed(EGRESS_OPERATION)) {
+            // What Silent Mode holds back is not sent later. A text that the server takes back still has to go, and a
+            // restore ends by itself, so both wait.
+            return payload.serverAsked() || !silentMode.isSilentModeEngaged()
+                    ? new ActionResult.Defer(REREAD)
+                    : new ActionResult.Cancelled(ActionStopReason.SILENCED);
+        }
+        try {
+            if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+        } catch (RuntimeException e) {
+            // Nobody decided, for example because the workspace changes now. The performer was not called.
+            undecided(e);
+            return new ActionResult.NotWritten(REREAD);
+        }
         Performed performed;
         try {
-            performed = performer.perform(call);
+            performed = performer.perform(call, () -> mayPublish(workspaceId, payload, attempt));
         } catch (RuntimeException e) {
             // The call may have reached the tool, so the attempt does not say that nothing was written.
             log.warn(
@@ -133,17 +154,51 @@ final class DeclaredActionAdapter implements ActionAdapter {
             performed = new Performed.Unknown();
         }
         return switch (performed) {
-            case Performed.Done done -> new ActionResult.Done(done.nativeId());
+            case Performed.Done done -> done(workspaceId, payload, done.nativeId());
             case Performed.Refused refused -> {
                 store.note(workspaceId, payload.key(), refused.reason());
                 yield new ActionResult.Failed(ActionStopReason.REJECTED);
             }
+            case Performed.NotWanted notWanted -> refuse(workspaceId, payload, notWanted.reason());
             case Performed.NotNow notNow -> new ActionResult.NotWritten(notNow.after());
+            case Performed.Again again -> {
+                store.note(workspaceId, payload.key(), again.reason());
+                yield new ActionResult.Retry(again.after());
+            }
             case Performed.Unknown _ ->
                 readable
                         ? new ActionResult.Reread(REREAD)
                         : new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
         };
+    }
+
+    /** A question that breaks off is a no for now: the performer takes its texts back, and a later attempt asks again. */
+    private boolean mayPublish(long workspaceId, Payload payload, ActionAttempt attempt) {
+        try {
+            return store.mayPublish(workspaceId, payload.key())
+                    && attempt.fence().beginWrite();
+        } catch (RuntimeException e) {
+            undecided(e);
+            return false;
+        }
+    }
+
+    private void undecided(RuntimeException e) {
+        log.warn(
+                "Nobody could decide whether a declared action may start: kind={}, exception={}",
+                kind,
+                e.getClass().getName());
+    }
+
+    private ActionResult done(long workspaceId, Payload payload, String nativeId) {
+        return new ActionResult.Done(outboxRef(workspaceId, payload, nativeId));
+    }
+
+    /** What the outbox row keeps of the native id. The own row of the action keeps one that is too long for it. */
+    private @Nullable String outboxRef(long workspaceId, Payload payload, String nativeId) {
+        if (nativeId.length() <= MAX_OUTBOX_REF) return nativeId;
+        store.wrote(workspaceId, payload.key(), nativeId);
+        return null;
     }
 
     /** Ends an action of which nothing was written, and keeps why. */
@@ -202,9 +257,10 @@ final class DeclaredActionAdapter implements ActionAdapter {
         var declared = catalog.find(payload.tool(), kind.name()).orElse(null);
         if (declared == null || !(declared.declaration().asked() instanceof Asked.BySession session))
             return new CheckResult.Unprovable("not-declared");
-        Call call = call(Objects.requireNonNull(check.workspaceId()), payload, check.deliveryKey());
+        long workspaceId = Objects.requireNonNull(check.workspaceId());
+        Call call = call(workspaceId, payload, check.deliveryKey());
         return switch (find(session.performer(), call)) {
-            case Found.Present present -> new CheckResult.Found(present.nativeId());
+            case Found.Present present -> new CheckResult.Found(outboxRef(workspaceId, payload, present.nativeId()));
             case Found.Absent _ ->
                 check.mayHaveWritten() && !declared.declaration().proof().absenceProvable()
                         ? new CheckResult.Unprovable("not-found-after-write")

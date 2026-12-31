@@ -1,7 +1,11 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
@@ -33,6 +37,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.test.web.reactive.server.WebTestClient.ResponseSpec;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The routes behind the workflow of a practice: read it, save a draft, publish it, use it and go back. */
 class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
@@ -41,6 +46,9 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ReviewIntegrationData data;
+
+    @Autowired
+    RuntimeClient runtimeClient;
 
     @Autowired
     PracticeFiles files;
@@ -63,6 +71,9 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
         scenario = data.scenario();
         slug = scenario.practice().getSlug();
         first = id(slug);
+        doReturn(JsonMapper.shared().readTree("{\"graph\":{\"name\":\"Hand-off\",\"roles\":{}},\"dependencies\":[]}"))
+                .when(runtimeClient)
+                .compile(anyLong(), anyLong(), anyString(), anyString());
     }
 
     @Test
@@ -203,6 +214,56 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldReplaceANewerDraftOnlyWhenTheAdminNamesIt() {
+        versionId(save(Map.of("expectedVersionId", first, "files", folder("Read once."))));
+        var draft = opened();
+
+        save(Map.of("expectedVersionId", first, "files", folder("Read twice.")))
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("This workflow has a newer draft. Open the draft before you replace it.");
+        assertThat(opened()).isEqualTo(draft);
+
+        var base = Map.of(
+                "expectedVersion", draft.path("draft").asString(),
+                "draftRevision", draft.path("draftRevision").asLong(),
+                "practices", draft.path("practices"));
+        var edit = Map.of("expectedVersionId", first, "files", folder("Read twice."), "workflowBase", base);
+        versionId(save(edit));
+        assertThat(opened().path("files").path("workflow.ts").asString()).contains("Read twice.");
+        save(Map.of("expectedVersionId", first, "files", folder("Read again."), "workflowBase", base))
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldTakeAFolderWithoutABaseWhenThePracticeUsesTheDraft() {
+        String second = versionId(save(Map.of("expectedVersionId", first, "files", folder("Read once."))));
+        post("publish", untested(targets(answered(slug, first, second))))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        use(targets(target(slug, first, second))).expectStatus().isOk().expectBody(Void.class);
+
+        versionId(save(Map.of("expectedVersionId", second, "files", folder("Read twice."))));
+
+        assertThat(opened().path("files").path("workflow.ts").asString()).contains("Read twice.");
+    }
+
+    private JsonNode opened() {
+        return Objects.requireNonNull(
+                send(HttpMethod.POST, root() + "/calibration/workflow", token(), Map.of("workflow", slug))
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(JsonNode.class)
+                        .returnResult()
+                        .getResponseBody());
     }
 
     @Test

@@ -35,6 +35,13 @@ export function folderRefusal(problem: unknown, exists = false) {
 	return workflowRefusal(problem)?.detail;
 }
 
+/** Another draft of the workflow would be replaced. A changed practice names itself in the conflicts. */
+export function hasNewerWorkflowDraft(problem: unknown) {
+	return (
+		problemStatusOf(problem) === 409 && details.safeParse(problem).data?.conflicts.length === 0
+	);
+}
+
 export function workflowRefusal(
 	problem: unknown,
 	onRefresh?: () => void,

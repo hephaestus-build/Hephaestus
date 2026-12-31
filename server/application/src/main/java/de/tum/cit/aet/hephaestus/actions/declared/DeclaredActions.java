@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Input;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Allowed;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.declared.ToolActionRows.Stored;
+import de.tum.cit.aet.hephaestus.actions.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.actions.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import java.time.Duration;
@@ -26,6 +27,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +50,9 @@ public class DeclaredActions {
     /** No tool takes a longer text in one write, so a longer one is a mistake of the caller. */
     static final int MAX_TEXT_LENGTH = 60_000;
 
+    /** The texts of the notes and what JSON adds to them. */
+    private static final int MAX_NOTES_LENGTH = 400_000;
+
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9._:-]{1," + MAX_KEY_LENGTH + "}");
     private static final int MAX_ATTEMPTS = 5;
     private static final String NOT_CONNECTED = "The workspace has no such active connection.";
@@ -59,6 +64,7 @@ public class DeclaredActions {
     private final ToolActionRows rows;
     private final ConnectionLocks connections;
     private final AgentActions outbox;
+    private final ObjectProvider<ActionTargets> targets;
     private final ObjectMapper mapper;
 
     /**
@@ -68,6 +74,9 @@ public class DeclaredActions {
      */
     public record Offer(
             ActionName name, String nativeName, String words, List<Input> inputs, Change change, List<Own> own) {}
+
+    /** The work of an item, as {@link Proposal} names it. */
+    public record Address(IntegrationKind tool, Target target) {}
 
     /** An earlier action of Hephaestus that a later one can edit, remove or undo. */
     public record Own(String key, ActionName name, Instant at) {}
@@ -105,6 +114,23 @@ public class DeclaredActions {
 
         /** Nothing was saved. */
         record Refused(String reason) implements Proposed {}
+    }
+
+    /**
+     * Where a session acts on an item of Hephaestus. It reads the database only. Empty when the item is removed, when
+     * the workspace no longer follows its repository, and when no action of a session is for such work.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Address> address(long workspaceId, long itemId) {
+        return targets.stream()
+                .flatMap(work -> work.address(workspaceId, itemId).stream())
+                .filter(work -> catalog.of(work.tool()).stream()
+                        .map(DeclaredActionCatalog.Declared::declaration)
+                        .anyMatch(action -> action.asked() instanceof Asked.BySession
+                                && action.on().kinds().contains(work.kind())))
+                .findFirst()
+                .map(work -> new Address(
+                        work.tool(), new Target(workspaceId, work.connectionId(), work.kind(), work.item())));
     }
 
     /**
@@ -162,6 +188,10 @@ public class DeclaredActions {
                     ? new Proposed.Accepted(proposal.key(), existing.outcome)
                     : new Proposed.Refused("The key names another action.");
         }
+        // The outbox keeps the key of a forgotten action and would send nothing for it, so the new row would never end.
+        String outboxKey = DeclaredActionAdapter.idempotencyKey(target.workspaceId(), proposal.key());
+        if (outbox.byKeys(target.workspaceId(), List.of(outboxKey)).containsKey(outboxKey))
+            return new Proposed.Refused("The key names an action that was forgotten. A new action needs a new key.");
         if (!connections.shareActive(target.workspaceId(), target.connectionId()))
             return new Proposed.Refused(NOT_CONNECTED);
         var policy = FeedbackTextPolicy.suppliedBy(proposal.quotes());
@@ -177,11 +207,23 @@ public class DeclaredActions {
                 if (input.required()) return new Proposed.Refused("The input " + input.name() + " is missing.");
                 continue;
             }
-            if (value.length() > MAX_TEXT_LENGTH)
+            if (value.length() > (input.type() == Input.Type.NOTES ? MAX_NOTES_LENGTH : MAX_TEXT_LENGTH))
                 return new Proposed.Refused("The input " + input.name() + " is too long.");
             switch (input.type()) {
                 case TEXT -> {
                     var refusal = policy.refusal(Map.of("the input " + input.name(), value));
+                    if (refusal != null) return new Proposed.Refused(refusal.repair());
+                    inputs.put(input.name(), value);
+                }
+                case NOTES -> {
+                    Map<String, String> texts = new LinkedHashMap<>();
+                    try {
+                        for (ActionNote note : ActionNote.read(mapper, value))
+                            texts.put("note " + (texts.size() + 1) + " of the input " + input.name(), note.text());
+                    } catch (ActionNote.Malformed malformed) {
+                        return new Proposed.Refused(malformed.reason());
+                    }
+                    var refusal = policy.refusal(texts);
                     if (refusal != null) return new Proposed.Refused(refusal.repair());
                     inputs.put(input.name(), value);
                 }
@@ -236,7 +278,7 @@ public class DeclaredActions {
                 kind,
                 target.workspaceId(),
                 lane(target),
-                DeclaredActionAdapter.idempotencyKey(target.workspaceId(), proposal.key()),
+                outboxKey,
                 mapper.valueToTree(payload),
                 new ActionRequest.Options(
                         proposal.personAccountId(),
@@ -354,6 +396,7 @@ public class DeclaredActions {
     /**
      * Removes the rows of these actions, in the caller's transaction. An action that still waits is then withdrawn
      * before it writes. It does not change the tool: {@link #takeBack} does.
+     * A later proposal under one of the keys is refused.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int forget(long workspaceId, Collection<String> keys) {

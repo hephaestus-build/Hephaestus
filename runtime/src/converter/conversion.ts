@@ -29,8 +29,8 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 	[
 		"default",
 		{
-			source: "4e697a9c820d82323707bca08be195fec35c294f94f65e7e2a6fd9d9b34c0050",
-			executable: "17ff7a1851abca62a4f960943a58626e6ffc90641928f3e5b72a2da9faad6b37",
+			source: "8c0edba10f59446c24b8259825f087add780265d16db71926dca9ebe8bbe06ef",
+			executable: "d63c0f4911d78da3e3c6a8511f6f97d6c6aaa12d3bb44c8cef4d0e78eb459003",
 		},
 	],
 	[
@@ -64,8 +64,8 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 	[
 		"commits-are-atomic-and-cohesive",
 		{
-			source: "ff54e86ddeff129473f8929a5640d04c08d126edf988fe2e795c7719906e282a",
-			executable: "514d133b9843d17fe5e48649e67ca63a462e3386303bc0597b87f6a5661f63aa",
+			source: "8a63d44120f0f42e6d7a6b927e6f60bd6a5ea9875ea0a6770fc3bfa74e5e3980",
+			executable: "81bb031334cd2c407526981fdf34014f30472848426e7bb83cdd184dae0b2f98",
 		},
 	],
 	[
@@ -92,15 +92,15 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 	[
 		"merged-past-unresolved-review-threads",
 		{
-			source: "7881f2f2cc6e8af8110298ff615f4c82fac404399977dea5af3a9e83105dd6bc",
-			executable: "b0538f650c007f95a0b71f23db901dfaf0f7946a8d496950b0ab765a386e8480",
+			source: "671c5c9d369a33b6989e05fd0260e6463d9dbe1119547743548c7fd83f6157dc",
+			executable: "325df8fba7356174ee54368dad453edfdc83d22fba6635781f1c1097bfb15286",
 		},
 	],
 	[
 		"merges-only-after-approval",
 		{
-			source: "627b9ae67a7c18575120e0339b3b997684442f786d52d68c60d4aebe89acd46c",
-			executable: "74be72522669e81bfec27516236424abce1fbbfa09ca83b6b34e47aa43ab7688",
+			source: "672d8731221e66a75d69c885eeead949708c02383ce2bd51683a4d09427435b5",
+			executable: "37e7df188d7e2c89bb251a26d7a0440bb64a28e22ebfd6338dae8b7a1ffbecf1",
 		},
 	],
 	[
@@ -120,15 +120,15 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 	[
 		"ships-a-preview-with-each-new-view",
 		{
-			source: "86be9d303ba9f57ce5a8a86eb7c7c66a6f1cef028651f06692df829095d74429",
-			executable: "211066c7bacc8802d9269c006b41bf3c0828a85dc26c4bb1226108bfad598bc6",
+			source: "ef71487a0f7aaf2c9d5e9177437b606f5d50d759d1a18525cf2bede4c089f24f",
+			executable: "0a5e030c3ea9c84616a9cf8eb3a89716ccb3c3b128127277b59eb194ed1bcbb7",
 		},
 	],
 	[
 		"validates-and-escapes-untrusted-input",
 		{
-			source: "5de9133fb3bcf5336f8dfd3e08776f489bc5ddffcf21505718d2ec40a22ed6e0",
-			executable: "38445d36a36b6c2dc37e704e202ca816eb119d1d147139a76bc171b07991d371",
+			source: "27884b96acd19de658875d8066fdaf7b2491816543c32e4daa5df4016bdbdff7",
+			executable: "6dbe612d0f3b818262029e479885f43183d462203ad2cb1109ddaeeb80913336",
 		},
 	],
 ]);

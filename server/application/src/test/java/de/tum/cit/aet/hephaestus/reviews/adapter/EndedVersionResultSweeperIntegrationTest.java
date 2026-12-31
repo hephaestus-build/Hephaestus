@@ -10,8 +10,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
@@ -48,6 +51,12 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private BoardStorageData boards;
+
+    @Autowired
+    private ReviewTermination termination;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private Scenario scm;
 
@@ -137,39 +146,29 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWaitForTheOpenRunOfAReviewToEndBeforeItDeletes() {
-        BoardWork board = boardWork(scm);
-        UUID version = version(board);
-        Result result = boardResult(board, version.toString());
-        UUID run = data.run(result.getWorkspaceId(), result.getReviewId(), hourAgo(), hourAgo(), null);
-        end(version);
-
-        sweeper.sweepNow();
-
-        assertThat(rows("result", "id", result.getId())).isOne();
-
-        PostgreSQLTestContainer.ownerJdbc()
-                .update("UPDATE review_assignment SET ended_at = now() WHERE run_id = ?", run);
-        sweeper.sweepNow();
-
-        assertThat(rows("result", "id", result.getId())).isZero();
-    }
-
-    @Test
     void shouldWaitForAnOpenRunToEndBeforeItDeletes() {
         BoardWork board = boardWork(scm);
         UUID version = version(board);
-        Result result = boardResult(board, version.toString());
-        UUID run = data.run(result.getWorkspaceId(), result.getReviewId(), hourAgo(), hourAgo(), null);
+        Result result = data.result(
+                board.scenario(),
+                ResultOutcome.NOT_MET,
+                hourAgo(),
+                hourAgo(),
+                version.toString(),
+                ReviewStatus.RUNNING);
+        long workspace = result.getWorkspaceId();
+        UUID review = result.getReviewId();
+        submitted(review);
+        data.run(workspace, review, hourAgo(), hourAgo(), null);
         end(version);
+        double incomplete = runs("incomplete");
 
         sweeper.sweepNow();
 
         assertThat(rows("result", "id", result.getId())).isOne();
+        assertThat(runs("incomplete")).as("the sweep says that work remains").isEqualTo(incomplete + 1);
 
-        jdbc.sql("UPDATE review_assignment SET ended_at = now() WHERE run_id = :id")
-                .param("id", run)
-                .update();
+        transactions.executeWithoutResult(status -> termination.cancel(workspace, review));
         sweeper.sweepNow();
 
         assertThat(rows("result", "id", result.getId())).isZero();

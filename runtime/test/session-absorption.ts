@@ -322,3 +322,16 @@ await accepted(revise("13", "1700000004.000001", null));
 await accepted(revise("13", "1700000005.000001", "Too late"));
 assert.deepEqual(await texts("13"), ["USER 12", "You said: USER 12", ""]);
 console.log("ok a direct message through two moves");
+
+// The engine stops right after the erasure, before it deleted the old logs. Nobody uses the session again.
+await world.holds(["USER 12"]);
+await accepted(
+	world.post(world.mentor("13"), "control", "erase-13", {
+		owner: owner("13"),
+		generation: 1,
+		op: "erase",
+	}),
+);
+await world.restart();
+await world.forgets(["USER 11", "USER 12", "Revised question"]);
+console.log("ok an engine that stops right after an erasure");

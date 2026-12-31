@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
@@ -158,6 +160,42 @@ public class FeedbackGate {
                             reads));
         }
         return checks;
+    }
+
+    private static Feedback candidate(ReviewSnapshot review, long developerId, FeedbackDestination destination) {
+        return Feedback.builder()
+                .id(review.id())
+                .workspaceId(review.workspaceId())
+                .reviewId(review.id())
+                .developerId(developerId)
+                .destination(destination)
+                .itemId(
+                        destination == FeedbackDestination.PRACTICE_PAGE
+                                ? null
+                                : review.item().itemId())
+                .build();
+    }
+
+    /** As {@link #hold(Feedback)}, for a text on the work that is not stored as feedback. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean holdForWork(ReviewSnapshot review, long developerId) {
+        return hold(candidate(review, developerId, FeedbackDestination.ON_WORK));
+    }
+
+    @Transactional(readOnly = true)
+    public FeedbackCheck evaluateComposition(
+            ReviewSnapshot review, long developerId, List<Result> support, FeedbackDestination destination) {
+        var candidate = candidate(review, developerId, destination);
+        var ids = support.stream().map(Result::getId).distinct().toList();
+        return evaluate(
+                candidate,
+                FeedbackCheckStage.COMPOSITION,
+                support,
+                ids.size(),
+                !ids.isEmpty() && basis.hasIncorrectResults(review.workspaceId(), ids),
+                false,
+                freshness.sourceValidity(review.workspaceId(), support),
+                new GateReads(review.workspaceId()));
     }
 
     private FeedbackCheck evaluate(
@@ -303,6 +341,24 @@ public class FeedbackGate {
                 case CONSENT_WITHHELD -> new MaySpeak.Work.Unavailable(FeedbackStopReason.CONSENT_WITHHELD);
                 default -> throw unavailable;
             };
+        }
+    }
+
+    /** The version of the work that a text about it now would name. Empty when Hephaestus cannot read the work. */
+    @Transactional(readOnly = true)
+    public Optional<ItemVersion> version(long workspaceId, long itemId) {
+        var row = work.items(workspaceId, Set.of(itemId)).stream()
+                .filter(item -> item.removedAt() == null)
+                .findFirst()
+                .orElse(null);
+        if (row == null) return Optional.empty();
+        var ref = ref(workspaceId, row);
+        var source = sources.stream().filter(one -> one.supports(ref)).findFirst();
+        try {
+            return source.map(one ->
+                    one.currentVersion(ref).orElseGet(() -> one.pin(ref, null).version()));
+        } catch (ItemCaptureException unavailable) {
+            return Optional.empty();
         }
     }
 

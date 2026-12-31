@@ -89,9 +89,9 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                                                     .anyMatch(method -> readsRawQuery(method, type))
                                             || callsRawQuery(type))))));
     // SealedReviewReads exists for the board seal alone. It returns only the rows of a board review, which name no
-    // person. Its one caller asks the model and stores the answer.
+    // person. Its one caller gives them to the work session of the board and stores what the session writes.
     private static final DescribedPredicate<JavaClass> BOARD_SEAL_CALLER =
-            named(".mentoring.runtime.BoardFeedbackRuns");
+            named(".mentoring.runtime.BoardFeedbackDesk");
     private static final DescribedPredicate<JavaClass> BOARD_SEAL = resideInAnyPackage("..mentoring.review.board..");
     private static final DescribedPredicate<JavaClass> SEALED_BOARD_ROWS = equivalentTo(SealedReviewReads.class)
             .or(equivalentTo(SealedReviewReads.SealedBoardResult.class))

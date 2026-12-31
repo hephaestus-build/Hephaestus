@@ -63,8 +63,6 @@ de/tum/cit/aet/hephaestus/mentoring/spi/Transport.java SLACK | The module got it
 de/tum/cit/aet/hephaestus/operations/productfeedback/GitHubLogins.java GITHUB
 de/tum/cit/aet/hephaestus/platform/security/ScmEgressProperties.java scm.egress
 de/tum/cit/aet/hephaestus/practices/version/PracticeFiles.java scm.pull_request
-de/tum/cit/aet/hephaestus/practices/version/RepositoryPracticeRemovalCounts.java scm.file | The change set names the kinds whose practices it deletes.
-de/tum/cit/aet/hephaestus/practices/version/RepositoryPracticeRemovalCounts.java scm.repository | The change set names the kinds whose practices it deletes.
 de/tum/cit/aet/hephaestus/reviews/mcp/ListRepositoriesTool.java scm.repository
 de/tum/cit/aet/hephaestus/reviews/profile/PracticeProfileReviewService.java scm.pull_request
 de/tum/cit/aet/hephaestus/reviews/profile/PracticeProfileReviewService.java scm.pull_request_review

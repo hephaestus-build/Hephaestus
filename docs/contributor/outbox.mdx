@@ -39,8 +39,7 @@ The exception is a [restore check](#the-restore-barrier) that ends `ABSENT`: if 
 GitLab replies stay in the original discussion.
 
 The answer of a Mentor in a direct message uses `SLACK_NOTICE`, as refusal and account-link notices do.
-A `SLACK_POST` takes an answer out of Slack. An earlier release also posted its answers with this kind.
-An action of that kind that still wants a post sends nothing: it ends `CANCELLED`, or `UNCERTAIN` if its write started.
+A `SLACK_POST` takes an answer out of Slack. An earlier release also posted its answers with this kind. The upgrade starts only after all of them ended.
 Channel joins use `SLACK_JOIN`, and consent announcements use `SLACK_CONSENT`.
 If the author of a question deletes it, a `SLACK_POST` takes its answer back if Slack posted the answer less than 24 hours before the delete.
 If the answer is still on its way, the removal waits for its end.
@@ -510,7 +509,6 @@ If the reaper expires an action with a restore outcome, it records `RESTORE_HELD
 
 For each live Slack notice, answer of a Mentor, or consent announcement, the restore barrier reads the action's
 channel or thread for its delivery key.
-A `SLACK_POST` of an earlier release that still wants a post ends as `UNPROVEN`: nothing can send it any more.
 The check reads at most 20 pages. The source time is the time of the question, the message or edit that triggered a notice, or the first activation request for the channel setup.
 The history window can start earlier to include a previous notice or to allow for different clocks.
 
@@ -744,17 +742,21 @@ A proof of `State` that a complete read can refute also lets an absent effect wa
 
 `DeclaredActions` is the one entry for a caller:
 
+- `address` returns the connection and the key with which the actions name an item. It reads only the database.
 - `offered` returns the actions of a tool for one item and one account. It asks the workspace's setting and the performer.
-- `propose` saves the intent as an outbox action and a `tool_action` row under the caller's key. A second proposal with the same key returns the first. It refuses a `TEXT` input that breaks `FeedbackTextPolicy`, so no proposer can miss that check. A link must be in a quote that the proposer gives.
+- `propose` saves the intent as an outbox action and a `tool_action` row under the caller's key. A second proposal with the same key returns the first. It refuses a `TEXT` or `NOTES` input that breaks `FeedbackTextPolicy`, so no proposer can miss that check. A link must be in a quote that the proposer gives.
 - `find` and `on` read the outcome: `PENDING`, `CONFIRMED`, `FAILED`, `UNCERTAIN`, `NOT_ATTEMPTED`, `REMOVED` or `UNDONE`.
 - `takeBack` removes or undoes an own action for the server, also when the workspace's setting is off.
-- `forget` deletes the rows of the given keys.
+- `forget` deletes the rows of the given keys. A later proposal under one of these keys is refused while the outbox still holds the key.
 
 The generic `DeclaredActionAdapter` carries out each proposed action. Before the one write, it asks the setting and the performer again.
 It also holds the connection of the target until the start of the write commits.
 Before these locks, it asks each `ActionGate` bean whether the action is still wanted. The owner of the sessions can lock the work there.
 If the setting, the performer, the gate or the connection refuses, the action ends `NOT_ATTEMPTED` and nothing leaves.
-After a write that may have arrived, it calls `find` of the performer.
+If the gate throws an exception, nothing leaves, and a later attempt asks again. This spends no attempt.
+Silent Mode also ends an action that a session proposed: it is `NOT_ATTEMPTED` and is not sent later. Only `takeBack` waits for the end of Silent Mode.
+A performer that prepares its texts in private asks the gate again right before the call that publishes them.
+After a write that may have arrived, it calls `find` of the performer. While Silent Mode or a restore holds deliveries, that lookup waits.
 It writes again only for a `State` proof, when a complete read shows that the state was not reached.
 When the action ends, each `ActionReceipts` bean gets one receipt in the transaction of the end.
 
@@ -766,6 +768,10 @@ A name that a later release does not declare stays readable by its key, and `for
 `propose` refuses a connection that is not active in the workspace of the target.
 Only the performer knows its tool, so `allowed` checks that the connection is one of that tool and that the workspace follows the work.
 For a repository, `RepositoryActions` does both. It also posts the text of a session as untrusted text, with the AI disclosure.
+
+An action can write several texts, such as `COMMENT` on GitHub and GitLab: a summary and notes on lines, with one notification.
+Its native id names each part, and the receipt lists the parts that a complete read did not find.
+`EDIT_OWN` and `REMOVE_OWN` take the name of one part. The action is `REMOVED` when no part is left.
 
 To add an action, add one declaration to the bean of its tool and write its performer. Nothing else changes.
 `DeclaredActionJourneyIntegrationTest` proves it with a test integration whose action no other code knows.

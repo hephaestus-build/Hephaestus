@@ -10,7 +10,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -26,17 +29,26 @@ class CalibrationCleanupTest {
         var events = mock(ApplicationEventPublisher.class);
         var cases = mock(SavedCaseRepository.class);
         var client = mock(RuntimeClient.class);
+        var evidence = mock(CaseEvidence.class);
         var cleanup = new CalibrationCleanup(
-                mock(OwnerScope.class), cases, client, events, mock(PlatformTransactionManager.class));
+                mock(OwnerScope.class), cases, client, evidence, events, mock(PlatformTransactionManager.class));
         var capture = UUID.randomUUID();
         var session = UUID.randomUUID();
         when(cases.findSessionIdsOfCase(7, 3, capture)).thenReturn(List.of(session));
+        when(cases.findCapture(7, 3, capture))
+                .thenReturn(Optional.of(new SavedCaseRepository.CaptureRow(
+                        capture, 7, 3, 4, "a", Instant.EPOCH, Instant.EPOCH, "digest", "{}")));
         cleanup.capture(7, 3, capture);
         verify(events).publishEvent(new CalibrationCleanup.Removed(7, 3, session));
+        var removed = new CalibrationCleanup.CaseRemoved(7, capture, 4);
+        verify(events).publishEvent(removed);
         verifyNoMoreInteractions(events);
         verify(cases).findSessionIdsOfCase(7, 3, capture);
+        verify(cases).findCapture(7, 3, capture);
         verifyNoMoreInteractions(cases);
-        verifyNoInteractions(client);
+        verifyNoInteractions(client, evidence);
+        cleanup.remove(removed);
+        verify(evidence).removeCase(7, capture, 4);
     }
 
     @Test
@@ -47,7 +59,7 @@ class CalibrationCleanupTest {
         var client = mock(RuntimeClient.class);
         var transactions = mock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
-        var cleanup = new CalibrationCleanup(owners, cases, client, events, transactions);
+        var cleanup = new CalibrationCleanup(owners, cases, client, mock(CaseEvidence.class), events, transactions);
         var id = UUID.randomUUID();
         when(cases.findOwners())
                 .thenReturn(List.of(new SavedCaseRepository.Owner(8, 3), new SavedCaseRepository.Owner(7, 3)));

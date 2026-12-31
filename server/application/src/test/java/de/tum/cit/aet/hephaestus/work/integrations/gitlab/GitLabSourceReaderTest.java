@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
@@ -34,6 +35,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
@@ -44,6 +47,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -82,6 +86,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     private final ChangeDiscussion discussions = mock(ChangeDiscussion.class);
     private final LinkedIssues linked = mock(LinkedIssues.class);
     private final ClasspathSourceCatalogRegistry catalog = mock(ClasspathSourceCatalogRegistry.class);
+    private final IssueRepository issues = mock(IssueRepository.class);
+    private final GitLabClosingInventory inventory = mock(GitLabClosingInventory.class);
     private final JsonMapper mapper = new JsonMapper();
     private final GitLabActivity activity = new GitLabActivity(
             work,
@@ -95,19 +101,23 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             items,
             rows,
             Clock.fixed(NOW, ZoneOffset.UTC),
-            new GitLabChanges(pulls, discussions, linked, items, permissions, catalog, mapper));
+            new GitLabChanges(pulls, issues, discussions, linked, items, permissions, catalog, mapper));
     private final GitLabSourceReader reader =
-            new GitLabSourceReader(activity, items, new ChangeSections(items, mapper), mapper);
+            new GitLabSourceReader(activity, items, new ChangeSections(items, mapper), inventory, mapper);
 
     private void connect(String host) {
         connect(host, 5, 1);
     }
 
     private void connect(String host, long id, long credential) {
+        connect(host, id, credential, 1);
+    }
+
+    private void connect(String host, long id, long credential, long version) {
         when(connections.findActive(1, 5))
                 .thenReturn(Optional.of(new ActiveConnection(
                         new ConnectionFencingToken(id, IntegrationKind.GITLAB, 1, credential),
-                        1,
+                        version,
                         AuthMode.ACCESS_TOKEN,
                         host,
                         "42",
@@ -143,7 +153,10 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var sam = new People.AccountView(10, Account.Status.ACTIVE, "Sam", AiChoice.CLOUD, NOW, true);
         when(people.find(10)).thenReturn(Optional.of(sam));
         when(people.findAll(Set.of(10L))).thenReturn(Map.of(10L, sam));
-        when(pulls.findById(3L)).thenReturn(Optional.of(new PullRequest()));
+        var open = new PullRequest();
+        open.setState(Issue.State.OPEN);
+        when(pulls.findById(3L)).thenReturn(Optional.of(open));
+        when(issues.findById(3L)).thenReturn(Optional.of(open));
         when(discussions.read(any(), any(), any(), eq(IntegrationKind.GITLAB), any()))
                 .thenReturn(ChangeDiscussion.Said.NOTHING);
         when(items.currentVersion(ITEM)).thenReturn(Optional.of(version));
@@ -198,12 +211,37 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         when(permissions.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(true);
         var original = reader.authorize(calibration, ITEM, version.value()).orElseThrow();
+        // A setting or a problem of the connection does not change who may read.
+        connect(HOST, 5, 1, 2);
+        assertThat(reader.authorize(calibration, ITEM, version.value())
+                        .orElseThrow()
+                        .dependencies())
+                .isEqualTo(original.dependencies());
+        assertThat(reader.authorize(new Access(1, 6, "run", "trial", 1, "OPERATIONAL"), ITEM, version.value()))
+                .contains(original);
+        var standing = reader.standing(calibration, ITEM).orElseThrow();
+        var newer = ScmVersion.pullRequest("a".repeat(40), "c".repeat(40), "A title", "Description");
+        when(items.currentVersion(ITEM)).thenReturn(Optional.of(newer));
+        assertThat(reader.authorize(calibration, ITEM, version.value())).isEmpty();
+        assertThat(reader.standing(calibration, ITEM)).contains(standing);
+        var files = mock(SourceOperations.Files.class);
+        when(items.savedFiles(ITEM, "b".repeat(40))).thenReturn(files);
+        assertThat(reader.files(
+                        calibration, ITEM, version.value(), new Tree(RepositoryTreeContentSource.KIND, "b".repeat(40))))
+                .contains(files);
+        assertThat(reader.files(
+                        calibration, ITEM, version.value(), new Tree(RepositoryTreeContentSource.KIND, "c".repeat(40))))
+                .isEmpty();
+        when(items.currentVersion(ITEM)).thenReturn(Optional.of(version));
         connect(HOST, 5, 2);
+        // GitLab renews the token of a connection every few hours.
+        assertThat(reader.standing(calibration, ITEM)).contains(standing);
         assertThat(reader.authorize(calibration, ITEM, version.value())
                         .orElseThrow()
                         .dependencies())
                 .isNotEqualTo(original.dependencies());
         when(removals.isRemoved(8, "55", null)).thenReturn(true);
+        assertThat(reader.standing(calibration, ITEM)).isEmpty();
         assertThat(reader.read(ACCESS, pinned)).isEmpty();
         assertThat(reader.authorize(ACCESS, ITEM, version.value())).isEmpty();
     }
@@ -248,8 +286,14 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         new HeadPipelineDetails.Job("e2e", "test", "RUNNING", NOW, null, null)),
                 true,
                 null));
+        var author = user(55);
+        pull.setAuthor(author);
+        pull.setState(Issue.State.MERGED);
+        pull.setMergedAt(NOW);
+        pull.setMergedBy(author);
         when(pulls.findById(3L)).thenReturn(Optional.of(pull));
-        var comment = new ChangeDiscussion.Comment(9, "kim", NOW, null, "Please add a test.", writer);
+        when(issues.findById(3L)).thenReturn(Optional.of(pull));
+        var comment = new ChangeDiscussion.Comment(9, "kim", false, NOW, null, "Please add a test.", writer);
         var gap = "Internal notes that Hephaestus may not read";
         when(discussions.read(any(), any(), any(), eq(IntegrationKind.GITLAB), any()))
                 .thenReturn(new ChangeDiscussion.Said(
@@ -303,6 +347,11 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         assertThat(sections.apply("discussion").entries().getFirst().writers()).containsExactly(writer);
         assertThat(sections.apply("record").entries().getFirst().writers())
                 .containsExactly(new PersonIdentity(8, "55", null));
+        var merged =
+                mapper.readTree(sections.apply("record").entries().getFirst().text());
+        assertThat(merged.path("state").asString()).isEqualTo("MERGED");
+        assertThat(merged.path("mergedAt").asString()).isEqualTo(NOW.toString());
+        assertThat(merged.path("mergedByAuthor").booleanValue()).isTrue();
         assertThat(sections.apply("discussion").omissions()).containsExactly(gap);
         assertThat(sections.apply("tests").omissions())
                 .containsExactly("The result of the check \"e2e\", which has not finished");
@@ -322,14 +371,23 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         .at("/unresolved/0")
                         .asInt())
                 .isEqualTo(404);
+        assertThat(issues.status()).isEqualTo("partial");
+        when(inventory.confirms(eq(1L), any(), any())).thenReturn(true);
+        assertThat(reader.read(review, pinned))
+                .filteredOn(section -> section.scope().equals("issues"))
+                .singleElement()
+                .satisfies(section -> assertThat(section.status()).isEqualTo("complete"));
         var repository = sections.apply("repository");
         assertThat(repository.status()).isEqualTo("complete");
         assertThat(repository.tree()).isEqualTo(new Tree(RepositoryTreeContentSource.KIND, head));
+
+        var whole = reader.standing(review, ITEM).orElseThrow();
 
         // This reader may see merge requests, but not the code.
         when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES, Feature.FILES))).thenReturn(Optional.empty());
         when(people.findAll(Set.of(10L, 11L))).thenReturn(Map.of(10L, sam, 11L, kim));
         var withoutCode = reader.read(review, pinned);
+        assertThat(reader.standing(review, ITEM).orElseThrow().key()).isNotEqualTo(whole.key());
         assertThat(withoutCode).filteredOn(section -> section.tree() != null).isEmpty();
         assertThat(withoutCode)
                 .filteredOn(section ->
@@ -342,9 +400,47 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 .satisfies(section -> assertThat(section.entries()).isNotEmpty());
         when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES, Feature.FILES))).thenReturn(grant);
 
+        // A project can hide its issues and still show its merge requests.
+        when(readers.proof(1, 5, 7, 6, Set.of(Feature.ISSUES))).thenReturn(Optional.empty());
+        assertThat(reader.standing(review, ITEM).orElseThrow().key()).isNotEqualTo(whole.key());
+        when(readers.proof(1, 5, 7, 6, Set.of(Feature.ISSUES))).thenReturn(grant);
+        assertThat(reader.standing(review, ITEM)).contains(whole);
+
         // The person who wrote the comment is being erased.
         when(people.findAll(Set.of(10L, 11L, 12L))).thenReturn(Map.of(10L, sam, 12L, lee));
         assertThat(reader.authorize(review, ITEM, version.value())).isEmpty();
+    }
+
+    @Test
+    void saysHowTheWorkEndedAndNotWhoTheMergerIs() {
+        var changes = new GitLabChanges(pulls, issues, discussions, linked, items, permissions, catalog, mapper);
+        var pull = new PullRequest();
+        pull.setAuthor(user(55));
+        pull.setMergedAt(NOW);
+        pull.setMergedBy(user(56));
+        when(issues.findById(3L)).thenReturn(Optional.of(pull));
+        pull.setState(Issue.State.CLOSED);
+        assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(Issue.State.CLOSED, null, null, null, null));
+        pull.setState(Issue.State.MERGED);
+        assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(Issue.State.MERGED, null, null, NOW, false));
+        var unnamed = new PullRequest();
+        unnamed.setAuthor(user(55));
+        unnamed.setMergedAt(NOW);
+        unnamed.setState(Issue.State.MERGED);
+        when(issues.findById(3L)).thenReturn(Optional.of(unnamed));
+        assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(Issue.State.MERGED, null, null, NOW, null));
+        var issue = new Issue();
+        issue.setState(Issue.State.CLOSED);
+        issue.setClosedAt(NOW);
+        when(issues.findById(3L)).thenReturn(Optional.of(issue));
+        assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(Issue.State.CLOSED, null, NOW, null, null));
+    }
+
+    private static User user(long nativeId) {
+        var user = new User();
+        user.setNativeId(nativeId);
+        user.setProviderId(8L);
+        return user;
     }
 
     @Test

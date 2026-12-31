@@ -147,6 +147,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         var definition = versions.definitionOf(practice.getCurrentVersion());
         var files = new HashMap<>(DefinitionTestFixtures.workflowFiles("Keep this text private."));
         files.put("lib/check.ts", "export {};\n");
+        files.put("prompts/check.ts", "Keep this text private.");
         long first = packages.save(ws, "hand-off", files, null);
         versions.appendWithWorkflow(practice, definition, new WorkflowPin(first, "names-issue"), null);
         files.remove("lib/check.ts");

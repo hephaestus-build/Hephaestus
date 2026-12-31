@@ -126,29 +126,32 @@ class WorkspaceOnboardingService {
 
     @Transactional
     public WorkspaceOnboardingDTO dismiss(WorkspaceContext context, long accountId) {
-        var workspace = lockWorkspace(context.id());
-        requireMember(context.id(), accountId);
+        var before = memberState(context, accountId);
         var policy = settings.findByWorkspaceId(context.id()).orElse(null);
-        if (policy == null || !policy.isEnabled()) return memberState(context, accountId);
-        markSeen(workspace, accountId, policy.getRevision());
-        return memberState(context, accountId);
-    }
-
-    private void markSeen(Workspace workspace, long accountId, long revision) {
-        var member = members.findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
-                .orElseThrow();
-        member.setOnboardingSeenRevision(revision);
-        members.save(member);
+        if (policy == null || !policy.isEnabled()) return before;
+        if (members.markOnboardingSeen(context.id(), accountId, policy.getRevision()) == 0) throw notAMember();
+        return shown(before, false, before.getStartedHidden());
     }
 
     @Transactional
     public WorkspaceOnboardingDTO setGetStartedHidden(WorkspaceContext context, long accountId, boolean hidden) {
-        // The lock is the first read of the row: Hibernate does not refresh a row that the transaction already read.
-        members.lockMembership(context.id(), accountId)
-                .filter(member -> member.getLeftAt() == null)
-                .orElseThrow(WorkspaceOnboardingService::notAMember)
-                .setGetStartedHidden(hidden);
-        return memberState(context, accountId);
+        var before = memberState(context, accountId);
+        if (members.hideGetStarted(context.id(), accountId, hidden) == 0) throw notAMember();
+        return shown(before, before.needsSetup(), hidden);
+    }
+
+    /** The answer is read before the write, so the write holds the row of the member only until the commit. */
+    private static WorkspaceOnboardingDTO shown(
+            WorkspaceOnboardingDTO before, boolean needsSetup, boolean getStartedHidden) {
+        return new WorkspaceOnboardingDTO(
+                before.workspaceName(),
+                before.enabled(),
+                needsSetup,
+                getStartedHidden,
+                before.aiChoice(),
+                before.aiOptions(),
+                before.links(),
+                before.conversationRefusal());
     }
 
     @Transactional(readOnly = true)

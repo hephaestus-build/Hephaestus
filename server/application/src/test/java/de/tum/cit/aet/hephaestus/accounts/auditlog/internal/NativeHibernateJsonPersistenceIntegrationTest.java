@@ -26,7 +26,6 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -39,9 +38,6 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private JsonMapper mapper;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Test
     void shouldPreserveAllFourTextFieldsAfterFlushClearAndReload() {

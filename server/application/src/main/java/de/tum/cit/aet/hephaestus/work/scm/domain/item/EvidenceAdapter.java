@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.actions.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -26,7 +28,10 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class EvidenceAdapter implements Evidence {
+class EvidenceAdapter implements Evidence, ActionTargets {
+    /** The number that a tool gives a pull request in its repository, after the tool's own id of the repository. */
+    private static final Pattern ACTION_ITEM = Pattern.compile("([1-9][0-9]{0,17})#([1-9][0-9]{0,8})");
+
     private final ScmItemAccess items;
     private final IssueRepository issues;
     private final PullRequestRepository pullRequests;
@@ -60,9 +65,9 @@ class EvidenceAdapter implements Evidence {
     }
 
     @Override
-    public Optional<Place> place(long workspaceId, long itemId, String version, @Nullable String baseVersion) {
+    public Optional<Evidence.Place> place(long workspaceId, long itemId, String version, @Nullable String baseVersion) {
         return monitored(workspaceId, itemId)
-                .map(found -> new Place(
+                .map(found -> new Evidence.Place(
                         Objects.requireNonNull(found.item().connectionId()),
                         found.manifest().kind().name(),
                         found.serverUrl(),
@@ -90,6 +95,35 @@ class EvidenceAdapter implements Evidence {
                     author == null ? null : author.getId(),
                     found.work().getCreatedAt());
         });
+    }
+
+    @Override
+    public Optional<ActionTargets.Address> address(long workspaceId, long itemId) {
+        return monitored(workspaceId, itemId)
+                .filter(found -> found.work() instanceof PullRequest)
+                .map(found -> new ActionTargets.Address(
+                        found.manifest().kind(),
+                        Objects.requireNonNull(found.item().connectionId()),
+                        ScmItemEvents.PULL_REQUEST.value(),
+                        found.repository().getNativeId() + "#" + found.work().getNumber()));
+    }
+
+    @Override
+    public Optional<ActionTargets.Located> locate(long workspaceId, long connectionId, String kind, String item) {
+        var key = ACTION_ITEM.matcher(item);
+        if (!kind.equals(ScmItemEvents.PULL_REQUEST.value()) || !key.matches()) return Optional.empty();
+        return repositories
+                .findMonitoredOnConnection(workspaceId, connectionId, Long.parseLong(key.group(1)))
+                .flatMap(repository ->
+                        pullRequests.findByRepositoryIdAndNumber(repository, Integer.parseInt(key.group(2))))
+                .flatMap(work ->
+                        items.findOnConnection(workspaceId, connectionId, ScmItemEvents.PULL_REQUEST, work.getId()))
+                .flatMap(this::monitored)
+                .map(found -> new ActionTargets.Located(
+                        found.item().itemId(),
+                        found.serverUrl(),
+                        found.subject(),
+                        found.work().getNativeId()));
     }
 
     private Optional<Monitored> monitored(long workspaceId, long itemId) {

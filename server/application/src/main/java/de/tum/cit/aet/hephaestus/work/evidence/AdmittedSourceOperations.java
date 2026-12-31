@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -50,11 +52,16 @@ class AdmittedSourceOperations implements SourceOperations {
     private final List<ItemSourceAccess> permissions;
     private final ClasspathSourceCatalogRegistry catalog;
     private final Members members;
+    private final People people;
     private final Clock clock;
 
     @Override
     @Transactional(propagation = Propagation.NEVER)
     public Optional<Snapshot> capture(Access access, String work, @Nullable String revision) {
+        return copy(access, work, revision);
+    }
+
+    private Optional<Snapshot> copy(Access access, String work, @Nullable String revision) {
         if (revision != null && !validRevision(revision)) return Optional.empty();
         try {
             var asOf = clock.instant();
@@ -120,6 +127,57 @@ class AdmittedSourceOperations implements SourceOperations {
                     .isPresent();
         } catch (ItemCaptureException | IllegalArgumentException unavailable) {
             return false;
+        }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NEVER)
+    public Optional<Snapshot> captureCase(Access access, String work, String revision) {
+        return copy(access, work, revision).flatMap(copy -> {
+            var accounts = new TreeSet<>(copy.accounts());
+            accounts.add(access.accountId());
+            return standing(access, work, accounts).map(key -> {
+                // This key takes the place of the seal. An erasure still finds the copy by all other keys.
+                var keys = new ArrayList<>(copy.dependencies());
+                keys.set(keys.size() - 1, key);
+                return copy.dependingOn(sealed(keys));
+            });
+        });
+    }
+
+    @Override
+    public boolean permitsCase(Access access, String work, List<Long> accounts, List<String> dependencies) {
+        if (dependencies.size() < 2) return false;
+        var keys = dependencies.subList(0, dependencies.size() - 1);
+        return dependencies.equals(sealed(keys))
+                && standing(access, work, accounts).filter(keys::contains).isPresent();
+    }
+
+    /** One key for the access of the admin and the AI choices of the people, without the version of the work. */
+    private Optional<String> standing(Access access, String work, Collection<Long> accounts) {
+        if (!access.ownerKind().equals("calibration")) return Optional.empty();
+        try {
+            var read = resolve(access, work, clock.instant()).orElse(null);
+            if (read == null) return Optional.empty();
+            var standing = read.operation().reader().standing(access, read.item());
+            if (standing.isEmpty() || !standing.get().expiresAt().isAfter(clock.instant())) return Optional.empty();
+            var key = new CanonicalDigest()
+                    .add("standing")
+                    .add(standing.get().key())
+                    .add(Long.toString(access.accountId()))
+                    .add(Long.toString(access.generation()));
+            key.addInt(read.dependencies().size());
+            read.dependencies().forEach(key::add);
+            var ids = new TreeSet<>(accounts);
+            var views = people.findAll(ids);
+            for (var id : ids) {
+                var view = views.get(id);
+                if (view == null || view.erased()) return Optional.empty();
+                key.add(id.toString()).add(String.valueOf(view.aiChoice()));
+            }
+            return Optional.of(key.hex());
+        } catch (ItemCaptureException | IllegalArgumentException unavailable) {
+            return Optional.empty();
         }
     }
 

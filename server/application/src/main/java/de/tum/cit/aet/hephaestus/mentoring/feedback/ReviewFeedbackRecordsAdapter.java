@@ -1,19 +1,30 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentoring.spi.SilenceReason;
+import de.tum.cit.aet.hephaestus.mentoring.together.Entry;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentoring.together.People;
+import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -37,7 +48,10 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
     private final Removals removals;
     private final ReviewProducerPin producers;
     private final FeedbackOutcomes outcomes;
-    private final CommandAnswers answers;
+    private final ReviewSnapshotQuery snapshots;
+    private final FeedbackReviews reviews;
+    private final ItemPlans plans;
+    private final DeclaredActions actions;
     private final ApplicationEventPublisher events;
 
     /**
@@ -67,23 +81,26 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
 
     @Override
     public void stopOpenFeedback(long workspaceId, UUID reviewId) {
-        if (records.stopOpenFeedback(workspaceId, reviewId) > 0) answers.decidedOnWork(workspaceId, reviewId);
+        records.stopOpenFeedback(workspaceId, reviewId);
     }
 
-    /** Opens the board record or records why the review ended without feedback. */
+    /**
+     * Opens the record of each audience whose session still decides what is said, or records why the review ended
+     * without feedback.
+     */
     @Override
     public void reviewEnded(End end) {
         long workspace = end.workspaceId();
         UUID review = end.reviewId();
-        // Also when every record is there already: feedback that was withheld during the review waits for its end.
-        answers.decidedOnWork(workspace, review);
         if (end.forBoard()) {
-            // The writer of board feedback ends its own record, also when the review did not complete.
-            if (producers.boardPinned(workspace, review)) {
-                var opened =
-                        write(workspace, review, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.OPEN, null);
-                if (opened != null && opened.getChanged())
-                    events.publishEvent(new BoardFeedbackDue(workspace, review, 1));
+            // The work session of the board ends the record, also when the review did not complete. The results of a
+            // board name no person, so its plan has no entry of them.
+            var board = producers.boardPinned(workspace, review)
+                    ? snapshots.audienceFacts(workspace, review).orElse(null)
+                    : null;
+            if (board != null) {
+                write(workspace, review, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.OPEN, null);
+                plans.reviewCompleted(workspace, board.item().itemId(), "board:" + review, "", List.of());
             } else
                 write(
                         workspace,
@@ -94,41 +111,67 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
                         silence(end).name());
             return;
         }
+        // A review of earlier work gives nobody feedback, so no session decides about it.
+        Long item = reviews.target(workspace, review)
+                .filter(target -> target.origin() != ReviewOrigin.BACKFILL)
+                .map(DeliveryTarget::itemId)
+                .orElse(null);
+        var open = item == null
+                ? Set.<String>of()
+                : plans.picture(workspace, item).entries().stream()
+                        .filter(entry -> entry.key().place() == Place.PRIVATE
+                                && (entry.state() == Entry.State.PLANNED || entry.state() == Entry.State.SAYING))
+                        .map(entry -> entry.key().person())
+                        .collect(Collectors.toSet());
         for (long person : end.people()) {
             if (!removals.holdForAccount(person, Removals.AccountWrite.CONTENT)) continue;
-            silent(
+            ended(
                     workspace,
                     review,
                     ReviewFeedbackAudience.PERSON,
                     person,
-                    end.notWritten().contains(person)
-                            ? SilenceReason.NOT_WRITTEN
-                            : end.notMet().contains(person) ? unwritten(end) : silence(end));
+                    end.notMet().contains(person) ? unwritten(end) : silence(end),
+                    open.contains(People.person(person)));
         }
-        silent(
+        // Every review of such work waits for its session, also when every practice was met. So a reader of the work
+        // does not learn from an open record that one was not.
+        ended(
                 workspace,
                 review,
                 ReviewFeedbackAudience.WORK,
                 null,
-                end.workNotWritten() ? SilenceReason.NOT_WRITTEN : silence(end));
+                silence(end).onWork(),
+                item != null && actions.address(workspace, item).isPresent());
+        if (item == null) return;
+        plans.reviewEnded(workspace, item, FeedbackDecisions.ended(review));
+        events.publishEvent(new CommentRequest.Ended(workspace, review));
+    }
+
+    /** @param waits whether a session still decides what this audience is told */
+    private void ended(
+            long workspace,
+            UUID review,
+            ReviewFeedbackAudience audience,
+            @Nullable Long person,
+            SilenceReason reason,
+            boolean waits) {
+        if (waits && reason == SilenceReason.NO_FEEDBACK)
+            write(workspace, review, audience, person, ReviewFeedbackState.OPEN, null);
+        else silent(workspace, review, audience, person, reason);
     }
 
     /** Why a person with a practice that was not met has no text from a producer that writes while the review runs. */
     private static SilenceReason unwritten(End end) {
-        if (end.feedbackUnavailable() != null)
-            return switch (end.feedbackUnavailable()) {
-                case MODEL_UNAVAILABLE -> SilenceReason.MODEL_UNAVAILABLE;
-                case OBSERVATIONS_ONLY -> SilenceReason.OBSERVATIONS_ONLY;
-            };
+        if (end.resultsOnly()) return SilenceReason.OBSERVATIONS_ONLY;
         if (end.stopReason() == ReviewStopReason.COMPOSITION_UNCONFIRMED) return SilenceReason.NOT_WRITTEN;
         if (end.status() == ReviewStatus.COMPLETE) return SilenceReason.NO_FEEDBACK;
         return silence(end);
     }
 
-    /** The answer is a queued reply. There is no record, because there is no review. */
+    /** There is no record, because there is no review. The plan of the work keeps the request and its answer. */
     @Override
     public void notStarted(long workspaceId, long itemId, ReviewRequest.CommentAnswer command, NotStarted reason) {
-        answers.notStarted(workspaceId, itemId, command, reason);
+        events.publishEvent(new CommentRequest.NotReviewed(workspaceId, itemId, command, reason));
     }
 
     /**
@@ -145,8 +188,12 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
             case REPLACED -> SilenceReason.NEWER_REVIEW;
             case SOURCES_MOVED -> SilenceReason.WORK_CHANGED;
             // A cancellation and a refusal also stand for causes that only a person may know.
-            case ENGINE_CHANGED, LINKED_WORK_NOT_ACCESSIBLE, CANCELLED, CANCELLED_BY_ADMIN, READINESS_REFUSED ->
-                SilenceReason.NO_FEEDBACK;
+            case ENGINE_CHANGED,
+                    LINKED_WORK_NOT_ACCESSIBLE,
+                    CANCELLED,
+                    CANCELLED_BY_ADMIN,
+                    EMERGENCY_STOP,
+                    READINESS_REFUSED -> SilenceReason.NO_FEEDBACK;
             // A setting, and the data of a person: neither is a failure, and nobody learns here which it was.
             case BOARD_REVIEWS_OFF, STALE_ROLLOUT_REVISION, PERSON_ATTRIBUTION_UNKNOWN, PERSON_DATA_ERASED ->
                 SilenceReason.NO_FEEDBACK;

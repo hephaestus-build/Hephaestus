@@ -5,8 +5,12 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -21,12 +25,17 @@ final class PlanJson {
     private PlanJson() {}
 
     /** The plan of an item as a session sees it. */
-    static void write(ObjectNode item, Picture plan, long workspaceId) {
+    static void write(ObjectNode item, Picture plan, long workspaceId, OnWork.@Nullable View work) {
         item.put("n", plan.n());
         item.put("revision", plan.revision());
         ArrayNode problems = item.putArray("problems");
         for (Problem problem : plan.problems()) {
-            problem(problems.addObject(), problem, plan.entries());
+            ObjectNode one = problems.addObject();
+            problem(one, problem, plan.entries());
+            OnWork.Finding finding = work == null ? null : work.findings().get(problem.id());
+            if (finding != null) {
+                finding(one.putObject("finding"), finding);
+            }
         }
         ArrayNode entries = item.putArray("entries");
         for (Entry entry : plan.entries()) {
@@ -43,6 +52,7 @@ final class PlanJson {
             putIfTrue(one, "unsure", entry.unsure());
             putIfTrue(one, "elsewhere", entry.elsewhere());
             putIfPresent(one, "reason", entry.reason());
+            putIfPresent(one, "blocked", work == null ? null : work.blocked().get(entry.key()));
             Entry.Because because = entry.because();
             putIfPresent(one, "because", because == null ? null : lower(because));
         }
@@ -56,6 +66,81 @@ final class PlanJson {
             putIfPresent(one, "until", word.until());
             one.put("n", word.n());
         }
+    }
+
+    private static void finding(ObjectNode one, OnWork.Finding finding) {
+        one.put("practice", finding.practice());
+        one.put("severity", finding.severity());
+        one.put("statement", finding.statement());
+        putIfPresent(one, "why", finding.why());
+        putIfPresent(one, "nextStep", finding.nextStep());
+        ArrayNode quotes = one.putArray("quotes");
+        for (OnWork.Quote quote : finding.quotes()) {
+            ObjectNode at = quotes.addObject();
+            putIfPresent(at, "path", quote.path());
+            if (quote.line() != null) {
+                at.put("line", quote.line());
+            }
+            at.put("text", quote.text());
+        }
+    }
+
+    /** What the session wants to send, as {@code say} of the contract writes it. */
+    static ItemSends.Send send(JsonNode request) {
+        List<ItemSends.Note> notes = new ArrayList<>();
+        for (JsonNode note : request.path("notes")) {
+            JsonNode anchor = note.required("anchor");
+            notes.add(new ItemSends.Note(
+                    note.required("text").asString(),
+                    new Where(anchor.required("path").asString(), number(anchor, "line"), number(anchor, "end"))));
+        }
+        List<EntryKey> covers = new ArrayList<>();
+        request.required("covers").forEach(entry -> covers.add(EntryKey.parse(entry.asString())));
+        List<String> dependsOn = new ArrayList<>();
+        request.required("dependsOn").forEach(touch -> dependsOn.add(touch.asString()));
+        Map<EntryKey, String> words = new LinkedHashMap<>();
+        request.path("words")
+                .properties()
+                .forEach(one ->
+                        words.put(EntryKey.parse(one.getKey()), one.getValue().asString()));
+        return new ItemSends.Send(
+                request.required("key").asString(),
+                request.required("by").asString(),
+                switch (request.required("kind").asString()) {
+                    case "tell" -> Intent.Kind.TELL;
+                    case "takeBack" -> Intent.Kind.TAKE_BACK;
+                    default -> throw new IllegalArgumentException("invalid");
+                },
+                List.copyOf(new LinkedHashSet<>(covers)),
+                dependsOn,
+                request.required("seen").asLong(),
+                request.required("text").asString(),
+                notes,
+                words);
+    }
+
+    private static @Nullable Integer number(JsonNode at, String field) {
+        JsonNode value = at.get(field);
+        return value == null || value.isNull() ? null : Integer.valueOf(value.asInt());
+    }
+
+    static void intent(ObjectNode one, Intent intent) {
+        one.put("key", intent.key());
+        one.put("by", intent.by());
+        one.put("kind", lower(intent.kind()));
+        ArrayNode covers = one.putArray("covers");
+        intent.covers().forEach(key -> covers.add(key.text()));
+        ArrayNode parts = one.putArray("parts");
+        intent.parts().forEach(some -> {
+            ArrayNode names = parts.addArray();
+            some.forEach(names::add);
+        });
+        ArrayNode dependsOn = one.putArray("dependsOn");
+        intent.dependsOn().forEach(dependsOn::add);
+        one.put("seen", intent.seen());
+        one.put("state", lower(intent.state()));
+        putIfPresent(one, "reason", intent.reason());
+        putIfPresent(one, "receipt", intent.receipt());
     }
 
     /** A problem of the plan, with the people whom the plan tells it. */
@@ -102,6 +187,7 @@ final class PlanJson {
         one.put("n", answer.n());
         if (answer instanceof Answer.Refused<?> refused) {
             one.put("reason", lower(refused.reason()));
+            putIfPresent(one, "why", refused.why());
             ArrayNode news = one.putArray("news");
             refused.news().forEach(piece -> news.add(news(piece)));
         }

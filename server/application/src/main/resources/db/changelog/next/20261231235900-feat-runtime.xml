@@ -125,7 +125,9 @@ BEGIN
     END IF;
 END $$;
 ]]></sql>
-        <customChange class="de.tum.cit.aet.hephaestus.practices.version.RepositoryPracticeRemovalCounts"/>
+        <customChange class="de.tum.cit.aet.hephaestus.practices.version.RepositoryPracticeRemovalCounts">
+            <param name="kinds" value="scm.repository,scm.file"/>
+        </customChange>
         <rollback>SELECT 1;</rollback>
     </changeSet>
     <changeSet id="1798604671463-1" author="hephaestus">
@@ -1627,7 +1629,7 @@ ALTER TABLE public.review
         'TIMED_OUT', 'EXECUTION_FAILED', 'PREPARATION_FAILED', 'PROCESSING_FAILED',
         'PERSON_DATA_ERASED', 'STALE_ROLLOUT_REVISION', 'CANCELLED_BY_ADMIN', 'REPLACED',
         'LEGACY_FAILURE', 'EXECUTION_INCOMPLETE', 'RESULT_WITHHELD', 'READINESS_REFUSED',
-        'BUDGET', 'DEADLINE', 'CANCELLED', 'MODEL_UNAVAILABLE', 'LEGACY_SCOPE_UNKNOWN',
+        'BUDGET', 'DEADLINE', 'CANCELLED', 'EMERGENCY_STOP', 'MODEL_UNAVAILABLE', 'LEGACY_SCOPE_UNKNOWN',
         'CONTRACT_CHANGED', 'NO_SANDBOX_ROOM', 'COMPOSITION_UNCONFIRMED', 'PROVIDER_UNAVAILABLE',
         'EVIDENCE_TOO_LARGE', 'SOURCES_MOVED', 'NOT_RUN', 'AUTHORITY_CHANGED', 'BOARD_REVIEWS_OFF',
         'PERSON_ATTRIBUTION_UNKNOWN', 'PRACTICES_DISABLED', 'LINKED_WORK_NOT_ACCESSIBLE',
@@ -2837,13 +2839,14 @@ CREATE TABLE public.send_intent (
     covers text[] NOT NULL,
     depends_on text[] NOT NULL,
     seen bigint NOT NULL,
+    parts text[] NOT NULL DEFAULT '{}',
     state varchar(16) NOT NULL
         CONSTRAINT ck_send_intent_state CHECK (state IN ('SAVED', 'ATTEMPTING', 'CONFIRMED', 'NOT_ATTEMPTED', 'FAILED', 'UNCERTAIN')),
     reason text,
     receipt text,
     PRIMARY KEY (item_id, intent_key),
     CONSTRAINT uk_send_intent_key UNIQUE (workspace_id, intent_key),
-    CONSTRAINT ck_send_intent_reason CHECK (reason IS NULL OR state = 'FAILED'),
+    CONSTRAINT ck_send_intent_reason CHECK (reason IS NULL OR state IN ('FAILED', 'NOT_ATTEMPTED')),
     CONSTRAINT ck_send_intent_receipt CHECK ((receipt IS NOT NULL) = (state = 'CONFIRMED')),
     CONSTRAINT sfk_send_intent_head FOREIGN KEY (item_id, workspace_id)
         REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE
@@ -2935,7 +2938,7 @@ CREATE FUNCTION public.plan_text_names(x text, people text[]) RETURNS boolean
     SELECT split_part(x, '|', 2) = ANY(people)
         OR split_part(x, ':', 1) IN ('briefing', 'advice') AND substr(x, strpos(x, ':') + 1) = ANY(people)
 $$;
-REVOKE ALL ON FUNCTION public.plan_text_names(text, text[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.plan_text_names(text, text[]) FROM PUBLIC, hephaestus_app;
 
 -- The rows of one table that name the bound account, in every workspace. A plan names a person by the account ID, or by
 -- tool: and that ID while they cannot sign in. It names their Mentor by its address.
@@ -3231,6 +3234,55 @@ CREATE POLICY tool_action_owner ON public.tool_action TO hephaestus_app
  WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
 ]]></sql>
         <rollback><stop>Restore the verified pre-upgrade database backup. A rollback in place would forget writes that a tool may have received.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798604671463-22" author="hephaestus">
+        <comment>One row says whether an instance admin stopped every review, model call and send. No row: the stop is off. The audit trail can record the change.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE TABLE public.emergency_stop (
+ id bigint NOT NULL,
+ engaged boolean DEFAULT false NOT NULL,
+ stopped_at timestamp(6) with time zone,
+ revision uuid DEFAULT gen_random_uuid() NOT NULL,
+ CONSTRAINT pk_emergency_stop PRIMARY KEY (id),
+ CONSTRAINT ck_emergency_stop_singleton CHECK (id = 1),
+ CONSTRAINT ck_emergency_stop_time CHECK (NOT engaged OR stopped_at IS NOT NULL)
+);
+INSERT INTO public.emergency_stop (id) VALUES (1);
+DO $emergency_stop$
+DECLARE
+    listed text;
+BEGIN
+    -- Other changes add values to this list, so read the present one.
+    SELECT string_agg(quote_literal(value), ', ' ORDER BY position) INTO STRICT listed FROM (
+        SELECT entry[1] AS value, ordinal::numeric AS position
+        FROM pg_catalog.pg_constraint AS c
+        CROSS JOIN LATERAL regexp_matches(pg_get_constraintdef(c.oid), '''([A-Z_]+)''', 'g')
+            WITH ORDINALITY AS listed_value(entry, ordinal)
+        WHERE c.conrelid = 'public.auth_event'::regclass AND c.conname = 'ck_auth_event_event_type'
+        UNION ALL SELECT 'EMERGENCY_STOP_CHANGED', 1000
+    ) AS kept;
+    ALTER TABLE public.auth_event DROP CONSTRAINT ck_auth_event_event_type;
+    EXECUTE format('ALTER TABLE public.auth_event ADD CONSTRAINT ck_auth_event_event_type CHECK (event_type IN (%s)) NOT VALID', listed);
+END
+$emergency_stop$;
+]]></sql>
+        <rollback><stop>Restore the verified pre-upgrade database backup. A rollback in place would forget a stop.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798604671463-23" author="hephaestus">
+        <comment>Validates the wider check apart from its change, so the trail is not locked during the scan.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.auth_event VALIDATE CONSTRAINT ck_auth_event_event_type</sql>
+        <!-- Validation adds nothing that the change set before it does not undo. -->
+        <rollback><sql>SELECT 1</sql></rollback>
+    </changeSet>
+    <changeSet id="1798604671463-24" author="hephaestus">
+        <comment>A review stores results. It writes and posts no feedback, so the outcome of that step has no reader, and the events that waited for it have no listener.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.review DROP COLUMN feedback_writing;
+DELETE FROM public.event_publication WHERE listener_id ~ '\.(CommandAnswers|FeedbackThreadResolver|ReviewJobCompletionService)\.';
+]]></sql>
+        <rollback><stop>Restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
     <changeSet id="1798604671463-15" author="hephaestus">
         <comment>A goal goes to the person's profile. Without a chosen workspace it arrives ended, so its words get no wider use until the person starts it again.</comment>

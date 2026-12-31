@@ -51,6 +51,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
             ROOT + "mentoring.conversation.ConversationLedgerEvents$AttemptTakenBack",
             ROOT + "mentoring.conversation.ConversationLedgerEvents$EntryChanged",
             ROOT + "mentoring.feedback.thread.FeedbackThreadResolver",
+            ROOT + "mentoring.feedback.CommandAnswers",
+            ROOT + "mentoring.feedback.CommentedReviewDecided",
             ROOT + "mentor" + ".conversation.turn.ConversationReceiptsDue",
             ROOT + "mentor" + ".job.CompositionInputsRelease",
             ROOT + "reviews.job.CompositionAttemptEnded",

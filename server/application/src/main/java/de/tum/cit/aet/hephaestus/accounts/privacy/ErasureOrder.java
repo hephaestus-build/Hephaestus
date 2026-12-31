@@ -136,7 +136,6 @@ final class ErasureOrder {
             new Step(WORK, "outline_comment"),
             new Step(WORK, "outline_revision"),
             new Step(WORK, "outline_document"),
-            new Step(MENTOR, "mentor_check_in"),
             new Step(MENTOR, "mentor_contact_settings"),
             new Step(MENTOR, "mentoring_plan_person"),
             new Step(MENTOR, "mentoring_plan_person_milestone"),

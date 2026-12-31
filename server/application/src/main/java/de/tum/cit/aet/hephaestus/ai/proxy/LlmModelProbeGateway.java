@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageRecorder.CallUsage;
 import de.tum.cit.aet.hephaestus.ai.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.netty.channel.ChannelOption;
@@ -57,6 +58,7 @@ public class LlmModelProbeGateway {
     private final LlmBudgetService budgets;
     private final LlmCallPoolRepository pools;
     private final LlmUsageEventRepository ledger;
+    private final EmergencyStop stop;
     private final ObjectMapper mapper;
     private final WebClient client;
     private final TransactionTemplate ownTransaction;
@@ -69,6 +71,7 @@ public class LlmModelProbeGateway {
             LlmBudgetService budgets,
             LlmCallPoolRepository pools,
             LlmUsageEventRepository ledger,
+            EmergencyStop stop,
             WebClient.Builder clients,
             ObjectMapper mapper,
             PlatformTransactionManager transactions) {
@@ -79,6 +82,7 @@ public class LlmModelProbeGateway {
         this.budgets = budgets;
         this.pools = pools;
         this.ledger = ledger;
+        this.stop = stop;
         this.mapper = mapper;
         this.ownTransaction = new TransactionTemplate(transactions);
         this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -194,6 +198,7 @@ public class LlmModelProbeGateway {
             LlmModelResolver.ProxyCredential credential,
             int input,
             long output) {
+        if (stop.isOn()) return refused(503, Refusal.UNAVAILABLE, "The emergency stop is on, so no model is called.");
         Long workspace = model.workspaceId();
         var choice = workspace == null ? recorder.lockInstallationBudget() : null;
         var charge = admission.admitProbe(model);

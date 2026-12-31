@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** An answer of {@link CommandAnswers} goes out only while the work exists and the workspace monitors its repository. */
+/** An answer to a review command that an earlier release queued goes out only while the work exists and the workspace monitors its repository. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

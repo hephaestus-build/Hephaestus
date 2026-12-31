@@ -11,14 +11,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
-import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
-import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.mentoring.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentoring.spi.MentorAuthorization.Recheck;
 import java.time.Clock;
 import java.time.Instant;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -39,15 +37,13 @@ class MentorOperationsTest {
     private final JsonMapper json = new JsonMapper();
     private final RuntimeClient runtime = mock(RuntimeClient.class);
     private final MentorAbsorption absorption = mock(MentorAbsorption.class);
-    private final AccountGenerations accounts = mock(AccountGenerations.class);
-    private final Members members = mock(Members.class);
+    private final MentorAuthorization authorization = mock(MentorAuthorization.class);
     private final Removals removals = mock(Removals.class);
     private final SessionRecordRepository sessions = mock(SessionRecordRepository.class);
     private final MentorOperations operations = new MentorOperations(
             absorption,
             runtime,
-            accounts,
-            members,
+            authorization,
             removals,
             new TransactionTemplate(mock(PlatformTransactionManager.class)),
             mock(ConversationAdmission.class),
@@ -59,8 +55,7 @@ class MentorOperationsTest {
     @BeforeEach
     void thePersonLeft() {
         when(removals.holdForAccount(7, Removals.AccountWrite.CONTENT)).thenReturn(true);
-        when(accounts.holdActive(7)).thenReturn(new Hold.Held<>(1L));
-        when(members.tryHold(11, 7)).thenReturn(WorkspaceLocks.Hold.INACTIVE);
+        when(authorization.holdMember(7, 11)).thenReturn(Recheck.STALE);
         when(runtime.post(any(), anyLong(), any(), any(), any(), any()))
                 .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"position\":4}}"));
     }
@@ -87,13 +82,34 @@ class MentorOperationsTest {
     }
 
     @Test
-    void shouldReadNothingForABlockedAccount() {
-        when(members.tryHold(11, 7)).thenReturn(WorkspaceLocks.Hold.ACTIVE);
-        when(accounts.holdActive(7)).thenReturn(Hold.missing());
+    void shouldReadNothingWithoutACurrentMembership() {
         refused(HttpStatus.FORBIDDEN, () -> operations.inspect(11, 7, json.createObjectNode()));
-        when(accounts.holdActive(7)).thenReturn(new Hold.Busy<>());
+        when(authorization.holdMember(7, 11)).thenReturn(Recheck.BUSY);
         refused(HttpStatus.SERVICE_UNAVAILABLE, () -> operations.inspect(11, 7, json.createObjectNode()));
         verify(runtime, never()).post(any(), anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldShowNothingWhenTheMembershipEndsDuringTheRead() {
+        when(authorization.holdMember(7, 11)).thenReturn(Recheck.CURRENT, Recheck.STALE);
+        refused(HttpStatus.FORBIDDEN, () -> operations.inspect(11, 7, json.createObjectNode()));
+    }
+
+    /** A refusal before the send leaves no trace, so the same request can come again. */
+    @Test
+    void shouldRecordAndSendNothingWhileTheMembershipIsHeld() {
+        when(authorization.holdMember(7, 11)).thenReturn(Recheck.BUSY);
+        refused(HttpStatus.SERVICE_UNAVAILABLE, () -> edit("New words"));
+        verify(sessions, never()).record(any(), anyLong(), any(), any());
+        verify(runtime, never()).post(any(), anyLong(), any(), any(), any(), any());
+    }
+
+    /** The session has the message, so a row that is held afterwards does not make it a failure. */
+    @Test
+    void shouldAnswerWithThePositionOfAMessageThatTheSessionTook() {
+        when(authorization.holdMember(7, 11)).thenReturn(Recheck.CURRENT, Recheck.BUSY);
+        assertThat(edit("New words").position()).isEqualTo(4);
+        verify(runtime).post(eq("event"), eq(11L), any(), any(), eq("key"), any());
     }
 
     @Test

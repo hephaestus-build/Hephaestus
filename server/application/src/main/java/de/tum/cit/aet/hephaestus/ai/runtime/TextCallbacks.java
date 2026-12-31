@@ -18,9 +18,8 @@ public interface TextCallbacks {
     /**
      * Takes the end of the run. A repeated or late end changes nothing.
      *
-     * @param asked the digest of the system and the prompt that the run was started with, joined by a line feed
      * @param answer the text of the model, or {@code null} when the run failed
      * @param reason why the run failed, or {@code null} when it has an answer
      */
-    void ended(String run, String asked, @Nullable String answer, @Nullable String reason);
+    void ended(String run, @Nullable String answer, @Nullable String reason);
 }

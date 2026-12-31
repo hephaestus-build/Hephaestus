@@ -57,7 +57,7 @@ class AdmittedResults {
     public void on(ResultsAdmitted event) {
         for (Admitted result : event.results()) {
             // A result that no longer holds says nothing about the item as it is.
-            if (!result.problems().isEmpty() && result.lapsed() == null) {
+            if (result.lapsed() == null) {
                 plan(event, result);
             }
         }
@@ -103,7 +103,8 @@ class AdmittedResults {
                 }
             }
         }
-        if (!found.isEmpty()) {
+        // A practice that is met, or a problem that nobody is told, still says what the review found out.
+        if (!found.isEmpty() || !earlierWork(event)) {
             plans.reviewCompleted(
                     workspaceId,
                     itemId,
@@ -120,13 +121,16 @@ class AdmittedResults {
      */
     private FeedbackPlaces places(ResultsAdmitted event, Admitted result, boolean automatic) {
         FeedbackPlaces none = FeedbackPlaces.of(FeedbackMode.OFF);
-        boolean earlierWork = reviews.kindAndOrigin(event.workspaceId(), event.reviewId())
-                .filter(review -> review.origin() != ReviewOrigin.BACKFILL)
-                .isEmpty();
-        return earlierWork || !automatic
+        return earlierWork(event) || !automatic
                 ? none
                 : modes.effectivePlaces(event.workspaceId(), List.of(result.practiceId()))
                         .getOrDefault(result.practiceId(), none);
+    }
+
+    private boolean earlierWork(ResultsAdmitted event) {
+        return reviews.kindAndOrigin(event.workspaceId(), event.reviewId())
+                .filter(review -> review.origin() != ReviewOrigin.BACKFILL)
+                .isEmpty();
     }
 
     /** Whom the result is about. Null for a result about the work, and for a person whose account is being erased. */

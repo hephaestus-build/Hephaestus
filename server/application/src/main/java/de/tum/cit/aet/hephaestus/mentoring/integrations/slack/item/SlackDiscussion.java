@@ -67,9 +67,13 @@ class SlackDiscussion implements ThreadDiscussion {
             ObjectNode payload) {}
 
     private <T> Optional<T> admitted(
-            SourceOperations.Access access, ItemRef item, String revision, Function<Grant, Optional<T>> read) {
-        if (!access.audience().equals("PERSONAL") || access.workspaceId() != item.workspaceId() || revision.isBlank())
-            return Optional.empty();
+            SourceOperations.Access access,
+            ItemRef item,
+            @Nullable String revision,
+            Function<Grant, Optional<T>> read) {
+        if (!access.isForItsPerson()
+                || access.workspaceId() != item.workspaceId()
+                || (revision != null && revision.isBlank())) return Optional.empty();
         var purpose = switch (access.ownerKind()) {
             case "mentor" -> SourceUsePurpose.CONVERSATIONAL_MENTORING;
             case "calibration" -> SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
@@ -305,6 +309,24 @@ class SlackDiscussion implements ThreadDiscussion {
             if (dependencies.size() == 1 || !clock.instant().isBefore(expires)) return Optional.empty();
             return Optional.of(
                     new SourceOperationManifest.Proof(expires, List.copyOf(dependencies), List.copyOf(accounts)));
+        });
+    }
+
+    @Override
+    public Optional<SourceOperationManifest.Standing> standing(SourceOperations.Access access, ItemRef item) {
+        var expires = clock.instant().plusSeconds(60);
+        return admitted(access, item, null, grant -> {
+            var thread = grant.thread();
+            var key = new CanonicalDigest()
+                    .add("slack.standing")
+                    .add(Long.toString(grant.team().connection().lifecycleGeneration()))
+                    .add(grant.team().teamId())
+                    .add(thread.getSlackChannelId())
+                    .add(String.valueOf(thread.getConsentId()))
+                    .add(String.valueOf(thread.getIngestAfter()))
+                    .add(thread.getSlackThreadTs())
+                    .hex();
+            return Optional.of(new SourceOperationManifest.Standing(expires, key));
         });
     }
 

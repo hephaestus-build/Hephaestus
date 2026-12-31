@@ -19,7 +19,7 @@ about: AUTHOR
 reads:
   sources:
     - source: scm.pull-request.diff
-      need: COMPLETE
+      need: OPTIONAL
     - source: scm.general-review-comments
       need: COMPLETE
     - source: scm.pull-request.comments

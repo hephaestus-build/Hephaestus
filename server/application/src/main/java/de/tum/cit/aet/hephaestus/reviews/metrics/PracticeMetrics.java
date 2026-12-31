@@ -6,9 +6,6 @@ import org.jspecify.annotations.Nullable;
 
 public final class PracticeMetrics {
 
-    /** Reviews that recorded a failure to write feedback. */
-    public static final String REVIEW_FEEDBACK_FAILED = "practice.review.feedback.failed";
-
     public static final String REVIEW_OCCASION_FAILURES = "practice.review.occasion.failures";
     public static final String REVIEW_RUN_AGE = "practice.review.run.age_seconds";
     public static final String REVIEW_WAKE_AGE = "practice.review.wake.age_seconds";

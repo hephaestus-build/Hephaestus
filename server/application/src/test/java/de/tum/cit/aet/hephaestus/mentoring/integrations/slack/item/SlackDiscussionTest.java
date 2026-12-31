@@ -204,9 +204,12 @@ class SlackDiscussionTest extends BaseUnitTest {
 
     @Test
     void shouldRequirePersonalAuthorityBeforeCallingSlack() {
-        assertThat(discussion.authorize(new SourceOperations.Access(7, 55, "review", "1", 1, "OPERATIONAL"), item, "v"))
+        assertThat(discussion.authorize(new SourceOperations.Access(7, 0, "review", "1", 1, "OPERATIONAL"), item, "v"))
                 .isEmpty();
         assertThat(discussion.authorize(new SourceOperations.Access(7, 0, "review", "1", 1, "PERSONAL"), item, "v"))
+                .isEmpty();
+        assertThat(discussion.authorize(
+                        new SourceOperations.Access(7, 55, "calibration", "1", 1, "PERSONAL"), item, "v"))
                 .isEmpty();
         verifyNoInteractions(live, messages, projector);
     }
@@ -227,6 +230,17 @@ class SlackDiscussionTest extends BaseUnitTest {
         var version =
                 ThreadEvents.version(json.writeValueAsBytes(payload), REPLY).value();
         var first = discussion.authorize(access, item, version).orElseThrow();
+        var saved = new SourceOperations.Access(7, 55, "calibration", "1", 1, "OPERATIONAL");
+        assertThat(discussion.authorize(saved, item, version)).isEmpty();
+        when(source.permits(item, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).thenReturn(true);
+        assertThat(discussion.authorize(saved, item, version).orElseThrow().dependencies())
+                .isEqualTo(first.dependencies());
+        // A trial on the live thread reads it as the admin who started it.
+        when(source.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(true);
+        var trial = new SourceOperations.Access(7, 55, "run", "1", 1, "OPERATIONAL");
+        assertThat(discussion.authorize(trial, item, version).orElseThrow().dependencies())
+                .isEqualTo(first.dependencies());
+        var standing = discussion.standing(saved, item).orElseThrow();
         assertThat(first.dependencies())
                 .contains(
                         SlackDependencies.message(7, "T1", "C1", REPLY),
@@ -237,10 +251,14 @@ class SlackDiscussionTest extends BaseUnitTest {
         when(thread.getIngestAfter()).thenReturn(Instant.ofEpochSecond(2));
         assertThat(discussion.authorize(access, item, version).orElseThrow().dependencies())
                 .isNotEqualTo(first.dependencies());
+        var renewed = discussion.standing(saved, item).orElseThrow();
+        assertThat(renewed.key()).isNotEqualTo(standing.key());
         message.put("text", "changed");
         assertThat(discussion.authorize(access, item, version)).isEmpty();
+        assertThat(discussion.standing(saved, item)).contains(renewed);
         when(live.check(7, 55, 19)).thenReturn(Optional.empty());
         assertThat(discussion.authorize(access, item, version)).isEmpty();
+        assertThat(discussion.standing(saved, item)).isEmpty();
     }
 
     @Test

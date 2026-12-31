@@ -73,13 +73,10 @@ public class WorkspaceScopedTables {
             // GDPR Art. 20 self-service export — account-scoped, spans a principal's data
             // across workspaces.
             "account_export",
-            // The profile of a person and their personal goal. The access boundary is the PostgreSQL owner policy.
+            // The profile of a person. The access boundary is the PostgreSQL owner policy.
             "learning_goal",
             "feedback_preference",
             "own_note",
-            "personal_goal",
-            // A person's agreed check-ins: account-owned, with no workspace.
-            "mentor_check_in",
             // A person's contact settings: account-owned, with no workspace.
             "mentor_contact_settings",
             // Instance-wide rights requests and exact provider-identity controls.
@@ -101,6 +98,8 @@ public class WorkspaceScopedTables {
             "connection_public_address",
             // Silent mode stops the sends of every workspace; one row for the instance
             "silent_mode",
+            // The emergency stop of every workspace; one row for the instance
+            "emergency_stop",
             // The switch of the public usage page; one row for the instance
             "public_usage_policy",
             // Who runs this server, and when its database was last restored; one row each for the instance

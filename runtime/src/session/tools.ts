@@ -2,6 +2,7 @@ import {
 	defineTool,
 	type ToolExecutionApi,
 	type ToolExecutionResult,
+	type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
@@ -121,6 +122,39 @@ export async function refusable<T>(desk: Desk, api: ToolExecutionApi, execute: (
 		);
 	}
 }
+// The same call with the same answer a second time in a turn: the model learns that it is the last one.
+export async function final(
+	desk: Desk,
+	api: ToolExecutionApi,
+	call: unknown,
+	execute: () => Promise<Awaited<ReturnType<ToolRegistration["execute"]>>>,
+) {
+	const { position } = placed(desk, api).turn;
+	const result = await execute();
+	if (!("output" in result) || result.output === undefined) {
+		return result;
+	}
+	const asked = await sha(JSON.stringify(call));
+	const answer = await sha(JSON.stringify(result.output));
+	const { storage, journal } = desk;
+	const heard = storage.transactionSync(
+		() =>
+			journal.turn(position) !== undefined && journal.heard(position, api.callId, asked, answer),
+	);
+	if (!heard) {
+		return result;
+	}
+	return {
+		...result,
+		output: [
+			...result.output,
+			{
+				type: "text" as const,
+				text: "You made this call before in this turn, and the answer is the same. It does not change in this turn. Do not make the call again: go on without it, or end the turn.",
+			},
+		],
+	};
+}
 // The tools that need an operation which not every Java has. A session offers only what works.
 const needs = new Map<string, keyof Together>([
 	["act", "say"],
@@ -201,7 +235,12 @@ export function seat(desk: Desk): Seat {
 }
 // A work session does not end its turn over a serious finding that it neither said nor left
 // out. It is told once for each finding, and again only when a review changes the finding.
-async function unsaidNow({ storage, journal, java }: Desk, callId: string) {
+export async function unsaidNow(
+	{ storage, journal, java }: Desk,
+	callId: string,
+	// Whether the model is told now.
+	tells = true,
+) {
 	const { kind, subject } = parts(java.address);
 	if (kind !== "work") {
 		return [];
@@ -214,13 +253,19 @@ async function unsaidNow({ storage, journal, java }: Desk, callId: string) {
 		return [];
 	}
 	const open = unsaid({
-		entries: Object.fromEntries(item.entries.map(({ key, ...entry }) => [key, entry])),
+		// What may not be said now is not owed now. It is asked for again when it may.
+		entries: Object.fromEntries(
+			item.entries.flatMap(({ key, blocked, ...entry }) =>
+				blocked === undefined ? [[key, entry]] : [],
+			),
+		),
 		problems: Object.fromEntries(item.problems.map((problem) => [problem.id, problem])),
 	});
 	const told = storage.transactionSync(() =>
 		journal.remind(
 			open.map((one) => one.key),
 			callId,
+			tells,
 		),
 	);
 	return open.flatMap((one) => (told.includes(one.key) ? [one.entry] : []));
@@ -380,7 +425,11 @@ export function shared(desk: Desk) {
 					.read(itemId(a.work), a.revision ?? null, JSON.parse(a.request))
 					.catch(() => undefined);
 				journal.timeline.used(turn, "FILES", data !== undefined && data.pages.length > 0);
-				return report(data ? JSON.stringify(numbered(data)) : "This cannot be read now.");
+				return report(
+					data
+						? JSON.stringify(numbered(data))
+						: "This cannot be read. Do not try it again in this turn: go on without it.",
+				);
 			},
 		}),
 	];

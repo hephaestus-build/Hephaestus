@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Account;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Allowed;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.declared.ToolRefusals;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.CommentText;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentFormatter;
@@ -62,14 +64,7 @@ public class RepositoryActions {
         return new ActionPerformer() {
             @Override
             public Allowed allowed(Target target, Account as) {
-                if (as != Account.APP) return new Allowed.No("Only the app can take the action.");
-                if (!ITEM.matcher(target.item()).matches()) return new Allowed.No("The key of the work is not valid.");
-                boolean connected = connections
-                        .findActive(target.workspaceId(), target.connectionId())
-                        .filter(connection -> connection.kind().equals(tool))
-                        .isPresent();
-                if (!connected) return new Allowed.No("The workspace has no such active connection to this tool.");
-                return work(target).isPresent() ? Allowed.YES : new Allowed.No(NOT_FOLLOWED);
+                return RepositoryActions.this.allowed(tool, target, as);
             }
 
             @Override
@@ -88,16 +83,35 @@ public class RepositoryActions {
                 return work(call.target()).map(work -> read.read(work, call)).orElseGet(Found.Unknown::new);
             }
 
-            // The token of a connection can reach more repositories than the workspace follows through it.
             private Optional<W> work(Target target) {
-                var key = ITEM.matcher(target.item());
-                if (!key.matches()) return Optional.empty();
-                int number = Integer.parseInt(key.group(2));
-                return repositories
-                        .path(target.workspaceId(), target.connectionId(), Long.parseLong(key.group(1)))
-                        .map(path -> located.at(target, path, number));
+                return repository(target)
+                        .map(path -> located.at(
+                                target,
+                                path,
+                                Integer.parseInt(
+                                        target.item().substring(target.item().indexOf('#') + 1))));
             }
         };
+    }
+
+    /** Who may act on the work now, from what Hephaestus stores. */
+    Allowed allowed(IntegrationKind tool, Target target, Account as) {
+        if (as != Account.APP) return new Allowed.No("Only the app can take the action.");
+        if (!ITEM.matcher(target.item()).matches()) return new Allowed.No("The key of the work is not valid.");
+        boolean connected = connections
+                .findActive(target.workspaceId(), target.connectionId())
+                .filter(connection -> connection.kind().equals(tool))
+                .isPresent();
+        if (!connected) return new Allowed.No("The workspace has no such active connection to this tool.");
+        return repository(target).isPresent() ? Allowed.YES : new Allowed.No(NOT_FOLLOWED);
+    }
+
+    /** The token of a connection can reach more repositories than the workspace follows through it. */
+    private Optional<String> repository(Target target) {
+        var key = ITEM.matcher(target.item());
+        return key.matches()
+                ? repositories.path(target.workspaceId(), target.connectionId(), Long.parseLong(key.group(1)))
+                : Optional.empty();
     }
 
     /**

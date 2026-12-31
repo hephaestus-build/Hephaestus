@@ -49,8 +49,6 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner) implements Actio
     public interface Owner {
         boolean mayGo(ActionKind kind, long workspace, JsonNode payload, boolean started);
 
-        boolean takesBack(JsonNode payload);
-
         Plan prepare(ActionAttempt attempt);
 
         ActionResult confirmAnnouncement(ActionAttempt attempt, ActionResult.Done posted);
@@ -70,7 +68,7 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner) implements Actio
     @Override
     public InactiveWorkspace whileInactive(String key, JsonNode payload) {
         if (kind.equals(CONSENT)) return InactiveWorkspace.WAITS;
-        if (kind.equals(POST) && owner.takesBack(payload)) return InactiveWorkspace.ADAPTER_DECIDES;
+        if (kind.equals(POST)) return InactiveWorkspace.ADAPTER_DECIDES;
         return InactiveWorkspace.WITHHELD;
     }
 

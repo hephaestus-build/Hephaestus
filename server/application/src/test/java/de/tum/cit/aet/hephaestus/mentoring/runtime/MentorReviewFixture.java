@@ -117,14 +117,6 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
                 """, review);
     }
 
-    /** The answers that Hephaestus queued for comments on the workspace's work. */
-    int commentAnswers() {
-        return Objects.requireNonNull(owner.queryForObject(
-                "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'REVIEW_COMMAND_REPLY'",
-                Integer.class,
-                workspace));
-    }
-
     UUID job(UUID review, String digest) {
         UUID job = UUID.randomUUID();
         owner.update(

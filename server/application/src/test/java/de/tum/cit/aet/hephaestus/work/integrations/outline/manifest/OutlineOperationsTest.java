@@ -86,6 +86,16 @@ class OutlineOperationsTest {
         assertThat(operations.authorize(access, item, "earlier")).isEmpty();
         assertThat(operations.authorize(new Access(7, 5, "review", "review", 1, "WORKSPACE"), item, version.value()))
                 .isEmpty();
+        assertThat(operations.authorize(
+                        new Access(7, 5, "calibration", "case", 1, "OPERATIONAL"), item, version.value()))
+                .contains(proof);
+        assertThat(operations.authorize(new Access(7, 5, "run", "trial", 1, "OPERATIONAL"), item, version.value()))
+                .contains(proof);
+        var saved = new Access(7, 5, "calibration", "case", 1, "OPERATIONAL");
+        var standing = operations.standing(saved, item).orElseThrow();
+        assertThat(standing.expiresAt()).isEqualTo(proof.expiresAt());
+        assertThat(operations.authorize(new Access(7, 5, "calibration", "case", 1, "PERSONAL"), item, version.value()))
+                .isEmpty();
         verify(documents, never()).forReader(7, source, viewer, 19);
         var pinned = mock(ItemSnapshot.class);
         when(pinned.item()).thenReturn(item);
@@ -104,9 +114,14 @@ class OutlineOperationsTest {
         when(permission.identities(7, 19)).thenReturn(List.of(new PersonIdentity(1, "writer", "team")));
         doc.setOutlineRevision(5L);
         assertThat(operations.read(access, pinned)).isEmpty();
+        when(documents.snapshot(7, 21, 19)).thenReturn(Optional.of(OutlineDocumentSnapshot.of(doc)));
+        assertThat(operations.authorize(saved, item, version.value())).isEmpty();
+        assertThat(operations.standing(saved, item)).contains(standing);
+        when(documents.snapshot(7, 21, 19)).thenReturn(Optional.of(snapshot));
         selection.recordTeamAccess(selection.selection(), now, "read");
         selection.confirmReader(selection.selection(), "reader", 3, 5);
         assertThat(operations.authorize(access, item, version.value())).isEmpty();
+        assertThat(operations.standing(saved, item)).isEmpty();
         selection.recordTeamAccess(selection.selection(), viewer.since(), "read");
         selection.confirmReader(selection.selection(), "reader", 3, 4);
         assertThat(operations.authorize(access, item, version.value())).isEmpty();

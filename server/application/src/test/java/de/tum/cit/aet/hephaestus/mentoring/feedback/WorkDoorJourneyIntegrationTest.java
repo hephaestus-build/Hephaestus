@@ -1,0 +1,224 @@
+package de.tum.cit.aet.hephaestus.mentoring.feedback;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
+import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration;
+import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration.StampTool;
+import de.tum.cit.aet.hephaestus.actions.spi.ActionTargets;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.PointsOnWork.Points;
+import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
+import de.tum.cit.aet.hephaestus.mentoring.together.Entry;
+import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Result;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
+import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
+import de.tum.cit.aet.hephaestus.mentoring.together.People;
+import de.tum.cit.aet.hephaestus.mentoring.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+/**
+ * A decision of a work session goes through the plan, the outbox, the tool and the receipt, and the plan ends it. The
+ * tool is {@link StampIntegration}. Only the question whether a point may be written has a fixed answer.
+ */
+class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final String TEXT = "The upload has no error path.";
+
+    @MockitoBean
+    private PointsOnWork points;
+
+    @Autowired
+    private OnWork door;
+
+    @Autowired
+    private ItemPlans plans;
+
+    @Autowired
+    private ItemSends sends;
+
+    @Autowired
+    private ActionExecutor executor;
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private StampTool tool;
+
+    @Autowired
+    private Widgets widgets;
+
+    private long ws;
+    private long item;
+    private long connection;
+    private EntryKey entry;
+
+    /** Where the items of the test are in the tool. */
+    static final class Widgets implements ActionTargets {
+        private volatile @Nullable Long connection;
+
+        @Override
+        public Optional<Address> address(long workspaceId, long itemId) {
+            Long active = connection;
+            return active == null
+                    ? Optional.empty()
+                    : Optional.of(new Address(StampIntegration.TOOL, active, StampIntegration.WIDGET, "widget-1"));
+        }
+
+        @Override
+        public Optional<Located> locate(long workspaceId, long connectionId, String kind, String item) {
+            return Optional.empty();
+        }
+    }
+
+    @TestConfiguration
+    static class Config {
+        @Bean
+        Widgets widgets() {
+            return new Widgets();
+        }
+    }
+
+    @BeforeEach
+    void setUp() {
+        SilentModeRows.turnOff(jdbc);
+        tool.reset();
+        when(points.hold(anyLong(), any())).thenReturn(new Points(Map.of(), Map.of()));
+        when(points.read(anyLong(), any())).thenReturn(new Points(Map.of(), Map.of()));
+        User author = persistUser("door-author");
+        ws = createWorkspace("door", "Door", "door-org", AccountType.ORG, author)
+                .getId();
+        connection = Objects.requireNonNull(
+                connections.saveAndFlush(StampIntegration.connection(ws)).getId());
+        widgets.connection = connection;
+        item = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'scm.pull_request', 7001) RETURNING id",
+                Long.class,
+                ws));
+        entry = new EntryKey(UUID.randomUUID(), People.person(accountId(author)), Place.WORK);
+        plans.reviewCompleted(
+                ws,
+                item,
+                "review-1",
+                "A",
+                List.of(new Result(entry.problem(), List.of(entry.person()), true, false, false, null, null)));
+    }
+
+    @Test
+    void shouldSayTheEntryFromTheReceiptAndSendOnceWhenTheAnswerOfTheToolWasLost() {
+        tool.losesAnswer = true;
+        assertThat(say("w1")).isInstanceOf(Answer.Done.class);
+        assertThat(tool.writes).as("a decision only saves").hasValue(0);
+
+        assertThat(run()).containsInstanceOf(ActionResult.Reread.class);
+        assertThat(entry().state()).isEqualTo(Entry.State.SAYING);
+
+        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
+
+        assertThat(entry()).extracting(Entry::state, Entry::receipt).containsExactly(Entry.State.SAID, "stamp-1");
+        assertThat(intent("w1").state()).isEqualTo(Intent.State.CONFIRMED);
+        assertThat(say("w1")).as("the same key is the same send").isInstanceOf(Answer.Done.class);
+        assertThat(say("w2")).isInstanceOf(Answer.Refused.class);
+        assertThat(run()).isEmpty();
+        assertThat(tool.writes).hasValue(1);
+    }
+
+    @Test
+    void shouldHoldTheEntryAndSendNothingAgainWhenNobodyCanProveTheWrite() {
+        tool.losesAnswer = true;
+        say("w1");
+        run();
+        tool.stamps.clear();
+
+        while (run().isPresent()) {}
+
+        assertThat(intent("w1").state()).isEqualTo(Intent.State.UNCERTAIN);
+        assertThat(entry())
+                .extracting(Entry::state, Entry::held, Entry::unsure)
+                .containsExactly(Entry.State.SAYING, "w1", true);
+        assertThat(say("w1")).isInstanceOf(Answer.Done.class);
+        assertThat(say("w2")).isInstanceOf(Answer.Refused.class);
+        assertThat(run()).isEmpty();
+        assertThat(tool.writes).hasValue(1);
+    }
+
+    @Test
+    void shouldSendNothingAndFreeTheEntryWhenTheWorkChangedAfterTheDecision() {
+        say("w1");
+        plans.push(ws, item, "push-1", "B");
+
+        assertThat(run()).isPresent();
+
+        assertThat(tool.writes).hasValue(0);
+        assertThat(intent("w1").state()).isEqualTo(Intent.State.NOT_ATTEMPTED);
+        assertThat(entry()).extracting(Entry::state, Entry::held).containsExactly(Entry.State.PLANNED, null);
+    }
+
+    private Answer<Intent> say(String key) {
+        return door.say(
+                ws,
+                item,
+                new Send(
+                        key,
+                        Sessions.work(item),
+                        Intent.Kind.TELL,
+                        List.of(entry),
+                        List.of(),
+                        plans.picture(ws, item).n(),
+                        TEXT,
+                        List.of(),
+                        Map.of(entry, TEXT)),
+                StampIntegration.STAMP.value(),
+                Map.of("text", TEXT));
+    }
+
+    private Optional<ActionResult> run() {
+        String lane = "act:" + connection + ":" + StampIntegration.WIDGET + ":widget-1";
+        ActionTestSupport.due(jdbc, lane);
+        return ActionTestSupport.runLane(context, executor, jdbc, lane);
+    }
+
+    private Intent intent(String key) {
+        return sends.find(ws, key).orElseThrow().intent();
+    }
+
+    private Entry entry() {
+        return plans.picture(ws, item).entries().stream()
+                .filter(one -> one.key().equals(entry))
+                .findFirst()
+                .orElseThrow();
+    }
+}

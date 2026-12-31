@@ -160,6 +160,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
                 .contains(
                         switch (refusal) {
                             case PERSON_ERASED -> "Personal data erased";
+                            case PAUSED -> "Paused by an instance admin";
                             case NO_AI -> "Off for you";
                             case CHOICE_REQUIRED -> "Choose your AI";
                             case UNAVAILABLE -> "Unavailable for your AI choice";

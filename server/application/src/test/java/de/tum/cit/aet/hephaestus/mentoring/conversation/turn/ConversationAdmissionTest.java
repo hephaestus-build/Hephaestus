@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorRuntime;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmBudgetExhaustedException;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmBudgetNotChosenException;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmUnpricedUsageBlockedException;
+import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
@@ -42,8 +44,9 @@ class ConversationAdmissionTest extends BaseUnitTest {
     private final RunModelStarts models = mock(RunModelStarts.class);
     private final RunModelBudgets budgets = mock(RunModelBudgets.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final ConversationAdmission admission =
-            new ConversationAdmission(runtime, routes, preferences, mock(Removals.class), models, budgets, meters);
+    private final EmergencyStop stop = mock(EmergencyStop.class);
+    private final ConversationAdmission admission = new ConversationAdmission(
+            runtime, routes, preferences, mock(Removals.class), models, budgets, meters, stop);
 
     private static final ModelTarget TARGET = new ModelTarget(UsageFundingSource.WORKSPACE, 8L, 9L, 1L);
     private static final ModelRoute ROUTE =
@@ -72,6 +75,16 @@ class ConversationAdmissionTest extends BaseUnitTest {
         lenient().when(routes.route(1L, RunModelUse.CONVERSATION, 20L)).thenReturn(Optional.of(ROUTE));
 
         assertThat(admission.refusal(1L, 20L)).contains(ConversationRefusal.UNAVAILABLE);
+    }
+
+    /** The person gets this answer from the server, so no model says it. */
+    @Test
+    void shouldSayThatHephaestusIsPausedWithoutAModelWhileTheInstanceIsStopped() {
+        when(stop.isOn()).thenReturn(true);
+
+        assertThat(admission.refusal(1L, 20L)).contains(ConversationRefusal.PAUSED);
+        assertThat(ConversationRefusal.PAUSED.userMessage()).contains("paused");
+        verifyNoInteractions(routes, models, budgets);
     }
 
     @Test

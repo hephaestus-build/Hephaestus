@@ -1,0 +1,405 @@
+package de.tum.cit.aet.hephaestus.mentoring.feedback;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Account;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionGate;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionName;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionReceipts;
+import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions;
+import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions.Address;
+import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions.Proposal;
+import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions.Proposed;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.PointsOnWork.Point;
+import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
+import de.tum.cit.aet.hephaestus.mentoring.together.Entry;
+import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
+import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
+import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
+import de.tum.cit.aet.hephaestus.mentoring.together.Picture;
+import de.tum.cit.aet.hephaestus.mentoring.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.together.Touch;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The one way from a decision of a work session to the tool. The session decides, the outbox of the actions carries it
+ * out, and the receipt ends it in the plan. A review and a plan send nothing.
+ *
+ * <p>What may be written is asked three times: when the session sends, before the first write, and before a prepared
+ * text is published.
+ */
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
+    static final String COMMENT = "COMMENT";
+    private static final String HEAD = "head";
+    private static final String BASE = "base";
+    private static final String REPLY_TO = "replyTo";
+    /** The feedback of a board stands in the app, so no tool declares these two. */
+    static final String BOARD_FEEDBACK = "BOARD_FEEDBACK";
+
+    static final String NO_BOARD_FEEDBACK = "NO_BOARD_FEEDBACK";
+
+    /** The server knows them, so no session is asked for them. */
+    private static final Set<String> SERVER_INPUTS = Set.of(HEAD, BASE, REPLY_TO);
+
+    private final PointsOnWork points;
+    private final ItemPlans plans;
+    private final ItemSends sends;
+    private final DeclaredActions actions;
+    private final FeedbackReviews reviews;
+    private final FeedbackGate gate;
+    private final Evidence evidence;
+    private final FeedbackDecisions decisions;
+    private final BoardFeedbackDoor boards;
+    private final OwnerScope owners;
+    private final Clock clock;
+
+    /** The news that a comment asked for a review. */
+    static String asked(String tool, String comment) {
+        return "asked:" + tool + ":" + comment;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public View view(long workspaceId, long itemId, Picture plan) {
+        var read = points.read(workspaceId, open(plan));
+        Map<UUID, Finding> words = new LinkedHashMap<>();
+        read.allowed().forEach((key, point) -> words.put(key.problem(), finding(point)));
+        return new View(words, read.refused());
+    }
+
+    private static List<EntryKey> open(Picture plan) {
+        return plan.entries().stream()
+                .filter(entry -> entry.key().place() == Place.WORK)
+                .filter(entry -> entry.state() == Entry.State.PLANNED || entry.owes())
+                .map(Entry::key)
+                .toList();
+    }
+
+    private static Finding finding(Point point) {
+        Said said = point.said();
+        return new Finding(
+                point.practice(),
+                Objects.requireNonNullElse(said.severity(), ""),
+                Objects.requireNonNull(said.statement()),
+                said.explanation(),
+                said.nextStep(),
+                said.quotes().stream()
+                        .map(quote -> new Quote(quote.path(), quote.line(), quote.text()))
+                        .toList());
+    }
+
+    /** An action that needs a part of the tool that the plan does not name, such as a thread, is not offered yet. */
+    @Override
+    public List<Offer> offers(long workspaceId, long itemId) {
+        List<Offer> offers = new ArrayList<>();
+        var waiting = boards.waiting(workspaceId, itemId);
+        if (waiting != null) offers.addAll(boardOffers(waiting));
+        var address = actions.address(workspaceId, itemId).orElse(null);
+        if (address == null) return offers;
+        actions.offered(address.target(), address.tool(), Account.APP).stream()
+                .filter(offer -> offer.inputs().stream()
+                        .noneMatch(input -> input.required()
+                                && input.type() == ActionDeclaration.Input.Type.PART
+                                && !SERVER_INPUTS.contains(input.name())))
+                .map(offer -> new Offer(
+                        offer.name().value(),
+                        offer.words(),
+                        offer.inputs().stream()
+                                .filter(input -> !SERVER_INPUTS.contains(input.name()))
+                                .map(input -> new Input(input.name(), input.words(), input.required()))
+                                .toList(),
+                        offer.own().stream()
+                                .map(own -> new Own(own.key(), own.name().value(), own.at()))
+                                .toList()))
+                .forEach(offers::add);
+        return offers;
+    }
+
+    private static List<Offer> boardOffers(BoardFeedbackDoor.Waiting waiting) {
+        var packet = new Input("packet", "Exactly " + waiting.review() + ":" + waiting.seen(), true);
+        return List.of(
+                new Offer(
+                        BOARD_FEEDBACK,
+                        "Give the feedback of the review of this board. Use kind tell and no covers. "
+                                + waiting.rules()
+                                + "\nThe packet: "
+                                + waiting.packet(),
+                        List.of(
+                                packet,
+                                new Input("text", "The feedback", true),
+                                new Input("citations", "The ids of the observations, with commas between them", true)),
+                        List.of()),
+                new Offer(
+                        NO_BOARD_FEEDBACK,
+                        "Say nothing about the review of this board. Use kind tell and no covers.",
+                        List.of(packet),
+                        List.of()));
+    }
+
+    /**
+     * What the session decided about the review of a board. The door holds the review, and the lock of a review comes
+     * before the number of the item. So the door is asked first, and the receipt follows in the same transaction.
+     */
+    private Answer<Intent> onBoard(
+            long workspaceId, long itemId, Send send, String action, Map<String, String> inputs) {
+        if (send.kind() != Intent.Kind.TELL || !send.covers().isEmpty())
+            return no(workspaceId, itemId, send, "the feedback of a board has kind tell and covers no entry");
+        String[] packet = inputs.getOrDefault("packet", "").split(":", 2);
+        UUID review = reviewOf(packet[0]);
+        if (review == null || packet.length < 2)
+            return no(workspaceId, itemId, send, "the input packet has to be exactly the one that the action names");
+        long read = plans.picture(workspaceId, itemId).n();
+        var answer = action.equals(NO_BOARD_FEEDBACK)
+                ? boards.leave(workspaceId, itemId, review)
+                : boards.write(
+                        workspaceId,
+                        itemId,
+                        new BoardFeedbackDoor.Words(
+                                UUID.nameUUIDFromBytes(send.key().getBytes(StandardCharsets.UTF_8)),
+                                review,
+                                packet[1],
+                                send.text(),
+                                Arrays.stream(inputs.getOrDefault("citations", "")
+                                                .split("[\\s,\"\\[\\]]+"))
+                                        .filter(id -> !id.isEmpty())
+                                        .toList()));
+        String refusal = refusal(answer);
+        if (refusal != null) return no(workspaceId, itemId, send, refusal);
+        // The packet shows that the decision rests on the present results, so older news of the item stops nothing.
+        var decision = new Send(
+                send.key(), send.by(), send.kind(), List.of(), List.of(), read, send.text(), List.of(), Map.of());
+        // News that arrived just now undoes all of this, and the runtime asks again with the same key.
+        if (!(sends.send(workspaceId, itemId, decision) instanceof Answer.Done<Intent>))
+            throw new IllegalStateException("The plan of the board changed meanwhile");
+        sends.receipt(workspaceId, itemId, send.key(), review.toString(), List.of());
+        return sends.repeated(workspaceId, itemId, send.key()).orElseThrow();
+    }
+
+    private static @Nullable UUID reviewOf(String value) {
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException _) {
+            return null;
+        }
+    }
+
+    private static @Nullable String refusal(BoardFeedbackDoor.Answer answer) {
+        return switch (answer) {
+            case DONE -> null;
+            case NOT_WAITING -> "no feedback of this review is waited for";
+            case CHANGED -> "the results of the board changed: read the packet again";
+            case TEXT_INVALID -> "the text is empty, too long, or has a character that cannot be stored";
+            case NO_CITATION -> "the text cites no observation of the packet";
+            case UNKNOWN_CITATION -> "the text cites an observation that is not in the packet";
+            case GRADE_WORD -> "the text grades the board or its work";
+        };
+    }
+
+    @Override
+    public void refresh(long workspaceId, long itemId) {
+        points.refresh(workspaceId, open(plans.picture(workspaceId, itemId)));
+    }
+
+    @Override
+    @Transactional
+    public Answer<Intent> say(long workspaceId, long itemId, Send send, String action, Map<String, String> inputs) {
+        owners.keepWorkspaceJob(workspaceId);
+        var before = sends.repeated(workspaceId, itemId, send.key());
+        if (before.isPresent()) return before.get();
+        if (action.equals(BOARD_FEEDBACK) || action.equals(NO_BOARD_FEEDBACK))
+            return onBoard(workspaceId, itemId, send, action, inputs);
+        var address = actions.address(workspaceId, itemId).orElse(null);
+        if (address == null) return no(workspaceId, itemId, send, "Hephaestus cannot write on this work now");
+
+        boolean changesOwn = inputs.values().stream().anyMatch(value -> isSend(workspaceId, itemId, value));
+        if (send.kind() == Intent.Kind.TAKE_BACK && (send.covers().isEmpty() || !changesOwn))
+            return no(workspaceId, itemId, send, "what is taken back is an entry and the comment that told it");
+
+        List<Said> told = List.of();
+        if (send.kind() == Intent.Kind.TELL) {
+            var held = points.hold(workspaceId, send.covers());
+            var refusal = held.refusal();
+            if (refusal.isPresent()) return no(workspaceId, itemId, send, refusal.get());
+            told = held.allowed().values().stream().map(Point::said).toList();
+        }
+        Said newest = told.stream().max(Comparator.comparing(Said::reviewedAt)).orElse(null);
+        boolean comments = action.equals(COMMENT);
+        String request = comments ? request(workspaceId, itemId, address, send, newest) : null;
+        if (send.kind() == Intent.Kind.TELL && send.covers().isEmpty() && request == null)
+            return no(
+                    workspaceId,
+                    itemId,
+                    send,
+                    "a text tells an entry of the plan, or it answers a person who asked and has no answer yet");
+
+        Map<String, String> given = new LinkedHashMap<>(inputs);
+        given.keySet().removeAll(SERVER_INPUTS);
+        if (comments) {
+            var place = version(workspaceId, itemId, newest)
+                    .flatMap(version -> evidence.place(workspaceId, itemId, version.value(), version.baseVersion()))
+                    .orElse(null);
+            if (place == null || place.head() == null)
+                return no(workspaceId, itemId, send, "Hephaestus cannot read the work now");
+            given.put(HEAD, place.head());
+            if (place.base() != null) given.put(BASE, place.base());
+            if (request != null) given.put(REPLY_TO, request);
+        }
+        var saved = sends.send(workspaceId, itemId, request == null ? send : answering(send, request));
+        if (!(saved instanceof Answer.Done<Intent>)) return saved;
+        var proposed = actions.propose(new Proposal(
+                address.target(),
+                address.tool(),
+                new ActionName(action),
+                Account.APP,
+                null,
+                given,
+                told.stream()
+                        .flatMap(said -> said.quotes().stream())
+                        .map(quote -> quote.text())
+                        .distinct()
+                        .toList(),
+                send.key(),
+                newest == null ? clock.instant() : newest.reviewedAt()));
+        return switch (proposed) {
+            case Proposed.Accepted _ -> saved;
+            case Proposed.Refused refused -> sends.refusedAtOnce(workspaceId, itemId, send.key(), refused.reason());
+        };
+    }
+
+    private Answer<Intent> no(long workspaceId, long itemId, Send send, String why) {
+        return sends.notAllowed(workspaceId, itemId, send, why);
+    }
+
+    private boolean isSend(long workspaceId, long itemId, String value) {
+        return value.length() <= DeclaredActions.MAX_KEY_LENGTH
+                && sends.find(workspaceId, value)
+                        .filter(saved -> saved.itemId() == itemId)
+                        .isPresent();
+    }
+
+    /**
+     * The comment that this text answers: a person asked for a review there, and nothing answered it yet. It is the one
+     * that asked for the review that the text tells, or one that the text depends on.
+     */
+    private @Nullable String request(long workspaceId, long itemId, Address address, Send send, @Nullable Said newest) {
+        List<String> comments = new ArrayList<>();
+        if (newest != null)
+            reviews.target(workspaceId, newest.reviewId())
+                    .flatMap(target -> target.command())
+                    .map(ReviewRequest.CommentAnswer::commentId)
+                    .ifPresent(id -> comments.add(Long.toString(id)));
+        send.dependsOn().stream()
+                .filter(ground -> ground.startsWith(Touch.THREAD))
+                .map(ground -> ground.substring(Touch.THREAD.length()))
+                .filter(comment ->
+                        plans.has(workspaceId, itemId, asked(address.tool().name(), comment)))
+                .forEach(comments::add);
+        return comments.stream()
+                .filter(comment -> sends.unanswered(workspaceId, itemId, comment))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static Send answering(Send send, String comment) {
+        String thread = Touch.thread(comment);
+        if (send.dependsOn().contains(thread)) return send;
+        List<String> grounds = new ArrayList<>(send.dependsOn());
+        grounds.add(thread);
+        return new Send(
+                send.key(),
+                send.by(),
+                send.kind(),
+                send.covers(),
+                grounds,
+                send.seen(),
+                send.text(),
+                send.notes(),
+                send.words());
+    }
+
+    /** The version that the text is about: the one that was reviewed, or the one that the work has now. */
+    private Optional<ItemVersion> version(long workspaceId, long itemId, @Nullable Said newest) {
+        if (newest == null) return gate.version(workspaceId, itemId);
+        return reviews.target(workspaceId, newest.reviewId())
+                .filter(target -> target.itemVersion() != null)
+                .map(target -> new ItemVersion(Objects.requireNonNull(target.itemVersion()), target.baseVersion()));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean mayStart(long workspaceId, String key) {
+        owners.keepWorkspaceJob(workspaceId);
+        var saved = sends.find(workspaceId, key).orElse(null);
+        // An erasure takes a text back under a key of its own.
+        if (saved == null) return true;
+        if (saved.intent().kind() == Intent.Kind.TELL
+                && points.hold(workspaceId, saved.intent().covers()).refusal().isPresent()) return false;
+        return sends.attempt(workspaceId, saved.itemId(), key).go();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void ended(Receipt receipt) {
+        long workspaceId = receipt.workspaceId();
+        String key = receipt.key();
+        owners.keepWorkspaceJob(workspaceId);
+        var saved = sends.find(workspaceId, key).orElse(null);
+        if (saved == null) return;
+        long itemId = saved.itemId();
+        switch (receipt.outcome()) {
+            case CONFIRMED ->
+                sends.receipt(
+                        workspaceId,
+                        itemId,
+                        key,
+                        Objects.requireNonNullElse(receipt.nativeId(), key),
+                        receipt.missing());
+            case FAILED -> sends.failed(workspaceId, itemId, key, reason(receipt));
+            case UNCERTAIN -> sends.uncertain(workspaceId, itemId, key);
+            case NOT_ATTEMPTED ->
+                sends.notAttempted(workspaceId, itemId, key, whyNot(workspaceId, saved.intent(), receipt));
+            case PENDING, REMOVED, UNDONE -> {}
+        }
+        // The page of a review says that its work has feedback once the tool confirmed it.
+        decisions.work(workspaceId, itemId);
+    }
+
+    private String whyNot(long workspaceId, Intent intent, Receipt receipt) {
+        return (intent.kind() == Intent.Kind.TELL
+                        ? points.read(workspaceId, intent.covers()).refusal()
+                        : Optional.<String>empty())
+                .orElseGet(() -> reason(receipt));
+    }
+
+    private static String reason(Receipt receipt) {
+        return Objects.requireNonNullElse(receipt.reason(), "the tool gave no reason");
+    }
+}

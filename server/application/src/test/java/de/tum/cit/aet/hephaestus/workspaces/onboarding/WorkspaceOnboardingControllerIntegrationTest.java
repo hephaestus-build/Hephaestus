@@ -2,9 +2,13 @@ package de.tum.cit.aet.hephaestus.workspaces.onboarding;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.ai.catalog.DataHandlingFacts;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmDataOperator;
@@ -19,14 +23,23 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AiRefusalReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAiAvailability;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -72,6 +85,33 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private WorkspaceRepository workspaceRows;
+
+    @Autowired
+    private People people;
+
+    @Autowired
+    private AccountDirectory directory;
+
+    @Autowired
+    private AccountMembershipQuery memberships;
+
+    @Autowired
+    private WorkspaceOnboardingLinks links;
+
+    @Autowired
+    private WorkspaceAiAvailability availability;
+
+    @Autowired
+    private MemberAiReadiness aiReadiness;
+
+    @Autowired
+    private AuditLog audit;
+
+    @Autowired
+    private Members currentMembers;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -420,6 +460,53 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
         assertThat(hideWhileTheRowChanges(workspace, user, member -> member.setLeftAt(Instant.now())))
                 .isEqualTo(403);
         assertThat(getStartedHiddenAt(workspace, user)).isNull();
+    }
+
+    /**
+     * A conversation request checks the membership while the page stores that the member hid Get started or skipped
+     * the setup. The answer of the page takes many reads, so the row of the member must stay free during all of them.
+     */
+    @Test
+    void shouldLeaveTheMembershipFreeWhileItReadsTheAnswerOfAWrite() {
+        var user = persistUser("testuser");
+        var workspace = workspace("onboarding-short-lock", user);
+        long workspaceId = Objects.requireNonNull(workspace.getId());
+        long accountId = accountId(user);
+        var policy = new WorkspaceOnboardingSettings();
+        policy.setWorkspace(workspace);
+        policy.setEnabled(true);
+        settings.save(policy);
+        var transactions = new TransactionTemplate(transactionManager);
+        var seen = new ArrayList<WorkspaceLocks.Hold>();
+        var service = new WorkspaceOnboardingService(
+                workspaceRows,
+                settings,
+                members,
+                people,
+                directory,
+                memberships,
+                links,
+                id -> {
+                    seen.add(CompletableFuture.supplyAsync(() ->
+                                    transactions.execute(status -> currentMembers.tryHold(workspaceId, accountId)))
+                            .join());
+                    return availability.options(id);
+                },
+                aiReadiness,
+                audit);
+        var context = new WorkspaceContext(
+                workspaceId, workspace.getWorkspaceSlug(), workspace.getDisplayName(), null, null, Set.of());
+
+        var hidden = Objects.requireNonNull(
+                transactions.execute(status -> service.setGetStartedHidden(context, accountId, true)));
+        var skipped = Objects.requireNonNull(transactions.execute(status -> service.dismiss(context, accountId)));
+
+        assertThat(seen).containsExactly(WorkspaceLocks.Hold.ACTIVE, WorkspaceLocks.Hold.ACTIVE);
+        assertThat(hidden.getStartedHidden()).isTrue();
+        assertThat(hidden.needsSetup()).isTrue();
+        assertThat(skipped.getStartedHidden()).isTrue();
+        assertThat(skipped.needsSetup()).isFalse();
+        assertThat(state(workspace.getWorkspaceSlug())).isEqualTo(skipped);
     }
 
     /** The status of a hide that waits for the row while {@code change} commits. */

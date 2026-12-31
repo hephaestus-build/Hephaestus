@@ -3,12 +3,14 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -58,6 +60,9 @@ class BoardFeedbackRecordIntegrationTest extends AbstractResultAdmissionIntegrat
 
     @Autowired
     private ReviewEnded ended;
+
+    @Autowired
+    private BoardReviewRequesters requesters;
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
@@ -120,13 +125,13 @@ class BoardFeedbackRecordIntegrationTest extends AbstractResultAdmissionIntegrat
         var end = new ReviewEnded.End(
                 workspace,
                 review,
+                Objects.requireNonNull(course.item().getId()),
                 true,
                 null,
                 ReviewStatus.COMPLETE,
                 null,
                 true,
                 new TreeSet<>(),
-                Set.of(),
                 Set.of(),
                 false,
                 null);
@@ -139,8 +144,16 @@ class BoardFeedbackRecordIntegrationTest extends AbstractResultAdmissionIntegrat
             ended.reviewEnded(end);
         });
 
-        assertThat(events.of(BoardFeedbackDue.class, BoardFeedbackDue::reviewId, review))
-                .containsExactly(new BoardFeedbackDue(workspace, review, 1));
+        long board = owner.sql("SELECT item_id FROM review WHERE id=:review")
+                .param("review", review)
+                .query(Long.class)
+                .single();
+        assertThat(events.of(SessionWoken.class, SessionWoken::session, "work:" + board))
+                .hasSize(1);
+        assertThat(requesters.ofBoard(workspace, board)).containsExactly(review);
+        assertThat(requesters.ofBoard(workspace + 1, board))
+                .as("another workspace")
+                .isEmpty();
         assertThat(recorded(review)).containsExactly("SILENT:DEADLINE_PASSED");
         assertThatThrownBy(() -> record(port -> port.delivered(workspace, review)))
                 .isInstanceOf(IllegalStateException.class);

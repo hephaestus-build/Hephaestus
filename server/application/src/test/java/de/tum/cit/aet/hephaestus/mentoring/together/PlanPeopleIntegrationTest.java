@@ -122,7 +122,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(textsOnTheItem()).noneMatch(text -> text.contains(before));
         // The send that had started for the account ends on the person's entry, and it is told only once.
         sends.attempt(ws, item, "w1");
-        sends.receipt(ws, item, "w1", "comment-1");
+        sends.receipt(ws, item, "w1", "comment-1", List.of());
         assertThat(plans.picture(ws, item).entries())
                 .filteredOn(entry -> entry.key().person().equals(People.person(maya)))
                 .extracting(Entry::key, Entry::state)
@@ -143,7 +143,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(send("w1", new EntryKey(P1, toldAsUnclaimed ? before : People.person(maya), Place.WORK)))
                 .isInstanceOf(Done.class);
         sends.attempt(ws, item, "w1");
-        sends.receipt(ws, item, "w1", "comment-1");
+        sends.receipt(ws, item, "w1", "comment-1", List.of());
 
         people.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
 
@@ -232,7 +232,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Picture left = plans.picture(ws, item);
         assertThat(left.problems()).extracting(Problem::id).containsExactly(P2);
         sends.attempt(ws, item, "w1");
-        sends.receipt(ws, item, "w1", "comment-1");
+        sends.receipt(ws, item, "w1", "comment-1", List.of());
         assertThat(plans.picture(ws, item).entries())
                 .extracting(Entry::key, Entry::state)
                 .contains(tuple(key(P2, jonas, Place.WORK), Entry.State.SAID));
@@ -347,7 +347,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         List.of(Touch.briefing(covers[0].person())),
                         plans.picture(ws, item).n(),
                         String.join(". ", words.values()),
-                        null,
+                        List.of(),
                         words));
     }
 
