@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -244,6 +245,49 @@ public class ScmPlaces implements PlaceReader {
                             .get(path(full.substring(0, Math.max(0, full.lastIndexOf('/')))));
                     node.parent = parent == null ? null : parent.key;
                 });
+    }
+
+    /**
+     * The id of a group in the addresses and filters of its tool. A connected group and a subgroup are rows of two
+     * tables, so the same number can stand for one of each.
+     */
+    public static String groupId(String key) {
+        var stored = key.substring(key.lastIndexOf('.') + 1);
+        return key.contains("." + TEAM + ".") ? "subgroup-" + stored : stored;
+    }
+
+    /**
+     * The repositories in these groups and in all that is inside them, as far as this reader sees the groups and may
+     * read the repositories. A tool of organizations and teams has no groups.
+     *
+     * @param ids each as {@link #groupId} gives it
+     */
+    public Set<Long> repositoriesInGroups(long workspaceId, long accountId, Set<String> ids) {
+        var seen = places(workspaceId, accountId);
+        var found = new HashSet<Long>();
+        for (var manifest : manifests) {
+            if (!manifest.rootIsTeam()) continue;
+            var tool = manifest.kind().path() + ".";
+            var repository = PlaceReader.key(manifest.kind(), REPOSITORY, "");
+            var pending = new ArrayDeque<String>();
+            var inside = new HashMap<String, List<String>>();
+            for (var place : seen) {
+                var key = place.key();
+                if (!key.startsWith(tool)) continue;
+                if (!key.startsWith(repository) && ids.contains(groupId(key))) pending.add(key);
+                if (place.parentKey() != null)
+                    inside.computeIfAbsent(place.parentKey(), ignored -> new ArrayList<>())
+                            .add(key);
+            }
+            var visited = new HashSet<String>();
+            while (!pending.isEmpty()) {
+                var key = pending.pop();
+                if (!visited.add(key)) continue;
+                if (key.startsWith(repository)) found.add(Long.valueOf(key.substring(repository.length())));
+                pending.addAll(inside.getOrDefault(key, List.of()));
+            }
+        }
+        return Set.copyOf(found);
     }
 
     /**

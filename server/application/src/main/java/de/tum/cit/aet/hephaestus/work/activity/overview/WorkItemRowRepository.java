@@ -70,9 +70,11 @@ class WorkItemRowRepository {
     /** The repository or project of the work, with its tool: both tools can give it the same number. */
     private static final String PLACE = "(root.source_tool||':'||root.source_id)";
 
-    /** The repository belongs to one of these teams or groups. Both tools store it in one form. */
     private static final String OF_TEAMS = "EXISTS (SELECT 1 FROM team_repository_permission held"
-            + " WHERE held.repository_id=root.source_id AND held.team_id=ANY(CAST(:%s AS bigint[])))";
+            + " WHERE held.repository_id=root.source_id AND held.team_id=ANY(CAST(:teams AS bigint[])))";
+    /** Something that is no repository can have the same number. */
+    private static final String IN_GROUPS =
+            "(root.kind='" + ScmItemEvents.REPOSITORY.value() + "' AND root.source_id=ANY(CAST(:groups AS bigint[])))";
 
     static final int LATEST = 3;
     private static final String PEOPLE = " FROM item_person p WHERE p.item_id=i.id AND p.workspace_id=i.workspace_id";
@@ -686,10 +688,7 @@ class WorkItemRowRepository {
             }
             var chosen = filter.teams();
             if (chosen != null) {
-                text.append(" AND (")
-                        .append(OF_TEAMS.formatted("groups"))
-                        .append(" OR (")
-                        .append(OF_TEAMS.formatted("teams"));
+                text.append(" AND (").append(IN_GROUPS).append(" OR (").append(OF_TEAMS);
                 if (chosen.members() != null) {
                     text.append(" AND EXISTS (SELECT 1")
                             .append(PEOPLE)
@@ -802,8 +801,8 @@ class WorkItemRowRepository {
                     + " WHERE (CAST(:types AS text[]) IS NULL"
                     + " OR (root.source_tool||':'||granted.kind)=ANY(CAST(:types AS text[])))"
                     + " AND (CAST(:places AS text[]) IS NULL OR " + PLACE + "=ANY(CAST(:places AS text[])))"
-                    + " AND (CAST(:teams AS bigint[]) IS NULL OR " + OF_TEAMS.formatted("teams")
-                    + " OR " + OF_TEAMS.formatted("groups") + ")"
+                    + " AND (CAST(:teams AS bigint[]) IS NULL OR " + OF_TEAMS
+                    + " OR " + IN_GROUPS + ")"
                     + " AND (NOT :onlyChanges OR granted.kind=" + PULL + ")"
                     // Without the files it is not known that the checks failed, so that is not zero.
                     + " AND (NOT :checks OR granted.level=2)";

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleAns
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups;
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups.MemberQuery;
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups.View;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.TeamVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Member;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.MembershipOrigin;
@@ -143,9 +144,7 @@ class GitLabPeople {
         return Objects.requireNonNullElse(place.reference().path(), "");
     }
 
-    /** A connected group and a subgroup are rows of two tables, so the same number can stand for one of each. */
     private static String id(String key) {
-        var stored = ToolGroups.storedId(key);
-        return key.startsWith("gitlab.team.") ? "subgroup-" + stored : stored;
+        return ScmPlaces.groupId(key);
     }
 }
