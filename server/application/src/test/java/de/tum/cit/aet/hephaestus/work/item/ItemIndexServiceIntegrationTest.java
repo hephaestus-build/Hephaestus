@@ -306,6 +306,16 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(acting, Long.class, item)).isEqualTo(first);
 
         jdbc.update(
+                "DELETE FROM " + place.connectedTable() + " WHERE workspace_id=? AND connection_id=?",
+                workspaceId,
+                first);
+        assertThat(jdbc.queryForObject(acting, Long.class, item))
+                .as("without a choice, a connection that still reads the repository")
+                .isEqualTo(second);
+        StoredWorkFixtures.connect(jdbc, workspaceId, first, place);
+        assertThat(jdbc.queryForObject(acting, Long.class, item)).isEqualTo(first);
+
+        jdbc.update(
                 "UPDATE " + place.connectedTable() + " SET chosen_to_act=true WHERE workspace_id=? AND connection_id=?",
                 workspaceId,
                 second);
