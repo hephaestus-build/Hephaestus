@@ -91,8 +91,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
@@ -214,9 +212,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private ItemEventService events;
 
     @Autowired
-    private PullRequestReviewRepository reviews;
-
-    @Autowired
     private GitLabSyncProperties properties;
 
     @Autowired
@@ -250,9 +245,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityRepository identities;
-
-    @Autowired
-    private PullRequestReviewCommentRepository reviewComments;
 
     @Autowired
     private DeliveredPullRequestCommentLookup postedComments;
