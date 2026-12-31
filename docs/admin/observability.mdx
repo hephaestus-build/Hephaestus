@@ -56,7 +56,6 @@ The alert or the objective tells the operator when the answer needs work.
 | Which route is slow at the 95th percentile? | `http_server_requests_seconds_bucket`, by `uri` | The Activity objective |
 | Does the database pool make requests wait? | `hikaricp_connections_acquire_seconds`, `hikaricp_connections_timeout_total` | `HephaestusDatabasePoolSlow`, `HephaestusDatabaseConnectionTimeouts` |
 | Do pages show their content fast enough? | `web_vital_duration_seconds` | `HephaestusPageExperiencePoor`, `HephaestusPageExperiencePoorWeekly` |
-| Do conversation turns fail? | `conversation_turn_completed_total` | `HephaestusConversationTurnsFailing` |
 | Do the turns of the Mentor and of work sessions fail? | `mentoring_events_total` | `HephaestusSessionTurnsFailing` |
 | Does GitHub limit the requests of Hephaestus? | `github_limits_received_total` counts each limit that GitHub sent. A call that waits for an earlier limit does not count | None. The connection page shows the wait |
 | Do provider events arrive and get processed? | `webhook_publish_total`, `integration_inbox_*` | The webhook and provider event alerts |

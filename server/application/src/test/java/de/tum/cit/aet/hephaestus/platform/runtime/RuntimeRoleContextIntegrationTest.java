@@ -205,8 +205,6 @@ class RuntimeRoleContextIntegrationTest {
                 "board_result_cleanup",
                 "captured_work_expiry",
                 "connection_erasure",
-                "conversation_copy_retention",
-                "conversation_retention",
                 "export_generation",
                 "export_retention",
                 "llm_usage_retention",

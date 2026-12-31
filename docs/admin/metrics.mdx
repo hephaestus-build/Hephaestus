@@ -212,20 +212,13 @@ This query gives the releases that the servers run:
 count by (runtime_role, version) (application_build_info{job="hephaestus"})
 ```
 
-## Conversation turn metrics
-
-Each claim of a conversation turn by a server is one attempt.
-A turn has a second attempt only after a lease expiry ([Server runtime](./runtime-roles.mdx#conversation-turns)).
+## Conversation metrics
 
 | Prometheus name                            | Type      | Labels    | Meaning                                                                 |
 | ------------------------------------------ | --------- | --------- | ----------------------------------------------------------------------- |
-| `conversation_turn_completed_total`        | Counter   | `outcome`, `detail` | Attempts that ended. `detail` is the kind of failure that the driver reported for a failed attempt, such as `output_limit`. It is `none` for all other attempts |
-| `conversation_turn_retried_total`          | Counter   | none      | Turns that went back to the queue after a lease expiry                  |
 | `conversation_context_fence_hold_seconds`  | Histogram | none      | How long an erasure held a workspace's context fence, from its first lock to its commit or rollback. Meanwhile, the workspace's answers wait to write and to call their model. They retry for about two minutes, so a hold over 30 seconds is logged. `_bucket` series at 1, 10, 30 and 60 seconds. `HephaestusConversationContextHeldLong` fires above 60 |
-| `conversation_turn_duration_seconds`       | Histogram | none      | An attempt, from its claim to its end                                   |
-| `conversation_turn_cost_usd`               | Summary   | none      | The cost of the calls of one attempt that ended by its end, in US dollars                            |
 
-`outcome` is one of `success`, `stopped`, `failed`, or `lease_expired`.
+The alert `HephaestusSessionTurnsFailing` reports failed turns of the Mentor and of work sessions.
 Slack delivery uses the [outbox metrics](#outbox-metrics). The kinds are `SLACK_POST` for the removal of answers, `SLACK_NOTICE` for answers and notices in a direct message, `SLACK_JOIN` for channel joins, and `SLACK_CONSENT` for consent announcements.
 [Slack replies](/contributor/unified-pi-runtime#slack-replies) describes its metadata readback and unknown outcomes.
 
@@ -237,50 +230,6 @@ An unconfirmed result has reason `credential`, `provider`, `rate_limited`, `tran
 Slack limits each method of a Slack workspace separately.
 The counter `slack_calls_limited_total` counts each call that Slack refused with status 429. Its `method` is the Slack method, for example `conversations.history`.
 Hephaestus then sends no call to that method for that Slack workspace until the time that Slack gives. The counter does not include the calls that wait.
-
-`conversation_turn_cost_usd` has `_count`, `_sum` and `_max` series.
-An attempt records a cost only when it made a model call and each of its ended calls has a price.
-
-The share of attempts that did not succeed shows problems that developers see.
-This query gives that share for the last hour:
-
-```promql
-sum(increase(conversation_turn_completed_total{outcome=~"failed|lease_expired"}[1h]))
-  / sum(increase(conversation_turn_completed_total[1h]))
-```
-
-A high `failed` share with no lease expiries shows one of these causes:
-
-- Admission declines turns.
-- Turns reach their deadline.
-- A server cannot start a turn that it claimed.
-- Turns get an error from the model.
-
-The server logs each failed attempt at `WARN` as `conversation turn <id> attempt <n> failed: <reason>; last failed model call: <kind> <status>`, or `none`.
-The reason tells which of these happened, for example `its conversation loop reported ERROR: model_error`.
-The conversation driver reports a kind of failure from a closed set, for example `model_error`, `context_overflow` or `upstream_stalled`.
-It does not report the error text of the model provider, a tool or the server, or the messages of the conversation.
-A server that ends an attempt itself names the class of the failure, for example `starting it failed: IllegalStateException`.
-A lease call that ends an attempt after its deadline names `its conversation loop did not end it within PT30S after its deadline`.
-
-The server logs each failed model call of a turn at `WARN` as `conversation model call failed`.
-The line has the turn id, the attempt, the kind of failure and the status that the provider or the proxy sent.
-It does not have the request or the response.
-It is the only `WARN` line for a failed model call of a conversation turn.
-A call that the end of its turn cancelled is not a failure.
-
-The turn row keeps the cause, so the cause stays after the server stops:
-
-| Column of `conversation_turn` | Holds |
-|---|---|
-| `failure_cause` | The reason of the log line |
-| `failed_call` | The kind of the last failed model call of the attempt. From the provider: an exception class, `upstream_status`, `upstream_stalled`, `upstream_paused` or a stream outcome such as `upstream_idle`. From the proxy: a refusal such as `refused_budget`, `capacity_lease_ended` or `gateway_error`. `capacity_lease_ended` means that the server stopped the call, because the call lost its place in the [model call pool](./ai-providers). The provider is not the cause. |
-| `failed_call_status` | The HTTP status that the provider or the proxy sent for that call, if one was sent |
-
-The model calls of an attempt are rows of `llm_usage_event`: `source_type` is `CONVERSATION_TURN`, `source_id` is the turn and `source_attempt` is the attempt.
-Each row keeps its first failure kind and optional HTTP status in `call_failure`, and its database recording time in `failed_at`.
-These fields survive a server restart and do not contain a provider response body.
-Late usage reports and repricing do not change them.
 
 ## Review model tool choice metric
 
@@ -346,7 +295,7 @@ The `job` label below names the job.
 | `privacy_job_completed_total` | Counter | `job`, `outcome` | Terminal privacy-job executions              |
 | `privacy_job_affected_total`  | Counter | `job`            | Rows or subjects the run removed or produced |
 
-`job` is one of `account_erasure`, `auth_event_retention`, `board_result_cleanup`, `captured_work_expiry`, `connection_erasure`, `conversation_copy_retention`, `conversation_retention`, `export_generation`, `export_retention`, `llm_usage_retention`, or `saved_case_retention`.
+`job` is one of `account_erasure`, `auth_event_retention`, `board_result_cleanup`, `captured_work_expiry`, `connection_erasure`, `export_generation`, `export_retention`, `llm_usage_retention`, or `saved_case_retention`.
 A scrape sets its own `job`, so the store keeps this label as `exported_job`.
 `outcome` is `success`, `incomplete`, or `failure`.
 An empty backlog is a `success`.
@@ -364,22 +313,6 @@ That content is results or job output.
 A review job is unfinished, or a feedback copy waits for its cleanup receipt.
 A review can also name no known version, or the run spent its time budget.
 `privacy_job_affected_total` counts the deleted results and feedback and the cleared job outputs.
-
-For `conversation_retention` and `conversation_copy_retention`, `incomplete` means instead that the erasure of one person's entries failed.
-For `conversation_copy_retention`, it can also mean that the tool results of one workspace could not be read.
-A run of either without a failed erasure that spends its budget is a `success`, because the next run continues 15 minutes later.
-The deadline margin below shows a sweep that falls behind.
-
-| Prometheus name | Type | Labels | Meaning |
-| --- | --- | --- | --- |
-| `conversation_retention_deadline_margin_seconds` | Gauge | `rule` | Seconds until the oldest due conversation entry reaches its retention limit, by the database clock. Each server replica reads it every minute, including the entries of an account that a short write holds. `+Inf` when no entry is due. A failed read keeps the last value |
-| `conversation_retention_sampler_failures_total` | Counter | `rule` | Reads of the margin that failed. For `copies`, each workspace whose tool results could not be read counts, while the margin of the other workspaces is published |
-| `conversation_retention_margin_read_timestamp_seconds` | Gauge | `rule` | When the replica last read the margin, in seconds since the epoch, or its start until the first read. An empty read counts |
-
-`rule` is `entries`, for every entry at the conversation retention, or `copies`, for the tool results that can copy another source at its retention.
-`HephaestusConversationRetentionBehind` reports a margin under seven days, for each rule.
-`HephaestusConversationRetentionUnsampled` reports reads of the margin that keep failing or stop.
-For `conversation_retention` and `conversation_copy_retention`, `privacy_job_affected_total` counts the due entries that the run handed to committed transactions, including entries that another run erased first.
 
 The LLM usage retention sweep deletes in batches for at most five minutes.
 It reports `incomplete` when expired rows remain.
@@ -630,8 +563,6 @@ histogram_quantile(0.95, sum by (uri, le) (rate(http_server_requests_seconds_buc
 ```
 
 `hikaricp_connections_acquire_seconds` has buckets at 1, 5, 10, 50, 100 and 500 milliseconds, and at 1, 5, 10 and 30 seconds.
-`conversation_turn_duration_seconds` has buckets from 1 second to 10 minutes.
-The roles register both turn timers at zero when they start.
 
 1. When the limit is reached, first inspect the actual `uri` tag values.
 2. Fix a tagging defect before considering a larger budget.
