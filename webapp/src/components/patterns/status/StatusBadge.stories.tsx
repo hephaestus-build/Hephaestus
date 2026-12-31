@@ -60,7 +60,7 @@ export const EveryRegistry = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("On the work");
 		canvas.getByText("Not met");
-		canvas.getByText("Processing failed");
+		canvas.getByText("Partial");
 	},
 });
 
