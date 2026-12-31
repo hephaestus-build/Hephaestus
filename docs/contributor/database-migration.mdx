@@ -150,14 +150,11 @@ Then add the schema to the lists in `deploy/chart/hephaestus/files/database-role
 That file moves the objects of a database that another role migrated to `hephaestus_owner`.
 `DatabaseRolesDatabaseTest` fails for a schema that the file does not know.
 
-The drift gate compares each schema in `--schemas` of the task `liquibaseDiff`.
-Add a new schema there, with one more `HIBERNATE` in `--reference-schemas`.
-The Hibernate extension of Liquibase reports each entity table in the one schema `HIBERNATE`.
-The gate thus matches a table by its name alone.
+The drift gate compares one schema after the other. The first argument of the task `liquibaseDiff` lists them, so add a new schema there.
+`server/application/src/schemaDiff/SchemaDiff.java` gives each comparison only the entity tables of that schema.
+Two schemas can thus each have a table `issue`.
 
-- Give a table a name that no table of another schema has.
-- A draft from `vp run db:draft-changelog` names no schema. Add `schemaName` to each change of a table outside `public`.
-- The gate does not see a table in the wrong schema. An integration test does, because Hibernate validates the schema when the server starts.
+A draft from `vp run db:draft-changelog` names no schema. Add `schemaName` to each change of a table outside `public`.
 
 ## Personal-data map
 

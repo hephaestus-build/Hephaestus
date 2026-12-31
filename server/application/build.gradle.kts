@@ -1041,7 +1041,11 @@ for ((taskName, command) in
     tasks.register<JavaExec>(taskName) {
         group = "database"
         description = "Runs Liquibase $command against PostgreSQL."
-        mainClass.set("liquibase.integration.commandline.LiquibaseCommandLine")
+        // The comparison starts from its source: the packaged server does not contain it.
+        mainClass.set(
+            if (command == "update") "liquibase.integration.commandline.LiquibaseCommandLine"
+            else file("src/schemaDiff/SchemaDiff.java").path
+        )
         javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
         if (packagedServer.get()) {
             classpath =
@@ -1062,6 +1066,7 @@ for ((taskName, command) in
                     ),
             )
         }
+        if (command != "update") args("public,slack,outline")
         args(
             "--search-path=${file("src/main/resources")}",
             command,
@@ -1074,13 +1079,6 @@ for ((taskName, command) in
             mustRunAfter("liquibaseUpdate")
             args(
                 "--changelog-file=${layout.buildDirectory.file("changelog_new.xml").get().asFile}",
-                "--reference-url=hibernate:spring:de.tum.cit.aet.hephaestus?dialect=org.hibernate.dialect.PostgreSQLDialect&hibernate.physical_naming_strategy=org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy&hibernate.implicit_naming_strategy=org.springframework.boot.hibernate.SpringImplicitNamingStrategy",
-                // Slack and Outline have schemas of their own. liquibase-hibernate reports each
-                // entity table in its one schema HIBERNATE, whatever schema the entity names, so
-                // HIBERNATE is the reference of each schema of the database. A table then matches
-                // by its name alone: Hibernate's validation at startup checks its schema.
-                "--schemas=public,slack,outline",
-                "--reference-schemas=HIBERNATE,HIBERNATE,HIBERNATE",
                 // Hibernate cannot emit unmapped tables, partitions, or scalar-id foreign keys.
                 // Pending contractions are listed in docs/contributor/database-migration.mdx.
                 // event_publication is the JDBC registry.
