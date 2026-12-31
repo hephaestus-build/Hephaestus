@@ -278,7 +278,7 @@ function AskItem({ query }: { query: string }) {
 	return (
 		<CommandItem
 			value={question ? ASK_VALUE : ASK_PAGE_VALUE}
-			label={question ? query : "Ask about this page"}
+			label={question ? query : "Ask from this page"}
 			data-agent-confirm="Opens your conversation with Hephaestus and marks its answers read."
 		>
 			<CommandItemIcon>
@@ -287,7 +287,7 @@ function AskItem({ query }: { query: string }) {
 			{question ? (
 				<span className="min-w-0 flex-1 truncate">Ask Hephaestus: “{question}”</span>
 			) : (
-				<CommandItemText>Ask about this page</CommandItemText>
+				<CommandItemText>Ask from this page</CommandItemText>
 			)}
 		</CommandItem>
 	);

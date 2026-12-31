@@ -44,7 +44,6 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackRetent
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceDeliveryAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -182,7 +181,6 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(application).hasSingleBean(ResearchParticipationQuery.class);
             assertThat(application).hasSingleBean(MonitoredRepositoryQuery.class);
             assertThat(application).hasSingleBean(PracticeReviewCoverageService.class);
-            assertThat(application).hasSingleBean(ResultAdmissionPolicy.class);
             assertThat(application).hasSingleBean(GitHubInstallationLifecycle.class);
             assertThat(application).hasSingleBean(InstalledAccounts.class);
             assertThat(application).hasSingleBean(GitHubInstallationReconciler.class);

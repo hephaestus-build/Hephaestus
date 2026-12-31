@@ -47,7 +47,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFix
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsService;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.UpdatePracticeSettingsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
+import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
@@ -78,6 +78,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -131,7 +132,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     ApplicationContext context;
 
     @Autowired
-    ResultAdmissionPolicy admissionPolicy;
+    PracticeReviewCoverageService coverage;
+
+    @Autowired
+    WorkspaceQueries workspaceQueries;
 
     @Autowired
     ReviewRepository reviews;
@@ -988,14 +992,14 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @CsvSource(
             delimiter = '|',
             value = {
-                "/practice-settings | {\"defaultFeedbackMode\":\"ON_REQUEST\"} | - | FEEDBACK_ON_REQUEST",
-                "/practice-settings | {\"workCopyEnabled\":false} | - | WORK_COPY_OFF",
-                "/feedback-settings | {\"deliveryStatus\":\"PAUSED\"} | - | WORKSPACE_DELIVERY_PAUSED",
+                "/practice-settings | {\"defaultFeedbackMode\":\"ON_REQUEST\"} | true | FEEDBACK_ON_REQUEST",
+                "/practice-settings | {\"workCopyEnabled\":false} | true | WORK_COPY_OFF",
+                "/feedback-settings | {\"deliveryStatus\":\"PAUSED\"} | true | WORKSPACE_DELIVERY_PAUSED",
                 "/admin/review-settings | {\"reviewScope\":{\"repositories\":\"SELECTED\",\"people\":\"ALL\",\"selectedRepositories\":[],\"accountIds\":[]}}"
-                        + " | OUTSIDE_REVIEW_SCOPE | OUTSIDE_CURRENT_SCOPE"
+                        + " | false | OUTSIDE_CURRENT_SCOPE"
             })
     void shouldStopOnlyWhatTheChangedReviewSettingIsAbout(
-            String settings, String change, String admission, String sending) {
+            String settings, String change, boolean reviewGoesOn, String sending) {
         supportOnWorkFeedback();
         inARepository();
         followTheWorkspace();
@@ -1003,14 +1007,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         changeSettings(settings, mapper.readTree(change));
 
-        var review = reviews.findByIdAndWorkspaceId(reviewId, workspace.getId()).orElseThrow();
-        assertThat(Objects.requireNonNullElse(
-                        admissionPolicy
-                                .assess(workspace.getId(), review, UUID.randomUUID())
-                                .scopeReason(),
-                        "-"))
-                .as("a running review")
-                .isEqualTo(admission);
+        var scope = coverage.scope(workspaceQueries.findById(workspace.getId()).orElseThrow());
+        assertThat(coverage.admitsWork(workspace.getId(), scope, itemId))
+                .as("a running review goes on")
+                .isEqualTo(reviewGoesOn);
         var refusal = check().reason();
         assertThat(refusal == null ? "-" : refusal.name())
                 .as("waiting feedback")

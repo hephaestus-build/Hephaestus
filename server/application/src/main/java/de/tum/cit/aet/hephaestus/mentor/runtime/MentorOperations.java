@@ -186,7 +186,7 @@ public class MentorOperations {
         boolean stored = Boolean.TRUE.equals(transactions.execute(status -> {
             absorption.check(workspace, account);
             owners.ofWorkspaceJob(workspace);
-            return sessions.existsById(address(workspace, account));
+            return sessions.existsByWorkspaceIdAndAddress(workspace, address(workspace, account));
         }));
         var nothing = json.createObjectNode().put("position", 0);
         if (!stored) return nothing;

@@ -580,7 +580,6 @@ The publisher holds the exclusive lock while it reads the sources and writes the
 - READ COMMITTED is the default. Code assumes it.
 - Use `REPEATABLE_READ` for a read-only snapshot.
 - A transaction that writes at `REPEATABLE_READ` or higher retries SQLSTATE 40001 in a new transaction, outside any caller transaction.
-  `ResultStoreService` shows the pattern.
 
 PostgreSQL: "Read Committed is the default isolation level in PostgreSQL." At Repeatable Read, "applications using this level must be prepared to retry transactions due to serialization failures" ([Transaction isolation](https://www.postgresql.org/docs/18/transaction-iso.html)).
 

@@ -297,7 +297,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
             };
         }
 
-        /** The capture time of the job that produced the result, read at once for every row whose words may be read. */
+        /** When the review of the result read the work, read at once for every row whose words may be read. */
         @Nullable
         Instant capturedAt(Result result) {
             var known = captured;

@@ -155,7 +155,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"name",
 		"note",
 		"normalizer",
-		"pageContext",
 		"pagePath",
 		"priceNote",
 		"q",
@@ -208,6 +207,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"DELETE /admin/mentoring-plans/{planId} revision",
 		"DELETE /admin/mentoring-plans/{planId}/contact revision",
 		"PATCH /admin/mentoring-plans/{planId}/status revision",
+		"POST /conversation/turns revision",
 		"PUT /admin/mentoring-plans/{planId}/audience revision",
 		"PUT /admin/mentoring-plans/{planId}/contact revision",
 		"PUT /admin/mentoring-plans/{planId}/draft revision",
@@ -227,6 +227,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	],
 	"A digest of what the caller has seen.": ["identityHash", "textDigest"],
 	"The version of the words that the caller has seen.": ["wordingVersion"],
+	"A place inside the item that the request names.": ["part"],
 	"A place inside the repository that the request names.": [
 		"baseBranches",
 		"directory",

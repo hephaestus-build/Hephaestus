@@ -7,12 +7,12 @@ import { DurableObject } from "cloudflare:workers";
  */
 export class Erasable<E> extends DurableObject<E> {
 	/**
-	 * Deletes all and leaves one mark. A delete of each key is not enough: the old text stays in the free
+	 * Deletes all and leaves one value. A delete of each key is not enough: the old text stays in the free
 	 * pages of the database, and so in each snapshot. Both writes are in one turn, so they become durable together.
 	 */
-	protected async clear(mark: string) {
+	protected async clear(mark: string, value: unknown = true) {
 		const deleted = this.ctx.storage.deleteAll();
-		this.ctx.storage.kv.put(mark, true);
+		this.ctx.storage.kv.put(mark, value);
 		await deleted;
 	}
 	/** Ends this instance, so that the next request starts the object again. */

@@ -136,7 +136,7 @@ export const Default = meta.story({
 	args: { canAskAboutPage: true },
 	play: async () => {
 		const field = await search();
-		await expect(screen.queryByRole("option", { name: "Ask about this page" })).toBeNull();
+		await expect(screen.queryByRole("option", { name: "Ask from this page" })).toBeNull();
 		await waitFor(async () => expect(field).toHaveFocus());
 		// Summoned from the keyboard many times a day, so it neither fades nor scales (§ Motion).
 		await expect(screen.getByRole("dialog").className).not.toMatch(/starting-style|ending-style/u);
@@ -539,7 +539,7 @@ export const AskAboutThisPage = meta.story({
 		const field = await search();
 		const you = within(screen.getByRole("group", { name: "Workspace" }));
 		await expect(you.getByRole("option", { name: /^Ask Hephaestus/u })).toBeVisible();
-		const action = { name: "Ask about this page" };
+		const action = { name: "Ask from this page" };
 		await expect(you.getByRole("option", action)).toHaveAttribute("data-agent-confirm");
 		await userEvent.type(field, "teams");
 		await expect(screen.queryByRole("option", action)).toBeNull();
@@ -561,7 +561,7 @@ export const AskHephaestus = meta.story({
 	args: { onAsk: fn() },
 	play: async ({ args }) => {
 		const field = await search();
-		await expect(screen.queryByRole("option", { name: "Ask about this page" })).toBeNull();
+		await expect(screen.queryByRole("option", { name: "Ask from this page" })).toBeNull();
 		await userEvent.type(field, "teams");
 		await waitFor(async () => expect(rows().at(-1)).toBe("Ask Hephaestus: “teams”"));
 		await userEvent.type(field, " that review my work?");

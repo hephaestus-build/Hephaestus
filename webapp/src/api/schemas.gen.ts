@@ -3634,10 +3634,6 @@ export const ConversationAnswerUseSchema = {
 	type: "object",
 	description: "What Hephaestus opened for one answer, and what it could not open",
 	properties: {
-		askedFromPage: {
-			type: "boolean",
-			description: "Whether the person asked from a page of the app, which the answer also read",
-		},
 		cited: {
 			type: "boolean",
 			description: "Whether a message of the answer links an observation, a problem or feedback",
@@ -3670,7 +3666,7 @@ export const ConversationAnswerUseSchema = {
 			},
 		},
 	},
-	required: ["askedFromPage", "cited", "couldNotCheck", "read", "recorded", "refs"],
+	required: ["cited", "couldNotCheck", "read", "recorded", "refs"],
 } as const;
 
 export const ConversationContextDocumentSchema = {
@@ -3697,6 +3693,10 @@ export const ConversationEntrySchema = {
 	type: "object",
 	description: "One message of a Hephaestus conversation",
 	properties: {
+		about: {
+			$ref: "#/components/schemas/ConversationShownSubject",
+			description: "What this question is about; only on the developer's messages",
+		},
 		conversationId: {
 			type: "string",
 			format: "uuid",
@@ -3908,6 +3908,57 @@ export const ConversationReadRequestSchema = {
 		},
 	},
 	required: ["at"],
+} as const;
+
+export const ConversationShownSubjectSchema = {
+	type: "object",
+	description: "What a question was about, as the reader may open it now",
+	properties: {
+		itemId: {
+			type: "string",
+		},
+		part: {
+			type: "string",
+			description:
+				"The part of the item. Absent for the whole item and for work that the reader cannot open",
+		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
+			description:
+				"The item now. Work that the reader cannot open is unavailable, whatever the reason",
+		},
+		revision: {
+			type: "string",
+			description: "The revision that the page showed. Absent where the part would be hidden",
+		},
+	},
+	required: ["itemId", "reference"],
+} as const;
+
+export const ConversationSubjectSchema = {
+	type: "object",
+	description: "What a question is about, by its address",
+	properties: {
+		itemId: {
+			type: "string",
+			pattern: "^[1-9][0-9]{0,18}$",
+		},
+		part: {
+			type: "string",
+			description:
+				'The part of the item, as the page addresses it, for example "file:src/app.ts:NEW:42", "comment:<id>" or "result:<id>". Absent for the whole item.',
+			maxLength: 512,
+			minLength: 0,
+			pattern: "^[a-z]{1,20}:[\\s\\S]+$",
+		},
+		revision: {
+			type: "string",
+			description: "The revision of the item that the page showed, if the page knows one",
+			maxLength: 512,
+			minLength: 1,
+		},
+	},
+	required: ["itemId"],
 } as const;
 
 export const ConversationSubmissionSchema = {
@@ -4133,11 +4184,10 @@ export const ConversationTurnRequestSchema = {
 	type: "object",
 	description: "A question to Hephaestus from the app",
 	properties: {
-		pageContext: {
-			type: "string",
-			description: 'The page the developer asks from, for example "Pull request #421 in acme/web"',
-			maxLength: 500,
-			minLength: 0,
+		about: {
+			$ref: "#/components/schemas/ConversationSubject",
+			description:
+				"The work, or the part of it, that the question is about. Absent when it is about none.",
 		},
 		parentEntryId: {
 			type: "string",

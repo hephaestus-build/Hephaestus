@@ -96,7 +96,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -104,7 +103,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
@@ -435,9 +433,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     @Autowired
     ReviewAdmissionData admissions;
-
-    @Autowired
-    ResultStore resultStore;
 
     @Autowired
     ResultRepository resultRows;
@@ -816,15 +811,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var incumbent = resultData.result(
                 scenario, ResultOutcome.MET, Instant.now().minusSeconds(60), Instant.now(), canonical.value());
 
-        var receipt = resultStore.admit(
-                item.workspaceId(),
-                pending.review().getId(),
-                pending.jobId(),
-                1,
-                List.of(admissions.candidate(pending, ResultOutcome.MET)));
+        var receipt = admissions.admit(pending, admissions.candidate(pending, ResultOutcome.MET));
 
-        assertThat(receipt.resultIds()).hasSize(1);
-        var historical = resultRows.findById(receipt.resultIds().getFirst()).orElseThrow();
+        assertThat(receipt).hasSize(1);
+        var historical = resultRows.findById(receipt.getFirst()).orElseThrow();
         assertThat(historical.getRevision()).isEqualTo(prepared.version().value());
         assertThat(lapsed(historical.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
         // The order of the reviews decides what replaces a result, not which of them read the newer work.
@@ -1119,14 +1109,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         .read(eq(item), any(), any(), isNull());
             }
             Future<?> sourceWrite;
-            Future<AdmissionReceipt> admitted;
+            Future<List<UUID>> admitted;
             if (admissionFirst) {
-                admitted = executor.submit(() -> resultStore.admit(
-                        item.workspaceId(),
-                        pending.review().getId(),
-                        pending.jobId(),
-                        1,
-                        List.of(admissions.candidate(pending, ResultOutcome.MET))));
+                admitted = executor.submit(
+                        () -> admissions.admit(pending, admissions.candidate(pending, ResultOutcome.MET)));
                 awaitLatch(held);
                 sourceWrite = executor.submit(() -> changeNativeBody(prepared, type, false, held, release, changed));
                 awaitLatch(changed);
@@ -1135,12 +1121,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 awaitLatch(held);
                 admitted = executor.submit(() -> {
                     admissionStarted.countDown();
-                    return resultStore.admit(
-                            item.workspaceId(),
-                            pending.review().getId(),
-                            pending.jobId(),
-                            1,
-                            List.of(admissions.candidate(pending, ResultOutcome.MET)));
+                    return admissions.admit(pending, admissions.candidate(pending, ResultOutcome.MET));
                 });
                 awaitLatch(admissionStarted);
             }
@@ -1149,7 +1130,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             sourceWrite.get(20, TimeUnit.SECONDS);
 
             assertThat(source.pin(item, null).version()).isNotEqualTo(prepared.version());
-            var historical = resultRows.findById(receipt.resultIds().getFirst()).orElseThrow();
+            var historical = resultRows.findById(receipt.getFirst()).orElseThrow();
             assertThat(historical.getRevision()).isEqualTo(prepared.version().value());
             assertThat(lapsed(historical.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
             assertThat(resultRows.forDevelopersSince(
@@ -1293,14 +1274,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         item.itemId()))
                 .isZero();
 
-        var receipt = resultStore.admit(
-                item.workspaceId(),
-                pending.review().getId(),
-                pending.jobId(),
-                1,
-                List.of(admissions.candidate(pending, ResultOutcome.MET)));
+        var receipt = admissions.admit(pending, admissions.candidate(pending, ResultOutcome.MET));
 
-        var result = resultRows.findById(receipt.resultIds().getFirst()).orElseThrow();
+        var result = resultRows.findById(receipt.getFirst()).orElseThrow();
         assertThat(result.getRevision()).isEqualTo(prepared.version().value());
         assertThat(lapsed(result.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
         assertThat(resultRows.forDevelopersSince(

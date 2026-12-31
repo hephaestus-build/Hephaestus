@@ -11,6 +11,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import type { SubjectNow } from "#src/contract/session.ts";
 import { Database, type Facts } from "#src/together/fake.ts";
 import type { Address } from "#src/together/forms.ts";
 
@@ -64,6 +65,12 @@ async function bodyOf(request: IncomingMessage) {
 	return raw;
 }
 
+// The calls that Java answers the same each time.
+const always = new Map<string, object>([
+	["resolve", { state: "unavailable" }],
+	["dispatch", { state: "send" }],
+	["settle", { recorded: true }],
+]);
 export class World extends AsyncDisposableStack {
 	readonly token = randomBytes(32).toString("hex");
 	readonly db: Database;
@@ -77,6 +84,8 @@ export class World extends AsyncDisposableStack {
 	readonly looks = new Map<string, { item: string; question: string }>();
 	readonly appears: string[] = [];
 	// The goals that the Mentors made, beside the one that the person has.
+	// What Java says about the item that a question names. An item without an entry stands as it was.
+	readonly subjects = new Map<string, SubjectNow>();
 	readonly goals: { id: string; words: string; startedBy: string; state: string }[] = [];
 	// Answers in a direct message of a tool, by key.
 	readonly sent = new Map<string, string>();
@@ -192,6 +201,10 @@ export class World extends AsyncDisposableStack {
 					note: { text: "I lead the payments work.", revision: 1 },
 				};
 			}
+			case "about": {
+				const { subject } = z.object({ subject: z.object({ item: z.string() }) }).parse(body);
+				return this.subjects.get(subject.item) ?? { state: "open" };
+			}
 			case "practices": {
 				return {
 					workspace: "Payments",
@@ -206,9 +219,6 @@ export class World extends AsyncDisposableStack {
 			}
 			case "retention": {
 				return this.retention;
-			}
-			case "resolve": {
-				return { state: "unavailable" };
 			}
 			case "reply": {
 				this.sent.set(key, z.object({ text: z.string() }).parse(body).text);
@@ -237,14 +247,10 @@ export class World extends AsyncDisposableStack {
 					maxOutput: 16_384,
 				};
 			}
-			case "dispatch": {
-				return { state: "send" };
-			}
-			case "settle": {
-				return { recorded: true };
-			}
 			default: {
-				throw new Error(`No fake for ${op}`);
+				const same = always.get(op);
+				assert.ok(same, `No fake for ${op}`);
+				return same;
 			}
 		}
 	}
@@ -474,9 +480,9 @@ export class World extends AsyncDisposableStack {
 			.parse(await response.json());
 	}
 	/** Guards `forgets`: it proves nothing about a text that the store never held. */
-	holds(texts: string[]) {
+	async holds(texts: string[]) {
 		assert.deepEqual(this.written(texts), texts);
-		this.workers.holds(texts);
+		await this.workers.holds(texts);
 	}
 	/** Nothing of these texts is left: no file, also not in its free pages, and no object of the bucket. */
 	async forgets(texts: string[]) {
@@ -484,9 +490,10 @@ export class World extends AsyncDisposableStack {
 		await this.workers.forgets(texts);
 	}
 	private written(texts: string[]) {
-		const files = globSync("**/*.sqlite*", { cwd: this.disk.path }).map((file) =>
-			readFileSync(path.join(this.disk.path, file)),
-		);
+		// In a cluster, a directory can have such a name too.
+		const files = globSync("**/*.sqlite*", { cwd: this.disk.path, withFileTypes: true })
+			.filter((entry) => entry.isFile())
+			.map((entry) => readFileSync(path.join(entry.parentPath, entry.name)));
 		return texts.filter((text) => files.some((file) => file.includes(text)));
 	}
 	// Every stored row of every session as text: its key-value rows and its transcripts.

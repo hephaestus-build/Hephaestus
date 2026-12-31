@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -378,7 +379,9 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         var review = itemReview();
         var transactionAtRead = recordFingerprintReads(review.ref());
 
+        var before = Instant.now();
         var id = service.request(review.request());
+        var after = Instant.now();
 
         assertThat(transactionAtRead).containsExactly(false);
         var decision = Objects.requireNonNull(assignments
@@ -389,6 +392,9 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         assertThat(decision.path(ReviewCaptureDecision.SOURCE_FINGERPRINTS).properties())
                 .isNotEmpty()
                 .allSatisfy(entry -> assertThat(entry.getValue().asString()).isEqualTo("read"));
+        // A result of this review says when the review read the work, from this same fact.
+        assertThat(Instant.parse(decision.path(ReviewCaptureDecision.DECIDED_AT).asString()))
+                .isBetween(before, after);
     }
 
     @Test
@@ -621,7 +627,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                     .map(PracticeReadSource::source)
                     .collect(Collectors.toSet());
             var id = recorder.record(
-                    request, workspace, item, plan, new ReviewSourceReads.UnlockedRead(Map.of(), reads, Map.of()));
+                    request, workspace, item, plan, ReviewSourceReads.UnlockedRead.withoutFingerprints(reads));
             reviews.flush();
             return jdbc.query(
                     """

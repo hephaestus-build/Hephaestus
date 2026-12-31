@@ -69,6 +69,7 @@ class OpenableWorkTest extends BaseUnitTest {
         toolShows.add(2L);
         var opening = local().open(WORKSPACE, READER, List.of(1L, 2L, 77L));
         assertThat(opening.items()).containsExactly(2L);
+        assertThat(opening.revisions()).isEqualTo(Map.of(2L, "r42"));
         assertThat(opening.recheck()).containsExactly(2L);
     }
 

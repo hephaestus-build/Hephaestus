@@ -32,8 +32,10 @@ import tools.jackson.databind.json.JsonMapper;
 class MentorStreamsTest {
     private final JsonMapper json = new JsonMapper();
     private final MentorOperations operations = mock(MentorOperations.class);
-    private final MentorStreams streams =
-            new MentorStreams(new MentorTimeline(operations, json), json, new VirtualThreadTaskExecutor());
+    private final MentorStreams streams = new MentorStreams(
+            new MentorTimeline(operations, json, mock(ConversationSubjects.class)),
+            json,
+            new VirtualThreadTaskExecutor());
     private final List<String> sent = new CopyOnWriteArrayList<>();
     private final JsonNode first = json.readTree("""
             {"id":"d5404395-f9e2-40fa-be68-2d318e14ce53","scopeEpoch":0,"position":3,"threads":[],"latestSeq":1,

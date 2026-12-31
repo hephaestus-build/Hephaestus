@@ -50,7 +50,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -99,7 +98,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 /** An erasure of reviewed work against the reviews of that work that still run, or that start beside it. */
 class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegrationTest {
@@ -110,9 +108,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
     @Autowired
     private ReviewAdmissionData admissions;
-
-    @Autowired
-    private ResultStore store;
 
     @Autowired
     private ReviewService requests;
@@ -214,7 +209,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                     // The review that stored first was still running, so it stops too.
                     assertThat(state(current.get())).as("review, %s", order).isEqualTo(tuple("RUNNING", true));
                     if (order == Order.ERASER_FIRST)
-                        assertThat(refused.get()).as("the late result").isInstanceOf(ResponseStatusException.class);
+                        assertThat(refused.get()).as("the late result").isInstanceOf(IllegalArgumentException.class);
                     else assertThat(refused.get()).as("the early result").isNull();
                     refused.set(null);
                     current.set(running(kind));
@@ -260,7 +255,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(state(review)).isEqualTo(tuple("RUNNING", true));
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
         assertThat(results(review)).isZero();
-        if (eraserFirst) assertThat(refused.get()).isInstanceOf(ResponseStatusException.class);
+        if (eraserFirst) assertThat(refused.get()).isInstanceOf(IllegalArgumentException.class);
         else assertThat(refused.get()).isNull();
     }
 
@@ -648,17 +643,12 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         return Objects.requireNonNull(pending.scenario().item().getSourceId());
     }
 
-    /** Stores a result as the review's attempt does. A refusal is recorded; a database error fails the pair. */
+    /** Stores a result as the run of the review does. A refusal is recorded; a database error fails the pair. */
     private void storeResult(
             ReviewAdmissionData.Pending pending, AtomicReference<@Nullable RuntimeException> refused, Runnable hold) {
         try {
             transactions.executeWithoutResult(status -> {
-                store.admit(
-                        workspace,
-                        pending.review().getId(),
-                        pending.jobId(),
-                        1,
-                        List.of(admissions.candidate(pending, ResultOutcome.NOT_MET)));
+                admissions.admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET));
                 hold.run();
             });
         } catch (RuntimeException refusal) {
