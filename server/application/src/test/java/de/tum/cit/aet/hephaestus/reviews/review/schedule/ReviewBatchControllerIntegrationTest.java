@@ -502,6 +502,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
         var item = new Item();
         item.setWorkspaceId(workspaceId);
         item.setKind(new ItemKind("scm.pull_request"));
+        item.setSourceTool("GITHUB");
         item.setSourceId(ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE));
         item.setCreatedAt(Instant.now().minusSeconds(3600));
         return items.saveAndFlush(item);

@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -323,7 +324,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         document.setCollaboratorSubjects(List.of());
         documents.saveAndFlush(document);
         long itemId = Objects.requireNonNull(
-                jdbc.queryForObject("""
+                PostgreSQLTestContainer.ownerJdbc().queryForObject("""
                 WITH added AS (
                     INSERT INTO item (workspace_id,kind,source_id,source_tool) VALUES (?,'docs.document',?,'OUTLINE')
                     RETURNING id,workspace_id,source_tool)
@@ -853,7 +854,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         document.setCollaboratorSubjects(List.of(subject));
         documents.saveAndFlush(document);
         long itemId = Objects.requireNonNull(
-                jdbc.queryForObject("""
+                PostgreSQLTestContainer.ownerJdbc().queryForObject("""
                 WITH added AS (
                     INSERT INTO item (workspace_id,kind,source_id,source_tool) VALUES (?,'docs.document',?,'OUTLINE')
                     RETURNING id,workspace_id,source_tool)

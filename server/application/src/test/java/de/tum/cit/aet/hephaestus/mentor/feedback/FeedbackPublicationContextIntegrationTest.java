@@ -1117,7 +1117,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     private long otherItem() {
         long sourceId = 1000 + Math.abs(UUID.randomUUID().getLeastSignificantBits() % 100_000);
         long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,?)"
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.pull_request','GITHUB',?,?)"
                         + " RETURNING id",
                 Long.class,
                 workspace.getId(),

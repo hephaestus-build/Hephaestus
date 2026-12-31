@@ -45,8 +45,9 @@ class ConversationCopySelectionIntegrationTest extends AbstractWorkspaceIntegrat
         var threads = createWorkspace("copy-threads", "Threads", "copy-threads", AccountType.ORG, admin);
         var other = createWorkspace("copy-other-kind", "Other", "copy-other-kind", AccountType.ORG, admin);
         jdbc.update("""
-            INSERT INTO item(workspace_id,kind,source_id,removed_at) VALUES
-              (?,'scm.issue',818001,now()), (?,'scm.pull_request',818002,NULL), (?,'scm.repository',818001,NULL)
+            INSERT INTO item(workspace_id,kind,source_tool,source_id,removed_at) VALUES
+              (?,'scm.issue','GITHUB',818001,now()), (?,'scm.pull_request','GITHUB',818002,NULL),
+              (?,'scm.repository','GITHUB',818001,NULL)
             """, issues.getId(), changes.getId(), other.getId());
         var thread = Objects.requireNonNull(jdbc.queryForObject("""
             INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts)

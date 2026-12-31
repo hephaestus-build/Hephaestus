@@ -436,7 +436,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         var retained = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("retained-source-privacy"));
         long retainedId = Objects.requireNonNull(retained.getId());
         jdbc.update(
-                "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',?)", retainedId, 995204L);
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'scm.pull_request','GITHUB',?)", retainedId, 995204L);
         var retainedSources = owner.identitiesForSources(retainedId, "scm.pull_request", requested);
         assertThat(retainedSources.get(995204L)).containsExactlyInAnyOrderElementsOf(visible.get(995204L));
         assertThat(retainedSources.get(995205L)).isEmpty();
