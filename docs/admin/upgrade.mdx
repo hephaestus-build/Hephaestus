@@ -282,10 +282,15 @@ Check that the namespace belongs to this installation before you remove a resour
    (
      set -euo pipefail
      claims=sandboxclaims.extensions.agents.x-k8s.io
-     kubectl -n "$sandbox_namespace" delete "$claims" --selector hephaestus.build/sandbox-id \
-       --cascade=foreground --wait=true --timeout=100s
+     kinds=pods,jobs,persistentvolumeclaims
+     api=$(kubectl get crd "$claims" --ignore-not-found -o name)
+     if [[ -n "$api" ]]; then
+       kinds="$claims,$kinds"
+       kubectl -n "$sandbox_namespace" delete "$claims" --selector hephaestus.build/sandbox-id \
+         --cascade=foreground --wait=true --timeout=100s
+     fi
      kubectl -n "$sandbox_namespace" wait --for=delete pods --all --timeout=100s
-     left=$(kubectl -n "$sandbox_namespace" get "$claims,pods,jobs,persistentvolumeclaims" -o name)
+     left=$(kubectl -n "$sandbox_namespace" get "$kinds" -o name)
      if [[ -n "$left" ]]; then
        printf 'Still in %s:\n%s\n' "$sandbox_namespace" "$left" >&2
        exit 1
@@ -297,7 +302,12 @@ Check that the namespace belongs to this installation before you remove a resour
    If it fails, find why the object stays, correct the cause, and run the block again.
    A sandbox holds a copy of the reviewed work in its Pod.
    A deleted database row does not establish that the copy is gone.
+   Do not force the deletion of a Pod.
+   Its files can then stay on the node.
 5. Do not start the migration or the new runtime while an old copy remains.
+   The migration removes the records that name the old sandboxes.
+
+If you restore the previous release and upgrade again, do these steps again.
 
 ## Stopped schema upgrades
 

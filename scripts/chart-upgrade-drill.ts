@@ -307,6 +307,7 @@ async function removesLeftSandbox() {
 		`pod/${name}`,
 		"--timeout=5m",
 	]);
+	const copy = await writeSandboxCopy(name);
 	let refusal: unknown;
 	try {
 		await remove();
@@ -340,9 +341,48 @@ async function removesLeftSandbox() {
 		JSON.stringify({ metadata: { finalizers } }),
 	]);
 	await remove();
+	if (await copy.exists()) {
+		throw new Error("The commands passed while a file of the removed sandbox stayed on its node");
+	}
 	console.log(
-		"The commands of the upgrade guide removed the sandbox that the stopped server left.",
+		"The commands of the upgrade guide removed the sandbox that the stopped server left, and its files.",
 	);
+}
+
+/** Puts a file in the sandbox's workspace on its node, as a review does. A k3d node is a container of the same name. */
+async function writeSandboxCopy(pod: string) {
+	await run("kubectl", [
+		"--namespace",
+		SANDBOXES,
+		"wait",
+		"--for=condition=PodScheduled",
+		`pod/${pod}`,
+		"--timeout=5m",
+	]);
+	const placed = await output("kubectl", [
+		"--namespace",
+		SANDBOXES,
+		"get",
+		"pod",
+		pod,
+		"--output=jsonpath={.metadata.uid} {.spec.nodeName}",
+	]);
+	const [uid = "", node = ""] = placed.trim().split(" ");
+	if (uid === "" || node === "") {
+		throw new Error(`The sandbox Pod ${pod} has no node`);
+	}
+	const directory = `/var/lib/kubelet/pods/${uid}/volumes/kubernetes.io~empty-dir/workspace`;
+	const onNode = async (script: string) =>
+		output("docker", ["exec", node, "sh", "-c", script, "sh", directory]);
+	await onNode(
+		'for _ in $(seq 120); do [ -d "$1" ] && echo copy > "$1/upgrade-drill" && exit 0; sleep 1; done; exit 1',
+	);
+	return {
+		exists: async () => {
+			const found = await onNode('if [ -e "$1/upgrade-drill" ]; then echo yes; fi');
+			return found.trim() === "yes";
+		},
+	};
 }
 
 /** Saves a goal in the previous release, and answers false if that release has no table of personal goals. */
