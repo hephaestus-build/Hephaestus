@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
@@ -26,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
@@ -41,9 +44,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -87,6 +92,15 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private PullRequestReviewCommentRepository comments;
+
+    @Autowired
+    private CommentErasure erasure;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private SharedEventRecorder published;
 
     @ParameterizedTest
     @EnumSource(
@@ -195,6 +209,86 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
     void shouldGiveAReviewOfAnIssueItsCommentsAlsoWhenItHasNone(IdentityProviderType type) {
+        var fixture = discussed(type, false);
+        var access = fixture.access();
+        String work = Long.toString(fixture.item().itemId());
+
+        var silent = capture(fixture);
+        assertThat(discussion(silent).status()).isEqualTo("complete");
+        assertThat(discussion(silent).entries()).isEmpty();
+
+        long reply = reply(fixture, "The export holds every route now.");
+        // The tool counts one comment more than we hold.
+        countComments(fixture, 2);
+        assertThat(discussion(capture(fixture)).status()).isEqualTo("partial");
+        assertThat(discussion(capture(fixture)).entries()).hasSize(1);
+        countComments(fixture, 1);
+        String revision = items.currentVersion(fixture.item()).orElseThrow().value();
+        var answered = capture(fixture);
+        assertThat(discussion(answered).status()).isEqualTo("complete");
+        assertThat(discussion(answered).entries())
+                .singleElement()
+                .satisfies(entry -> assertThat(entry.text()).contains("The export holds every route now."));
+        assertThat(answered.dependencies())
+                .contains(CommentErasure.generalKey(
+                        access.workspaceId(), fixture.item().itemId(), reply));
+        assertThat(itemSources.commented(fixture.work().id()))
+                .singleElement()
+                .satisfies(copy -> assertThat(copy.getId()).isEqualTo(fixture.item().itemId()));
+        assertThat(answered.accounts()).contains(accountId(fixture.other()));
+        assertThat(operations.permits(access, work, revision, answered.dependencies()))
+                .isTrue();
+
+        // Another workspace of the same person does not see the issue.
+        var neighbour = createWorkspace("borealis", "Borealis", "borealis", AccountType.ORG, fixture.author());
+        neighbour.getFeatures().setPracticesEnabled(true);
+        workspaces.saveAndFlush(neighbour);
+        var elsewhere =
+                new SourceOperations.Access(neighbour.getId(), access.accountId(), "review", "fixture", 1, "PERSONAL");
+        assertThat(operations.capture(elsewhere, work, revision)).isEmpty();
+        assertThat(operations.permits(elsewhere, work, revision, answered.dependencies()))
+                .isFalse();
+
+        // A person who declined takes the words away. The review must not take the rest for the whole discussion.
+        jdbc.update("UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?", accountId(fixture.other()));
+        var partial = capture(fixture);
+        assertThat(discussion(partial).status()).isEqualTo("partial");
+        assertThat(discussion(partial).entries()).isEmpty();
+
+        if (type == IdentityProviderType.GITLAB) {
+            String current = items.currentVersion(fixture.item()).orElseThrow().value();
+            StoredWorkFixtures.change(jdbc, fixture.work(), Map.of("confidential", true));
+            assertThat(operations.capture(access, work, current)).isEmpty();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GITHUB, false", "GITHUB, true", "GITLAB, false", "GITLAB, true"})
+    void shouldEndTheCopiesOfADeletedComment(IdentityProviderType type, boolean change) {
+        var fixture = discussed(type, change);
+        long comment = reply(fixture, "This comment goes away.");
+        countComments(fixture, 1);
+        var copy = capture(fixture);
+        assertThat(discussion(copy).entries())
+                .singleElement()
+                .satisfies(entry -> assertThat(entry.text()).contains("This comment goes away."));
+
+        transactions.executeWithoutResult(
+                _ -> erasure.erase(Objects.requireNonNull(fixture.item().sourceId()), comment, false));
+
+        assertThat(published.of(
+                        SourceErased.class,
+                        SourceErased::workspaceId,
+                        fixture.access().workspaceId()))
+                .singleElement()
+                .satisfies(erased -> assertThat(copy.dependencies()).contains(erased.dependency()));
+    }
+
+    private record Discussed(
+            StoredWorkFixtures.Work work, ItemRef item, User author, User other, SourceOperations.Access access) {}
+
+    /** Work that only its author may read here, with a discussion that the tool returned whole and that is empty. */
+    private Discussed discussed(IdentityProviderType type, boolean change) {
         boolean gitlab = type == IdentityProviderType.GITLAB;
         var provider = gitlab ? ensureGitLabProvider() : ensureGitHubProvider();
         var author = person(provider, 872001, "author");
@@ -209,59 +303,44 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         if (gitlab) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, place.id());
         long connected = StoredWorkFixtures.connect(jdbc, space, connection, place);
         list(space, connected, place, Set.of(author.getNativeId()));
-        long repo = place.id();
-        var root = index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, repo, null), connection);
-        var issue = StoredWorkFixtures.work(jdbc, place, false, 43, "Export every route",
-                "The export must hold every saved route.", author.getId(), Instant.parse("2026-06-08T11:00:00Z"));
-        StoredWorkFixtures.change(jdbc, issue, gitlab
-                ? Map.of("user_notes_count", 0, "discussions_unstored_notes", "NONE")
-                : Map.of("comments_count", 0));
-        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, issue.id(), root.itemId()));
-        String work = Long.toString(item.itemId());
+        var root =
+                index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, place.id(), null), connection);
+        var work = StoredWorkFixtures.work(
+                jdbc,
+                place,
+                change,
+                43,
+                "Export every route",
+                "The export must hold every saved route.",
+                author.getId(),
+                Instant.parse("2026-06-08T11:00:00Z"));
+        if (gitlab) StoredWorkFixtures.change(jdbc, work, Map.of("discussions_unstored_notes", "NONE"));
+        if (change)
+            StoredWorkFixtures.change(
+                    jdbc, work, Map.of(gitlab ? "discussions_read_whole" : "discussion_read_whole", true));
+        var kind = change ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE;
+        var item = index.upsert(new ItemRegistration(space, kind, work.id(), root.itemId()));
         var access = new SourceOperations.Access(space, accountId(author), "review", "fixture", 1, "PERSONAL");
+        var fixture = new Discussed(work, item, author, other, access);
+        countComments(fixture, 0);
+        return fixture;
+    }
 
-        var silent = operations
-                .capture(access, work, items.currentVersion(item).orElseThrow().value())
+    private long reply(Discussed fixture, String body) {
+        return StoredWorkFixtures.message(
+                jdbc, fixture.work(), fixture.other().getId(), body, Instant.parse("2026-06-08T11:20:00Z"));
+    }
+
+    private void countComments(Discussed fixture, int count) {
+        String column = fixture.work().place().gitHub() ? "comments_count" : "user_notes_count";
+        StoredWorkFixtures.change(jdbc, fixture.work(), Map.of(column, count));
+    }
+
+    private SourceOperations.Snapshot capture(Discussed fixture) {
+        String revision = items.currentVersion(fixture.item()).orElseThrow().value();
+        return operations
+                .capture(fixture.access(), Long.toString(fixture.item().itemId()), revision)
                 .orElseThrow();
-        assertThat(discussion(silent).status()).isEqualTo("complete");
-        assertThat(discussion(silent).entries()).isEmpty();
-
-        long reply = StoredWorkFixtures.message(jdbc, issue, other.getId(), "The export holds every route now.",
-                Instant.parse("2026-06-08T11:20:00Z"));
-        StoredWorkFixtures.change(jdbc, issue, Map.of(gitlab ? "user_notes_count" : "comments_count", 1));
-        String revision = items.currentVersion(item).orElseThrow().value();
-        var answered = operations.capture(access, work, revision).orElseThrow();
-        assertThat(discussion(answered).status()).isEqualTo("complete");
-        assertThat(discussion(answered).entries())
-                .singleElement()
-                .satisfies(entry -> assertThat(entry.text()).contains("The export holds every route now."));
-        assertThat(answered.dependencies()).contains(CommentErasure.generalKey(space, item.itemId(), reply));
-        assertThat(operations.permits(access, work, revision, answered.dependencies()))
-                .isTrue();
-
-        assertThat(answered.accounts()).contains(accountId(other));
-        // A deleted comment names its copies through this lookup and the key above.
-        assertThat(itemSources.commented(issue.id()))
-                .singleElement()
-                .satisfies(copy -> assertThat(copy.getId()).isEqualTo(item.itemId()));
-
-        // Another workspace of the same person does not see the issue.
-        var neighbour = createWorkspace("borealis", "Borealis", "borealis", AccountType.ORG, author);
-        neighbour.getFeatures().setPracticesEnabled(true);
-        workspaces.saveAndFlush(neighbour);
-        var elsewhere =
-                new SourceOperations.Access(neighbour.getId(), accountId(author), "review", "fixture", 1, "PERSONAL");
-        assertThat(operations.capture(elsewhere, work, revision)).isEmpty();
-        assertThat(operations.permits(elsewhere, work, revision, answered.dependencies()))
-                .isFalse();
-
-        // A person who declined takes the words away. The review must not take the rest for the whole discussion.
-        jdbc.update("UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?", accountId(other));
-        var partial = operations
-                .capture(access, work, items.currentVersion(item).orElseThrow().value())
-                .orElseThrow();
-        assertThat(discussion(partial).status()).isEqualTo("partial");
-        assertThat(discussion(partial).entries()).isEmpty();
     }
 
     private static SourceOperations.Section discussion(SourceOperations.Snapshot snapshot) {

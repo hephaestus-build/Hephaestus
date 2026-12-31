@@ -9,14 +9,18 @@ work.integrations.github.GitHubActivity#current -> PullRequestRepository#findByI
 work.integrations.github.GitHubWorkRows#work -> IssueRepository#findStored | HELD the reader has the right to the item of its workspace that names the row
 work.integrations.github.GitHubWorkRows#work -> PullRequestRepository#findStored | HELD the reader has the right to the item of its workspace that names the row
 work.integrations.github.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
+work.integrations.github.GitHubActivity#current -> StoredWorkReader#issue | HELD the indexed issue belongs to the repository admitted for this reader
 work.integrations.github.GitHubActivity#current -> StoredWorkReader#review | HELD the review id comes from the admitted item on the same connection
 work.integrations.github.GitHubActivity#pull -> StoredWorkReader#change | HELD the indexed pull request belongs to the repository admitted for this reader
+work.integrations.gitlab.GitLabChanges#issue -> StoredWorkReader#issue | HELD the origin query over the workspace returned the issue
 work.integrations.gitlab.GitLabChanges#read -> StoredWorkReader#change | HELD the origin query over the workspace returned the merge request
 work.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#discussion | HELD the admitted change names the pull request
 work.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#lineComments | HELD the admitted change names the pull request
 work.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#messages | HELD the admitted change names the pull request
 work.integrations.scm.ChangeDiscussion#read -> StoredWorkReader#reviewsOf | HELD the admitted change names the pull request
 work.integrations.scm.ChangeEvidence#discussion -> StoredWorkReader#discussion | HELD the evidence query over the workspace and its connection returned the change
+work.integrations.scm.IssueDetails#said -> StoredWorkReader#discussion | HELD the adapter admitted the issue
+work.integrations.scm.IssueDetails#said -> StoredWorkReader#messages | HELD the adapter admitted the issue
 work.integrations.scm.LinkedIssues#read -> StoredWorkReader#changesNumbered | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
 work.integrations.scm.LinkedIssues#read -> StoredWorkReader#closedBy | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
 work.integrations.scm.LinkedIssues#read -> StoredWorkReader#issues | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
@@ -121,8 +125,4 @@ work.integrations.gitlab.GitLabClosingIssues#fetchMissing -> MergeRequestReposit
 work.integrations.gitlab.monitoring.GitLabPendingItemVersion#complete -> MergeRequestRepository#findWithProjectById | HELD the source id comes from an item of the workspace, and the read goes on only if that connection still admits the project
 work.scm.domain.item.ScmItemSourceAccess$Read#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
 work.scm.domain.item.ScmItemSourceAccess$Read#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
-work.integrations.github.GitHubActivity#current -> StoredWorkReader#issue | HELD the indexed issue belongs to the repository admitted for this reader
-work.integrations.gitlab.GitLabChanges#issue -> StoredWorkReader#issue | HELD the origin query over the workspace returned the issue
-work.integrations.scm.IssueDetails#said -> StoredWorkReader#discussion | HELD the caller admitted the issue and its connection
-work.integrations.scm.IssueDetails#said -> StoredWorkReader#messages | HELD the caller admitted the issue and its connection
 work.scm.domain.item.EvidenceAdapter#locate -> StoredWorkReader#numbered | CHECKED the workspace monitors the repository and the adapter checks the connection again on the item

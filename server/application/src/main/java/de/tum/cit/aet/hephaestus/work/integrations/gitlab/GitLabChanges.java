@@ -85,15 +85,16 @@ class GitLabChanges {
         return stored.issue(source).flatMap(issue -> life(issue.work(), null, null, null));
     }
 
-    Optional<IssueDetails.Read> issue(long source, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
-        return stored.issue(source).map(issue -> issueDetails.read(issue, provider, purpose));
-    }
-
     private static Optional<Life> life(
             StoredWork work, @Nullable Boolean draft, @Nullable Instant mergedAt, @Nullable Boolean mergedByAuthor) {
         // Work that only other work named has no state yet.
         return Optional.ofNullable(work.state())
                 .map(state -> new Life(state, draft, work.createdAt(), work.closedAt(), mergedAt, mergedByAuthor));
+    }
+
+    /** @param source the row of an issue that the caller has admitted for this purpose */
+    Optional<IssueDetails.Read> issue(long source, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
+        return stored.issue(source).map(issue -> issueDetails.read(issue, provider, purpose));
     }
 
     /**

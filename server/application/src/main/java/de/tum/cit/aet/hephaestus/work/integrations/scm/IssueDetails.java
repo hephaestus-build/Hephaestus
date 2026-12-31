@@ -6,12 +6,13 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import java.util.ArrayList;
@@ -33,6 +34,7 @@ public class IssueDetails {
 
     /**
      * @param stateReason why the issue was closed, or null if the provider did not tell it
+     * @param subIssues null if no count is known
      * @param said the comments, or null if this purpose may not read them
      */
     public record Read(
@@ -52,8 +54,7 @@ public class IssueDetails {
     }
 
     /** The caller has admitted {@code issue} and its connection for this purpose, and holds a transaction. */
-    public Read read(
-            StoredIssue issue, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
+    public Read read(StoredIssue issue, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
         return new Read(
                 issue.stateReason(),
                 issue.type(),
@@ -62,13 +63,17 @@ public class IssueDetails {
     }
 
     private ChangeDiscussion.Said said(StoredIssue issue, IdentityProviderLookup.Provider provider) {
+        long id = issue.work().id();
         List<String> gaps = new ArrayList<>();
-        var limitation = stored.discussion(issue.work().id()).map(StoredDiscussion::limitation).orElse(null);
+        // An issue without this state was never read, so an empty list would claim silence.
+        var limitation = stored.discussion(id)
+                .orElse(new StoredDiscussion(ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE, true))
+                .limitation();
         if (limitation != null) gaps.add(unread(provider, limitation));
-        var posted = deliveries.findForIssue(issue.work().id(), ScmItemEvents.ISSUE);
+        var posted = deliveries.findForIssue(id, ScmItemEvents.ISSUE);
         List<ChangeDiscussion.Comment> read = new ArrayList<>();
         int leftOut = 0;
-        for (var comment : stored.messages(issue.work().id()).reversed()) {
+        for (var comment : stored.messages(id).reversed()) {
             var body = comment.body();
             boolean erased = comment.authoredTextErased();
             // The version of the issue does not count a comment without words either.
