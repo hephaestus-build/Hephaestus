@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.Objects;
@@ -97,7 +98,7 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
 
         lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
 
-        assertThat(workspaces.findById(purged)).isEmpty();
+        assertThat(workspaces.findById(purged).orElseThrow().getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
         var kept = tx.execute(status -> {
             owners.ofJob(owner);
             return jdbc.queryForList("SELECT words FROM personal_goal WHERE account_id = ?", String.class, owner);

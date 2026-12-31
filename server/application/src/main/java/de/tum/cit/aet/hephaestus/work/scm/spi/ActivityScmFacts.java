@@ -19,9 +19,6 @@ public interface ActivityScmFacts {
     /** A reference for an activity row's actor, without a read. */
     User userReference(long userId);
 
-    /** A member of the workspace by login, including one hidden from workspace activity. */
-    Optional<User> member(long workspaceId, String login, long providerId);
-
     /** The verified workspace actor and their mirrored team memberships. */
     Optional<User> userWithTeams(long userId);
 

@@ -483,8 +483,8 @@ class EvaluationIntegrationTest {
 
     private long newItem(long workspace) {
         return jdbc.sql("""
-                    INSERT INTO item (workspace_id, kind, source_id)
-                    VALUES (:workspace, 'scm.pull_request', :workspace) RETURNING id
+                    INSERT INTO item (workspace_id, kind, source_tool, source_id)
+                    VALUES (:workspace, 'scm.pull_request', 'GITHUB', :workspace) RETURNING id
                     """).param("workspace", workspace).query(Long.class).single();
     }
 

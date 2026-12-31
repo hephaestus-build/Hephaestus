@@ -7,7 +7,7 @@ import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import {
 	adoptGitHubInstallationMutation,
 	declineGitHubInstallationMutation,
-	getProvidersOptions,
+	getInstanceToolsOptions,
 	listGitHubInstallationsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { GitHubInstallation, WorkspacePropertiesCreationPolicy } from "@/api/types.gen";
@@ -44,8 +44,8 @@ function AdminGitHubInstallationsPage() {
 	const queryClient = useQueryClient();
 	const listOptions = listGitHubInstallationsOptions();
 	const listQuery = useQuery(listOptions);
-	const providers = useQuery(getProvidersOptions());
-	const creationPolicy = providers.data?.creationPolicy;
+	const instanceTools = useQuery(getInstanceToolsOptions());
+	const creationPolicy = instanceTools.data?.creationPolicy;
 	useQueryReadRefusal(listOptions.queryKey, listQuery.isError, listQuery.error);
 	const list = retainedRead(listQuery);
 

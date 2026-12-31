@@ -33,7 +33,7 @@ class BrowserCredential {
 beforeEach(() => {
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([])),
-		http.get("*/workspaces/providers", () =>
+		http.get("*/api/tools", () =>
 			HttpResponse.json({ available: [], creationPolicy: "SELF_SERVICE" }),
 		),
 		http.get("*/admin/product-feedback", () =>

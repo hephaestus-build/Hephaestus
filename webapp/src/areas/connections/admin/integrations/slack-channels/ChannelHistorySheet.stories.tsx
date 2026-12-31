@@ -2,35 +2,35 @@ import { expect, fn, screen, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import type { SlackChannelConsentEvent, SlackMonitoredChannel } from "@/api/types.gen";
+import type { ConnectionChannel, SlackChannelConsentEvent } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
 import { daysBefore } from "@/stories/story-clock";
 
 import { ChannelHistorySheet } from "./ChannelHistorySheet";
 
-const channel: SlackMonitoredChannel = {
-	id: "1",
-	slackTeamId: "T0000000000",
-	slackChannelId: "C02ACTIVE002",
+const channel: ConnectionChannel = {
+	nativeId: "C02ACTIVE002",
+	channelId: "1",
+	name: "team-standup",
 	reference: exampleReference({
 		kind: "chat.channel",
 		provider: "SLACK",
 		id: "C02ACTIVE002",
 		nativeLabel: "#team-standup",
 	}),
-	consentState: "ACTIVE",
+	state: "reading",
+	consent: "active",
 	consentAnnouncedAt: daysBefore(3),
-	pauseReason: null,
 	archived: false,
-	readersNotice: "NOT_POSTED",
-	readersNoticeAt: null,
-	createdAt: daysBefore(9),
+	readersNotice: "not_posted",
+	can: ["pause", "end"],
+	version: "1.1",
 };
 
 const events: SlackChannelConsentEvent[] = [
 	{
 		id: "4",
-		slackChannelId: channel.slackChannelId,
+		slackChannelId: channel.nativeId,
 		toState: "ACTIVE",
 		fromState: "PAUSED",
 		createdAt: daysBefore(1),
@@ -39,7 +39,7 @@ const events: SlackChannelConsentEvent[] = [
 	},
 	{
 		id: "3",
-		slackChannelId: channel.slackChannelId,
+		slackChannelId: channel.nativeId,
 		toState: "PAUSED",
 		fromState: "ACTIVE",
 		createdAt: daysBefore(4),
@@ -48,7 +48,7 @@ const events: SlackChannelConsentEvent[] = [
 	},
 	{
 		id: "2",
-		slackChannelId: channel.slackChannelId,
+		slackChannelId: channel.nativeId,
 		toState: "ACTIVE",
 		fromState: "PENDING",
 		createdAt: daysBefore(7),
@@ -57,7 +57,7 @@ const events: SlackChannelConsentEvent[] = [
 	},
 	{
 		id: "1",
-		slackChannelId: channel.slackChannelId,
+		slackChannelId: channel.nativeId,
 		toState: "PENDING",
 		fromState: null,
 		createdAt: daysBefore(9),

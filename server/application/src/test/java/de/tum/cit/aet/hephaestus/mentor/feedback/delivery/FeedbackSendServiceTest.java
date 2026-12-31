@@ -56,20 +56,7 @@ class FeedbackSendServiceTest {
     final UUID id = UUID.randomUUID();
     final UUID copyId = UUID.randomUUID();
     final ObjectNode payload = JsonNodeFactory.instance.objectNode();
-    final ActionAttempt owner = new ActionAttempt(
-            UUID.randomUUID(),
-            1L,
-            FeedbackSendAdapter.KIND,
-            "feedback:" + id + ":1:POST",
-            "v0:key",
-            payload,
-            1,
-            1,
-            false,
-            false,
-            null,
-            proof -> proof.getAsBoolean(),
-            null);
+    final ActionAttempt owner = attempt(FeedbackSendAction.POST);
     final Feedback feedback = Feedback.builder()
             .id(id)
             .workspaceId(1)
@@ -290,17 +277,36 @@ class FeedbackSendServiceTest {
 
     @Test
     void shouldKeepAWithdrawalWaitingWhenSilentModeStopsTheWriteItself() {
+        var withdrawal = attempt(FeedbackSendAction.RETRACT);
         var corrector = mock(PostedCopyCorrector.class);
         when(corrector.hasRemoval(any(), any())).thenReturn(true);
         doThrow(new OutboundEgressSuppressedException("test")).when(corrector).correct(any(), any(), any());
-        when(transactions.claim(eq(1L), eq(id), eq(owner)))
+        when(transactions.claim(eq(1L), eq(id), eq(withdrawal)))
                 .thenReturn(new FeedbackSendTransactions.Attempt(
                         feedback, FeedbackSendAction.RETRACT, List.of(copy(FeedbackCopyState.POSTED)), 1));
 
-        assertThat(silentSender(corrector).send(owner)).isEqualTo(new ActionResult.Defer(FeedbackSendService.SILENCED));
+        assertThat(silentSender(corrector).send(withdrawal))
+                .isEqualTo(new ActionResult.Defer(FeedbackSendService.SILENCED));
         verify(transactions, never()).error(anyLong(), any(), any());
         verify(transactions, never()).refuseTarget(anyLong(), any(), any(), any());
         verify(transactions, never()).finish(anyLong(), any(), any());
+    }
+
+    private ActionAttempt attempt(FeedbackSendAction action) {
+        return new ActionAttempt(
+                UUID.randomUUID(),
+                1L,
+                FeedbackSendAdapter.KIND,
+                "feedback:" + id + ":1:" + action,
+                "v0:key",
+                payload,
+                1,
+                1,
+                false,
+                false,
+                null,
+                proof -> proof.getAsBoolean(),
+                null);
     }
 
     private FeedbackSendService silentSender(PostedCopyCorrector corrector) {

@@ -27,7 +27,7 @@ class GitLabWorkDetailReader implements WorkDetailReader {
         return details.read(item, accountId, reference, revision)
                 .map(read -> new Detail(
                         read.history(),
-                        read.omitted(),
+                        read.earlier(),
                         null,
                         new MergeRequestDetailDTO(
                                 read.work(),

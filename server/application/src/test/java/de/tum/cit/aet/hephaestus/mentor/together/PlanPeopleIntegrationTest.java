@@ -86,7 +86,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jonas = accountId(persistUser("people-jonas"));
         jdbc.update("UPDATE account SET status='ACTIVE' WHERE id IN (?,?)", maya, jonas);
         item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',7101,now())"
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.pull_request','GITHUB',7101,now())"
                         + " RETURNING id",
                 Long.class,
                 ws));

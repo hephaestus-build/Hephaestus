@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Absent;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Comparison;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Failed;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineDocumentController.OutlineComparisonDTO;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
@@ -8,9 +11,11 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @ConditionalOnServerRole
@@ -23,14 +28,20 @@ class OutlineHistory implements OutlineDocumentController.History {
     @Override
     @Transactional(propagation = Propagation.NEVER)
     public Optional<OutlineComparisonDTO> compare(long workspaceId, long reader, long itemId, UUID from, UUID to) {
-        return documents
-                .comparison(workspaceId, reader, itemId, from, to)
-                .flatMap(target -> content.compare(target.grant(), target.subject(), target.document(), from, to)
-                        .filter(pair -> documents
-                                .comparison(workspaceId, reader, itemId, from, to)
-                                .filter(target::equals)
-                                .isPresent())
-                        .map(pair -> new OutlineComparisonDTO(
-                                EvidenceReader.plain(pair.before()), EvidenceReader.plain(pair.after()))));
+        var target = documents.comparison(workspaceId, reader, itemId, from, to);
+        if (target.isEmpty()) return Optional.empty();
+        var asked = target.get();
+        var answer = content.compare(asked.grant(), asked.subject(), asked.document(), from, to);
+        // Only somebody who can still open both revisions learns that Outline did not answer.
+        if (!documents.comparison(workspaceId, reader, itemId, from, to).equals(target)) return Optional.empty();
+        return switch (answer) {
+            case Comparison pair ->
+                Optional.of(new OutlineComparisonDTO(
+                        EvidenceReader.plain(pair.before()), EvidenceReader.plain(pair.after())));
+            case Absent _ -> Optional.empty();
+            case Failed _ ->
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_GATEWAY, "Outline did not answer. Try again in a few minutes.");
+        };
     }
 }

@@ -65,7 +65,7 @@ export const NoCollectionsToAdd = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
 		await expectSettledVisible(await within(dialog).findByText("No collections to add"));
-		within(dialog).getByText(/add the owner of the key/iu);
+		within(dialog).getByText(/add the owner of the API key/iu);
 	},
 });
 
@@ -171,7 +171,7 @@ export const EmptySearchResult = meta.story({
 			await within(dialog).findByRole("searchbox", { name: "Search Outline collections" }),
 			"nothing-matches-this",
 		);
-		await waitFor(() => expect(within(dialog).getByText(/no collections match your search/iu)));
+		await waitFor(() => expect(within(dialog).getByText(/no matching collections/iu)));
 		await expect(within(dialog).queryByRole("listbox")).not.toBeInTheDocument();
 	},
 });
