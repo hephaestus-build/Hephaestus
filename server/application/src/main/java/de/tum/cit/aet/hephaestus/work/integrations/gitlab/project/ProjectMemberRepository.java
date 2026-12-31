@@ -34,6 +34,8 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Pr
      *
      * @param kept one text for each listed row: the user's id, a colon, the origin
      */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             DELETE FROM gitlab.project_member m
@@ -42,6 +44,8 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Pr
     int deleteUnlisted(@Param("projectId") long projectId, @Param("kept") String[] kept);
 
     /** Removes one person from the project, in every way that gave the access. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value = "DELETE FROM gitlab.project_member m WHERE m.project_id = :projectId AND m.user_id = :userId",
@@ -49,6 +53,7 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Pr
     int deleteMember(@Param("projectId") long projectId, @Param("userId") long userId);
 
     /** Removes one person from every project below the group where no list has said yet what gave the access. */
+    @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             WITH RECURSIVE tree AS (

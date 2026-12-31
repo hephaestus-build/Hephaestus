@@ -221,6 +221,21 @@ public class ReviewIntegrationData {
         return new Scenario(s.workspace(), s.account(), s.practice(), item);
     }
 
+    /** The same developer and practice, on work under {@code root}. The connections of that import read it. */
+    @Transactional
+    public Scenario onWorkUnder(Scenario s, long root, long sourceId) {
+        var parent = items.findByIdAndWorkspaceId(root, s.workspace().getId()).orElseThrow();
+        var item = new Item();
+        item.setSourceTool(parent.getSourceTool());
+        item.setWorkspaceId(s.workspace().getId());
+        item.setKind(s.item().getKind());
+        item.setParentId(root);
+        item.setSourceId(sourceId);
+        item.setCreatedAt(Instant.now().minusSeconds(3600));
+        items.saveAndFlush(item);
+        return new Scenario(s.workspace(), s.account(), s.practice(), item);
+    }
+
     @Transactional
     public Account member(long workspaceId) {
         var workspace = workspaces.findById(workspaceId).orElseThrow();
