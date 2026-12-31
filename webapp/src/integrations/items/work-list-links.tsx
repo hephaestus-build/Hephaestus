@@ -54,11 +54,10 @@ export function workMetadata(
 	branch: (name: string) => ReactNode,
 	time: (when: Date) => ReactNode,
 ) {
-	const { item: data, reference, hidePlace, reason } = props;
-	const item = "tool" in data ? data : undefined;
+	const { item, reference, hidePlace, reason } = props;
 	const { place, nativeLabel: number } = reference;
 	const links = workListLinks(item, props);
-	const requested = item?.reviewRequestedAt ? time(item.reviewRequestedAt) : undefined;
+	const requested = item.reviewRequestedAt ? time(item.reviewRequestedAt) : undefined;
 	const name =
 		hidePlace !== true && isAvailableReference(place)
 			? firstNonBlank(place.path, place.nativeLabel, place.title)
@@ -79,20 +78,19 @@ export function workMetadata(
 		address,
 		/** When the review was asked for, for a row that draws the request as its reason. */
 		requested: reason === "requests" ? requested : undefined,
-		attribution: (author: string | undefined, verb: "created" | "opened") => {
-			const byline = links.author ?? (author === undefined ? undefined : <bdi>{author}</bdi>);
-			const at = "tool" in data ? data.openedAt : data.createdAt;
+		attribution: (verb: "created" | "opened") => {
+			const at = item.openedAt;
 			if (!at) {
-				return byline;
+				return links.author;
 			}
 			return (
 				<span>
 					{verb} {time(at)}
-					{byline && <> by {byline}</>}
+					{links.author && <> by {links.author}</>}
 				</span>
 			);
 		},
-		extra: item && (
+		extra: (
 			<>
 				{codeDetails(item, branch)}
 				{item.mergedAt ? (

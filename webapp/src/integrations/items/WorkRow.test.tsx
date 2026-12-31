@@ -16,11 +16,12 @@ vi.mock(import("@/integrations/github/components/WorkSummary"), async () => {
 });
 
 const change = {
-	type: "PULL_REQUEST" as const,
-	id: 192,
-	reference: { ...openPull, itemId: "change-18" },
-	state: "OPEN" as const,
-	isDraft: false,
+	id: "change-18",
+	tool: "github",
+	kind: openPull.kind,
+	reference: openPull,
+	labels: [],
+	people: [],
 };
 
 describe("a row while the view of its tool loads", () => {

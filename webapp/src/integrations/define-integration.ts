@@ -181,7 +181,7 @@ export interface ItemParts extends ItemLinks {
 export type WorkReason = "requests" | "changes" | "failed" | "approved";
 
 export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
-	item: WorkItem | WorkListItem;
+	item: WorkListItem;
 	reference: VisibleReference;
 	size: "reference" | "row";
 	link?: ReactElement;
