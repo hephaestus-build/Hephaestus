@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest;
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.Vendor.GITLAB;
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.assertVendorCouldReturn;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -32,17 +32,15 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreview.RefusedReviewRetry;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabDiscussionSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.backfill.BackfillBatchResult;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabReadProgress;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -71,7 +69,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClient;
@@ -158,7 +155,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 .thenReturn(Mono.error(new IllegalStateException("Read failed")))
                 .thenReturn(Mono.just(response(nullable(List.of(mergeRequest(3))))));
         when(mergeRequestProcessor.processFromSync(any(), any()))
-                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
+                .thenReturn(new GitLabItemWrite.Stored<>(new MergeRequest()));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository(), since)).isEqualTo(SyncResult.completed(1));
         verify(requestSpec).variable("iids", List.of("17"));
@@ -168,7 +165,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldReadTheFailedMergeRequestByNumberBesideTheNextWindow() {
-        Repository project = repository();
+        Project project = repository();
         var since = OffsetDateTime.parse("2026-03-04T00:00:00Z");
         List<Map<String, Object>> nodes = nullable(List.of(mergeRequest(3)));
         assertVendorCouldReturn(GITLAB, "GetProjectMergeRequests", "project.mergeRequests.nodes", nodes);
@@ -197,7 +194,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(3));
         when(mergeRequestProcessor.processFromSync(any(), any()))
                 .thenThrow(new IllegalStateException("store failed"))
-                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
+                .thenReturn(new GitLabItemWrite.Stored<>(new MergeRequest()));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, project, null)).isEqualTo(SyncResult.completed(0));
         verify(progress).retryLater(any(), eq(SyncCursorKind.PULL_REQUEST), eq(3));
@@ -211,7 +208,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldReadNewerMergeRequestsEvenWhenTheOlderOneFailsAgain() {
-        Repository project = repository();
+        Project project = repository();
         var since = OffsetDateTime.parse("2026-03-04T00:00:00Z");
         when(progress.retryPage(any(), eq(SyncCursorKind.PULL_REQUEST), anyInt()))
                 .thenReturn(List.of(3));
@@ -228,7 +225,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         scriptedResponses.add(response(nullable(List.of(mergeRequest(4)))));
         when(mergeRequestProcessor.processFromSync(any(), any()))
                 .thenThrow(new IllegalStateException("store failed"))
-                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
+                .thenReturn(new GitLabItemWrite.Stored<>(new MergeRequest()));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, project, since)).isEqualTo(SyncResult.completed(1));
         verify(requestSpec).variable("updatedAfter", since.toString());
@@ -238,7 +235,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldAbortAConcurrentWriteWithoutReadingTheNextPageAndAllowAFreshSync() {
-        Repository repository = repository();
+        Project repository = repository();
         List<Map<String, Object>> nodes = nullable(List.of(mergeRequest(3)));
         assertVendorCouldReturn(GITLAB, LISTING, "project.mergeRequests.nodes", nodes);
         scriptedResponses.add(response(nodes, List.of(), true));
@@ -246,7 +243,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         when(mergeRequestProcessor.processFromSync(any(), any()))
                 .thenThrow(new PessimisticLockingFailureException(
                         "private-statement-canary", new SQLException("private-row-canary", "55P03")))
-                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
+                .thenReturn(new GitLabItemWrite.Stored<>(new MergeRequest()));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository, null)).isEqualTo(SyncResult.abortedError(0));
         assertThat(scriptedResponses).hasSize(1);
@@ -258,7 +255,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldAbortAConcurrentHistoricalWriteWithoutAdvancingItsCheckpointAndAllowAFreshBatch() {
-        Repository repository = repository();
+        Project repository = repository();
         List<Map<String, Object>> nodes = nullable(List.of(mergeRequest(3)));
         assertVendorCouldReturn(GITLAB, "GetProjectMergeRequestsHistorical", "project.mergeRequests.nodes", nodes);
         scriptedResponses.add(response(nodes, List.of(), true));
@@ -266,7 +263,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         when(mergeRequestProcessor.processFromSync(any(), any()))
                 .thenThrow(new PessimisticLockingFailureException(
                         "private-statement-canary", new SQLException("private-row-canary", "55P03")))
-                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
+                .thenReturn(new GitLabItemWrite.Stored<>(new MergeRequest()));
 
         assertThat(service.backfillMergeRequests(SCOPE_ID, repository, null, 1))
                 .isEqualTo(BackfillBatchResult.abortedWithError());
@@ -280,14 +277,14 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldAbortWithoutReadingTheNextPageAndAllowAFreshSyncWhenADiscussionWriteConflicts() {
-        Repository repository = repository();
+        Project repository = repository();
         List<Map<String, Object>> nodes = nullable(List.of(commentedMergeRequest(3)));
         assertVendorCouldReturn(GITLAB, LISTING, "project.mergeRequests.nodes", nodes);
         scriptedResponses.add(response(nodes, List.of(), true));
         scriptedResponses.add(response(nodes));
         when(mergeRequestProcessor.processFromSync(any(), any()))
-                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
-        when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
+                .thenReturn(new GitLabItemWrite.Stored<>(new MergeRequest()));
+        when(discussionSyncService.syncDiscussionsForMergeRequest(anyLong(), any(), any(), any()))
                 .thenThrow(new PessimisticLockingFailureException(
                         "private-statement-canary", new SQLException("private-row-canary", "55P03")))
                 .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
@@ -302,14 +299,14 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldAbortWithoutAdvancingTheCheckpointAndAllowAFreshBatchWhenAHistoricalDiscussionWriteConflicts() {
-        Repository repository = repository();
+        Project repository = repository();
         List<Map<String, Object>> nodes = nullable(List.of(commentedMergeRequest(3)));
         assertVendorCouldReturn(GITLAB, "GetProjectMergeRequestsHistorical", "project.mergeRequests.nodes", nodes);
         scriptedResponses.add(response(nodes, List.of(), true));
         scriptedResponses.add(response(nodes));
         when(mergeRequestProcessor.processFromSync(any(), any()))
-                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
-        when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
+                .thenReturn(new GitLabItemWrite.Stored<>(new MergeRequest()));
+        when(discussionSyncService.syncDiscussionsForMergeRequest(anyLong(), any(), any(), any()))
                 .thenThrow(new PessimisticLockingFailureException(
                         "private-statement-canary", new SQLException("private-row-canary", "55P03")))
                 .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
@@ -326,14 +323,14 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheMergeRequestAndReadTheNextPageWhenItsDiscussionSyncFailsForAnotherReason() {
-        Repository repository = repository();
+        Project repository = repository();
         List<Map<String, Object>> nodes = nullable(List.of(commentedMergeRequest(3)));
         assertVendorCouldReturn(GITLAB, LISTING, "project.mergeRequests.nodes", nodes);
         scriptedResponses.add(response(nodes, List.of(), true));
         scriptedResponses.add(response(nodes));
         when(mergeRequestProcessor.processFromSync(any(), any()))
-                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
-        when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
+                .thenReturn(new GitLabItemWrite.Stored<>(new MergeRequest()));
+        when(discussionSyncService.syncDiscussionsForMergeRequest(anyLong(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("ordinary failure"))
                 .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
 
@@ -476,7 +473,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 "opened",
                 "milestone",
                 Map.of(
-                        "id", "gid://gitlab/Milestone/801",
+                        "id", "gid://gitlab/GitLabMilestone/801",
                         "iid", "4",
                         "title", "Sprint",
                         "state", "closed",
@@ -584,15 +581,15 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
     @ParameterizedTest(name = "{0}: headPipeline {1}")
     @CsvSource({
-        "GetProjectMergeRequests, answered as null, NO_PIPELINE, NO_PIPELINE",
-        "GetProjectMergeRequests, left out, NOT_CAPTURED, SUCCESS",
-        "GetProjectMergeRequests, failed to load, NOT_CAPTURED, SUCCESS",
-        "GetProjectMergeRequestsHistorical, answered as null, NO_PIPELINE, NO_PIPELINE",
-        "GetProjectMergeRequestsHistorical, left out, NOT_CAPTURED, SUCCESS",
-        "GetProjectMergeRequestsHistorical, failed to load, NOT_CAPTURED, SUCCESS"
+        "GetProjectMergeRequests, answered as null, NO_PIPELINE,",
+        "GetProjectMergeRequests, left out, NOT_CAPTURED, success",
+        "GetProjectMergeRequests, failed to load, NOT_CAPTURED, success",
+        "GetProjectMergeRequestsHistorical, answered as null, NO_PIPELINE,",
+        "GetProjectMergeRequestsHistorical, left out, NOT_CAPTURED, success",
+        "GetProjectMergeRequestsHistorical, failed to load, NOT_CAPTURED, success"
     })
     void shouldReplaceTheStoredPipelineOnlyWhenTheProductionCodecsReadThatTheHeadHasNone(
-            String document, String headPipeline, GitLabHeadPipeline.Kind read, CheckState stored) {
+            String document, String headPipeline, GitLabHeadPipeline.Kind read, @Nullable String stored) {
         String head = "b".repeat(40);
         Map<String, @Nullable Object> node = mergeRequest(3);
         if (!headPipeline.equals("left out")) {
@@ -606,9 +603,9 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 : List.of();
         var client = productionCodecClient(body(nodes, errors));
         when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
-        PullRequest pr = new PullRequest();
-        pr.setHeadRefOid(head);
-        pr.observeHeadChecks(head, CheckState.SUCCESS, true, Instant.EPOCH);
+        MergeRequest pr = new MergeRequest();
+        pr.setHeadSha(head);
+        pr.observeHeadPipeline(head, "success", Instant.EPOCH);
 
         if (document.equals(LISTING)) {
             service.syncMergeRequests(SCOPE_ID, repository(), null);
@@ -621,8 +618,8 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         GitLabHeadPipeline observed = synced.getFirst().headPipeline();
         assertThat(observed.kind()).isEqualTo(read);
         observed.observeOn(pr, Instant.EPOCH.plusSeconds(60));
-        assertThat(pr.getHeadCheckSha()).isEqualTo(head);
-        assertThat(pr.getHeadCheckState()).isEqualTo(stored);
+        assertThat(pr.getHeadPipelineSha()).isEqualTo(head);
+        assertThat(pr.getHeadPipelineStatus()).isEqualTo(stored);
     }
 
     @Test
@@ -925,15 +922,17 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNotCompleteAListLongerThanARunAndReturnWhereTheNextRunResumes() {
-        Repository repository = new Repository();
+        Project repository = new Project();
         repository.setId(7L);
-        repository.setNameWithOwner(FULL_PATH);
+        repository.setNativeId(7L);
+        repository.setProviderId(2L);
+        repository.setPathWithNamespace(FULL_PATH);
         var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         Instant databaseTime = Instant.now().minusSeconds(120);
         when(progress.databaseTime()).thenReturn(databaseTime);
         scriptCappedListing();
         when(mergeRequestProcessor.processFromSync(any(), any()))
-                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
+                .thenReturn(new GitLabItemWrite.Stored<>(new MergeRequest()));
 
         RecentSyncResult capped = service.syncMergeRequests(SCOPE_ID, repository, null, null, read);
 
@@ -949,13 +948,15 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldResumeACappedListEvenWhenADiscussionWasReadInPart() {
-        Repository repository = new Repository();
+        Project repository = new Project();
         repository.setId(7L);
-        repository.setNameWithOwner(FULL_PATH);
+        repository.setNativeId(7L);
+        repository.setProviderId(2L);
+        repository.setPathWithNamespace(FULL_PATH);
         var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         scriptCappedListing();
         when(mergeRequestProcessor.processFromSync(any(), any()))
-                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
+                .thenReturn(new GitLabItemWrite.Stored<>(new MergeRequest()));
         when(discussionSyncService.hasUnfinishedReadSince(eq(SCOPE_ID), eq(repository), any()))
                 .thenReturn(true);
 
@@ -987,10 +988,12 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         }
     }
 
-    private Repository repository() {
-        Repository repository = new Repository();
+    private Project repository() {
+        Project repository = new Project();
         repository.setId(7L);
-        repository.setNameWithOwner(FULL_PATH);
+        repository.setNativeId(7L);
+        repository.setProviderId(2L);
+        repository.setPathWithNamespace(FULL_PATH);
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         return repository;
     }
@@ -1098,134 +1101,5 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
     private static HttpGraphQlClient productionCodecClient(String body) {
         return GitLabGraphQlFixture.answering(HttpStatus.OK, body, new ArrayList<>());
-    }
-
-    /** The refusal comes from an erasure that committed during the write, so a second write reads it and succeeds. */
-    @Test
-    void shouldProcessAMergeRequestOnceMoreWhenAnErasureRefusedItsReview() {
-        Repository repository = repository();
-        scriptedResponses.add(response(nullable(List.of(mergeRequest(3), mergeRequest(4)))));
-        when(mergeRequestProcessor.processFromSync(any(), any()))
-                .thenThrow(refusedReview())
-                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
-
-        assertThat(service.syncMergeRequests(SCOPE_ID, repository, null)).isEqualTo(SyncResult.completed(2));
-
-        assertThat(synced())
-                .extracting(GitLabMergeRequestProcessor.SyncMergeRequestData::iid)
-                .containsExactly("3", "3", "4");
-        assertThat(appender.list).noneMatch(event -> event.getLevel().isGreaterOrEqual(Level.WARN));
-    }
-
-    /**
-     * A merge request refused twice is named and skipped, and the pass stores the others. It then ends as an error with
-     * no resume cursor: a completion or a cursor would let the watermark pass a merge request that is not stored.
-     */
-    @Test
-    void shouldStoreTheOtherMergeRequestsButNotCompleteWhenOneIsRefusedAgain() {
-        Repository repository = new Repository();
-        repository.setId(7L);
-        repository.setNameWithOwner(FULL_PATH);
-        var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
-        scriptedResponses.add(response(nullable(List.of(mergeRequest(3), mergeRequest(4))), List.of(), true));
-        scriptedResponses.add(response(nullable(List.of(mergeRequest(5)))));
-        when(mergeRequestProcessor.processFromSync(any(), any()))
-                .thenThrow(refusedReview(), refusedReview())
-                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
-
-        assertThat(service.syncMergeRequests(SCOPE_ID, repository, null, null, read))
-                .isEqualTo(new RecentSyncResult(SyncResult.abortedError(2), null));
-
-        assertThat(synced())
-                .extracting(GitLabMergeRequestProcessor.SyncMergeRequestData::iid)
-                .containsExactly("3", "3", "4", "5");
-        assertThat(scriptedResponses).as("the pass reads the list to its end").isEmpty();
-        assertThat(appender.list)
-                .filteredOn(event -> event.getLevel().isGreaterOrEqual(Level.WARN))
-                .singleElement()
-                .satisfies(event -> {
-                    assertThat(event.getKeyValuePairs().stream()
-                                    .collect(Collectors.toMap(pair -> pair.key, pair -> pair.value)))
-                            .containsExactlyInAnyOrderEntriesOf(Map.of(
-                                    "event.name",
-                                    "integration.mirror.write.refused",
-                                    "error.type",
-                                    "erased_reviewer",
-                                    "workspace.id",
-                                    SCOPE_ID,
-                                    "repository.id",
-                                    7L,
-                                    "merge_request.number",
-                                    "3"));
-                    assertThat(event.getThrowableProxy()).isNull();
-                });
-    }
-
-    /** The second attempt can fail for another reason. The merge request is not stored, so the pass does not complete. */
-    @Test
-    void shouldNotCompleteWhenTheSecondAttemptFailsForAnotherReason() {
-        Repository repository = new Repository();
-        repository.setId(7L);
-        repository.setNameWithOwner(FULL_PATH);
-        var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
-        scriptedResponses.add(response(nullable(List.of(mergeRequest(3), mergeRequest(4)))));
-        when(mergeRequestProcessor.processFromSync(any(), any()))
-                .thenThrow(refusedReview(), new IllegalStateException("ordinary failure"))
-                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
-
-        assertThat(service.syncMergeRequests(SCOPE_ID, repository, null, null, read))
-                .isEqualTo(new RecentSyncResult(SyncResult.abortedError(1), null));
-    }
-
-    /** The same for a discussion: the read ended, but the notes of one discussion are not stored. */
-    @Test
-    void shouldNotCompleteWhenTheSecondAttemptOfADiscussionFailed() {
-        Repository repository = new Repository();
-        repository.setId(7L);
-        repository.setNameWithOwner(FULL_PATH);
-        var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
-        scriptedResponses.add(response(nullable(List.of(commentedMergeRequest(3), commentedMergeRequest(4)))));
-        when(mergeRequestProcessor.processFromSync(any(), any()))
-                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
-        var failed = catchThrowableOfType(
-                RefusedReviewRetry.Failed.class,
-                () -> RefusedReviewRetry.run(() -> {
-                    throw refusedReview();
-                }));
-        when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
-                .thenThrow(failed)
-                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
-
-        assertThat(service.syncMergeRequests(SCOPE_ID, repository, null, null, read))
-                .isEqualTo(new RecentSyncResult(SyncResult.abortedError(1), null));
-
-        assertThat(synced())
-                .extracting(GitLabMergeRequestProcessor.SyncMergeRequestData::iid)
-                .as("the merge request itself is not written again, and the pass goes on")
-                .containsExactly("3", "4");
-    }
-
-    /** A capped list gives no cursor either: its window would close past the merge request that is not stored. */
-    @Test
-    void shouldNotResumeACappedListThatHoldsARefusedMergeRequest() {
-        Repository repository = new Repository();
-        repository.setId(7L);
-        repository.setNameWithOwner(FULL_PATH);
-        var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
-        scriptCappedListing();
-        when(mergeRequestProcessor.processFromSync(any(), any()))
-                .thenThrow(refusedReview(), refusedReview())
-                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
-
-        RecentSyncResult capped = service.syncMergeRequests(SCOPE_ID, repository, null, null, read);
-
-        assertThat(capped)
-                .isEqualTo(new RecentSyncResult(
-                        SyncResult.abortedError(GitLabSyncConstants.MAX_PAGINATION_PAGES - 1), null));
-    }
-
-    private static DataIntegrityViolationException refusedReview() {
-        return new DataIntegrityViolationException(
-                "insert", new SQLException("ERROR: A GitLab review requires a resolved author", "23514"));
     }
 }

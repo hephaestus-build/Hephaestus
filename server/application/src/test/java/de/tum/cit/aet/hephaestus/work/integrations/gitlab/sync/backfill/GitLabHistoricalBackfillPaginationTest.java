@@ -23,20 +23,20 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReade
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabNoteSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabApprovalClient;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabDiscussionSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -369,13 +369,15 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
 
         private History(Kind kind) {
             this.kind = kind;
-            var repository = new Repository();
+            var repository = new Project();
             repository.setId(42L);
-            repository.setNameWithOwner(REPO);
+            repository.setNativeId(1L);
+            repository.setProviderId(20L);
+            repository.setPathWithNamespace(REPO);
             var admission = mock(GitLabProjectAdmission.class);
             GitLabAdmissionTestFixtures.permit(admission, SCOPE_ID, repository, TARGET_ID);
-            var repositories = mock(RepositoryRepository.class);
-            when(repositories.findByNativeIdAndProviderId(1L, 20L)).thenReturn(Optional.of(repository));
+            var repositories = mock(ProjectRepository.class);
+            when(repositories.findByProviderIdAndNativeId(20L, 1L)).thenReturn(Optional.of(repository));
             var repositorySources = mock(RepositorySources.class);
             when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
                     .thenReturn(Optional.of(20L));
@@ -442,8 +444,8 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                             new BackfillProperties(true, 50, 100, 60),
                             new FilterProperties(Set.of(), Set.of())),
                     mock(ActivityLedgerRepair.class),
-                    mock(PullRequestRepository.class),
-                    mock(IssueRepository.class),
+                    mock(MergeRequestRepository.class),
+                    mock(GitLabIssueRepository.class),
                     admission);
             service = services.get();
         }
@@ -469,7 +471,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                 GitLabIssueProcessor.SyncIssueData data = invocation.getArgument(0);
                 if (failing.contains(data.globalId())) throw new IllegalStateException("Unstorable work item");
                 storedIds.add(Objects.requireNonNull(data.globalId()));
-                return new GitLabItemWrite.Stored<>(new Issue());
+                return new GitLabItemWrite.Stored<>(new GitLabIssue());
             });
             return new GitLabIssueSyncService(
                     provider,
@@ -492,8 +494,8 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                 GitLabMergeRequestProcessor.SyncMergeRequestData data = invocation.getArgument(0);
                 if (failing.contains(data.globalId())) throw new IllegalStateException("Unstorable work item");
                 storedIds.add(Objects.requireNonNull(data.globalId()));
-                var pullRequest = new PullRequest();
-                pullRequest.setDiscussionReadWhole(true);
+                var pullRequest = new MergeRequest();
+                pullRequest.setDiscussionsReadWhole(true);
                 return new GitLabItemWrite.Stored<>(pullRequest);
             });
             return new GitLabMergeRequestSyncService(
@@ -522,7 +524,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
             return SyncTargetTestBuilder.syncTarget()
                     .id(TARGET_ID)
                     .scopeId(SCOPE_ID)
-                    .repositoryNameWithOwner(REPO)
+                    .repositoryPathWithNamespace(REPO)
                     .lastIssuesSyncedAt(Instant.EPOCH)
                     .lastPullRequestsSyncedAt(Instant.EPOCH)
                     .issueBackfillHighWaterMark(kind == Kind.ISSUE ? highWaterMark : Integer.valueOf(0))

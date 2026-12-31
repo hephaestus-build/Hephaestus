@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventP
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRouteWrites;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -42,7 +41,7 @@ class GitLabWebhookContextResolverTest {
     private final ProjectRepository projects = mock(ProjectRepository.class);
     private final GitLabRouteWrites routeWrites = mock(GitLabRouteWrites.class);
     private final GitLabWebhookContextResolver resolver =
-            new GitLabWebhookContextResolver(mock(RepositoryRepository.class), projects, routeWrites, projectAdmission);
+            new GitLabWebhookContextResolver(projects, routeWrites, projectAdmission);
 
     private final ProcessingContext resolved = ProcessingContext.forWebhook(WORKSPACE_ID, project(PATH), "update");
 

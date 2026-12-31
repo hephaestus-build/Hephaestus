@@ -19,14 +19,10 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRouteTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -74,7 +70,7 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
     private static final String FIXTURE_MILESTONE_HTML_URL =
             "https://gitlab.lrz.de/hephaestustest/demo-repository/-/milestones/2";
 
-    // Repository/org setup
+    // Project/org setup
     private static final String FIXTURE_ORG_LOGIN = "hephaestustest";
     private static final String FIXTURE_REPO_FULL_NAME = "hephaestustest/demo-repository";
 
@@ -82,13 +78,11 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
     private GitLabMilestoneEventHandler handler;
 
     @Autowired
-    private MilestoneRepository milestoneRepository;
+    private GitLabMilestoneRepository milestoneRepository;
+
 
     @Autowired
-    private OrganizationRepository organizationRepository;
-
-    @Autowired
-    private RepositoryRepository repositoryRepository;
+    private ProjectRepository repositoryRepository;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -100,12 +94,12 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedProjectRepository monitors;
 
     @Autowired
     private ObjectMapper objectMapper;
 
-    private Repository savedRepo;
+    private Project savedRepo;
 
     @BeforeEach
     void setUp() {
@@ -135,18 +129,18 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             handleOnRoute(event);
 
-            Milestone milestone = milestoneRepository
-                    .findByNumberAndRepositoryId(MILESTONE_IID, savedRepo.getId())
+            GitLabMilestone milestone = milestoneRepository
+                    .findByProject_IdAndIid(savedRepo.getId(), MILESTONE_IID)
                     .orElseThrow();
 
             assertThat(milestone.getNativeId()).isEqualTo(NATIVE_MILESTONE_ID);
-            assertThat(milestone.getNumber()).isEqualTo(MILESTONE_IID);
+            assertThat(milestone.getIid()).isEqualTo(MILESTONE_IID);
             assertThat(milestone.getTitle()).isEqualTo(FIXTURE_MILESTONE_TITLE);
             assertThat(milestone.getDescription()).isEqualTo(FIXTURE_MILESTONE_DESC);
-            assertThat(milestone.getState()).isEqualTo(Milestone.State.OPEN);
+            assertThat(milestone.getState()).isEqualTo(GitLabMilestone.State.ACTIVE);
             assertThat(milestone.getDueOn()).isEqualTo(Instant.parse(FIXTURE_DUE_DATE + "T00:00:00Z"));
-            assertThat(milestone.getHtmlUrl()).isEqualTo(FIXTURE_MILESTONE_HTML_URL);
-            assertThat(milestone.getRepository().getId()).isEqualTo(savedRepo.getId());
+            assertThat(milestone.getWebUrl()).isEqualTo(FIXTURE_MILESTONE_HTML_URL);
+            assertThat(Objects.requireNonNull(milestone.getProject()).getId()).isEqualTo(savedRepo.getId());
         }
 
         @Test
@@ -157,12 +151,11 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
             // Close
             handleOnRoute(loadPayload("milestone.close"));
 
-            Milestone milestone = milestoneRepository
-                    .findByNumberAndRepositoryId(MILESTONE_IID, savedRepo.getId())
+            GitLabMilestone milestone = milestoneRepository
+                    .findByProject_IdAndIid(savedRepo.getId(), MILESTONE_IID)
                     .orElse(null);
             assertThat(milestone).isNotNull();
-            assertThat(milestone.getState()).isEqualTo(Milestone.State.CLOSED);
-            assertThat(milestone.getClosedAt()).isNotNull();
+            assertThat(milestone.getState()).isEqualTo(GitLabMilestone.State.CLOSED);
         }
 
         @Test
@@ -174,12 +167,11 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
             // Reopen
             handleOnRoute(loadPayload("milestone.reopen"));
 
-            Milestone milestone = milestoneRepository
-                    .findByNumberAndRepositoryId(MILESTONE_IID, savedRepo.getId())
+            GitLabMilestone milestone = milestoneRepository
+                    .findByProject_IdAndIid(savedRepo.getId(), MILESTONE_IID)
                     .orElse(null);
             assertThat(milestone).isNotNull();
-            assertThat(milestone.getState()).isEqualTo(Milestone.State.OPEN);
-            assertThat(milestone.getClosedAt()).isNull();
+            assertThat(milestone.getState()).isEqualTo(GitLabMilestone.State.ACTIVE);
         }
     }
 
@@ -215,24 +207,24 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldHandleFullLifecycle() throws Exception {
             handleOnRoute(loadPayload("milestone.create"));
             assertThat(milestoneRepository
-                            .findByNumberAndRepositoryId(MILESTONE_IID, savedRepo.getId())
+                            .findByProject_IdAndIid(savedRepo.getId(), MILESTONE_IID)
                             .orElseThrow()
                             .getState())
-                    .isEqualTo(Milestone.State.OPEN);
+                    .isEqualTo(GitLabMilestone.State.ACTIVE);
 
             handleOnRoute(loadPayload("milestone.close"));
             assertThat(milestoneRepository
-                            .findByNumberAndRepositoryId(MILESTONE_IID, savedRepo.getId())
+                            .findByProject_IdAndIid(savedRepo.getId(), MILESTONE_IID)
                             .orElseThrow()
                             .getState())
-                    .isEqualTo(Milestone.State.CLOSED);
+                    .isEqualTo(GitLabMilestone.State.CLOSED);
 
             handleOnRoute(loadPayload("milestone.reopen"));
             assertThat(milestoneRepository
-                            .findByNumberAndRepositoryId(MILESTONE_IID, savedRepo.getId())
+                            .findByProject_IdAndIid(savedRepo.getId(), MILESTONE_IID)
                             .orElseThrow()
                             .getState())
-                    .isEqualTo(Milestone.State.OPEN);
+                    .isEqualTo(GitLabMilestone.State.ACTIVE);
 
             assertThat(milestoneRepository.count()).isEqualTo(1);
         }
@@ -252,27 +244,14 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() -> gitProviderRepository.save(
                         new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
 
-        Organization org = new Organization();
-        org.setNativeId(1L);
-        org.setLogin(FIXTURE_ORG_LOGIN);
-        org.setCreatedAt(Instant.now());
-        org.setUpdatedAt(Instant.now());
-        org.setName("HephaestusTest");
-        org.setAvatarUrl("");
-        org.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
-        org.setProviderId(Objects.requireNonNull(provider.getId()));
-        org = organizationRepository.save(org);
-
-        Repository repo = new Repository();
+        Project repo = new Project();
         repo.setNativeId(246765L);
         repo.setName("demo-repository");
-        repo.setNameWithOwner(FIXTURE_REPO_FULL_NAME);
-        repo.setHtmlUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
-        repo.setVisibility(Repository.Visibility.PRIVATE);
+        repo.setPathWithNamespace(FIXTURE_REPO_FULL_NAME);
+        repo.setWebUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
         repo.setDefaultBranch("main");
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setOrganization(org);
         repo.setProviderId(Objects.requireNonNull(provider.getId()));
         savedRepo = repositoryRepository.save(repo);
 
@@ -291,11 +270,11 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
                 new Connection.Root(42L, AccountType.ORG, Objects.requireNonNull(workspace.getAccountLogin()), null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
-        var monitor = new RepositoryToMonitor();
+        var monitor = new ConnectedProject();
         monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        monitor.setNameWithOwner(savedRepo.getNameWithOwner());
+        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        monitor.setProviderId(savedRepo.getProviderId());
+        monitor.setPathWithNamespace(savedRepo.getPathWithNamespace());
         monitor.setNativeId(savedRepo.getNativeId());
         monitors.saveAndFlush(monitor);
     }

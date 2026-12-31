@@ -8,15 +8,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabHeadPipeline;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import org.springframework.transaction.support.TransactionTemplate;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
@@ -49,13 +49,16 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
     private GitLabMergeRequestProcessor mergeRequests;
 
     @Autowired
-    private GitLabIssueCommentProcessor notes;
+    private GitLabNoteProcessor notes;
 
     @Autowired
-    private IssueRepository issueRepository;
+    private TransactionTemplate transactions;
 
     @Autowired
-    private RepositoryRepository repositories;
+    private GitLabIssueRepository issueRepository;
+
+    @Autowired
+    private ProjectRepository repositories;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -66,7 +69,7 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    private Repository repository;
+    private Project repository;
     private Workspace workspace;
     private long providerId;
 
@@ -78,12 +81,11 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() -> providers.save(
                         new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com")));
         providerId = Objects.requireNonNull(provider.getId());
-        repository = new Repository();
+        repository = new Project();
         repository.setNativeId(990001L);
         repository.setName("widgets");
-        repository.setNameWithOwner("acme/widgets");
-        repository.setHtmlUrl("https://gitlab.example.com/acme/widgets");
-        repository.setVisibility(Repository.Visibility.PRIVATE);
+        repository.setPathWithNamespace("acme/widgets");
+        repository.setWebUrl("https://gitlab.example.com/acme/widgets");
         repository.setCreatedAt(Instant.parse(CREATED));
         repository.setUpdatedAt(Instant.parse(CREATED));
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -114,33 +116,21 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreNoNoteButTheEmptyRowWhenASyncNamesItsErasedAuthor() {
         issues.processFromSync(issue(null), context());
-        Issue parent = issueRepository
-                .findByRepositoryIdAndNumber(repository.getId(), IID)
+        GitLabIssue parent = issueRepository
+                .findByProject_IdAndIidAndDeletedAtIsNull(repository.getId(), IID)
                 .orElseThrow();
         erase();
 
-        var stored = notes.processFromSync(
-                new GitLabIssueCommentProcessor.SyncNoteData(
-                        4001L,
-                        "The note's words",
-                        "https://gitlab.example.com/acme/widgets/-/issues/5#note_4001",
-                        AUTHOR_GID,
-                        "sam",
-                        "Sam Example",
-                        null,
-                        null,
-                        false,
-                        CREATED,
-                        CREATED),
-                parent,
-                providerId,
-                workspace.getId(),
-                null,
-                CommentRead.UNCONFIRMED);
+        var data = new GitLabNoteProcessor.NoteData(4001L, "The note's words",
+                "https://gitlab.example.com/acme/widgets/-/issues/5#note_4001", AUTHOR,
+                Instant.parse(CREATED), Instant.parse(CREATED), null, null, null);
+        var author = new GitLabUserLookup(AUTHOR_GID, "sam", "Sam Example", null, null, null, false);
+        var result = transactions.execute(status -> notes.storeRead(
+                data, parent, author, false, context().event(), CommentRead.UNCONFIRMED));
 
-        assertThat(stored).isNull();
+        assertThat(result).isEqualTo(new GitLabNoteProcessor.Result(GitLabNoteProcessor.Outcome.WITHHELD, null));
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM issue_comment WHERE issue_id=?", Long.class, parent.getId()))
+                        "SELECT count(*) FROM gitlab.note WHERE issue_id=?", Long.class, parent.getId()))
                 .isZero();
         assertEmptyAuthorRow();
     }
@@ -157,16 +147,14 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertErasedItem(String type) {
-        assertThat(jdbc.queryForMap(
-                        "SELECT author_id,title,body,html_url,authored_text_erased FROM issue"
-                                + " WHERE repository_id=? AND issue_type=? AND number=?",
-                        repository.getId(),
-                        type,
-                        IID))
+        String query = type.equals("ISSUE")
+                ? "SELECT author_id,title,description,web_url,authored_text_erased FROM gitlab.issue WHERE project_id=? AND iid=?"
+                : "SELECT author_id,title,description,web_url,authored_text_erased FROM gitlab.merge_request WHERE project_id=? AND iid=?";
+        assertThat(jdbc.queryForMap(query, repository.getId(), IID))
                 .containsEntry("author_id", null)
                 .containsEntry("title", "Erased work")
-                .containsEntry("body", null)
-                .containsEntry("html_url", null)
+                .containsEntry("description", null)
+                .containsEntry("web_url", null)
                 .containsEntry("authored_text_erased", true);
     }
 
@@ -184,7 +172,7 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProcessingContext context() {
-        return ProcessingContext.forSync(workspace.getId(), repository, IdentityProviderType.GITLAB);
+        return ProcessingContext.forSync(workspace.getId(), repository);
     }
 
     private static GitLabIssueProcessor.SyncIssueData issue(@Nullable String authorGlobalId) {
