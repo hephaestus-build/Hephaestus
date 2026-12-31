@@ -162,7 +162,8 @@ export function placesOf(tool: LibraryAdapter, parts: readonly StructurePart[]):
 			name,
 			icon: tool.people?.places.get(kind)?.icon ?? tool.mark,
 			avatarUrl,
-			host: server?.toLowerCase() === tool.publicHost ? undefined : server,
+			// The server answers an unknown host as empty text.
+			host: server === "" || server?.toLowerCase() === tool.publicHost ? undefined : server,
 			href: address(url)?.href,
 			membersVisible,
 			hidden,
