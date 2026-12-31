@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
@@ -36,8 +34,7 @@ class FeedbackOutcomesTest {
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final FeedbackRepository feedback = mock(FeedbackRepository.class);
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
-    private final CommandAnswers answers = mock(CommandAnswers.class);
-    private final FeedbackOutcomes outcomes = new FeedbackOutcomes(registry, feedback, reviews, answers);
+    private final FeedbackOutcomes outcomes = new FeedbackOutcomes(registry, feedback, reviews);
 
     @Test
     void shouldObserveTheReviewsFirstDeliveryFromItsOccasionWhenItsFirstCopyIsPosted() {
@@ -299,56 +296,6 @@ class FeedbackOutcomesTest {
                         .counter()
                         .count())
                 .isEqualTo(1);
-    }
-
-    @Test
-    void shouldReportOnlyFeedbackForTheWorkThatBecomesWithheld() {
-        when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
-        var prepared = row(FeedbackState.WITHHELD, null);
-        var stopped = row(FeedbackState.READY, null);
-        var failed = row(FeedbackState.READY, null);
-        var onPage = Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(1)
-                .reviewId(UUID.randomUUID())
-                .destination(FeedbackDestination.PRACTICE_PAGE)
-                .state(FeedbackState.READY)
-                .build();
-
-        outcomes.created(prepared);
-        outcomes.update(stopped, FeedbackState.WITHHELD, FeedbackStopReason.WORK_COPY_OFF, null);
-        outcomes.update(failed, FeedbackState.FAILED, null, null);
-        outcomes.update(onPage, FeedbackState.WITHHELD, FeedbackStopReason.FEEDBACK_OFF, null);
-
-        verify(answers).decidedOnWork(1, prepared.getReviewId());
-        verify(answers).decidedOnWork(1, stopped.getReviewId());
-        verify(answers, never()).decidedOnWork(1, failed.getReviewId());
-        verify(answers, never()).decidedOnWork(1, onPage.getReviewId());
-    }
-
-    @Test
-    void shouldReportWithheldFeedbackAgainOnlyWhenItsReasonChanges() {
-        when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
-        var unmarked = markedIncorrect();
-        var stillMarked = markedIncorrect();
-
-        outcomes.update(unmarked, FeedbackState.WITHHELD, FeedbackStopReason.WORK_COPY_OFF, null);
-        outcomes.update(stillMarked, FeedbackState.WITHHELD, FeedbackStopReason.RESULT_MARKED_INCORRECT, null);
-
-        verify(answers).decidedOnWork(1, unmarked.getReviewId());
-        verify(answers, never()).decidedOnWork(1, stillMarked.getReviewId());
-        assertThat(settled("withheld", "work_copy_off")).isZero();
-    }
-
-    private static Feedback markedIncorrect() {
-        return Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(1)
-                .reviewId(UUID.randomUUID())
-                .destination(FeedbackDestination.ON_WORK)
-                .state(FeedbackState.WITHHELD)
-                .stopReason(FeedbackStopReason.RESULT_MARKED_INCORRECT)
-                .build();
     }
 
     private void review(Feedback row, ReviewOrigin origin) {

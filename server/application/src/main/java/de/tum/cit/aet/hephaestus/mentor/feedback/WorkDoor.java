@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Account;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Input.Type;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionGate;
@@ -22,7 +23,6 @@ import de.tum.cit.aet.hephaestus.mentor.together.Picture;
 import de.tum.cit.aet.hephaestus.mentor.together.Place;
 import de.tum.cit.aet.hephaestus.mentor.together.Touch;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -115,9 +115,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
         if (address == null) return List.of();
         return actions.offered(address.target(), address.tool(), Account.APP).stream()
                 .filter(offer -> offer.inputs().stream()
-                        .noneMatch(input -> input.required()
-                                && input.type() == Type.PART
-                                && !SERVER_INPUTS.contains(input.name())))
+                        .noneMatch(input ->
+                                input.required() && input.type() == Type.PART && !SERVER_INPUTS.contains(input.name())))
                 .map(offer -> new Offer(
                         offer.name().value(),
                         offer.words(),
@@ -156,8 +155,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
             if (refusal.isPresent()) return no(workspaceId, itemId, send, refusal.get());
             told = held.allowed().values().stream().map(Point::said).toList();
         }
-        Said newest =
-                told.stream().max(Comparator.comparing(Said::reviewedAt)).orElse(null);
+        Said newest = told.stream().max(Comparator.comparing(Said::reviewedAt)).orElse(null);
         boolean comments = action.equals(COMMENT);
         String request = comments ? request(workspaceId, itemId, address, send, newest) : null;
         if (send.kind() == Intent.Kind.TELL && send.covers().isEmpty() && request == null)
@@ -194,8 +192,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                 newest == null ? clock.instant() : newest.reviewedAt()));
         return switch (proposed) {
             case Proposed.Accepted _ -> saved;
-            case Proposed.Refused refused ->
-                sends.refusedAtOnce(workspaceId, itemId, send.key(), refused.reason());
+            case Proposed.Refused refused -> sends.refusedAtOnce(workspaceId, itemId, send.key(), refused.reason());
         };
     }
 
@@ -211,23 +208,23 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     }
 
     /**
-     * The comment that this text answers: a person asked for a review there, and nothing answered it yet. It is one that
-     * the text depends on, or the one that asked for the review that the text tells.
+     * The comment that this text answers: a person asked for a review there, and nothing answered it yet. It is the one
+     * that asked for the review that the text tells, or one that the text depends on.
      */
-    private @Nullable String request(
-            long workspaceId, long itemId, Address address, Send send, @Nullable Said newest) {
+    private @Nullable String request(long workspaceId, long itemId, Address address, Send send, @Nullable Said newest) {
         List<String> comments = new ArrayList<>();
-        for (String ground : send.dependsOn()) {
-            if (ground.startsWith(Touch.THREAD)) comments.add(ground.substring(Touch.THREAD.length()));
-        }
         if (newest != null)
             reviews.target(workspaceId, newest.reviewId())
                     .flatMap(target -> target.command())
                     .map(ReviewRequest.CommentAnswer::commentId)
                     .ifPresent(id -> comments.add(Long.toString(id)));
+        send.dependsOn().stream()
+                .filter(ground -> ground.startsWith(Touch.THREAD))
+                .map(ground -> ground.substring(Touch.THREAD.length()))
+                .filter(comment ->
+                        plans.has(workspaceId, itemId, asked(address.tool().name(), comment)))
+                .forEach(comments::add);
         return comments.stream()
-                .filter(comment -> plans.has(
-                        workspaceId, itemId, asked(address.tool().name(), comment)))
                 .filter(comment -> sends.unanswered(workspaceId, itemId, comment))
                 .findFirst()
                 .orElse(null);

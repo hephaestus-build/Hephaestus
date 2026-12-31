@@ -74,8 +74,8 @@ class PointsOnWork {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     Points hold(long workspaceId, Collection<EntryKey> keys) {
-        removals.holdAccountsBeforeAdmission(
-                new TreeSet<>(keys.stream().map(key -> People.anyAccount(key.person())).toList()));
+        removals.holdAccountsBeforeAdmission(new TreeSet<>(
+                keys.stream().map(key -> People.anyAccount(key.person())).toList()));
         var said = findings.newest(workspaceId, problems(keys));
         for (Group group : groups(keys, said).keySet()) {
             var review = reviews.find(workspaceId, group.review()).orElse(null);
@@ -147,7 +147,8 @@ class PointsOnWork {
                                                         refusal(review, group.account(), List.of(row))))
                                         .orElse(null);
                 if (why != null) refused.put(key, why);
-                else allowed.put(key, new Point(Objects.requireNonNull(said.get(key.problem())), practice(review, row)));
+                else
+                    allowed.put(key, new Point(Objects.requireNonNull(said.get(key.problem())), practice(review, row)));
             }
         });
         return new Points(allowed, refused);

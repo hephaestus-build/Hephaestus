@@ -29,7 +29,10 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class PlanLock {
     static final String MENTOR_ENDED = "the Mentor ended";
+    static final String STARTED_REVIEW = "review started";
     static final String COMPLETED_REVIEW = "completed review";
+    /** They stop no send. The work session and the Mentors of the people with an open private entry learn them. */
+    private static final Set<String> WAKING = Set.of(STARTED_REVIEW, COMPLETED_REVIEW);
 
     private final OwnerScope owners;
     private final WorkItems items;
@@ -129,14 +132,14 @@ class PlanLock {
             }
             long n = head.raise();
             newsRows.save(new ItemNews(workspaceId, itemId, n, id, what, touches, stops, by));
-            if (stops != Stops.NEVER || what.equals(COMPLETED_REVIEW)) {
+            if (stops != Stops.NEVER || WAKING.contains(what)) {
                 wake(what, touches, by);
             }
             return n;
         }
 
         /**
-         * News that can stop a send, and a completed review, wake the sessions that they concern. Other news waits
+         * News that can stop a send, and the start and the results of a review, wake the sessions that they concern. Other news waits
          * until a session looks. All of it concerns the work session.
          */
         private void wake(String what, List<String> touches, @Nullable String by) {
@@ -144,7 +147,7 @@ class PlanLock {
             sessions.add(Sessions.work(itemId));
             for (PlanEntry entry : entries.values()) {
                 String mentor = People.mentor(workspaceId, entry.person());
-                boolean concerned = what.equals(COMPLETED_REVIEW)
+                boolean concerned = WAKING.contains(what)
                         ? entry.place() == Place.PRIVATE && entry.getState() == Entry.State.PLANNED
                         : touches.contains(Touch.result(entry.problemId()));
                 if (mentor != null && concerned) {

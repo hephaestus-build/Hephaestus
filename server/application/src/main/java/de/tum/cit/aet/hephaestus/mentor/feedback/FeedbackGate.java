@@ -393,8 +393,8 @@ public class FeedbackGate {
         var ref = ref(workspaceId, row);
         var source = sources.stream().filter(one -> one.supports(ref)).findFirst();
         try {
-            return source.map(one -> one.currentVersion(ref)
-                    .orElseGet(() -> one.pin(ref, null).version()));
+            return source.map(one ->
+                    one.currentVersion(ref).orElseGet(() -> one.pin(ref, null).version()));
         } catch (ItemCaptureException unavailable) {
             return Optional.empty();
         }

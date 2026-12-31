@@ -104,7 +104,7 @@ public class ItemPlans {
 
     @Transactional
     public long reviewStarted(long workspaceId, long itemId, String id) {
-        return locks.lock(workspaceId, itemId).arrive(id, "review started", List.of(), Stops.NEVER, null);
+        return locks.lock(workspaceId, itemId).arrive(id, PlanLock.STARTED_REVIEW, List.of(), Stops.NEVER, null);
     }
 
     /** A review ended. Its results are in the plan already, because each run gives them when it closes. */
@@ -123,6 +123,18 @@ public class ItemPlans {
     public long asked(long workspaceId, long itemId, String id, String thread, String what, boolean answered) {
         return locks.lock(workspaceId, itemId)
                 .arrive(id, what, List.of(Touch.thread(thread)), answered ? Stops.NEVER : Stops.ONCE, null);
+    }
+
+    /** No text answers the comment that asked. The plan keeps why. */
+    @Transactional
+    public long unanswered(long workspaceId, long itemId, String id, String thread, String why) {
+        return locks.lock(workspaceId, itemId)
+                .arrive(
+                        "unanswered:" + id,
+                        "the comment gets no answer: " + why,
+                        List.of(Touch.thread(thread)),
+                        Stops.NEVER,
+                        null);
     }
 
     /** Whether the item has this piece of news. */

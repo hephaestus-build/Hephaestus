@@ -1,0 +1,278 @@
+package de.tum.cit.aet.hephaestus.mentor.feedback;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionName;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionOutcome;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionReceipts.Receipt;
+import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions;
+import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions.Address;
+import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions.Proposal;
+import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions.Proposed;
+import de.tum.cit.aet.hephaestus.mentor.feedback.PointsOnWork.Point;
+import de.tum.cit.aet.hephaestus.mentor.feedback.PointsOnWork.Points;
+import de.tum.cit.aet.hephaestus.mentor.together.Answer;
+import de.tum.cit.aet.hephaestus.mentor.together.EntryKey;
+import de.tum.cit.aet.hephaestus.mentor.together.Intent;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemSends;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Go;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Saved;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Send;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Start;
+import de.tum.cit.aet.hephaestus.mentor.together.Place;
+import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Quote;
+import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
+import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.node.MissingNode;
+
+/** Who decides, who carries out and who ends a text on the work: the session, the outbox, and the receipt in the plan. */
+class WorkDoorTest extends BaseUnitTest {
+    private static final long WS = 11;
+    private static final long ITEM = 22;
+    private static final Instant REVIEWED = Instant.parse("2026-12-30T10:00:00Z");
+
+    private final PointsOnWork points = mock(PointsOnWork.class);
+    private final ItemPlans plans = mock(ItemPlans.class);
+    private final ItemSends sends = mock(ItemSends.class);
+    private final DeclaredActions actions = mock(DeclaredActions.class);
+    private final FeedbackReviews reviews = mock(FeedbackReviews.class);
+    private final FeedbackGate gate = mock(FeedbackGate.class);
+    private final WorkDoor door = new WorkDoor(
+            points,
+            plans,
+            sends,
+            actions,
+            reviews,
+            gate,
+            mock(ReviewFeedbackRepository.class),
+            mock(OwnerScope.class),
+            Clock.fixed(Instant.parse("2026-12-31T10:00:00Z"), ZoneOffset.UTC));
+
+    private final UUID review = UUID.randomUUID();
+    private final EntryKey entry = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
+    private final Address address = new Address(IntegrationKind.GITHUB, new Target(WS, 8, "scm.pull_request", "7"));
+
+    WorkDoorTest() {
+        lenient().when(sends.repeated(anyLong(), anyLong(), any())).thenReturn(Optional.empty());
+        lenient().when(sends.find(anyLong(), any())).thenReturn(Optional.empty());
+        lenient().when(actions.address(WS, ITEM)).thenReturn(Optional.of(address));
+        lenient().when(actions.propose(any())).thenReturn(new Proposed.Accepted("w1", ActionOutcome.PENDING));
+        lenient()
+                .when(sends.send(eq(WS), eq(ITEM), any()))
+                .thenAnswer(call -> new Answer.Done<>(5L, intent(call.<Send>getArgument(2))));
+        lenient()
+                .when(sends.notAllowed(eq(WS), eq(ITEM), any(), any()))
+                .thenAnswer(call -> new Answer.Refused<Intent>(
+                        Answer.Reason.NOT_ALLOWED, 5L, List.of(), call.<String>getArgument(3)));
+        lenient().when(points.hold(eq(WS), any())).thenReturn(new Points(Map.of(), Map.of()));
+    }
+
+    @Test
+    void shouldProposeTheTextOnTheReviewedVersionWithTheQuotesOfItsPoints() {
+        allowed();
+
+        assertThat(say(send(Intent.Kind.TELL, List.of(entry), List.of()), Map.of("text", "words", "head", "forged")))
+                .isInstanceOf(Answer.Done.class);
+
+        var proposal = proposed();
+        assertThat(proposal.inputs()).isEqualTo(Map.of("text", "words", "head", "abc", "base", "def"));
+        assertThat(proposal.quotes()).containsExactly("quoted line");
+        assertThat(proposal.key()).isEqualTo("w1");
+        assertThat(proposal.causeAt()).isEqualTo(REVIEWED);
+    }
+
+    @Test
+    void shouldSendNothingTwiceForOneKey() {
+        var first = new Answer.Done<>(4L, intent(send(Intent.Kind.TELL, List.of(entry), List.of())));
+        when(sends.repeated(WS, ITEM, "w1")).thenReturn(Optional.of(first));
+
+        assertThat(say(send(Intent.Kind.TELL, List.of(entry), List.of()), Map.of("text", "words")))
+                .isSameAs(first);
+
+        verify(sends, never()).send(anyLong(), anyLong(), any());
+        verify(actions, never()).propose(any());
+    }
+
+    @Test
+    void shouldGiveTheReasonAndSaveNothingWhenAPointMayNotBeWritten() {
+        when(points.hold(eq(WS), any()))
+                .thenReturn(new Points(Map.of(), Map.of(entry, "the practice gives no feedback on the work")));
+
+        refused(
+                say(send(Intent.Kind.TELL, List.of(entry), List.of()), Map.of("text", "words")),
+                "the practice gives no feedback on the work");
+    }
+
+    @Test
+    void shouldRefuseATextThatTellsNothingAndAnswersNobody() {
+        refused(
+                say(send(Intent.Kind.TELL, List.of(), List.of("thread:44")), Map.of("text", "words")),
+                "a text tells an entry of the plan, or it answers a person who asked and has no answer yet");
+    }
+
+    @Test
+    void shouldAnswerAPersonWhoAskedAndHasNoAnswer() {
+        when(plans.has(WS, ITEM, "asked:GITHUB:44")).thenReturn(true);
+        when(sends.unanswered(WS, ITEM, "44")).thenReturn(true);
+        when(gate.version(WS, ITEM)).thenReturn(Optional.of(new ItemVersion("now", null)));
+
+        say(send(Intent.Kind.TELL, List.of(), List.of("thread:44")), Map.of("text", "words"));
+
+        assertThat(proposed().inputs()).isEqualTo(Map.of("text", "words", "head", "now", "replyTo", "44"));
+    }
+
+    @Test
+    void shouldTakeBackOnlyWithACommentOfItsOwn() {
+        refused(
+                say(send(Intent.Kind.TAKE_BACK, List.of(entry), List.of()), Map.of("text", "words")),
+                "what is taken back is an entry and the comment that told it");
+    }
+
+    @Test
+    void shouldKeepTheReasonOfTheToolInThePlan() {
+        allowed();
+        when(actions.propose(any())).thenReturn(new Proposed.Refused("The workspace switched the action off."));
+
+        say(send(Intent.Kind.TELL, List.of(entry), List.of()), Map.of("text", "words"));
+
+        verify(sends).refusedAtOnce(WS, ITEM, "w1", "The workspace switched the action off.");
+    }
+
+    @Test
+    void shouldAskAgainBeforeTheWriteWhetherThePointMayBeWritten() {
+        saved();
+        when(points.hold(eq(WS), any())).thenReturn(new Points(Map.of(), Map.of(entry, "the work is gone")));
+
+        assertThat(door.mayStart(WS, "w1")).isFalse();
+
+        verify(sends, never()).attempt(anyLong(), anyLong(), any());
+    }
+
+    @Test
+    void shouldLetThePlanStopAWrite() {
+        saved();
+        when(sends.attempt(WS, ITEM, "w1")).thenReturn(new Go(Start.STOPPED_BEFORE_A_TRY, null));
+        assertThat(door.mayStart(WS, "w1")).isFalse();
+        when(sends.attempt(WS, ITEM, "w1")).thenReturn(new Go(Start.GO, null));
+        assertThat(door.mayStart(WS, "w1")).isTrue();
+    }
+
+    @Test
+    void shouldLetAnErasureTakeATextBack() {
+        assertThat(door.mayStart(WS, "takeback:w1")).isTrue();
+        door.ended(receipt("takeback:w1", ActionOutcome.CONFIRMED, "9", null));
+
+        verify(sends, never()).receipt(anyLong(), anyLong(), any(), any(), any());
+    }
+
+    @Test
+    void shouldEndTheSendWithWhatTheToolSaid() {
+        saved();
+        when(points.read(eq(WS), any())).thenReturn(new Points(Map.of(), Map.of()));
+
+        door.ended(receipt("w1", ActionOutcome.FAILED, null, "The tool refused it."));
+        verify(sends).failed(WS, ITEM, "w1", "The tool refused it.");
+        door.ended(receipt("w1", ActionOutcome.UNCERTAIN, null, "unknown"));
+        verify(sends).uncertain(WS, ITEM, "w1");
+        door.ended(receipt("w1", ActionOutcome.NOT_ATTEMPTED, null, "It was too late."));
+        verify(sends).notAttempted(WS, ITEM, "w1", "It was too late.");
+    }
+
+    private Answer<Intent> say(Send send, Map<String, String> inputs) {
+        return door.say(WS, ITEM, send, "COMMENT", inputs);
+    }
+
+    private void refused(Answer<Intent> answer, String why) {
+        assertThat(answer)
+                .isInstanceOfSatisfying(
+                        Answer.Refused.class,
+                        refused -> assertThat(refused.why()).isEqualTo(why));
+        verify(sends, never()).send(anyLong(), anyLong(), any());
+        verify(actions, never()).propose(any());
+    }
+
+    private Proposal proposed() {
+        var proposal = ArgumentCaptor.forClass(Proposal.class);
+        verify(actions).propose(proposal.capture());
+        assertThat(proposal.getValue().name()).isEqualTo(new ActionName("COMMENT"));
+        return proposal.getValue();
+    }
+
+    private void allowed() {
+        var said = new Said(
+                UUID.randomUUID(),
+                review,
+                REVIEWED,
+                1,
+                33L,
+                "AUTHOR",
+                false,
+                true,
+                "MAJOR",
+                "The upload has no error path.",
+                null,
+                null,
+                List.of(new Quote("src/a.ts", 3, "quoted line")));
+        when(points.hold(eq(WS), any()))
+                .thenReturn(new Points(Map.of(entry, new Point(said, "Handles errors")), Map.of()));
+        when(reviews.target(WS, review))
+                .thenReturn(Optional.of(new DeliveryTarget(
+                        ITEM, "abc", "def", ReviewOrigin.EVENT, ReviewKind.ITEM, MissingNode.getInstance())));
+    }
+
+    private void saved() {
+        when(sends.find(WS, "w1"))
+                .thenReturn(Optional.of(new Saved(ITEM, intent(send(Intent.Kind.TELL, List.of(entry), List.of())))));
+    }
+
+    private static Send send(Intent.Kind kind, List<EntryKey> covers, List<String> grounds) {
+        return new Send("w1", "work:" + ITEM, kind, covers, grounds, 5, "words", List.of(), Map.of());
+    }
+
+    private static Intent intent(Send send) {
+        return new Intent(
+                send.key(),
+                send.by(),
+                send.kind(),
+                send.covers(),
+                List.of(),
+                send.dependsOn(),
+                send.seen(),
+                Intent.State.SAVED,
+                null,
+                null);
+    }
+
+    private static Receipt receipt(
+            String key, ActionOutcome outcome, @Nullable String nativeId, @Nullable String reason) {
+        return new Receipt(
+                WS, key, IntegrationKind.GITHUB, new ActionName("COMMENT"), outcome, nativeId, reason, List.of());
+    }
+}

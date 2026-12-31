@@ -37,7 +37,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
     private final Removals removals;
     private final ReviewProducerPin producers;
     private final FeedbackOutcomes outcomes;
-    private final CommandAnswers answers;
+    private final CommentRequests requests;
     private final ApplicationEventPublisher events;
 
     /**
@@ -67,7 +67,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
 
     @Override
     public void stopOpenFeedback(long workspaceId, UUID reviewId) {
-        if (records.stopOpenFeedback(workspaceId, reviewId) > 0) answers.decidedOnWork(workspaceId, reviewId);
+        records.stopOpenFeedback(workspaceId, reviewId);
     }
 
     /** Opens the board record or records why the review ended without feedback. */
@@ -75,8 +75,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
     public void reviewEnded(End end) {
         long workspace = end.workspaceId();
         UUID review = end.reviewId();
-        // Also when every record is there already: feedback that was withheld during the review waits for its end.
-        answers.decidedOnWork(workspace, review);
+        requests.ended(workspace, review);
         if (end.forBoard()) {
             // The writer of board feedback ends its own record, also when the review did not complete.
             if (producers.boardPinned(workspace, review)) {
@@ -125,10 +124,10 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
         return silence(end);
     }
 
-    /** The answer is a queued reply. There is no record, because there is no review. */
+    /** There is no record, because there is no review. The plan of the work keeps the request and its answer. */
     @Override
     public void notStarted(long workspaceId, long itemId, ReviewRequest.CommentAnswer command, NotStarted reason) {
-        answers.notStarted(workspaceId, itemId, command, reason);
+        requests.notStarted(workspaceId, itemId, command, reason);
     }
 
     /**
