@@ -90,6 +90,7 @@ import type {
 	GetDataExportStatusResponse,
 	GetEmailStatusResponse,
 	GetFeedbackCardResponse,
+	GetFeedbackPlanResponse,
 	GetFigJamBoardResponse,
 	GetFigJamInsightsResponse,
 	GetHostBoardReviewResponse,
@@ -268,6 +269,7 @@ import type {
 	SetPracticeStateResponse,
 	SetReviewScheduleEnabledResponse,
 	SetTestCaseExpectationResponse,
+	SettleFeedbackSendResponse,
 	StagedCard,
 	StartPracticeTrialResponse,
 	SubmitConversationTurnResponse,
@@ -5275,6 +5277,32 @@ const itemFactsSchemaResponseTransformer = (data: any) => {
 
 export const getItemFactsResponseTransformer = async (data: any): Promise<GetItemFactsResponse> => {
 	data = itemFactsSchemaResponseTransformer(data);
+	return data;
+};
+
+const feedbackPlanEntrySchemaResponseTransformer = (data: any) => {
+	if (data.decidedAt) {
+		data.decidedAt = new Date(data.decidedAt);
+	}
+	return data;
+};
+
+const feedbackPlanSchemaResponseTransformer = (data: any) => {
+	data.entries = data.entries.map((item: any) => feedbackPlanEntrySchemaResponseTransformer(item));
+	return data;
+};
+
+export const getFeedbackPlanResponseTransformer = async (
+	data: any,
+): Promise<GetFeedbackPlanResponse> => {
+	data = feedbackPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+export const settleFeedbackSendResponseTransformer = async (
+	data: any,
+): Promise<SettleFeedbackSendResponse> => {
+	data = feedbackPlanSchemaResponseTransformer(data);
 	return data;
 };
 

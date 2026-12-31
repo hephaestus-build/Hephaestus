@@ -318,6 +318,8 @@ erDiagram
         VARCHAR(16) state "NOT NULL"
         TEXT reason
         TEXT receipt
+        BIGINT settled_by FK
+        TIMESTAMPTZ settled_at
     }
 
     SendPass {
@@ -333,6 +335,7 @@ erDiagram
         BIGINT account_id FK
         TEXT state "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ retention_due
     }
 
     SessionItemRead {
@@ -540,6 +543,7 @@ erDiagram
     Account ||--o{ ReviewFeedback : reviewed
     Review ||--o{ ReviewFeedback : reviewed
     ItemNewsHead ||--o{ SendIntent : has
+    Account ||--o{ SendIntent : references
     ItemNewsHead ||--o{ SendPass : has
     Account ||--o{ Session : has
     Workspace ||--o{ Session : has
