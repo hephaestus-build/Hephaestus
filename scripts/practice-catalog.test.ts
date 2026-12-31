@@ -12,17 +12,17 @@ const catalogue = shippedPractices;
  * `evidenceRationale` once ran over the catalog as plain text and shipped "Record significant
  * decisions and the evidenceRationale" (v0.74.0 to v0.80.x); workspaces copy these words on adoption,
  * so a slip here outlives the fix. Criteria may name code, so only names carry the identifier check.
+ *
+ * No reader writes a `context/` directory, so a text that names one sends the review to a file that is not there.
  */
-await test("no shipped text carries a review output field or a name a code identifier", () => {
+await test("no shipped text carries a review output field or a context/ path, or a name a code identifier", () => {
 	const practices = new URL("../server/application/src/main/resources/practices/", import.meta.url);
 	const files = ["catalog.yaml", ...globSync("*/*/practice.md", { cwd: practices })];
 	assert.ok(files.length > 1);
 	for (const file of files) {
-		assert.doesNotMatch(
-			readFileSync(new URL(file, practices), "utf8"),
-			/\b(?:evidenceRationale|practiceSlug)\b/u,
-			file,
-		);
+		const text = readFileSync(new URL(file, practices), "utf8");
+		assert.doesNotMatch(text, /\b(?:evidenceRationale|practiceSlug)\b/u, file);
+		assert.doesNotMatch(text, /\bcontext\//u, file);
 	}
 	const camelCase = /\b[a-z]{2,}[A-Z][a-z]+/u;
 	for (const groupValue of asArray(catalogue.groups, "groups")) {

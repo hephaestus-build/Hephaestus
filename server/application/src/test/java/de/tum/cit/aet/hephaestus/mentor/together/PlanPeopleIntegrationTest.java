@@ -29,6 +29,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -125,6 +127,52 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .filteredOn(entry -> entry.key().person().equals(People.person(maya)))
                 .extracting(Entry::key, Entry::state)
                 .containsExactly(tuple(key(P1, maya, Place.WORK), Entry.State.SAID));
+    }
+
+    /** Both accounts were to be told the same problem on the work, and only one of them was told. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepWhatWasToldWhenThePersonHasAnEntryForTheSameProblem(boolean toldAsUnclaimed) {
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(ensureGitLabProvider().getId()),
+                UUID.randomUUID().toString(),
+                null);
+        long unclaimed = people.ensureHuman(identity, "Not signed in yet").requireAccountId();
+        String before = People.toolAccount(unclaimed);
+        review(new Result(P1, List.of(before, People.person(maya)), true, false, false, null, null));
+        assertThat(send("w1", new EntryKey(P1, toldAsUnclaimed ? before : People.person(maya), Place.WORK)))
+                .isInstanceOf(Done.class);
+        sends.attempt(ws, item, "w1");
+        sends.receipt(ws, item, "w1", "comment-1");
+
+        people.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
+
+        assertThat(plans.picture(ws, item).entries())
+                .extracting(Entry::key, Entry::state, Entry::receipt, Entry::elsewhere)
+                .containsExactlyInAnyOrder(
+                        tuple(key(P1, maya, Place.WORK), Entry.State.SAID, "comment-1", false),
+                        tuple(key(P1, maya, Place.PRIVATE), Entry.State.CLOSED, null, true));
+        assertThat(textsOnTheItem()).noneMatch(text -> text.contains(before));
+    }
+
+    @Test
+    void shouldLeaveNoNameOfAnUnclaimedAccountWhoseEntriesAreGone() {
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(ensureGitLabProvider().getId()),
+                UUID.randomUUID().toString(),
+                null);
+        String before = People.toolAccount(
+                people.ensureHuman(identity, "Not signed in yet").requireAccountId());
+        review(found(P1, before), found(P2, People.person(jonas)));
+        assertThat(send("w1", new EntryKey(P1, before, Place.WORK), key(P2, jonas, Place.WORK)))
+                .isInstanceOf(Done.class);
+        owner.update("DELETE FROM feedback_plan WHERE item_id = ? AND person = ?", item, before);
+
+        people.absorbUnclaimed(verifiedClaim(maya, People.anyAccount(before), identity));
+
+        assertThat(textsOnTheItem())
+                .noneMatch(text -> text.contains(before))
+                .contains(Touch.briefing(People.person(maya)));
     }
 
     @Test

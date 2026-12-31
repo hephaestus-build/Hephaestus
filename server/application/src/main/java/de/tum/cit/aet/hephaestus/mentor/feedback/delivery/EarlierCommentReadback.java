@@ -29,7 +29,7 @@ public class EarlierCommentReadback {
 
     void read(FeedbackSendTransactions.Attempt attempt, ActionAttempt owner) {
         var row = attempt.feedback();
-        var target = targets.resolveExisting(row);
+        var target = targets.resolve(row);
         var matching = readers.stream()
                 .filter(reader -> reader.kind().equals(target.integration().kind()))
                 .toList();

@@ -15,9 +15,13 @@ const records: unknown[] = [];
 // What the provider answers next, and whether the pool has room.
 let provider: "answer" | "length" | "lost" = "answer";
 let room = true;
+let binding = "instance:3";
+// The scope of the run that calls now.
+let scope = "instance";
 let recorded = Promise.withResolvers<null>();
 const failures: unknown[] = [];
 
+const asked = createHash("sha256").update("Write a title.\nThe page is empty.").digest("hex");
 const callback = z.object({ op: z.string(), workspace: z.string(), body: z.unknown() });
 function answer(op: string, body: unknown) {
 	switch (op) {
@@ -28,7 +32,7 @@ function answer(op: string, body: unknown) {
 						lease: "lease",
 						expires: new Date(Date.now() + 60_000).toISOString(),
 						binding: {
-							id: "instance:3",
+							id: binding,
 							digest: createHash("sha256").update("test").digest("hex"),
 						},
 						maxOutput: 1500,
@@ -87,7 +91,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 			return;
 		}
 		const { op, workspace, body } = callback.parse(JSON.parse(raw));
-		assert.equal(workspace, "instance");
+		assert.equal(workspace, scope);
 		assert.equal(req.headers["x-runtime-principal"], "system");
 		calls.push(op);
 		res.end(JSON.stringify({ ok: true, value: answer(op, body) }));
@@ -122,6 +126,7 @@ const { port } = await workers.serve(
 		HEPHAESTUS_RUNTIME_TOKEN: token,
 		MODEL_BINDINGS: JSON.stringify({
 			"instance:3": { model: "test", url: "https://provider/v1/chat/completions" },
+			"17/workspace:3": { model: "test", url: "https://provider/v1/chat/completions" },
 		}),
 	},
 );
@@ -156,7 +161,12 @@ const text = (run: string, seconds = 60) => ({
 	deadline: new Date(Date.now() + seconds * 1000).toISOString(),
 });
 const control = async (run: string, op: string) =>
-	post("control", run, { owner: { kind: "run", id: run }, generation: 1, op });
+	post(
+		"control",
+		run,
+		{ owner: { kind: "run", id: run }, generation: 1, op },
+		{ workspace: scope },
+	);
 const state = (value: string) => ({ ok: true, value: { state: value } });
 const denied = { ok: false, reason: "denied" };
 async function settled(run: string, expected: string) {
@@ -171,14 +181,15 @@ async function settled(run: string, expected: string) {
 	}
 	assert.fail(`The run did not end as ${expected}`);
 }
-async function begin(run: string, body: object = text(run)) {
+async function begin(run: string, body: object = text(run), workspace = "instance") {
+	scope = workspace;
 	calls.length = 0;
 	records.length = 0;
 	recorded = Promise.withResolvers<null>();
-	assert.deepEqual(await post("start", run, body), state("queued"));
+	assert.deepEqual(await post("start", run, body, { workspace }), state("queued"));
 }
 
-// The scope of the instance admits a text run only, and a text run has no other scope.
+// The scope of the instance admits a text run only, and only the system asks for a text run.
 const refusedRun = randomUUID();
 const pin = {
 	work: "work",
@@ -212,11 +223,12 @@ const review = {
 	],
 };
 assert.deepEqual(await post("start", refusedRun, review), denied);
-assert.deepEqual(await post("start", refusedRun, text(refusedRun), { workspace: "17" }), denied);
-assert.deepEqual(
-	await post("start", refusedRun, text(refusedRun), { principal: "account:7" }),
-	denied,
-);
+for (const workspace of ["instance", "17"]) {
+	assert.deepEqual(
+		await post("start", refusedRun, text(refusedRun), { workspace, principal: "account:7" }),
+		denied,
+	);
+}
 
 const done = randomUUID();
 const body = text(done);
@@ -224,7 +236,7 @@ await begin(done, body);
 await settled(done, "finished");
 assert.deepEqual(calls, ["reserve", "dispatch", "model", "settle", "record"]);
 assert.deepEqual(records, [
-	{ run: done, position: 1, kind: "text", state: "finished", text: "The page stays empty" },
+	{ run: done, position: 1, kind: "text", asked, state: "finished", text: "The page stays empty" },
 ]);
 assert.deepEqual(await post("start", done, body), state("finished"));
 const event = {
@@ -235,6 +247,16 @@ const event = {
 assert.deepEqual(await post("event", done, event, { key: "reply" }), denied);
 assert.deepEqual(await control(done, "erase"), state("absent"));
 assert.deepEqual(await post("start", done, body), { ok: false, reason: "gone" });
+
+// A run of a workspace calls back in its own workspace, and the model of that workspace answers it.
+const own = `text:${randomUUID()}:1`;
+binding = "workspace:3";
+await begin(own, text(own), "17");
+await settled(own, "finished");
+assert.deepEqual(calls, ["reserve", "dispatch", "model", "settle", "record"]);
+assert.deepEqual(await control(own, "erase"), state("absent"));
+binding = "instance:3";
+scope = "instance";
 
 const lost = randomUUID();
 provider = "lost";
@@ -247,7 +269,7 @@ provider = "length";
 await begin(long);
 await settled(long, "failed");
 assert.deepEqual(records, [
-	{ run: long, position: 1, kind: "text", state: "failed", reason: "ANSWER_TOO_LONG" },
+	{ run: long, position: 1, kind: "text", asked, state: "failed", reason: "ANSWER_TOO_LONG" },
 ]);
 
 // A full pool holds the run until its deadline, not for the minute that the pool names.
@@ -256,7 +278,7 @@ room = false;
 await begin(late, text(late, 2));
 await settled(late, "failed");
 assert.deepEqual(records, [
-	{ run: late, position: 1, kind: "text", state: "failed", reason: "TIME_LIMIT" },
+	{ run: late, position: 1, kind: "text", asked, state: "failed", reason: "TIME_LIMIT" },
 ]);
 assert.ok(!calls.includes("model"));
 

@@ -473,7 +473,7 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         var owner = claimSend(feedbackId);
         var copyIds = children().stream().map(FeedbackCopy::getId).toList();
         assertThat(owner.fence()
-                        .beginWrite(() -> transactions.fence(workspace.getId(), feedbackId, owner, copyIds, List.of())))
+                        .beginWrite(() -> EarlierFeedback.startWrite(context, workspace.getId(), feedbackId, copyIds)))
                 .isTrue();
         finishSend(feedbackId, owner, true);
         return owner.id();

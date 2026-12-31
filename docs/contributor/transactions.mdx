@@ -305,9 +305,7 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 
 Each of these takes a pair of locks against the table. Do not add one without its reason here.
 
-- **The write fence after a later lock.** A feedback provider write locks the item first, when it creates a copy, then takes the fence, then locks the feedback rows, in the short transaction that starts its write.
-  Storing feedback and ending a review lock the review before taking the fence.
-  A feedback send (`FeedbackSendTransactions.admit`) also takes the fence after its row locks.
+- **The write fence after a later lock.** Storing feedback and ending a review lock the review before taking the fence.
   A conversation turn and a developer's deletion take the fence before the history scope, and the retention sweeper takes the account `FOR SHARE` before that scope.
   An erasure holds the write fence exclusively, and the write fence does not wait for its `DELETING` account.
   The absorption of an unclaimed account (`PeopleRegistryService.absorbUnclaimed`) locks both accounts, and then their reviews.

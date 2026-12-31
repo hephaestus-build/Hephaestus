@@ -763,6 +763,237 @@ it("keeps a sibling result when the model returned an invalid answer and lists a
 	screen.getByText(/Example model · Response received/u);
 });
 
+/** A stored record as the server returns it: the value is text. */
+const stored = (value: unknown) =>
+	HttpResponse.json({ state: "available", value: JSON.stringify(value) });
+
+it("opens a result with its problems, the reads of its check, its feedback and the stored answer", async () => {
+	// The fixture's result of this review that is not met. It has three problems and feedback in two places.
+	const resultId = "66666666-6666-6666-6666-666666666666";
+	const service =
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/reviewoutput/ReviewQueryService.java";
+	const target = "errors";
+	const inside = ["targets", "1", target];
+	const base = { kind: "progress", sourcePath: [], attempts: [], ids: [] };
+	const call = {
+		id: "1",
+		call: "judge",
+		attempt: 1,
+		startedAt: start,
+		endedAt: end,
+		end: "usable",
+		model: "Example model",
+		costUsd: 0.03,
+		inputTokens: 24,
+		outputTokens: 20,
+	};
+	const gap = { source: "docs/large.md", reason: "RESOURCE_LIMIT" };
+	const search = { op: "search", scope: "repository", pattern: "NotFoundException" };
+	const changes = { op: "source", scope: "change" };
+	const file = "server/ReviewQueryService.java";
+	const passage = { source: "change", revision: "4f2a", from: 110, to: 125, path: file, text: "a" };
+	const controller = { ...passage, from: 7, to: 7, path: "server/ReviewQueryController.java" };
+	const answer = {
+		kind: "agent",
+		input: {
+			evidence: [
+				{ query: changes, status: "complete", pages: [passage, controller] },
+				{ query: search, status: "partial", omitted: [gap], pages: [] },
+			],
+		},
+		turns: [
+			{ instructions: "Search before you answer.", read: search },
+			{
+				instructions: "Answer as JSON.",
+				answer: "{}",
+				rejected: { field: "summary", reason: "The summary is missing." },
+			},
+			{ instructions: "Answer again.", answer: '{"outcome":"NOT_MET"}' },
+		],
+		output: {
+			kind: "result",
+			judgment: {
+				summary: "Two failures share one status code.",
+				outcome: "NOT_MET",
+				problems: [
+					{
+						quotes: [
+							{ source: "change", revision: "4f2a", from: 116, to: 119, quote: "orElseThrow" },
+							{ source: "wiki", revision: "1", from: 4, to: 4, quote: "Answer 403" },
+						],
+					},
+				],
+			},
+		},
+	};
+	const read = {
+		kind: "read",
+		input: changes,
+		output: {
+			receipt: {
+				query: changes,
+				status: "partial",
+				cursor: "45",
+				scanned: 2,
+				total: 5,
+				omitted: [gap],
+			},
+			pages: [{ ...passage, from: 7, to: 7 }],
+		},
+	};
+	const coverage = [
+		{
+			receipts: [
+				{ id: "1", query: search, status: "complete", matches: 1 },
+				{
+					id: "2",
+					query: { op: "range", path: "README.md", from: 3, to: 9 },
+					status: "partial",
+					matches: 0,
+				},
+			],
+			read: [{ source: file, revision: "4f2a", from: 110, to: 125 }],
+		},
+	];
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/:id", () =>
+			HttpResponse.json({
+				...review,
+				practices: [{ practiceVersionId: "13", practiceName: "Errors carry their context" }],
+				runs: [{ ...summary, position: 6 }],
+				outcomes: [
+					{
+						target,
+						run,
+						practiceId: 3,
+						practiceVersionId: 13,
+						state: "result",
+						verdict: "NOT_MET",
+						resultId,
+					},
+				],
+			}),
+		),
+		http.post("*/workspaces/acme/calibration/workflow", () =>
+			HttpResponse.json({ ...view, graph, version: "420" }),
+		),
+		http.get("*/workspaces/acme/runs/:run/events", () =>
+			HttpResponse.json({
+				content: [
+					{ ...base, position: 1, kind: "expected", path: ["targets", "1"], ids: [target] },
+					{
+						...base,
+						position: 2,
+						node: "source",
+						operation: "read",
+						state: "running",
+						at: start,
+						path: [...inside, "source", "1"],
+					},
+					{
+						...base,
+						position: 3,
+						node: "source",
+						operation: "read",
+						state: "finished",
+						at: end,
+						path: [...inside, "source", "1"],
+						detailId: "read",
+					},
+					{
+						...base,
+						position: 4,
+						node: "judge",
+						operation: "agent",
+						state: "running",
+						at: end,
+						path: [...inside, "judge", "1"],
+					},
+					{
+						...base,
+						position: 5,
+						node: "judge",
+						operation: "agent",
+						state: "finished",
+						at: end,
+						path: [...inside, "judge", "1"],
+						detailId: "answer",
+						attempts: [call],
+					},
+					{ ...base, position: 6, kind: "end", state: "finished", path: [], at: end },
+				],
+			}),
+		),
+		http.get(`*/workspaces/acme/runs/:run/evidence/${target}`, () => stored({ coverage })),
+		http.get("*/workspaces/acme/runs/:run/steps/answer", () => stored(answer)),
+		http.get("*/workspaces/acme/runs/:run/steps/read", () => stored(read)),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(route);
+	const results = within(
+		await screen.findByRole("table", { name: "Review results" }, ROUTE_RENDER_WAIT),
+	);
+	// The row of the practice names each problem of the recorded result, with its place in the work.
+	await results.findByText(
+		"A missing row and a missing grant both become a 404",
+		undefined,
+		ROUTE_RENDER_WAIT,
+	);
+	results.getByText(`${service}:116–119`);
+	await userEvent.click(
+		results.getByRole("button", { name: "Errors carry their context · Default · Not met" }),
+	);
+	const details = within(await screen.findByRole("region", { name: "Details" }));
+	details.getByText("A cache miss and a permission failure come back as the same 404");
+	details.getByText("A missing row and a missing grant both become a 404");
+	details.getByText(
+		"Fetch the row first, then check the grant, and answer 403 when the caller may not read it.",
+	);
+
+	// What the check read of the work, and each read and search that it asked for. A count of one is singular.
+	await details.findByText("Read changes · 1 passage", undefined, ROUTE_RENDER_WAIT);
+	details.getByText("Lines 110–125 · 4f2a");
+	details.getByText("Search for “NotFoundException” in repository · 1 match");
+	details.getByText("Read README.md · Lines 3–9 · partial");
+
+	// Where the feedback of this result went.
+	const page = await details.findByRole("link", { name: "On the practice page" });
+	expect(page.getAttribute("href")).toContain("/w/acme/admin/practices/reviews/feedback");
+	expect(page.getAttribute("href")).toContain("bbbbbbbb-3333-3333-3333-333333333333");
+
+	// The stored answer opens first, because the check has a result.
+	await details.findByText("Two failures share one status code.", undefined, ROUTE_RENDER_WAIT);
+	details.getByText(`${file} · Diff · Lines 116–119`);
+	details.getByText("Source not in this record · Line 4");
+	details.getByRole("heading", { name: "Changed files" });
+	details.getByText(`${file} · Lines 110–125`);
+	details.getByText("1 file read · ReviewQueryController.java");
+	details.getByText("Read status · partial");
+	details.getByText("docs/large.md · The workflow reached a resource limit.");
+	details.getByText("No passages recorded.");
+	details.getByText("Turn 1 · Search for “NotFoundException” in repository");
+	details.getByText("Turn 3 · Answer");
+	details.getByText(/Example model · Response received · \$0\.03 · 44 tokens/u);
+	await userEvent.click(details.getByText("Turn 2 · Answer refused"));
+	await details.findByText("Answer as JSON.");
+	details.getByText("The summary is missing.");
+	const judge = details.getByRole("link", { name: "Open workflow · Check the practice" });
+	expect(judge.getAttribute("href")).toContain("line=42");
+
+	// A step of the check opens its own record: the receipt of the read and the text that it kept.
+	await userEvent.click(details.getByRole("button", { name: "Read sources" }));
+	await screen.findByText("Step · Default");
+	const step = within(screen.getByRole("region", { name: "Details" }));
+	await step.findByText("2 of 5 files", undefined, ROUTE_RENDER_WAIT);
+	step.getByRole("heading", { name: "Changed files" });
+	step.getByText("More remained after this read.");
+	step.getByText("docs/large.md · The workflow reached a resource limit.");
+	step.getByText(`${file} · Line 7`);
+	const source = step.getByRole("link", { name: "Open workflow · Read sources" });
+	expect(source.getAttribute("href")).toContain("line=20");
+	expect(step.queryByText("Two failures share one status code.")).toBeNull();
+});
+
 it("loads the later activity of the Mentor on request", async () => {
 	const cursors: (string | null)[] = [];
 	const row = { position: 1, at: start, source: "person", kind: "said", conversation: room.id };

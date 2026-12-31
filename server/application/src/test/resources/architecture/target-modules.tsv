@@ -59,7 +59,6 @@ actions.spi.FeedbackDecisionAction	Mentor
 actions.spi.FeedbackDecisionReason	Mentor
 actions.spi.FeedbackSendState	Mentor
 actions.spi.NoteThreadState	Mentor
-actions.spi.OnWorkCopyDeadline	Mentor
 actions.spi.WorkCopyGenerations	Mentor
 mentor	Mentor
 mentor.integrations.slack.capture	Work
@@ -76,6 +75,7 @@ operations	Instance
 platform	platform
 practices	Practices
 practices.version.RuntimePackages	Practices	published
+practices.version.WorkflowDrafts	Practices	published
 reviews	Reviews
 reviews.adapter.ConversationFeedbackErasureAdapter	Mentor
 reviews.events	Mentor
@@ -86,13 +86,11 @@ reviews.result.ResultCommunicationRepository	Mentor
 reviews.result.ResultFeedback	Mentor
 reviews.result.SealedFeedbackMode	Mentor
 reviews.review.CompositionTrace	Mentor
-reviews.review.CopyAssignment	Mentor
-reviews.review.CopyAssignments	Mentor
-reviews.review.CopyAssignmentsService	Mentor
 reviews.review.DeliveryTarget	Mentor
 reviews.review.FeedbackReviews	Mentor
 reviews.review.FeedbackReviewsService	Mentor
 reviews.review.ReviewCommandListener	Mentor
+reviews.review.ReviewCopies	Mentor
 reviews.review.ReviewFeedbackTabCount	Mentor
 reviews.review.model.ReviewCommand	Mentor
 reviews.spi.ConversationFeedbackErasure	Mentor

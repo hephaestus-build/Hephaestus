@@ -9,8 +9,6 @@ import { exampleReference, exampleWireReference } from "@/stories/integrations/t
 
 import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
-	ActivityPeople,
-	ActivityWork,
 	SetMemberHiddenRequest,
 	Tool,
 	WorkCounts,
@@ -85,7 +83,7 @@ const people = {
 	highlights: { firstContributors: [] },
 	repositories: [],
 	teams: [],
-} satisfies Wire<ActivityPeople>;
+};
 
 const personDetail = {
 	actionSeries: { days: [], weeks: [] },
@@ -121,30 +119,17 @@ const personDetail = {
 	repositories: [],
 };
 
-function workItem(id: number): Wire<ActivityWork> {
-	return {
-		id: `work:${id}`,
-		work: {
-			id,
-			type: "PULL_REQUEST",
-			reference: exampleWireReference({
-				provider: "GITHUB",
-				kind: "scm.pull_request",
-				id: String(id),
-				title: `Pull request ${id}`,
-				nativeLabel: `#${id}`,
-				url: `https://github.com/acme/app/pull/${id}`,
-				state: { code: "MERGED", name: "Merged" },
-			}),
-			state: "MERGED",
-			isDraft: false,
-		},
-		actions: [{ kind: "PULL_REQUEST_MERGED", count: 1 }],
-		lastOccurredAt: "2026-09-27T09:00:00Z",
-		occurrences: [],
-		hasLinkedWork: false,
-		people: [],
-	};
+/** The reference of a merged pull request, as a row of the table has it. */
+function pullRequest(id: number) {
+	return exampleWireReference({
+		provider: "GITHUB",
+		kind: "scm.pull_request",
+		id: String(id),
+		title: `Pull request ${id}`,
+		nativeLabel: `#${id}`,
+		url: `https://github.com/acme/app/pull/${id}`,
+		state: { code: "MERGED", name: "Merged" },
+	});
 }
 
 function adaMembership(
@@ -283,18 +268,14 @@ function threeConnectionsOfWhichOneLeaves() {
 			],
 		},
 	}));
-	const rows = sites.map((source, index) => {
-		const { id, work } = workItem(70 + index);
-		assert(work);
-		return {
-			id,
-			type: "github.pull_request",
-			reference: { ...work.reference, origin: source.origin },
-			status: "merged",
-			people: [],
-			lastEventAt: "2026-09-27T09:00:00Z",
-		};
-	});
+	const rows = sites.map(({ origin }, index) => ({
+		id: `work:${70 + index}`,
+		type: "github.pull_request",
+		reference: { ...pullRequest(70 + index), origin },
+		status: "merged",
+		people: [],
+		lastEventAt: "2026-09-27T09:00:00Z",
+	}));
 	return {
 		keys,
 		groups,
@@ -519,6 +500,50 @@ describe("Your activity", () => {
 		within(overview).getByText("GitHub");
 		expect(overview.textContent).toMatch(
 			/4\s*pull requests merged.*7\s*pull requests opened.*3\s*reviews.*2\s*issues closed/u,
+		);
+	});
+
+	it("lists your drafts as they are now, and what you reviewed in the period", async () => {
+		serveGitHubRequests();
+		serveOwnAccount();
+		server.use(
+			http.get("*/workspaces/acme/work/counts", ({ request }) => {
+				record(request);
+				return answerCounts(request, NO_COUNT);
+			}),
+		);
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme/work?view=yours&from=2026-09-01&to=2026-09-30",
+		);
+		const page = within(await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT));
+		// Your own view is about nobody else.
+		expect(page.queryByRole("combobox", { name: "Person" })).toBeNull();
+		const choose = async (filter: string, name: string) => {
+			await user.click(await page.findByRole("combobox", { name: filter }));
+			await user.click(await screen.findByRole("option", { name }));
+			await user.keyboard("{Escape}");
+		};
+		await choose("Status", "Draft");
+		await choose("Role", "Author");
+		await waitFor(() =>
+			expect(router.state.location.search).toMatchObject({
+				status: "draft",
+				role: "author",
+			}),
+		);
+		await waitFor(() =>
+			expect(lastQuestionOf(readsOf("/work/counts"))).toBe(
+				"by=type&person=me&role=author&status=draft",
+			),
+		);
+
+		await user.click(page.getByRole("button", { name: "Clear status" }));
+		await choose("Role", "Reviewed");
+		await waitFor(() =>
+			expect(lastQuestionOf(readsOf("/work/counts"))).toBe(
+				"by=type&from=2026-09-01&person=me&role=reviewed&to=2026-10-01",
+			),
 		);
 	});
 
@@ -1072,6 +1097,25 @@ const yearReadsOf = (reads: readonly URL[]) =>
 			by: searchParams.get("by"),
 		}));
 
+/** The counts of pull requests by status, with an answer for no other group. */
+const countsByStatus = (request: Request): Wire<WorkCounts> => {
+	const byStatus = new URL(request.url).searchParams.get("by") === "status";
+	const group = {
+		by: { status: "changes" },
+		query: "status=changes&type=github.pull_request",
+		count: 3,
+		latest: [],
+	};
+	return { ...NO_COUNT, groups: byStatus ? [group] : [] };
+};
+
+/** The last question of these reads as text, its keys in the order of the alphabet. */
+function lastQuestionOf(reads: readonly URL[]) {
+	const query = new URLSearchParams(reads.at(-1)?.searchParams);
+	query.sort();
+	return query.toString();
+}
+
 describe("Workspace activity", () => {
 	let reads: URL[] = [];
 	let role: WorkspaceMembership["role"] = "MEMBER";
@@ -1171,6 +1215,69 @@ describe("Workspace activity", () => {
 		page.getAllByText("7");
 	});
 
+	it("shows the work of one person, without the charts of everyone", async () => {
+		serveGitHubRequests();
+		const grace = { key: "member.8", name: "Grace Hopper", accounts: [] };
+		server.use(
+			http.get("*/workspaces/acme/people", ({ request }) => {
+				record(request);
+				return HttpResponse.json({ content: [grace] });
+			}),
+			http.get("*/workspaces/acme/people/member.8", () => HttpResponse.json(grace)),
+		);
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		const person = await screen.findByRole("combobox", { name: "Person" }, ROUTE_RENDER_WAIT);
+		// A role is that of a person, and the list of people loads as it opens.
+		expect(screen.queryByRole("combobox", { name: "Role" })).toBeNull();
+		expect(readsOf("/people")).toStrictEqual([]);
+		await waitFor(() => expect(readsOf("/activity/by-source")).toHaveLength(1));
+
+		await user.click(person);
+		await user.type(await screen.findByRole("combobox", { name: "Search person options" }), "gra");
+		await waitFor(() => expect(readsOf("/people").at(-1)?.searchParams.get("q")).toBe("gra"));
+		await user.click(await screen.findByRole("option", { name: "Grace Hopper" }));
+		await user.keyboard("{Escape}");
+		await waitFor(() => expect(router.state.location.search.person).toBe("member.8"));
+		await waitFor(() =>
+			expect(lastQuestionOf(readsOf("/work/counts"))).toContain("person=member.8"),
+		);
+		expect(screen.queryByRole("region", { name: "Overview" })).toBeNull();
+
+		await user.click(screen.getByRole("combobox", { name: "Role" }));
+		await user.click(await screen.findByRole("option", { name: "Reviewed" }));
+		await waitFor(() => expect(router.state.location.search.role).toBe("reviewed"));
+		await user.click(screen.getByRole("button", { name: "Clear person" }));
+		await waitFor(() => expect(router.state.location.href).toBe("/w/acme/work?view=workspace"));
+	});
+
+	it("keeps a person whose name it cannot read in the bar, and lets the reader remove them", async () => {
+		server.use(
+			http.get("*/workspaces/acme/people/member.9", () =>
+				HttpResponse.json({ status: 404 }, { status: 404 }),
+			),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&person=member.9");
+		await screen.findByText("Unknown person", undefined, ROUTE_RENDER_WAIT);
+		await userEvent.setup().click(screen.getByRole("button", { name: "Clear person" }));
+		await waitFor(() => expect(router.state.location.search.person).toBeUndefined());
+	});
+
+	it("groups the work of one type by the statuses of its tool", async () => {
+		serveGitHubRequests();
+		server.use(
+			http.get("*/workspaces/acme/work/counts", ({ request }) =>
+				answerCounts(request, countsByStatus(request)),
+			),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&type=github.pull_request");
+		await user.click(await screen.findByRole("link", { name: "Status" }, ROUTE_RENDER_WAIT));
+		const table = within(await screen.findByRole("table", { name: "Work" }));
+		await table.findByRole("button", { name: "Changes requested" });
+		table.getByRole("link", { name: /^Pull requests\s*3$/u });
+	});
+
 	it("shows the documents of Outline when it is the tool, and keeps the focus in the filter", async () => {
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
@@ -1184,10 +1291,10 @@ describe("Workspace activity", () => {
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
 		await screen.findByText("No activity in this period", undefined, ROUTE_RENDER_WAIT);
-		await user.click(screen.getByRole("combobox", { name: "Tool" }));
+		await user.click(await screen.findByRole("combobox", { name: "Tool" }));
 		await user.click(await screen.findByRole("option", { name: "Outline" }));
 
-		await screen.findByRole("combobox", { name: "Collection" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("combobox", { name: "Comments" }, ROUTE_RENDER_WAIT);
 		expect(router.state.location.search.tool).toBe("outline");
 		expect(screen.queryByText("No activity in this period")).toBeNull();
 		await waitFor(() =>

@@ -24,8 +24,8 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Sends one feedback to its work. One service carries out every operation. Each copy carries a marker, so an attempt
- * whose write may have reached the provider reads the copy back first.
+ * Takes back the comments that an earlier release posted for one feedback, and reads back a comment whose write lost its
+ * answer. It posts no comment.
  */
 @Component
 @ConditionalOnServerRole
@@ -49,21 +49,20 @@ public record FeedbackSendAdapter(
         return KIND;
     }
 
-    /** Every write passes its own check to the fence, which reads the feedback and its copies under their locks. */
+    /** Each removal passes its own check to the fence, which reads the feedback and its copies under their locks. */
     @Override
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
         return true;
     }
 
     /**
-     * A withdrawn copy is removed after the resume. New text is withheld. A send that writes no copy only reads back an
-     * earlier write, which an erasure waits for.
+     * A withdrawn copy is removed after the resume. Any other send only reads back an earlier write, which an erasure
+     * waits for.
      */
     @Override
     public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
-        if (FeedbackSendQueue.actionOf(idempotencyKey) == FeedbackSendAction.RETRACT) return InactiveWorkspace.WAITS;
-        return payload.hasNonNull(FeedbackSendQueue.COPY_LANE)
-                ? InactiveWorkspace.WITHHELD
+        return FeedbackSendQueue.actionOf(idempotencyKey) == FeedbackSendAction.RETRACT
+                ? InactiveWorkspace.WAITS
                 : InactiveWorkspace.ADAPTER_DECIDES;
     }
 

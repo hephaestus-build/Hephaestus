@@ -47,6 +47,10 @@ interface RequestEntry {
 	stoppedRun?: string;
 	newRun?: string;
 }
+// How often the model may use tools for one message of the admin. Without a limit, a session can call the model
+// without an end. The work sessions have the same limit.
+const rounds = 40;
+const tooManySteps = `This message used ${rounds} steps without an answer, so it stopped. What it changed stays. Send a message to continue.`;
 function submissionState(status: string | undefined, entry: RequestEntry) {
 	if (status === undefined || status === "queued") {
 		return "waiting";
@@ -285,6 +289,8 @@ export class Calibration extends Erasable<Env> {
 			kv.get<ConversationId>("room"),
 			instructions,
 			"calibration",
+			undefined,
+			rounds,
 		);
 		kv.put("room", room.id);
 		return { harness, room };
@@ -408,6 +414,9 @@ export class Calibration extends Erasable<Env> {
 				stoppedRun: entry.stoppedRun,
 				newRun: entry.newRun,
 			});
+			if (status?.status === "unanswered" && status.reason === "turn_limit") {
+				messages.push({ position: i, role: "assistant", text: tooManySteps, state: "applied" });
+			}
 			if (status?.type === "input" && status.status === "done" && !answers.has(status.answer)) {
 				answers.add(status.answer);
 				const answer = await room.commit(async (tx) => tx.entry(AssistantEntry, status.answer), cx);

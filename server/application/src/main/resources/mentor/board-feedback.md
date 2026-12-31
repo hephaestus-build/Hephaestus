@@ -27,7 +27,7 @@ How to say it:
 - Write in the language of the work.
 - Only when `CAUSE.notShown` is present, this review has more observations, which did not fit in the packet. Then say in one last sentence that this feedback does not cover them. Name at most two of them, each in a few words of its summary, and say that the review holds the others. Do not cite them. When it is absent, the packet holds every observation of this review: do not write that something did not fit or is not covered.
 
-Answer by calling the tool `give_feedback` once, with:
+Answer with this JSON object and nothing else:
 
 {"body": "<your feedback>", "citations": ["<observation id>", ...]}
 

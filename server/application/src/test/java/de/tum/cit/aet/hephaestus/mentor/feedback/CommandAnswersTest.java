@@ -84,10 +84,7 @@ class CommandAnswersTest extends BaseUnitTest {
 
     /** The writer that writes while the review runs stores a failed text as withheld feedback. */
     @ParameterizedTest
-    @EnumSource(
-            value = FeedbackStopReason.class,
-            mode = EnumSource.Mode.EXCLUDE,
-            names = {"RESULT_MARKED_INCORRECT", "ITEM_NOT_VISIBLE"})
+    @EnumSource(FeedbackStopReason.class)
     void shouldUseTheDecisionOnTheWorkWhenFeedbackWasWithheld(FeedbackStopReason stopped) {
         ended(Did.REVIEWED);
         record(ReviewFeedbackState.SILENT, SilenceReason.NO_FEEDBACK);
@@ -112,17 +109,6 @@ class CommandAnswersTest extends BaseUnitTest {
         stored(
                 piece(FeedbackDestination.ON_WORK, FeedbackState.WITHHELD, FeedbackStopReason.WORK_COPY_OFF),
                 piece(FeedbackDestination.ON_WORK, state, null));
-
-        assertNoAnswer();
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = FeedbackStopReason.class,
-            names = {"RESULT_MARKED_INCORRECT", "ITEM_NOT_VISIBLE"})
-    void shouldNotAnswerWhileTheRemovalOfAMarkCanPostTheFeedback(FeedbackStopReason stopped) {
-        ended(Did.REVIEWED);
-        stored(piece(FeedbackDestination.ON_WORK, FeedbackState.WITHHELD, stopped));
 
         assertNoAnswer();
     }

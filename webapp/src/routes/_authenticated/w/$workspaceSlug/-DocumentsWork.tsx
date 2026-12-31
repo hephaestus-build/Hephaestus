@@ -6,11 +6,7 @@ import {
 	listOutlineDocumentsInfiniteOptions,
 	listOutlineReadableCollectionsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import {
-	periodFromSearch,
-	periodUtcDays,
-	previousPeriodName,
-} from "@/areas/work/activity/activity-period";
+import { periodFromSearch, periodUtcDays } from "@/areas/work/activity/activity-period";
 import type { WorkSearch } from "@/areas/work/activity/activity-search";
 import { readPerConnection } from "@/areas/work/hooks/read-per-connection";
 import { DocumentFilters } from "@/areas/work/outline/DocumentFilters";
@@ -110,7 +106,6 @@ export default function DocumentsWork({ workspaceSlug, search, frame }: ToolWork
 			<DocumentNumbers
 				state={numbers}
 				span={days && { from: new Date(days.from), to: new Date(days.to) }}
-				previous={previousPeriodName(period)}
 				listLink={(query) => {
 					const next = outlineFilterOf(query);
 					// A count of all documents names no day, so its list has none either.

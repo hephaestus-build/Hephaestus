@@ -115,8 +115,8 @@ This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when the change e
 
 ## Sources
 1. The annotated diff and the list of changed files: the manifest hunks and the matching or missing lockfile spans. They establish what changed on the dependency surface and whether manifest and lockfile move together. They never establish the dependency's quality or the correctness of the chosen version.
-2. The title (`context/metadata.json`) and the whole description (`context/description.md`): where an explaining sentence for a notable new declaration or bump may live. An image: its caption and the sentence around it. An external link: nothing.
-3. The commit subjects and bodies (`context/commits.json`): a subject can carry the reason. Per-commit patches are not in your context; judge from subjects, the file spread and the quoted hunks.
+2. The title and the whole description: where an explaining sentence for a notable new declaration or bump may live. An image: its caption and the sentence around it. An external link: nothing.
+3. The commit subjects and bodies: a subject can carry the reason. Per-commit patches are not in your context; judge from subjects, the file spread and the quoted hunks.
 4. The checkout: the repository's documented policy — a stated reproducibility requirement, a lockfile rule, a pinning convention. It establishes the policy a constraint removal is measured against. It never establishes a defect on its own.
 Before calling a notable change unexplained you must have read the diff, the title, the body and the commit subjects. If one of those surfaces was not materialized for you, your search is incomplete: report a collection gap and record no result.
 

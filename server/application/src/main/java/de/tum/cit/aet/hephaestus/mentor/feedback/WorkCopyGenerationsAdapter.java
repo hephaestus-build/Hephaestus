@@ -44,9 +44,7 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
     private void floor(long workspaceId, long accountId, String copyLane, int observedMax) {
         if (observedMax < 1 || observedMax == Integer.MAX_VALUE)
             throw new IllegalArgumentException("A provider generation must leave room for the next copy.");
-        if (generations
-                .write(workspaceId, accountId, copyLane, observedMax, false)
-                .isEmpty())
+        if (generations.raise(workspaceId, accountId, copyLane, observedMax).isEmpty())
             throw new IllegalStateException("A copy generation lane already belongs to another account.");
     }
 
@@ -132,7 +130,7 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
         if (copies.lockByFeedbackId(workspaceId, feedbackId).stream()
                 .anyMatch(copy -> copy.needsRemoval()
                         || (copy.getState() == FeedbackCopyState.POSTED && "GONE".equals(copy.getWanted()))))
-            sendQueue.follow(row, FeedbackSendAction.RETRACT);
+            sendQueue.follow(row);
         return Adoption.REPLACED;
     }
 }

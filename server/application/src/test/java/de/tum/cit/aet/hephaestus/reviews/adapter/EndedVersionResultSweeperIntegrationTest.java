@@ -155,6 +155,26 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         assertThat(rows("result", "id", result.getId())).isZero();
     }
 
+    @Test
+    void shouldWaitForAnOpenRunToEndBeforeItDeletes() {
+        BoardWork board = boardWork(scm);
+        UUID version = version(board);
+        Result result = boardResult(board, version.toString());
+        UUID run = data.run(result.getWorkspaceId(), result.getReviewId(), hourAgo(), hourAgo(), null);
+        end(version);
+
+        sweeper.sweepNow();
+
+        assertThat(rows("result", "id", result.getId())).isOne();
+
+        jdbc.sql("UPDATE review_assignment SET ended_at = now() WHERE run_id = :id")
+                .param("id", run)
+                .update();
+        sweeper.sweepNow();
+
+        assertThat(rows("result", "id", result.getId())).isZero();
+    }
+
     private record BoardWork(Scenario scenario, long boardId) {}
 
     /** A captured board, and the item row that its reviews key on. */

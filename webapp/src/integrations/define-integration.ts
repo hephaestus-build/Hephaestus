@@ -1,7 +1,6 @@
 import { lazy, type ComponentType, type ReactElement, type ReactNode } from "react";
 import type {
 	GetWorkItemResponse,
-	SourceActivity,
 	SourceOccurrence,
 	WorkItem,
 	WorkItemPage,
@@ -193,7 +192,6 @@ export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLi
 }
 
 export interface NativeSourceProps extends Omit<NativeWorkProps, "item"> {
-	activity?: SourceActivity;
 	listed?: WorkListItem;
 }
 

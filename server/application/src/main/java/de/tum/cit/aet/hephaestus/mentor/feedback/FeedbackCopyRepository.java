@@ -305,12 +305,6 @@ public class FeedbackCopyRepository {
         return corrections.oweRemoval(workspaceId, feedbackId, copyId);
     }
 
-    public int beginWrite(long workspaceId, UUID feedbackId, UUID copyId, Instant startedAt) {
-        lockByFeedbackId(workspaceId, feedbackId);
-        if (rows.existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(copyId, workspaceId)) return 0;
-        return writes.beginWrite(workspaceId, feedbackId, copyId, startedAt);
-    }
-
     public int confirmPosted(
             long workspaceId,
             UUID feedbackId,
@@ -353,31 +347,8 @@ public class FeedbackCopyRepository {
         return writes.recordAbsent(workspaceId, feedbackId, copyId, error);
     }
 
-    public int recordNotWritten(long workspaceId, UUID feedbackId, UUID copyId, String error) {
-        return writes.recordNotWritten(workspaceId, feedbackId, copyId, error);
-    }
-
     public int recordUnrecordedWriteSent(long workspaceId, UUID feedbackId, Instant at) {
         return writes.recordUnrecordedWriteSent(workspaceId, feedbackId, at);
-    }
-
-    public int recordWriteSent(long workspaceId, UUID feedbackId, Instant at) {
-        return writes.recordWriteSent(workspaceId, feedbackId, at);
-    }
-
-    public int withholdNotWritten(long workspaceId, UUID feedbackId, UUID copyId, String reason) {
-        lockByFeedbackId(workspaceId, feedbackId);
-        int changed = plans.withholdNotWritten(workspaceId, feedbackId, copyId);
-        if (changed > 0) rows.reason(workspaceId, List.of(copyId), reason);
-        return changed;
-    }
-
-    public int retryNotWritten(long workspaceId, UUID feedbackId) {
-        lockByFeedbackId(workspaceId, feedbackId);
-        return plans.retryNotWritten(
-                workspaceId,
-                feedbackId,
-                removalAskedCopyIds(workspaceId, feedbackId).toArray(UUID[]::new));
     }
 
     public void askCorrectionAgain(long workspaceId, UUID feedbackId, Collection<UUID> copyIds) {
@@ -425,11 +396,6 @@ public class FeedbackCopyRepository {
         int changed = plans.withholdCopy(workspaceId, feedbackId, copyId);
         if (changed > 0) rows.reason(workspaceId, List.of(copyId), reason);
         return changed;
-    }
-
-    public int recordPlannedError(
-            long workspaceId, UUID feedbackId, Collection<UUID> copyIds, @Nullable String detail) {
-        return plans.recordPlannedError(workspaceId, feedbackId, copyIds, detail);
     }
 
     public int failUnstarted(long workspaceId, UUID feedbackId, boolean keepDeleted) {

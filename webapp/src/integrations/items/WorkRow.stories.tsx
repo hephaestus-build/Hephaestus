@@ -108,31 +108,6 @@ export const LongTitle = meta.story({
 	},
 });
 
-export const Activity = meta.story({
-	args: {
-		item: {
-			reference: { ...pull, itemId: undefined },
-			itemId: "scoped-change",
-			actions: [],
-			occurrences: [],
-			hasLinkedWork: false,
-			omitted: 0,
-			scm: {
-				work: change,
-				actions: [],
-				occurrences: [],
-				people: [],
-				hasLinkedWork: false,
-				id: "group",
-				lastOccurredAt: minutesBefore(1),
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("Review requested")).toBeVisible();
-		await expect(canvas.getByRole("link")).toHaveAttribute("href", "#work-scoped-change");
-	},
-});
 export const ReferenceOnly = meta.story({
 	args: { item: { ...pull, itemId: "short" } },
 	play: async ({ canvas }) => {

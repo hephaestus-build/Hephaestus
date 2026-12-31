@@ -189,6 +189,8 @@ const stored = (key: string) =>
 		),
 		"utf8",
 	);
+// Three proposals wait beside the first practice: one with the shipped workflow, one with a workflow of its own, and one
+// with the shipped workflow that was published.
 // Five practices of one workspace. Two are copies from the catalog with the shipped workflow, and one of them is stopped.
 // One has no workflow, so the default applies. The last two have a workflow that an admin wrote, and one of these is a
 // copy from the catalog too.
@@ -243,7 +245,13 @@ function workflows() {
 		INSERT INTO practice_version (id, workspace_id, practice_id, number, definition, workflow_version_id, workflow_practice_key) VALUES
 			(9861, 9801, 9851, 1, ${quoted(definition)}, 9841, '${changed}'), (9862, 9801, 9852, 1, ${quoted(definition)}, 9842, 'own'),
 			(9863, 9801, 9853, 1, ${quoted(definition)}, NULL, NULL), (9864, 9801, 9854, 1, ${quoted(definition)}, 9843, '${stopped}'),
-			(9865, 9801, 9855, 1, ${quoted(definition)}, 9842, 'our-own-check');`;
+			(9865, 9801, 9855, 1, ${quoted(definition)}, 9842, 'our-own-check');
+		INSERT INTO practice_version (id, workspace_id, practice_id, number, definition, workflow_version_id, workflow_practice_key, tried) VALUES
+			(9866, 9801, 9851, 2, ${quoted({ ...definition, criteria: "Explain why the change is needed." })}, 9841, '${changed}', true),
+			(9867, 9801, 9851, 3, ${quoted({ ...definition, criteria: "Explain the risk." })}, 9842, '${changed}', true),
+			(9868, 9801, 9851, 4, ${quoted({ ...definition, criteria: "Explain the test." })}, 9841, '${changed}', true);
+		INSERT INTO practice_version_publication (practice_version_id, workspace_id, practice_id, compared_version_id, published_at, channel, test_state)
+			VALUES (9868, 9801, 9851, 9861, now(), 'ADMIN', 'NOT_NEEDED');`;
 }
 // The step that moves the unchanged copies of shipped practices writes only these tables.
 const rewritten = [
@@ -286,7 +294,13 @@ async function practicesMoved(run: Scenario) {
 			FROM practice p JOIN practice_version v ON v.id = p.current_version_id
 			LEFT JOIN workflow_version w ON w.id = v.workflow_version_id ORDER BY p.id`);
 	const versions = async () =>
-		run.query("SELECT * FROM practice_version WHERE id BETWEEN 9861 AND 9865 ORDER BY id");
+		run.query("SELECT * FROM practice_version WHERE id BETWEEN 9861 AND 9868 ORDER BY id");
+	const successor = async () => {
+		const [row] = await run.query(
+			"SELECT id FROM workflow_version WHERE runtime_package ->> 'convertedFrom' = '9841'",
+		);
+		return row?.id;
+	};
 	const all = async () => ({
 		others: await untouched(run),
 		tables: await Promise.all(
@@ -303,13 +317,19 @@ async function practicesMoved(run: Scenario) {
 	assert.equal(await applied(run), 0);
 	await run.migrate();
 	assert.equal(await applied(run), 1);
+	const moved = await successor();
+	assert.ok(moved !== undefined);
 
 	// Only the version, its package and the files of the base differ, and only for the two unchanged copies.
 	assert.deepEqual(
 		await practices(),
-		before.practices.map((row) =>
-			row.id === 9851 || row.id === 9854 ? { ...row, number: 2, converted: true } : row,
-		),
+		before.practices.map((row) => {
+			const number = new Map([
+				[9851, 5],
+				[9854, 2],
+			]).get(Number(row.id));
+			return number === undefined ? row : { ...row, number, converted: true };
+		}),
 	);
 	assert.deepEqual(
 		before.practices.map((row) => [row.id, row.same_as_base]),
@@ -321,7 +341,13 @@ async function practicesMoved(run: Scenario) {
 			[9855, false],
 		],
 	);
-	assert.deepEqual(await versions(), before.versions);
+	// The proposal with the shipped workflow has the converted one now. Nothing else of any earlier version changed.
+	assert.deepEqual(
+		await versions(),
+		before.versions.map((row) =>
+			row.id === "9866" ? { ...row, workflow_version_id: moved } : row,
+		),
+	);
 	// So no review, no occasion, no feedback and no setting came into being, ended or changed.
 	assert.deepEqual(await untouched(run), before.others);
 	assert.deepEqual(
@@ -353,6 +379,18 @@ async function practicesMoved(run: Scenario) {
 	);
 
 	const done = await all();
+	// When an owner accepts the moved proposal, it becomes the current version. Its workflow is the one of the base, so
+	// the practice shows no change of the package. The published proposal would still bring the earlier workflow back.
+	assert.deepEqual(
+		await run.query(`SELECT v.id::int, p.catalog_base #> '{workflow,files}' = w.files AS same_as_base
+			FROM practice p JOIN practice_version v ON v.practice_id = p.id AND v.tried
+			JOIN workflow_version w ON w.id = v.workflow_version_id WHERE p.id = 9851 ORDER BY v.id`),
+		[
+			{ id: 9866, same_as_base: true },
+			{ id: 9867, same_as_base: false },
+			{ id: 9868, same_as_base: false },
+		],
+	);
 	await run.query("DELETE FROM databasechangelog WHERE id = '1798604671463-20'");
 	await run.migrate();
 	assert.equal(await applied(run), 1);
@@ -525,7 +563,10 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 				assert.deepEqual(await kept(run), { kept: true, applied: 0 });
 
 				run.store.state.stopAfter = Number.POSITIVE_INFINITY;
-				const moved = { code: 0, report: { owners: 3, records: 20 } };
+				const moved = {
+					code: 0,
+					report: { owners: 3, records: 20, slackQuestionsWithoutPlace: 0 },
+				};
 				assert.deepEqual(await run.convert("--transfer-conversations"), moved);
 				const second = await run.query(receipts);
 				assert.equal(second.length, first.length + 1);
@@ -560,7 +601,7 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 					// An operator who repeats the two steps after the drop finds nothing to do.
 					assert.deepEqual(await run.convert("--transfer-conversations"), {
 						code: 0,
-						report: { owners: 0, records: 0 },
+						report: { owners: 0, records: 0, slackQuestionsWithoutPlace: 0 },
 					});
 					assert.deepEqual(await run.convert("--verify"), {
 						code: 0,
@@ -591,6 +632,53 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 					assert.ok(!sent.includes("INVENTED-PAYLOAD-MUST-NOT-ARRIVE"));
 					assert.ok(!sent.includes("weekly_digest.json"));
 					assert.ok(sent.includes("Weekly digest for 30 November."));
+				} finally {
+					await run.close();
+				}
+			},
+		),
+		t.test(
+			"an early question from Slack takes the direct message of its main conversation",
+			async () => {
+				const run = await scenario("slack");
+				try {
+					// Beside the seeded question without a place: one in a channel that is no direct message, two with one time, and
+					// one with the time of a question that recorded the same direct message.
+					await run.query(`SET session_replication_role = replica;
+					INSERT INTO conversation_entry (id, conversation_id, workspace_id, account_id, created_at, kind, surface, seq, text,
+						search_text, slack_ts, slack_post_team_id, slack_post_channel_id)
+					SELECT ('00000000-0000-4000-8000-0000000098f' || q.n)::uuid, '${id("a3")}', 9801, 9812, '2026-12-05T10:00:00Z', 'USER', 'SLACK',
+						10 + q.n, 'Invented.', 'Invented.', q.native, q.team, q.channel
+					FROM (VALUES (1, '1700000000.000300', 'T0INVENTED', 'C0INVENTED'), (2, '1700000000.000400', NULL, NULL),
+						(3, '1700000000.000400', NULL, NULL), (4, '1700000000.000500', 'T0INVENTED', 'D0INVENTED'),
+						(5, '1700000000.000500', NULL, NULL)) q(n, native, team, channel);
+					RESET session_replication_role`);
+					await run.migrate();
+					assert.deepEqual(await run.convert("--transfer-conversations"), {
+						code: 0,
+						report: { owners: 3, records: 25, slackQuestionsWithoutPlace: 4 },
+					});
+					const sent = run.store.stores.get("mentor:9801/9812")?.rows ?? [];
+					assert.deepEqual(
+						sent
+							.filter((row) => row.type === "entry" && row.kind === "USER")
+							.map((row) => (row.type === "entry" ? [row.native, row.team, row.channel] : [])),
+						[
+							["1700000000.000100", "T0INVENTED", "D0INVENTED"],
+							["1700000000.000300", "T0INVENTED", "C0INVENTED"],
+							["1700000000.000400", null, null],
+							["1700000000.000400", null, null],
+							["1700000000.000500", "T0INVENTED", "D0INVENTED"],
+							["1700000000.000500", null, null],
+						],
+					);
+					// The answer keeps what it recorded itself.
+					assert.deepEqual(
+						sent
+							.filter((row) => row.type === "entry" && row.kind === "ANSWER")
+							.map((row) => (row.type === "entry" ? [row.native, row.team, row.channel] : [])),
+						[["1700000000.000200", null, null]],
+					);
 				} finally {
 					await run.close();
 				}
@@ -712,7 +800,7 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 						pending: 1,
 						originals: 3,
 						successors: 3,
-						pins: 5,
+						pins: 8,
 						refusals: { NO_EQUIVALENT: 1 },
 					},
 				);
@@ -1205,7 +1293,7 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 				assert.equal(await applied(run), 1);
 				assert.deepEqual(await run.convert("--transfer-conversations"), {
 					code: 0,
-					report: { owners: 0, records: 0 },
+					report: { owners: 0, records: 0, slackQuestionsWithoutPlace: 0 },
 				});
 				assert.deepEqual(await run.convert("--verify"), {
 					code: 0,

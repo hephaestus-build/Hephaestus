@@ -79,26 +79,51 @@ class RepositoryReviewRemovalMigrationTest {
             FROM catalog_entry c WHERE p.workspace_id=974450 AND p.slug=c.slug;
             """);
 
-        // Feedback on a repository review stops the upgrade before its first change.
+        // What a person wrote on a repository review stops the upgrade before its first change.
         execute(owner, """
             INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,delivered_at)
             SELECT '00000000-0000-4000-8000-000000974471',workspace_id,id,974450,'PRACTICE_PAGE','DELIVERED','Note',now()
-            FROM review WHERE workspace_id=974450 AND kind='SCAN'
+            FROM review WHERE workspace_id=974450 AND kind='SCAN';
+            INSERT INTO result_mark(id,workspace_id,result_id,reason)
+            VALUES('00000000-0000-4000-8000-000000974472',974450,'00000000-0000-4000-8000-000000974467','Not a problem');
+            UPDATE calibration_capture SET note='Read this first',note_edited_at=now() WHERE item_id=974451;
             """);
         try (var logs = new LogCapture(RepositoryPracticeRemovalCounts.class)) {
-            assertThatThrownBy(() -> PostgreSQLTestContainer.migrateDatabase(owner, "prod"))
-                    .hasStackTraceContaining("other data needs them (feedback: 1). It deleted nothing.");
+            assertStops(
+                    owner,
+                    "other data needs them (calibration_capture: 1, feedback: 1, result_mark: 1). It deleted nothing.");
             assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
-            assertThat(column(owner, "SELECT id FROM databasechangelog WHERE id LIKE '1798604671463-%'"))
-                    .isEmpty();
-            execute(owner, "DELETE FROM feedback WHERE id='00000000-0000-4000-8000-000000974471'");
+            execute(owner, """
+                DELETE FROM feedback WHERE id='00000000-0000-4000-8000-000000974471';
+                DELETE FROM result_mark WHERE id='00000000-0000-4000-8000-000000974472';
+                UPDATE calibration_capture SET note=NULL,note_edited_at=NULL WHERE item_id=974451;
+                INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,stop_reason,ended_at)
+                VALUES('00000000-0000-4000-8000-000000974473',974450,'REVIEW','BATCH','review:974450','ENDED','COMPLETED',now());
+                INSERT INTO review_job(id,review_id,workspace_id,status,processing_status,input,config_snapshot,trace_id,
+                                       submitted_at,run_id,completed_at)
+                VALUES('00000000-0000-4000-8000-000000974474','00000000-0000-4000-8000-000000974462',974450,'COMPLETED',
+                       'DONE','{}','{}',repeat('e',32),now(),'00000000-0000-4000-8000-000000974473',now());
+                INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
+                SELECT gen_random_uuid(),974450,'00000000-0000-4000-8000-000000974474','READY',
+                       jsonb_build_object('copiedJobs',jsonb_agg(gen_random_uuid())) FROM generate_series(1,210);
+                UPDATE review_item SET job_id='00000000-0000-4000-8000-000000974474' WHERE item_id=974452;
+                """);
+
+            // The record of whose words a review copied fits into its row, or nothing changes.
+            assertStops(owner, "limit: 8192). It changed nothing.");
+            execute(owner, """
+                UPDATE review_item SET job_id=NULL WHERE item_id=974452;
+                DELETE FROM person_evidence_copy WHERE job_id='00000000-0000-4000-8000-000000974474';
+                DELETE FROM review_job WHERE id='00000000-0000-4000-8000-000000974474';
+                DELETE FROM agent_run WHERE id='00000000-0000-4000-8000-000000974473';
+                """);
 
             PostgreSQLTestContainer.migrateDatabase(owner, "prod");
 
             assertThat(logs.messagesAtLeast(Level.WARN))
                     .containsExactly("The upgrade deletes the practices that review only repositories or files: 1."
-                            + " Written by an admin: 0. From the catalog and changed later: 0."
-                            + " From the catalog and unchanged: 1.");
+                            + " Written by an admin: 0. From the catalog and different from it: 0."
+                            + " From the catalog and the same: 1.");
         }
         assertThat(column(owner, """
             SELECT c.subject FROM feedback_copied_identity c JOIN feedback f
@@ -152,6 +177,13 @@ class RepositoryReviewRemovalMigrationTest {
             """)).hasStackTraceContaining("ck_review_kind");
         assertThatThrownBy(() -> execute(owner, "UPDATE review_batch SET from_at=NULL WHERE workspace_id=974450"))
                 .hasStackTraceContaining("null value in column \"from_at\"");
+    }
+
+    private static void assertStops(PostgreSQLTestContainer.TestDatabase owner, String reason) {
+        assertThatThrownBy(() -> PostgreSQLTestContainer.migrateDatabase(owner, "prod"))
+                .hasStackTraceContaining(reason);
+        assertThat(column(owner, "SELECT id FROM databasechangelog WHERE id LIKE '1798604671463-%'"))
+                .isEmpty();
     }
 
     private static String seed(String part) throws Exception {

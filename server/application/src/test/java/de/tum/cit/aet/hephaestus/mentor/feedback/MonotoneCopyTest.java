@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.actions.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -12,7 +11,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.support.TransactionTemplate;
 
 class MonotoneCopyTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
@@ -30,7 +28,7 @@ class MonotoneCopyTest extends AbstractFeedbackDeliveryIntegrationTest {
                 Objects.requireNonNull(marker.lane()),
                 Objects.requireNonNull(marker.gen()) + 1);
 
-        sender.send(workspace.getId(), feedbackId);
+        sender.run(feedbackId);
 
         assertThat(provider.summaryCreates).isZero();
         assertThat(current().getState()).isEqualTo(FeedbackState.REPLACED);
@@ -48,13 +46,9 @@ class MonotoneCopyTest extends AbstractFeedbackDeliveryIntegrationTest {
         var newer = piece(FeedbackDestination.ON_WORK, FeedbackState.READY, null);
         summary(newer, FeedbackCopyState.PLANNED);
         bind(newer, supportingResult);
-        new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> sendQueue.queue(
-                        store.lock(workspace.getId(), newer.getId()),
-                        FeedbackSendAction.POST,
-                        FeedbackSendState.PENDING));
+        EarlierFeedback.queuePost(context, newer, null);
 
-        sender.send(workspace.getId(), feedbackId);
+        sender.run(feedbackId);
 
         assertThat(provider.summaryCreates).isZero();
         assertThat(current().getState()).isEqualTo(FeedbackState.REPLACED);

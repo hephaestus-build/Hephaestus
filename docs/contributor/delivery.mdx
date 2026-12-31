@@ -54,7 +54,7 @@ See [Transactions](./transactions.mdx) for the locks that protect a write.
 
 ## How a thread changes
 
-1. In the Mentor, `FeedbackThreadResolver` asks `Messages.Threads.want` for the state that the thread should have.
+1. `Messages.Threads.want` stores the state that a thread should have. A review does not call it: these steps settle the requests that an earlier release stored.
 2. The Outbox gives the request to `ThreadMessageAdapter`. It asks `FeedbackThreadResolutionService`, the Mentor's implementation of `MessageOwner.Threads`, for the destination.
 3. The adapter checks the destination again before it calls the provider. If the answer is uncertain, it can read the thread state at the provider.
 4. Work also learns of changes from the provider. Its `ReviewThreadStateListener` sends a `ReviewThreadChangedEvent` to each workspace that indexes the work.

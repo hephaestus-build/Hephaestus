@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.contract.Message;
 import de.tum.cit.aet.hephaestus.actions.contract.Messages;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
@@ -13,10 +12,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
@@ -35,13 +32,6 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class CommandAnswers {
-    /**
-     * The withholdings that do not last. The removal of an incorrect mark posts the feedback after all, and
-     * {@link FeedbackMarkListener} keeps such a removal as work that is not visible until it can read the work again.
-     */
-    private static final Set<FeedbackStopReason> LIFTED_LATER =
-            EnumSet.of(FeedbackStopReason.RESULT_MARKED_INCORRECT, FeedbackStopReason.ITEM_NOT_VISIBLE);
-
     private final FeedbackReviews reviews;
     private final ReviewFeedbackRepository records;
     private final FeedbackRepository feedback;
@@ -84,9 +74,7 @@ public class CommandAnswers {
 
     /** Whether feedback is posted, can still be posted, or gave its place to newer feedback on the same work. */
     private static boolean canFollow(List<Feedback> onWork) {
-        return onWork.stream()
-                .anyMatch(
-                        row -> row.getState() != FeedbackState.WITHHELD || LIFTED_LATER.contains(row.getStopReason()));
+        return onWork.stream().anyMatch(row -> row.getState() != FeedbackState.WITHHELD);
     }
 
     private static String text(FeedbackReviews.CommentedReview.Did did, String work) {
