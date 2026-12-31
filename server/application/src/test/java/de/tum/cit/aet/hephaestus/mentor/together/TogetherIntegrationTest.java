@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.List;
 import java.util.Objects;
@@ -149,7 +150,8 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThatThrownBy(() -> call(
                         mentor, "read", "{'session':'%s','messages':[],'items':[{'item':'%d','n':1}]}", mentor, item))
                 .isInstanceOf(SecurityException.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM session_item_read WHERE session=?", Long.class, mentor))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject("SELECT count(*) FROM session_item_read WHERE session=?", Long.class, mentor))
                 .isZero();
     }
 

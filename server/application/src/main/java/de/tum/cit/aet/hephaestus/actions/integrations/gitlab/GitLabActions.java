@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Proof;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Whose;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionName;
 import de.tum.cit.aet.hephaestus.actions.declared.ToolActions;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -26,8 +25,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class GitLabActions implements ToolActions {
-    private static final ItemKind MERGE_REQUEST = new ItemKind("scm.pull_request");
-    private static final ItemKind MERGE_REQUEST_REVIEW = new ItemKind("scm.pull_request_review");
+    private static final String MERGE_REQUEST = "scm.pull_request";
+    private static final String MERGE_REQUEST_REVIEW = "scm.pull_request_review";
     private static final String COMMENT = "api scope, Planner role or higher";
     private static final String RESOLVE = "api scope, Developer role or higher, or author of the merge request";
     private static final Input REPLY = Input.own("reply", "The key of the reply of Hephaestus.");

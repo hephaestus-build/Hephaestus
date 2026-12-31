@@ -387,10 +387,14 @@ public class RuntimePayments {
         // An erasure and the deadline settle the call of a report draft at its bound. Its measurement still replaces
         // that.
         boolean late = attempt.workspace() == null && row.getCallState() == UsageCallState.SETTLED;
-        check(late || row.getCallState() == UsageCallState.OPEN, "conflict");
         String end = body.required("end").asString();
         boolean dispatched = row.getDispatchedAt() != null;
-        check(dispatched || (end.equals("refused") && !body.has("usage")), "conflict");
+        // The runtime sends nothing to the provider before the dispatch. It can be uncertain because it got no answer
+        // here, and then the row knows more: nothing was sent, so the next attempt may ask.
+        boolean unsent = !dispatched && !body.has("usage") && (end.equals("refused") || end.equals("uncertain"));
+        boolean released = unsent && row.getCallState() == UsageCallState.ENDED && !state.has("settlement");
+        check(late || released || row.getCallState() == UsageCallState.OPEN, "conflict");
+        check(dispatched || unsent, "conflict");
         var measured = body.has("usage")
                 ? measure(
                         body.path("usage"),
@@ -408,7 +412,7 @@ public class RuntimePayments {
         // A provider that is over its rate refuses the request before it does work: no answer, no charge.
         boolean throttled = body.has("cooldownMs");
         // Any other provider error without a measurement cannot license a second purchase.
-        boolean uncertain = end.equals("uncertain") || (dispatched && measured == null && !throttled);
+        boolean uncertain = dispatched && (end.equals("uncertain") || (measured == null && !throttled));
         if (throttled) {
             check(dispatched && end.equals("failed") && measured == null, "invalid");
             learn(row, state, body.required("cooldownMs").intValue());
@@ -417,11 +421,12 @@ public class RuntimePayments {
         }
         // A late measurement of an uncertain call does not count that call again.
         if (!state.has("settlement")) outcomes.ended(row, outcome(dispatched, throttled, end, body));
-        state.put("settlement", digest).put("end", uncertain ? "uncertain" : end);
+        String stored = unsent && end.equals("uncertain") ? "failed" : end;
+        state.put("settlement", digest).put("end", uncertain ? "uncertain" : stored);
         if (measured != null)
             state.put("elapsedMs", body.path("usage").path("elapsedMs").longValue());
         row.setRuntimeAttempt(state);
-        if (uncertain) return recorded;
+        if (uncertain || released) return recorded;
         var charged = dispatched && measured != null ? measured : LlmUsageRecorder.CallUsage.NONE;
         check(usage.complete(row.getId(), attempt.workspace(), charged), "conflict");
         counted.accept(charged);

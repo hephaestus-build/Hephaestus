@@ -15,6 +15,7 @@ import {
 	getStoppedGitLabProjectsOptions,
 	getWorkspaceOptions,
 	getWorkspaceSetupQueryKey,
+	listConnectionRepositoriesQueryKey,
 	listWorkspacesQueryKey,
 	removeRepositoryToMonitorMutation,
 	removeStoppedGitLabProjectMutation,
@@ -34,6 +35,7 @@ import type { WorkspaceRepositoryDisconnect } from "@/areas/connections/admin/in
 import type { WorkspaceRepositoryTokenSettings } from "@/areas/connections/admin/integrations/WorkspaceRepositoryTokenSettings";
 import type { WorkspaceStoppedGitLabProjects } from "@/areas/connections/admin/integrations/WorkspaceStoppedGitLabProjects";
 import { SCM_CLASS_KEYS } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
+import { useConnectionRepositories } from "@/areas/connections/hooks/use-connection-repositories";
 import {
 	type ConnectionSyncOptions,
 	useConnectionSync,
@@ -153,11 +155,16 @@ export function useRepositoryConnection(
 		connectionReads: [workspaceQuery, catalogQuery],
 		entry,
 		expectedClassKeys: SCM_CLASS_KEYS,
+		// A GitHub connection lists its own repositories, each with its state.
+		readsResources: kind !== "GITHUB",
 		cancelsAfter: "step",
 		onJobReceived,
 	});
 
-	const monitorsRepositories = isConnectionActive && !isManagedAtProvider;
+	// Only an active GitLab connection has a project choice or stopped projects; the server refuses
+	// both reads for any other, and removes stopped work only while the connection is active.
+	const followsGitLabGroup = kind === "GITLAB" && isConnectionActive;
+	const monitorsRepositories = followsGitLabGroup && !isManagedAtProvider;
 	const monitoring = { path: { workspaceSlug }, query: { connectionId: connectionId ?? -1 } };
 	const repositoriesQueryOptions = getRepositoriesToMonitorOptions(monitoring);
 	const repositoriesQuery = useQuery({
@@ -174,10 +181,6 @@ export function useRepositoryConnection(
 	// A refusal, or a read that never succeeded, shows none.
 	const repositories = retainedRead(repositoriesQuery);
 
-	// Only an active GitLab connection has a project choice or stopped projects; the server refuses
-	// both reads for any other, and removes stopped work only while the connection is active.
-	const followsGitLabGroup = kind === "GITLAB" && isConnectionActive;
-
 	const stoppedQueryOptions = getStoppedGitLabProjectsOptions(monitoring);
 	const stoppedQuery = useQuery({
 		...stoppedQueryOptions,
@@ -190,10 +193,26 @@ export function useRepositoryConnection(
 	// Whether Get started still asks an admin to set up the workspace follows the connection and its repositories.
 	const setupQueryKey = getWorkspaceSetupQueryKey({ path: { workspaceSlug } });
 
+	const gitHubRepositories = useConnectionRepositories({
+		workspaceSlug,
+		connectionId,
+		active: kind === "GITHUB" && isConnectionActive,
+		syncing: sync.hasActiveJob,
+		onChanged: () => {
+			void queryClient.invalidateQueries({ queryKey: setupQueryKey });
+			sync.invalidateSyncActivity();
+		},
+	});
+
 	// A Stop, an Add and a removal each move a project between the two lists.
 	const invalidateRepositorySet = () => {
 		void queryClient.invalidateQueries({ queryKey: repositoriesQueryOptions.queryKey });
 		void queryClient.invalidateQueries({ queryKey: stoppedQueryOptions.queryKey });
+		void queryClient.invalidateQueries({
+			queryKey: listConnectionRepositoriesQueryKey({
+				path: { workspaceSlug, connectionId: connectionId ?? -1 },
+			}),
+		});
 		void queryClient.invalidateQueries({ queryKey: setupQueryKey });
 		sync.invalidateSyncActivity();
 	};
@@ -374,6 +393,8 @@ export function useRepositoryConnection(
 		isErasing: entry?.noActionReason === "ERASING",
 		problem: metadata.problem,
 		followsGitLabGroup,
+		monitorsRepositories,
+		gitHubRepositories: gitHubRepositories.enabled ? gitHubRepositories : undefined,
 		disconnectProps,
 		gitHubReconnectProps: useGitHubReconnect(workspaceSlug, entry),
 		connectionStored:

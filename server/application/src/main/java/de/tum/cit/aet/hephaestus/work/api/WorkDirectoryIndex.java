@@ -39,7 +39,7 @@ class WorkDirectoryIndex {
         return rows.item(workspaceId, members.require(act, workspaceId), id);
     }
 
-    public List<Candidate> children(long workspaceId, PersonAct act, long parent, long connection, long before) {
-        return rows.children(workspaceId, members.require(act, workspaceId), parent, connection, before, BATCH);
+    public List<Candidate> children(long workspaceId, PersonAct act, long parent, long before) {
+        return rows.children(workspaceId, members.require(act, workspaceId), parent, before, BATCH);
     }
 }

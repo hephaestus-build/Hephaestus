@@ -10,6 +10,7 @@ import { WorkList, type WorkListProps } from "./WorkList";
 const SHOW_ALL = {
 	reviews: "Show all review requests",
 	returned: "Show all work with requested changes or failed checks",
+	approved: "Show all approved work",
 } satisfies Record<AttentionPart, string>;
 
 export interface WorkAttentionProps {

@@ -13,6 +13,7 @@
             "accounts::identity",
             "accounts::installed-client-kinds",
             "accounts::person-data",
+            "actions::spi",
             "connections::connection",
             "connections::contract",
             "connections::github",

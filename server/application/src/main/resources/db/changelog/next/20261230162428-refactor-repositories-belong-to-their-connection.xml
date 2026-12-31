@@ -1526,7 +1526,6 @@ ALTER TABLE public.slack_monitored_channel
 ALTER TABLE public.slack_thread DROP COLUMN has_unstored_reply;
         </sql></rollback>
     </changeSet>
-
     <changeSet id="1798560698824-35" author="hephaestus">
         <comment>Find the texts that contain an address. Keep each path at which a repository of an organization or a group was seen, so that an old address still finds it. A path of two repositories finds neither. Keep no path of a personal repository.</comment>
         <sql splitStatements="false"><![CDATA[
@@ -1853,10 +1852,57 @@ ALTER TABLE public.repository_to_monitor DROP COLUMN chosen_to_act;</sql>
 
     <changeSet id="1798560698824-38" author="hephaestus">
         <comment>A workspace can hold several Outline connections. uq_connection_workspace_provider_team still refuses the same Outline workspace twice. The rollback stops while a workspace holds two.</comment>
-        <sql>DROP INDEX public.uq_connection_one_outline_per_workspace;</sql>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+DROP INDEX public.uq_connection_one_outline_per_workspace;
+        </sql>
         <rollback><sql>
 CREATE UNIQUE INDEX uq_connection_one_outline_per_workspace ON public.connection (workspace_id)
     WHERE kind = 'OUTLINE' AND state &lt;&gt; 'DISCONNECTED';
+        </sql></rollback>
+    </changeSet>
+
+    <changeSet id="1798560698824-41" author="hephaestus">
+        <comment>The people in a monitored Slack channel. A workspace reads and writes its rows. A person's request reads and deletes the rows of their Slack users in every workspace.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE TABLE public.slack_channel_member (
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    slack_team_id character varying(32) NOT NULL,
+    slack_channel_id character varying(32) NOT NULL,
+    slack_user_id character varying(32) NOT NULL,
+    CONSTRAINT pk_slack_channel_member
+        PRIMARY KEY (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_user_id),
+    CONSTRAINT ck_slack_channel_member_user CHECK (slack_user_id ~ '^[A-Z0-9]+$'),
+    CONSTRAINT sfk_slack_channel_member_channel
+        FOREIGN KEY (workspace_id, connection_id, slack_team_id, slack_channel_id)
+        REFERENCES public.slack_monitored_channel(workspace_id, connection_id, slack_team_id, slack_channel_id)
+        ON DELETE CASCADE
+);
+CREATE INDEX idx_slack_channel_member_person ON public.slack_channel_member (slack_team_id, slack_user_id);
+ALTER TABLE public.slack_channel_member ENABLE ROW LEVEL SECURITY;
+CREATE POLICY slack_channel_member_owner ON public.slack_channel_member TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+
+-- The Slack users whose own rows this transaction may read and delete across workspaces. Only OwnerScope.ofPerson sets it.
+-- Not set, or set for another person: no row. Security invoker: it opens nothing itself.
+CREATE FUNCTION public.current_owner_slack_users() RETURNS TABLE(slack_team_id text, slack_user_id text)
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    SELECT u.team, u."user" FROM jsonb_to_recordset(
+        NULLIF(pg_catalog.current_setting('hephaestus.owner_slack_users', true), '')::jsonb) u(team text, "user" text)
+$$;
+-- As the *_member_erasure policies of the mentor tables: a person's request reads and deletes, it never writes.
+CREATE POLICY slack_channel_member_person_read ON public.slack_channel_member FOR SELECT TO hephaestus_app
+    USING ((slack_team_id, slack_user_id) IN (SELECT u.slack_team_id, u.slack_user_id FROM public.current_owner_slack_users() u));
+CREATE POLICY slack_channel_member_person_erasure ON public.slack_channel_member FOR DELETE TO hephaestus_app
+    USING ((slack_team_id, slack_user_id) IN (SELECT u.slack_team_id, u.slack_user_id FROM public.current_owner_slack_users() u));
+        ]]></sql>
+        <rollback><sql>
+DROP TABLE public.slack_channel_member;
+DROP FUNCTION public.current_owner_slack_users();
         </sql></rollback>
     </changeSet>
 
@@ -1954,6 +2000,7 @@ END
 $edit$;
         ]]></sql></rollback>
     </changeSet>
+
     <changeSet id="1798560698824-44" author="hephaestus">
         <comment>Outline can archive a collection. Store the time that Outline gives. An empty time means that the collection is not archived or was not read yet.</comment>
         <sql><![CDATA[

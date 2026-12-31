@@ -62,6 +62,7 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
 	[/^\/work\/gitlab\/groups\//u, { id: "groupAtProvider" }],
 	[/^\/work\/github\//u, { id: "teamAtProvider" }],
+	[/^\/work\/(?:items|counts)$/u, { project: "projectRow", repository: "projectRow" }],
 	[/^\/connections$/u, { connectionId: "reconnect" }],
 	[/^\/connections\//u, { id: "connection" }],
 	[/^\/conversations\//u, { id: "conversation" }],
@@ -168,6 +169,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"POST /practices slug",
 	],
 	"A choice from a list, or a type of work.": [
+		"answered",
 		"DELETE /action-settings/{tool}/{action} action",
 		"PUT /action-settings/{tool}/{action} action",
 		"role",
@@ -205,6 +207,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"PUT /calibration/test-cases/{caseId}/expectation revision",
 		"replacesId",
 		"DELETE /admin/mentoring-plans/{planId} revision",
+		"DELETE /connections/{connectionId}/channels/{nativeId} version",
 		"DELETE /connections/{connectionId}/collections/{nativeId} version",
 		"DELETE /connections/{connectionId}/repositories/{nativeId} version",
 		"DELETE /admin/mentoring-plans/{planId}/contact revision",
@@ -258,7 +261,13 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"GET /work/outline/documents/{itemId}/comparison from",
 		"GET /work/outline/documents/{itemId}/comparison to",
 	],
-	"No test connects a Slack channel yet.": ["slackChannelId", "slackChannelIds"],
+	"No test connects a Slack channel yet.": [
+		"channel",
+		"channelId",
+		"nativeIds",
+		"slackChannelId",
+		"slackChannelIds",
+	],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",
 	],
@@ -295,15 +304,21 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 
 /** Reads that answer the same for a thing of the own workspace, so that they show nothing here, by the reason. */
 export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
-	"The stored runs have expired evidence. Only a step or target can return its expired state.":
-		/^GET \/workspaces\/\{workspaceSlug\}\/(?:my-reviews\/\{review\}\/)?runs\/\{run\}\/events path (?:run|review)$/u,
+	"The evidence of the stored runs is gone. So a run has no events to read, and each step and target answers the same.":
+		/^GET \/workspaces\/\{workspaceSlug\}\/(?:my-reviews\/\{review\}\/)?runs\/\{run\}\/(?:events path (?:run|review)|steps\/\{path\} path path|evidence\/\{id\} path id)$/u,
+	"No workspace here has a workflow package, so no saved case has a test.":
+		/\/calibration\/(?:cases\/\{caseId\}\/reports query practiceVersion|tests query cases)$/u,
 	"The person has no activity at the provider.": /\/activity\/people\/\{userId\}\S* path userId$/u,
 	"The workspace has no Outline connection or document revisions.":
 		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
 	"The connection of the workspace is to another tool, and only the tool of the address answers there.":
 		/\/connections\/\{connectionId\}\/collections\S* path connectionId$/u,
-	"The workspace gets its work from GitLab, so it has no organization, team or account on GitHub.":
-		/\/work\/github\/(?:memberships query person|(?:organizations|teams)\/\{id\}\/members path id)$/u,
+	"The workspace has no Slack connection.":
+		/\/work\/slack\/(?:(?:threads|insights|memberships) query person|threads\/\{itemId\}(?:\/messages)? path itemId)$/u,
+	"The item of this suite is no submitted board.":
+		/\/work\/figma\/boards\/\{itemId\} path itemId$/u,
+	"The workspace gets its work from GitLab, so it has no organization, team, account or repository on GitHub.":
+		/\/work\/(?:(?:items|counts) query repository|github\/(?:memberships query person|(?:organizations|teams)\/\{id\}\/members path id))$/u,
 	"A general review comment has no inline discussion to open for the problem.":
 		/\/practices\/results\/\{resultId\}\/evidence\/\{piece\} query problemId$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":

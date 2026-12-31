@@ -30,8 +30,6 @@ import type {
 
 export interface WorkOverviewProps extends OverviewLinks {
 	state: PanelState<{ overview: WorkOverviewData }>;
-	/** The trends of the page, among the charts behind "Show all charts". They bring their own headings. */
-	trends?: ReactNode;
 	/** Who owns whether all charts are open, where the page keeps it in the address. Left out, the overview keeps it. */
 	charts?: { open: boolean; onOpenChange: (open: boolean) => void };
 }
@@ -50,7 +48,7 @@ const TWO_IN_A_ROW = "grid grid-cols-1 gap-x-10 gap-y-8 @5xl:grid-cols-2 @5xl:it
  * links that the page passes in; a link that the page does not pass is plain text. The period and
  * the filters belong to the page.
  */
-export function WorkOverview({ state, trends, charts, ...links }: WorkOverviewProps) {
+export function WorkOverview({ state, charts, ...links }: WorkOverviewProps) {
 	const [ownOpen, setOpen] = useState(false);
 	const open = charts?.open ?? ownOpen;
 	if (state.status === "error") {
@@ -67,12 +65,12 @@ export function WorkOverview({ state, trends, charts, ...links }: WorkOverviewPr
 		return <WorkOverviewSkeleton />;
 	}
 	const { overview } = state;
-	const blocks = OVERVIEW_ORDER.filter((block) => has(block, overview, trends));
+	const blocks = OVERVIEW_ORDER.filter((block) => has(block, overview));
 	if (blocks.length === 0) {
 		return null;
 	}
 	const block = (key: OverviewBlock) => (
-		<Block key={key} block={key} overview={overview} trends={trends} links={links} />
+		<Block key={key} block={key} overview={overview} links={links} />
 	);
 	const tools = (overview.measures ?? []).some(({ total }) => total > 0);
 	// Without a card of a tool, the first two charts stand where the cards would.
@@ -113,8 +111,8 @@ export function WorkOverview({ state, trends, charts, ...links }: WorkOverviewPr
 	);
 }
 
-/** Whether a block has anything to show: its data, or the slot that the page filled. */
-function has(block: OverviewBlock, overview: WorkOverviewData, trends: ReactNode): boolean {
+/** Whether a block has data to show. */
+function has(block: OverviewBlock, overview: WorkOverviewData): boolean {
 	switch (block) {
 		case "openRequests": {
 			return (overview.openWork ?? []).length > 0;
@@ -131,21 +129,17 @@ function has(block: OverviewBlock, overview: WorkOverviewData, trends: ReactNode
 		case "years": {
 			return (overview.years ?? []).length > 0;
 		}
-		case "trends": {
-			return trends !== undefined;
-		}
 	}
 }
 
 interface BlockProps {
 	block: OverviewBlock;
 	overview: WorkOverviewData;
-	trends: ReactNode;
 	links: OverviewLinks;
 }
 
 /** One block under its heading, one level below "Overview". It knows its data and its links, and nothing of its position. */
-function Block({ block, overview, trends, links }: BlockProps): ReactNode {
+function Block({ block, overview, links }: BlockProps): ReactNode {
 	const { listLink } = links;
 	switch (block) {
 		case "openRequests": {
@@ -187,9 +181,6 @@ function Block({ block, overview, trends, links }: BlockProps): ReactNode {
 		}
 		case "years": {
 			return <Years years={overview.years ?? []} links={links} />;
-		}
-		case "trends": {
-			return trends;
 		}
 	}
 }

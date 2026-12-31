@@ -13,9 +13,13 @@ export interface YearScope {
 const ofScope = ({ days, own }: YearScope) =>
 	({ of: "activity", person: own ? ["me"] : undefined, ...days }) satisfies Query;
 
-/** Which of these types had activity, and in which weeks: one count for all of them, by type. */
-export function yearWeeksQuery(types: readonly string[], scope: YearScope) {
-	return { ...ofScope(scope), type: [...types], by: ["type"] } satisfies Query;
+/**
+ * Which types of these tools had activity, and in which weeks: one count by type. It names the tools
+ * and no type, because a tool also names types that are no work of their own, such as a repository,
+ * and the count refuses those.
+ */
+export function yearWeeksQuery(tools: readonly string[], scope: YearScope) {
+	return { ...ofScope(scope), tool: [...tools], by: ["type"] } satisfies Query;
 }
 
 /** The days of one type. The count takes one type at a time, as no number adds two types. */

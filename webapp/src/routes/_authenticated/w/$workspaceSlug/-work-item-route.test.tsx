@@ -16,7 +16,7 @@ import { documentPage } from "@/integrations/outline/components/work-example";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { mergedPullRequest, peopleOf } from "@/stories/activity-story-data";
+import { mergedPullRequest } from "@/stories/activity-story-data";
 import { pull, issue, thread } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { detailResult } from "@/stories/practice-detail-story-mock-data";
@@ -99,10 +99,6 @@ beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 	server.use(
 		http.get(resultPath, () => HttpResponse.json({ status: 404 }, { status: 404 })),
-		http.get("*/workspaces/acme/activity/people", () => HttpResponse.json(peopleOf([]))),
-		http.get("*/workspaces/acme/activity/facets", () =>
-			HttpResponse.json({ teams: [], repositories: [] }),
-		),
 		http.get("*/workspaces/acme/conversation", () =>
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 		),
@@ -227,6 +223,7 @@ it("steps to the row after and back in the place of the level, off the trail", a
 });
 
 it("opens the work of a query as a level, an item on top with the rows' order, and closes back", async () => {
+	const items = deferred();
 	server.use(
 		http.get("*/workspaces", () =>
 			HttpResponse.json([
@@ -243,14 +240,16 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 				}),
 			]),
 		),
-		http.get("*/workspaces/acme/work/items", () =>
-			HttpResponse.json({
+		http.get("*/workspaces/acme/activity/by-source", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/work/items", async () => {
+			await items.promise;
+			return HttpResponse.json({
 				content: [
 					{ id: request.id, type: "github.pull_request", reference: pull, people: [] },
 					{ id: bug.id, type: "github.issue", reference: issue, people: [] },
 				],
-			}),
-		),
+			});
+		}),
 		http.get("*/workspaces/acme/work/counts", ({ request: { url } }) =>
 			HttpResponse.json({
 				asOf: "2026-10-19T13:40:00Z",
@@ -268,6 +267,7 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 	// The header is there with the level. Its body says that it loads, and then shows the rows.
 	await level.findByText("Loading work…", undefined, ROUTE_RENDER_WAIT);
 	level.getByRole("heading", { level: 2, name: "Pull requests" });
+	items.resolve();
 	const row = await level.findByRole("link", { name: /Save the last stop/u }, ROUTE_RENDER_WAIT);
 	// The page holds two rows of the twelve that the server counts.
 	await level.findByText("12 results");

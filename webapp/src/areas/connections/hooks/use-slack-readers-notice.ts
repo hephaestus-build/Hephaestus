@@ -25,7 +25,10 @@ export function useSlackReadersNotice(workspaceSlug: string, onRequested: () => 
 	const post = useMutation({
 		...postSlackReadersNoticeMutation(),
 		onError: (error) => {
-			toast.error("Couldn’t post the notice", { description: problemDetailOf(error) });
+			// Earlier requests of the same step can have reached their channels.
+			toast.error("Couldn’t confirm the request. Check the channel list before retrying.", {
+				description: problemDetailOf(error),
+			});
 		},
 		// After an error too: an earlier request of the same step can have reached some channels.
 		onSettled: onRequested,
@@ -50,10 +53,10 @@ export function useSlackReadersNotice(workspaceSlug: string, onRequested: () => 
 			}
 			if (failed > 0) {
 				toast.error(
-					`Slack refused the notice in ${failed} ${failed === 1 ? "channel" : "channels"}. Post it there again.`,
+					`Couldn’t post the notice in ${failed} ${failed === 1 ? "channel. Try again in that channel." : "channels. Try again in those channels."}`,
 				);
 			} else {
-				toast.success("The notice is on its way");
+				toast.success("Notice requested");
 			}
 		},
 	};

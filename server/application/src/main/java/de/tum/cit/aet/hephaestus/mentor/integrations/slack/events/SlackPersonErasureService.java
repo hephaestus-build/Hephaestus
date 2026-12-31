@@ -98,6 +98,8 @@ public class SlackPersonErasureService {
     public void erasePerson(
             long workspaceId, String slackTeamId, @Nullable Long accountId, @Nullable String slackUserId) {
         PersonIdentity subject = slackIdentity(slackTeamId, slackUserId).orElse(null);
+        if (slackUserId != null && !slackUserId.isBlank())
+            threadRepository.forgetReplies(workspaceId, slackTeamId, slackUserId);
         int messagesBySlackId = slackUserId == null || slackUserId.isBlank()
                 ? 0
                 : messageRepository.deleteByWorkspaceIdAndSlackTeamIdAndAuthorSlackUserId(

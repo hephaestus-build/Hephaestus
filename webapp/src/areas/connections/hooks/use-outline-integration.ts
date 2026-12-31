@@ -11,7 +11,7 @@ import {
 	getIntegrationCatalogOptions,
 	getConnectionTokenStateOptions,
 	listConnectionCollectionsQueryKey,
-	listOptions,
+	listConnectionsOptions,
 	replaceConnectionTokenMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { OutlineConnectInput } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
@@ -30,7 +30,7 @@ export function useOutlineIntegration(
 ) {
 	const queryClient = useQueryClient();
 
-	const connectionsQueryOptions = listOptions({ path: { workspaceSlug } });
+	const connectionsQueryOptions = listConnectionsOptions({ path: { workspaceSlug } });
 	const connectionsQuery = useQuery({
 		...connectionsQueryOptions,
 		enabled: Boolean(workspaceSlug),
@@ -81,6 +81,8 @@ export function useOutlineIntegration(
 		nextAction: catalogEntry?.nextAction,
 		connectionReads: [catalogQuery, connectionsQuery],
 		entry: catalogEntry,
+		// The page lists the collections itself, each with its state.
+		readsResources: false,
 		expectedClassKeys: ["documents"],
 		// A run mirrors collections and is where a rejected token shows up, so both refresh with it.
 		invalidateAlso: () => {
@@ -203,7 +205,6 @@ export function useOutlineIntegration(
 		syncStatusHeaderProps: sync.syncStatusHeaderProps,
 		// The per-collection observability ledger — the same shared table SCM and Slack mount. Shown
 		// also while the connection is not active, so an admin can see how far each collection got.
-		syncResourcesProps: sync.syncResourcesProps,
 		jobHistoryProps: sync.jobHistoryProps,
 		credentialWrite: hasConnection
 			? { error: replaceToken.error, reset: replaceToken.reset, serverUrl: undefined }

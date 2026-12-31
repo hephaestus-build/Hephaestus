@@ -24,7 +24,7 @@ const darkStory = "ui-status-and-progress-toasthost--undo-shows-its-focus-in-dar
 const overlayStory = "patterns-content-and-metadata-infotip--opens-on-hover";
 const stories: readonly (readonly [id: string, reason: string, viewport?: Size])[] = [
 	[integrationsOverview, "Integration overview links"],
-	["product-work-activity-actionchip--default", "Router ready before play (#5911)"],
+	["patterns-links-and-drawers-pageback--named-parent", "Router ready before play (#5911)"],
 	["patterns-links-and-drawers-pageback--history-back", "Router with previous entry"],
 	[
 		"patterns-links-and-drawers-detaildrawerstack--arrives-with-an-enter-transition",
@@ -40,7 +40,7 @@ const stories: readonly (readonly [id: string, reason: string, viewport?: Size])
 	["integrations-items-practicefeedbackcard--markdown-body", "Markdown loader before play"],
 	[networkStory, "Desktop viewport and mock API"],
 	[
-		"product-work-activity-personactivitylevel--reflow",
+		"patterns-links-and-drawers-detaildrawerstack--every-level-is-in-front",
 		"First drawer in a narrow page (#6639)",
 		{ width: 320, height: 568 },
 	],

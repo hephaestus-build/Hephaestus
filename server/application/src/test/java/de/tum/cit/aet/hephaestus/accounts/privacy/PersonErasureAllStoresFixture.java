@@ -43,7 +43,17 @@ final class PersonErasureAllStoresFixture {
             "calibration_file",
             "captured_work",
             "captured_version",
-            "board_feedback");
+            "slack_channel_member",
+            "board_feedback",
+            "feedback_plan",
+            "send_intent",
+            "item_news",
+            "feedback_plan_advice",
+            "person_quiet",
+            "send_pass",
+            "session_item_read",
+            "feedback_plan_ended_session",
+            "session_person");
     private final JdbcTemplate jdbc;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final SchemaRowSeeder rows;
@@ -265,6 +275,28 @@ final class PersonErasureAllStoresFixture {
                 CANARY);
         long connection = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM connection WHERE workspace_id=? AND kind='SLACK'", Long.class, workspace));
+        row(
+                "slack_monitored_channel",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "slack_team_id",
+                "T1",
+                "slack_channel_id",
+                "C2");
+        row(
+                "slack_channel_member",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "slack_team_id",
+                "T1",
+                "slack_channel_id",
+                "C2",
+                "slack_user_id",
+                "UTARGET");
         row(
                 "slack_personal_context_grant",
                 "workspace_id",
@@ -1053,46 +1085,46 @@ final class PersonErasureAllStoresFixture {
         String mentor = "mentor:" + workspace + "/" + person.account();
         String entry = problem + "|" + person.account() + "|private";
         String name = Long.toString(person.account());
-        jdbc.update(
+        owner.update(
                 "INSERT INTO item_news_head(item_id,workspace_id,n,revision) VALUES (?,?,1,'A') ON CONFLICT DO NOTHING",
                 item,
                 workspace);
-        jdbc.update("""
+        owner.update("""
                 INSERT INTO feedback_plan_problem(item_id,workspace_id,problem_id,state,version,revision,personal,serious,
                     places,names) VALUES (?,?,?,'OPEN',1,'A',true,false,'{}','{}')
                 """, item, workspace, problem);
-        jdbc.update("""
+        owner.update("""
                 INSERT INTO feedback_plan(item_id,workspace_id,problem_id,person,account_id,place,state,owes,took_back,
                     unsure,elsewhere) VALUES (?,?,?,CAST(? AS text),?,'PRIVATE','PLANNED',false,false,false,false)
                 """, item, workspace, problem, name, person.account());
-        jdbc.update("""
+        owner.update("""
                 INSERT INTO send_intent(item_id,workspace_id,intent_key,by_session,kind,covers,depends_on,seen,state)
                 VALUES (?,?,?,?,'TELL',ARRAY[?],'{}',1,'SAVED')
                 """, item, workspace, name, mentor, entry);
-        jdbc.update("""
+        owner.update("""
                 INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops,by_session)
                 VALUES (?,?,?,?,'being said',ARRAY['entry:' || ?],'NEVER',?)
                 """, item, workspace, person.account(), name, entry, mentor);
-        jdbc.update("""
+        owner.update("""
                 INSERT INTO feedback_plan_advice(item_id,workspace_id,account_id,kind,text,n)
                 VALUES (?,?,?,'WAIT',?,1)
                 """, item, workspace, person.account(), CANARY);
-        jdbc.update(
+        owner.update(
                 "INSERT INTO person_quiet(workspace_id,account_id,quiet_until) VALUES (?,?,now()+interval '1 day')",
                 workspace,
                 person.account());
-        jdbc.update("INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, workspace, mentor);
-        jdbc.update(
+        owner.update("INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, workspace, mentor);
+        owner.update(
                 "INSERT INTO session_item_read(item_id,workspace_id,session,n) VALUES (?,?,?,1)",
                 item,
                 workspace,
                 mentor);
-        jdbc.update(
+        owner.update(
                 "INSERT INTO feedback_plan_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
                 item,
                 workspace,
                 mentor);
-        jdbc.update(
+        owner.update(
                 "INSERT INTO session_person(workspace_id,session,subject) VALUES (?,?,?)",
                 workspace,
                 "work:" + item,

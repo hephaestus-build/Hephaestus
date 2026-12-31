@@ -1,10 +1,5 @@
 import { Suspense, use, type ReactElement, type ReactNode } from "react";
-import type {
-	ProviderReference,
-	SourceActivity,
-	VisibleReference,
-	WorkItem,
-} from "@/api/types.gen";
+import type { ProviderReference, VisibleReference, WorkItem } from "@/api/types.gen";
 import { MetaRow } from "@/components/patterns/content/MetaRow";
 import { WorkLink, WorkWorkspace } from "@/components/patterns/details/WorkLink";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -19,8 +14,8 @@ import { capitalise, hasText } from "@/lib/text";
 import type { WorkListItem } from "./work-list-item";
 
 export interface WorkRowProps extends Pick<ItemLinks, "itemLink" | "personLink" | "placeLink"> {
-	/** The work with as much as the read gives: a listed item, the item, an activity on it, or only its reference. */
-	item: WorkListItem | WorkItem | SourceActivity | ReferencedWork | VisibleReference;
+	/** The work with as much as the read gives: a listed item, the item, or only its reference. */
+	item: WorkListItem | WorkItem | ReferencedWork | VisibleReference;
 	/** The item's address, where the read gives one that the reference does not carry. */
 	itemId?: string | null;
 	/** The list or the group around the row already names the place. */
@@ -41,9 +36,6 @@ function authorOf(item: WorkRowProps["item"]): ProviderReference | undefined {
 	if ("tool" in item) {
 		return item.people.find(({ role }) => role === "author")?.person.account;
 	}
-	if ("occurrences" in item) {
-		return item.author;
-	}
 	return "reference" in item ? item.author?.reference : undefined;
 }
 
@@ -55,10 +47,8 @@ function Summary({
 	...props
 }: WorkRowProps & Pick<NativeWorkProps, "size">) {
 	const listed = "tool" in item ? item : undefined;
-	const activity = "occurrences" in item ? item : undefined;
-	const work = isWorkItem(item) ? item : activity?.scm?.work;
-	const stated =
-		"reference" in item && !("occurrences" in item) && !("tool" in item) ? item : undefined;
+	const work = isWorkItem(item) ? item : undefined;
+	const stated = "reference" in item && !("tool" in item) ? item : undefined;
 	const original = "reference" in item ? item.reference : item;
 	const reference = useWorkReference(
 		work ? { ...work, reference: original } : (stated ?? { reference: original }),
@@ -75,7 +65,7 @@ function Summary({
 	}
 	// Removed or disconnected work, and a name that two items in view share, do not open.
 	const { active, href } = describeRef(reference, "placed", scope);
-	const id = active ? (itemId ?? listed?.id ?? activity?.itemId ?? reference.itemId) : undefined;
+	const id = active ? (itemId ?? listed?.id ?? reference.itemId) : undefined;
 	const type = typeOfReference(reference);
 	const given = hasText(id) ? itemLink?.(id, type) : undefined;
 	let link = given;
@@ -119,7 +109,7 @@ function Summary({
 	if (active && code && View) {
 		summary = <View {...shared} item={code} />;
 	} else if (active && Source) {
-		summary = <Source {...shared} activity={activity} listed={listed} />;
+		summary = <Source {...shared} listed={listed} />;
 	}
 	return <Suspense fallback={plain}>{summary}</Suspense>;
 }

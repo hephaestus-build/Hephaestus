@@ -109,6 +109,11 @@ A person-data request keeps its account binding across workspaces.
 For another person's feedback it returns only the keys.
 When erasure deletes either the page or the copy, the foreign key deletes the command.
 
+`slack_channel_member` has the workspace policy and two policies for a person.
+`OwnerScope.ofPerson` binds the Slack users of one person for an export, an erasure, an opt-out or an unlink.
+The request can then read and delete the rows of these users in every workspace. It cannot write a row.
+A transaction never holds this binding together with a workspace or a board.
+
 The two global rows of `llm_budget` have no workspace. Other rows require the bound workspace.
 A workspace creation, a budget edit and a team workspace purge bind the workspace before they write.
 The foreign key removes the budgets of a personal space when its account goes.
@@ -210,6 +215,18 @@ These owner functions serve the transactions that span workspaces or keep anothe
 
 The functions that take a workspace change nothing while another workspace is bound.
 A purge needs no function, because the foreign key deletes the steps with their job.
+
+For the 11 tables of a feedback plan, each step binds the workspace of the item.
+`PlanLock` and `Together` keep the binding of their caller and refuse the step while an account is bound.
+These owner functions serve the transactions that span workspaces.
+
+- `person_plan_rows` returns the rows of one table that name the bound account.
+- `erase_person_plan_rows` takes the bound account out of one table. A row that also names others stays without the person.
+- `claim_person_plan_rows` gives the rows of an unclaimed account to the person who claims it. For two accounts, it requires the same admission as `person_row_sweep`. For one account, it requires that the account is active.
+- `workspaces_with_quiet_over` returns only the workspace IDs where a quiet time is over. The clock ends each quiet time in its workspace.
+
+The purge of a team workspace binds the workspace.
+The purge of a personal space needs no function, because the foreign keys delete its plans.
 
 For `workspace_action_setting`, the settings page and the purge bind the workspace.
 A transaction that proposes or sends an action keeps the binding of its caller.

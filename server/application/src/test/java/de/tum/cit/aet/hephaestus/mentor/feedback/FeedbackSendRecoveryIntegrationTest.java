@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateKind;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
@@ -43,6 +42,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.LookupPresence;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -476,11 +476,13 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var connection = new Connection(workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(workspaceId, null));
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         var ended = connections.saveAndFlush(connection).toRef();
-        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,connection_id,source_tool,kind,source_id,created_at) VALUES (?,?,'GITHUB','scm.pull_request',42,now()) RETURNING id",
-                Long.class,
-                workspaceId,
-                ended.connectionId())));
+        createReviewOn(Objects.requireNonNull(jdbc.queryForObject("""
+                WITH added AS (
+                    INSERT INTO item(workspace_id,source_tool,kind,source_id,created_at)
+                    VALUES (?,'GITHUB','scm.pull_request',42,now()) RETURNING id,workspace_id,source_tool)
+                INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
+                SELECT id,workspace_id,?,source_tool FROM added RETURNING item_id
+                """, Long.class, workspaceId, ended.connectionId())));
         workIs(itemId, TARGET);
         prepareDelivery();
         prepare(true);

@@ -194,6 +194,8 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         slackRetentionSweeper.sweepNow();
 
         assertThat(slackThreadRepository.findById(agedThreadId)).isEmpty();
+        assertThat(itemEnded(agedThreadId)).isTrue();
+        assertThat(itemEnded(freshThreadId)).isFalse();
         assertThat(practiceResultRepository.findById(agedObs)).isEmpty();
         assertThat(feedbackRepository.findById(agedFb)).isEmpty();
 
@@ -269,6 +271,14 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID lastFeedbackId = UUID.randomUUID();
+
+    private boolean itemEnded(long threadId) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND kind='chat.thread' AND source_id=?",
+                Boolean.class,
+                workspace.getId(),
+                threadId));
+    }
 
     private static String tsOf(Instant instant) {
         return String.format("%010d.000000", instant.getEpochSecond());

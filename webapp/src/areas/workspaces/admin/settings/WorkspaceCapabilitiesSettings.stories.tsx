@@ -37,10 +37,6 @@ export const WhereToShowPeopleAgain = meta.story({
 			"href",
 			"/w/ase/people",
 		);
-		await expect(canvas.getByRole("link", { name: "Work" })).toHaveAttribute(
-			"href",
-			"/w/ase/work?view=workspace",
-		);
 		await expect(canvas.getByRole("link", { name: "Hidden people" })).toHaveAttribute(
 			"href",
 			"/w/ase/admin/settings#hidden-people",

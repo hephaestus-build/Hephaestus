@@ -37,15 +37,15 @@ import type {
 	WorkCounts,
 	WorkItemRow,
 } from "@/api/types.gen";
-import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
-import { mockAvailableModels, servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
+import { adminUsageReport, usageReport } from "@/areas/ai/admin/usage/fixtures";
+import { mockAvailableModels, servedAlone } from "@/areas/ai/admin/workspace-llm/fixtures";
 import {
 	DRAFT_PLAN,
 	PLAN_SUMMARIES,
 	TIMELINES,
 	VERSIONS,
-} from "@/areas/mentor/admin/plans/fixtures";
-import { OWN_PLAN } from "@/areas/mentor/plans/fixtures";
+} from "@/areas/mentoring/admin/plans/fixtures";
+import { OWN_PLAN } from "@/areas/mentoring/plans/fixtures";
 import { myReports } from "@/areas/operations/product-feedback/fixtures";
 import {
 	catalogGroup,
@@ -81,10 +81,9 @@ import {
 import workflow from "@/areas/reviews/admin/workflows/closed-issue.fixture.json";
 import { mockMemberships, mockTeams } from "@/areas/workspaces/admin/members/fixtures";
 import type { Wire } from "@/lib/dates";
-import { activityFor } from "@/mocks/fixtures/activity";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
-import { ada, bob, PEOPLE, peopleOf, REPOSITORIES, TEAMS } from "@/stories/activity-story-data";
+import { ada, bob } from "@/stories/activity-story-data";
 import { issue, pull } from "@/stories/integrations/examples";
 import {
 	groupStandings,
@@ -666,8 +665,6 @@ export const directoryHandlers = [
 	),
 ];
 
-const people = peopleOf(PEOPLE);
-
 /** Work of another person that waits for the reader. */
 const WORK_OF_BOB = {
 	id: "102",
@@ -701,8 +698,6 @@ const WORK_COUNTS = {
 	moreGroups: false,
 	incomplete: [],
 } satisfies WorkCounts;
-
-export const ownActivity = activityFor(ada, people.from, people.to);
 
 const RUN_REVIEW = reviewDetail();
 
@@ -1156,8 +1151,8 @@ export function workspaceHandlers() {
 		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/versions`, () =>
 			HttpResponse.json(VERSIONS),
 		),
-		http.get("*/workspaces/:workspaceSlug/activity/me", () => HttpResponse.json(ownActivity)),
-		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
+		http.get("*/workspaces/:workspaceSlug/activity/by-source", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/activity/me/by-source", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/work/items/101", () =>
 			HttpResponse.json({ ...WORK_ITEM_DETAIL, item: { ...WORK_ITEM_DETAIL.item, id: "101" } }),
 		),
@@ -1168,9 +1163,6 @@ export function workspaceHandlers() {
 			HttpResponse.json({ content: [WORK_OF_BOB] }),
 		),
 		http.get("*/workspaces/:workspaceSlug/work/counts", () => HttpResponse.json(WORK_COUNTS)),
-		http.get("*/workspaces/:workspaceSlug/activity/facets", () =>
-			HttpResponse.json({ repositories: REPOSITORIES, teams: TEAMS }),
-		),
 		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
 			HttpResponse.json(OVERVIEW_FIXTURE),
 		),

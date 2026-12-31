@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -46,6 +47,7 @@ class RunAuthority {
 
     private final SavedTrialInputs saved;
     private final StandingWorkspaceAccess admins;
+    private final ReviewWriteGuard guard;
 
     record Locked(
             Review review,
@@ -113,6 +115,7 @@ class RunAuthority {
                 members.mayServeHeld(new Members.Work(workspace, audience, ServingUse.REVIEW, before.getCreatedAt()));
         if (answer instanceof ServingAnswer.Wait) throw new IllegalStateException("Review authority is busy");
         if (!(answer instanceof ServingAnswer.Go go)) throw new IllegalArgumentException("denied");
+        require(!guard.holdsEndedVersion(workspace, reviewId), "gone");
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspace).orElseThrow();
         if (review.getAudience() != before.getAudience()
                 || !Objects.equals(review.getRequestedById(), before.getRequestedById())
