@@ -87,8 +87,13 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
     void setUp() {
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         adapter = new SlackMessageContent(
-                        actions,
-                        locations,
+                        new SlackNoticeContent(
+                                actions,
+                                locations,
+                                mapper,
+                                connections,
+                                beans.getBeanProvider(SlackOnboardingService.class),
+                                beans.getBeanProvider(MentorSlack.class)),
                         beans.getBeanProvider(SlackMessageService.class),
                         mock(ConversationSlackReplies.class),
                         mock(ConversationSlackMessages.class),
@@ -98,8 +103,6 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                         workspaces,
                         EgressGuards.open(),
                         mock(SlackReplyRemoval.class),
-                        beans.getBeanProvider(SlackOnboardingService.class),
-                        connections,
                         mock(SlackChannelActivation.class))
                 .adapter(SlackMessageAdapter.NOTICE);
     }

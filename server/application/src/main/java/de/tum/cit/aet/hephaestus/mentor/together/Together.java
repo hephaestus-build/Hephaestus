@@ -8,12 +8,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +39,23 @@ class Together implements TogetherCalls {
     private static final String MENTOR = "mentor:";
     private static final String WORK = "work:";
 
+    private enum Operation {
+        INBOX,
+        READ,
+        LOOK,
+        PERSON,
+        REMOVED,
+        ADVISE,
+        TAKE,
+        SPOKEN,
+        SAY,
+        LEAVE,
+        QUIET
+    }
+
+    private static final Set<String> OPERATIONS =
+            Arrays.stream(Operation.values()).map(PlanJson::lower).collect(Collectors.toCollection(TreeSet::new));
+
     private final OwnerScope owners;
     private final ItemPlans plans;
     private final SessionItemReadRepository reads;
@@ -51,6 +70,11 @@ class Together implements TogetherCalls {
     private final ApplicationEventPublisher events;
 
     @Override
+    public Set<String> operations() {
+        return OPERATIONS;
+    }
+
+    @Override
     @Transactional
     public JsonNode call(long workspaceId, String session, String op, String key, JsonNode request) {
         Long owner = personOf(workspaceId, session);
@@ -59,22 +83,21 @@ class Together implements TogetherCalls {
             throw new SecurityException("denied");
         }
         owners.keepWorkspaceJob(workspaceId);
-        return switch (op) {
-            case "inbox" -> inbox(workspaceId, own(session, request, "session"));
-            case "read" -> read(workspaceId, own(session, request, "session"), request);
-            case "look" -> look(workspaceId, own(session, request, "session"), request.required("matter"));
-            case "person" -> person(workspaceId, own(session, request, "session"), request);
-            case "removed" -> {
+        return switch (Operation.valueOf(op.toUpperCase(Locale.ROOT))) {
+            case INBOX -> inbox(workspaceId, own(session, request, "session"));
+            case READ -> read(workspaceId, own(session, request, "session"), request);
+            case LOOK -> look(workspaceId, own(session, request, "session"), request.required("matter"));
+            case PERSON -> person(workspaceId, own(session, request, "session"), request);
+            case REMOVED -> {
                 own(session, request, "session");
                 yield removed(workspaceId, request);
             }
-            case "advise" -> advise(workspaceId, own(session, request, "mentor"), request);
-            case "take" -> take(workspaceId, own(session, request, "mentor"), request);
-            case "spoken" -> spoken(workspaceId, own(session, request, "mentor"), request);
-            case "say" -> say(workspaceId, own(session, request, "by"), request);
-            case "leave" -> leave(workspaceId, own(session, request, "by"), request);
-            case "quiet" -> quiet(workspaceId, own(session, request, "mentor"), request);
-            default -> throw new IllegalArgumentException("invalid");
+            case ADVISE -> advise(workspaceId, own(session, request, "mentor"), request);
+            case TAKE -> take(workspaceId, own(session, request, "mentor"), request);
+            case SPOKEN -> spoken(workspaceId, own(session, request, "mentor"), request);
+            case SAY -> say(workspaceId, own(session, request, "by"), request);
+            case LEAVE -> leave(workspaceId, own(session, request, "by"), request);
+            case QUIET -> quiet(workspaceId, own(session, request, "mentor"), request);
         };
     }
 

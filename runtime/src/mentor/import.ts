@@ -88,12 +88,15 @@ export const slackQuestion = (row: Entry) =>
 	row.native !== null &&
 	row.native !== "";
 // Where Slack holds the question, or nothing when no direct message is recorded for it. Without it, an edit or a
-// deletion in Slack does not find the question.
+// deletion in Slack does not find the question. Its words can be gone by their age already, and its answer is
+// still here.
 export function slackPlace(row: Entry) {
 	const { native, team, channel } = row;
 	if (
-		!slackQuestion(row) ||
+		row.kind !== "USER" ||
+		row.surface !== "SLACK" ||
 		native === null ||
+		native === "" ||
 		team === null ||
 		team === "" ||
 		channel === null ||

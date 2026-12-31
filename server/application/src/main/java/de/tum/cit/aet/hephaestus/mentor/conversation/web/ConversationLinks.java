@@ -43,14 +43,13 @@ class ConversationLinks {
                     .ifPresent(observation -> read.put(link, observation));
         // One call asks each tool once for all work of the message.
         var open = work.shown(
-                        workspace,
-                        PersonAct.fromPrincipal(),
-                        read.values().stream()
-                                .map(Observation::itemId)
-                                .filter(Objects::nonNull)
-                                .distinct()
-                                .toList())
-                .keySet();
+                workspace,
+                PersonAct.fromPrincipal(),
+                read.values().stream()
+                        .map(Observation::itemId)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .toList());
         var shown = new ArrayList<ConversationLinkDTO>();
         for (var link : links) {
             var id = UUID.fromString(link.required("id").asString());
@@ -58,18 +57,19 @@ class ConversationLinks {
             var observation = read.get(link);
             // An observation that is gone or no longer the reader's shows none of the words about it.
             if (observation == null) {
-                shown.add(new ConversationLinkDTO(kind, id, false, null, null, null, false));
+                shown.add(new ConversationLinkDTO(kind, id, false, null, null, null, null, false));
                 continue;
             }
-            boolean opens = observation.itemId() != null && open.contains(observation.itemId());
+            var item = observation.itemId() == null ? null : open.get(observation.itemId());
             shown.add(new ConversationLinkDTO(
                     kind,
                     id,
                     true,
                     link.required("text").asString(),
                     observation.practiceSlug(),
-                    opens ? observation.itemId() : null,
-                    !opens));
+                    item == null ? null : observation.itemId(),
+                    item == null ? null : item.reference(),
+                    item == null));
         }
         return shown;
     }

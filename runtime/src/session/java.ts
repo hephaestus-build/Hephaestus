@@ -6,6 +6,8 @@ import type { Together } from "#src/together/contract.ts";
 import type { Address, Readers } from "#src/together/forms.ts";
 import { javaRequest, sha, type Env, type SessionBinding } from "#src/transport.ts";
 
+import { RefusedError } from "./refused.ts";
+
 const available = z.strictObject({ state: z.literal("available"), value: pin });
 const opened = z.strictObject({ open: z.array(z.boolean()) });
 const goal = z.strictObject({
@@ -44,7 +46,8 @@ export const parts = (address: Address) => {
 	const at = address.indexOf(":");
 	return { kind: address.slice(0, at), subject: address.slice(at + 1) };
 };
-const single = z.enum(["reply", "review", "profile"]);
+export const recorded = z.strictObject({ recorded: z.literal(true) });
+const single = z.enum(["reply", "review", "profile", "ended"]);
 
 // What one session asks of Java. Java decides access; a refusal is an answer, not an error.
 export class Java {
@@ -83,7 +86,7 @@ export class Java {
 			body,
 		);
 		if (!response.ok) {
-			throw new Error("Unavailable");
+			throw new RefusedError(response.reason);
 		}
 		return schema.parse(response.value);
 	}
@@ -97,7 +100,7 @@ export class Java {
 			request,
 		});
 		if (!response.ok) {
-			throw new Error("Unavailable");
+			throw new RefusedError(response.reason);
 		}
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Java owns this answer and checked it
 		return response.value as Together[K]["response"];
