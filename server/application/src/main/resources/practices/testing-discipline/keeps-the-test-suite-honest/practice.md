@@ -106,7 +106,7 @@ This is a gate. Record DOES_NOT_APPLY, name the fact, and stop when there is no 
 
 ## Sources
 1. The complete diff, including the changed test files: every test hunk — an added skip or disable, a removed assertion or test block, commented-out executable test code, an assertion made trivially true, and any adjacent comment naming a tracker or a `reason=` / `@Disabled("…")` argument. It establishes what happened to each check and any reason written beside it. It never establishes that the suite ran.
-2. The commits (`context/commits.json`) and the description (`context/description.md`): a line explaining a removal or skip. They establish a quotable reason tied to the change; they never establish a reason they do not state.
+2. The commits and the description: a line explaining a removal or skip. They establish a quotable reason tied to the change; they never establish a reason they do not state.
 3. The checkout: the unchanged surroundings of a touched test, to tell a hollowed assertion from a faithful move or split, and whether a deleted test's subject is gone. It never supplies a justification nobody wrote.
 When the change touches a test surface but the patch is truncated so those hunks cannot be read, report a collection gap and record no result; unread required evidence is not a judgment.
 

@@ -44,8 +44,8 @@ The workflow excludes commits with two or more parents. If no commits remain, re
 Assess every subject the workflow sends, even if it starts with “Merge”.
 
 ## Sources
-1. The commits (`context/commits.json`), staged from the pinned range of the change: each subject, its body and its `parents`. They establish what each authored subject says. Judge each subject on its own. The subject describes the step; the record does not establish what the code does or whether it matches that description.
-If `context/commits.json` is unavailable, report a collection gap and record no result; uncollected subjects are never authored silence and never COULD_NOT_DETERMINE.
+1. The commits of the pinned range of the change: each subject, its body and its `parents`. They establish what each authored subject says. Judge each subject on its own. The subject describes the step; the record does not establish what the code does or whether it matches that description.
+If the commits are unavailable, report a collection gap and record no result; uncollected subjects are never authored silence and never COULD_NOT_DETERMINE.
 
 ## Judge
 Assess conformance to the standard in this context.
@@ -61,7 +61,7 @@ Look forward. Name the pattern, give one better subject built from this change's
 NOT_MET only; never above MAJOR on subject quality alone — a formative practice to grow, never a merge gate. Scale to how much the noise degrades a reviewer's ability to follow the history, and weigh review burden proportionally: a single-commit change is inherently low-burden. TRIVIAL: a lone straggler in an otherwise clear history, the gentlest nudge. MINOR, the usual band: several uninformative subjects that make the history hard to follow. MAJOR: a history that is mostly noise, where a reviewer genuinely cannot follow the change commit by commit.
 
 ## Grounding
-Every claim rests on the subject text you quote: the deciding subjects — the noisy ones for NOT_MET, and the subjects you accepted for MET. Quote the deciding subjects verbatim with their short SHA and cite the corresponding lines in the captured `context/commits.json` files. Never cite a diff line or a repository file for this result — its evidence is subject text — and never record COULD_NOT_DETERMINE because the subjects have no line of their own to cite. Describe observable behaviour only; never impute intent or character.
+Every claim rests on the subject text you quote: the deciding subjects — the noisy ones for NOT_MET, and the subjects you accepted for MET. Quote the deciding subjects verbatim with their short SHA and cite the corresponding lines in the captured commits. Never cite a diff line or a repository file for this result — its evidence is subject text — and never record COULD_NOT_DETERMINE because the subjects have no line of their own to cite. Describe observable behaviour only; never impute intent or character.
 
 ## Defer
 Legibility of the pull request title and description belongs to `describe-what-and-why`; the scope and cohesion of what a commit touches belongs to `commits-are-atomic-and-cohesive`; code correctness belongs to other practices. Here only: does each authored subject describe a specific step to the reader?

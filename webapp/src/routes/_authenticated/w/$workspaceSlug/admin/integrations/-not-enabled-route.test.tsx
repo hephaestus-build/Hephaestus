@@ -164,9 +164,6 @@ describe("an integration this instance has not enabled", () => {
 						freshness: "NEVER",
 					}),
 				),
-				http.get("*/workspaces/:workspaceSlug/connections/7/sync/resources", () =>
-					HttpResponse.json([]),
-				),
 				http.get("*/workspaces/:workspaceSlug/connections/7/sync/jobs", () =>
 					HttpResponse.json({ content: [], totalPages: 0 }),
 				),

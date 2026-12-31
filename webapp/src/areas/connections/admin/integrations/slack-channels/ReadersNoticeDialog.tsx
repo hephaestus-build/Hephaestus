@@ -63,10 +63,12 @@ export function ReadersNoticeDialog({
 		>
 			<DialogContent className="sm:max-w-lg" showCloseButton={!submitting}>
 				<DialogHeader>
-					<DialogTitle>Post the notice about who can read a channel</DialogTitle>
+					<DialogTitle>Post thread access notice</DialogTitle>
 					<DialogDescription>
-						Before the notice, only the people who wrote in a thread can read it in Hephaestus.
-						After the notice, everyone who can open the channel in Slack can read its threads.
+						Only people who posted in a thread can currently read it in Hephaestus. Once Slack
+						confirms the post, other members of this Hephaestus workspace can read it too. All
+						readers must link their account from this Slack workspace and still have access to the
+						channel.
 					</DialogDescription>
 				</DialogHeader>
 				{selection !== null && (
@@ -103,7 +105,7 @@ function NoticeText({ text }: { text: ReadersNoticeText }) {
 	}
 	return (
 		<figure className="space-y-1.5">
-			<figcaption className="text-sm font-medium">The notice</figcaption>
+			<figcaption className="text-sm font-medium">Notice preview</figcaption>
 			<blockquote className="space-y-2 border-s-2 ps-3 text-sm text-muted-foreground">
 				{text.paragraphs.map((paragraph) => (
 					<p key={paragraph}>{paragraph}</p>
@@ -143,7 +145,7 @@ function NoticeForm({
 			<NoticeText text={text} />
 			<div className="rounded-lg border">
 				<Listbox
-					aria-label="Channels that get the notice"
+					aria-label="Select channels"
 					value={selected}
 					onValueChange={setChosen}
 					disabled={submitting}
@@ -164,7 +166,7 @@ function NoticeForm({
 								<ItemReference to={channel.reference} level="short" interactive={false} />
 							</span>
 							{channel.readersNotice === "FAILED" && (
-								<span className="text-xs text-destructive">Last post failed</span>
+								<span className="text-xs text-destructive">Previous attempt failed</span>
 							)}
 						</ListboxItem>
 					))}

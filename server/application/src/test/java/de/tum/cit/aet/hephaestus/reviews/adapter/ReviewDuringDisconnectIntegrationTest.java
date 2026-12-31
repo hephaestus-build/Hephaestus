@@ -116,8 +116,8 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
 
         assertThat(connection().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connection().getEraseAfter()).isNull();
-        assertThat(state(early)).isEqualTo(tuple("RUNNING", true));
-        assertThat(state(late)).isEqualTo(tuple("RUNNING", true));
+        assertThat(state(early)).isEqualTo(tuple("CANCELLED", true));
+        assertThat(state(late)).isEqualTo(tuple("CANCELLED", true));
         assertThatThrownBy(() -> storeResult(late)).isInstanceOf(IllegalArgumentException.class);
         assertThat(results(early)).isZero();
         assertThat(results(late)).isZero();
@@ -169,7 +169,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
 
         assertThat(connection().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connection().getEraseAfter()).as("no erasure follows").isNull();
-        assertThat(state(late)).isEqualTo(tuple("RUNNING", true));
+        assertThat(state(late)).isEqualTo(tuple("CANCELLED", true));
         sql.sql("UPDATE workspace SET status='ACTIVE',closing_at=NULL WHERE id=:id")
                 .param("id", workspace)
                 .update();
@@ -192,9 +192,9 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
                     new ProviderUninstalls.Report(
                             "APP_UNINSTALLED", UUID.randomUUID().toString(), "Removed"),
                     Instant.now().plus(Duration.ofDays(7)));
-            assertThat(state(review)).isEqualTo(tuple("RUNNING", true));
+            assertThat(state(review)).isEqualTo(tuple("CANCELLED", true));
             events.publishEvent(ended);
-            assertThat(state(review)).isEqualTo(tuple("RUNNING", true));
+            assertThat(state(review)).isEqualTo(tuple("CANCELLED", true));
         });
 
         ConnectionFixtures.connect(lifecycle, connection());
