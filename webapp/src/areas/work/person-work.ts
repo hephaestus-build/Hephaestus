@@ -1,4 +1,5 @@
 import type { ActivityWork, ProviderOrigin } from "@/api/types.gen";
+import { byProvider } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import type { WorkItem, WorkItemPage } from "./work-reads";
 
@@ -49,4 +50,28 @@ export function personWorkGroups(items: readonly ActivityWork[]) {
 		page.content.push(item);
 	}
 	return [...groups.values()];
+}
+
+/** The source of each connection, with its server and a number where two would read the same. */
+export function sourceLabels(origins: readonly ProviderOrigin[]) {
+	return new Map(
+		origins.map((origin) => {
+			const tool = byProvider.get(origin.provider);
+			const related = origins.filter((item) => item.provider === origin.provider);
+			const peers = related.filter(
+				(item) => item.host === origin.host && item.name === origin.name,
+			);
+			const ordinal = peers.findIndex((item) => item.sourceKey === origin.sourceKey) + 1;
+			const base = related.length > 1 ? origin.name : (tool?.name ?? origin.name);
+			return [
+				origin.sourceKey,
+				{
+					provider: origin.provider,
+					mark: tool?.mark,
+					name: peers.length > 1 ? `${base} (${ordinal})` : base,
+					server: related.length > 1 ? origin.host : undefined,
+				},
+			];
+		}),
+	);
 }

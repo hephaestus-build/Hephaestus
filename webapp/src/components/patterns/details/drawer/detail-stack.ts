@@ -16,20 +16,21 @@ export interface DetailStackEntry<TKind extends string = string> {
 export const DETAIL_STACK_MAX_DEPTH = 4;
 
 /**
+ * A level of this kind stands for a thing that only one tool has. The address says it with the
+ * tool's own word, `github.team:42`, and the level holds `github.team.42` as its id.
+ */
+export const TOOL_WORD_KIND = "structure";
+const TOOL_WORD = /^[a-z]+\.[a-z_]+$/u;
+
+/**
  * `multiValue` is what dedupes: the same entry twice is never a stack, and appending is one
  * double-click away from producing it.
  */
 export function detailStackSchema(kinds: readonly string[]) {
-	const known = new Set<string>(kinds);
 	return z.object({
 		detail: multiValue.transform((values) =>
 			values
-				?.filter((value) => {
-					const separator = value.indexOf(":");
-					return (
-						separator > 0 && separator < value.length - 1 && known.has(value.slice(0, separator))
-					);
-				})
+				?.filter((value) => parseDetailStack([value], kinds).length > 0)
 				.slice(0, DETAIL_STACK_MAX_DEPTH),
 		),
 	});
@@ -46,8 +47,17 @@ export function parseDetailStack<TKind extends string>(
 	return (raw ?? []).flatMap((value) => {
 		const separator = value.indexOf(":");
 		const prefix = value.slice(0, separator);
-		const kind = kinds.find((candidate) => candidate === prefix);
-		return kind === undefined ? [] : [{ kind, id: value.slice(separator + 1) }];
+		const rest = value.slice(separator + 1);
+		if (separator <= 0 || rest === "") {
+			return [];
+		}
+		const toolWord = TOOL_WORD.test(prefix);
+		// A tool's word is the one way to write its kind, so the name of the kind itself reads as nothing.
+		if (prefix === TOOL_WORD_KIND) {
+			return [];
+		}
+		const kind = kinds.find((candidate) => candidate === (toolWord ? TOOL_WORD_KIND : prefix));
+		return kind === undefined ? [] : [{ kind, id: toolWord ? `${prefix}.${rest}` : rest }];
 	});
 }
 
@@ -105,8 +115,12 @@ export function detailSearch(entry: DetailStackEntry): { detail: string[] } {
 	return { detail: [detailStackKey(entry)] };
 }
 
-export function detailStackKey(entry: DetailStackEntry): string {
-	return `${entry.kind}:${entry.id}`;
+export function detailStackKey({ kind, id }: DetailStackEntry): string {
+	if (kind !== TOOL_WORD_KIND) {
+		return `${kind}:${id}`;
+	}
+	// The first two dots end the tool and the noun. An id can hold more.
+	return id.replace(/^(?<word>[^.]+\.[^.]+)\./u, "$<word>:");
 }
 
 /**
