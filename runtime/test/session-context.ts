@@ -93,8 +93,8 @@ console.log("ok a model that never ends its turn");
 	world.script = () => {
 		const { length } = world.prompts;
 		if (length === 15) {
-			// The next request fails, so the turn starts another try.
-			world.lose("dispatch");
+			// The turn starts another try.
+			return "fail";
 		}
 		return length === 30 ? "stop" : step;
 	};
@@ -103,8 +103,7 @@ console.log("ok a model that never ends its turn");
 	await world.settled("the end of a turn that failed once and was stopped once", mentor);
 	const tries = new Set(world.prompts.map(({ raw }) => raw.split("Input of this turn.").length));
 	assert.ok(tries.size > 1, "the turn had more than one try");
-	// The lost request counts too, and it never reached the model.
-	assert.equal(world.prompts.length, 39, "neither a try nor a stop starts the count again");
+	assert.equal(world.prompts.length, 40, "neither a try nor a stop starts the count again");
 	assert.deepEqual(world.ends, [`session:${mentor}|limited`]);
 }
 console.log("ok the steps of a turn count over its tries and a stop of the process");

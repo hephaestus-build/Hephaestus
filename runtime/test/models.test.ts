@@ -16,7 +16,7 @@ const dispatch = async () => ({ ok: true, value: { state: "send" } });
 void test("a bound answer tool uses the review schema and corrects one invalid call in place", async () => {
 	const bindings = JSON.stringify({ "17/workspace:11": { ...endpoint, answerTool: true } });
 	const sent: string[] = [];
-	const valid = { kind: "unchecked", reason: "UNAVAILABLE" };
+	const valid = { kind: "unchecked", reason: "INCOMPLETE" };
 	const result = await investigate(
 		{ prompt: "Check.", format: "answer", schema: {}, tools: false },
 		[],
