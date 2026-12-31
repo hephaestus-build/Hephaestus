@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import jakarta.persistence.EntityManagerFactory;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -167,7 +168,7 @@ class MigratedSendTest {
         @Bean
         ItemSends itemSends(
                 PlanLock locks, PlanEntryRepository entries, SendIntentRepository intents, SendPassRepository passes) {
-            return new ItemSends(locks, entries, intents, passes, Clock.systemUTC());
+            return new ItemSends(locks, entries, intents, passes, mock(WorkspaceLocks.class), Clock.systemUTC());
         }
     }
 }
