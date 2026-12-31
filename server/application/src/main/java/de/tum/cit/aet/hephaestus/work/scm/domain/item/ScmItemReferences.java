@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 public class ScmItemReferences implements ItemReferenceSource.Local {
-    private final ScmItemQueryRepository queries;
+    private final ScmItemRows items;
     private final RepositoryReadAccess access;
     private final ScmReferences references;
 
@@ -50,11 +52,7 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
                     || preview == null
                     || !(preview.reference() instanceof ProviderReference.Visible reference)
                     || !reference.kind().equals(item.kind().value())
-                    || !reference.origin().provider().equals(item.sourceTool())
-                    || !reference
-                            .origin()
-                            .sourceKey()
-                            .equals(item.connectionId().toString())) continue;
+                    || !reference.origin().provider().equals(item.sourceTool())) continue;
             result.put(item.itemId(), preview);
         }
         return result;
@@ -66,38 +64,50 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
         return Feature.FILES;
     }
 
+    /**
+     * The preview of each item, as a connection reads it that gives the account the kind of the item. The grant of one
+     * connection never shows what another connection knows.
+     */
     Map<Long, Preview> readIds(long workspaceId, long accountId, List<Long> ids, boolean currentOnly) {
         if (ids.isEmpty()) return Map.of();
-        var rows = queries.references(workspaceId, ids, ScmItemAccess.KINDS);
+        var rows = items.find(workspaceId, ids).stream()
+                .filter(ScmItemReferences::isShown)
+                .toList();
         if (rows.isEmpty()) return Map.of();
+        var readers = items.readers(workspaceId, rows);
         var all = references.page(workspaceId);
         var allowed = access.features(workspaceId, accountId);
         var result = new HashMap<Long, Preview>();
         for (var row : rows) {
-            if (currentOnly && (row.getDeleted() || row.getErased())) continue;
-            var kind = new ItemKind(row.getKind());
+            var work = row.work();
+            boolean deleted = work != null && work.deleted();
+            if (currentOnly && work != null && (deleted || work.erased())) continue;
+            var kind = new ItemKind(row.item().getKind());
+            long repositoryId = row.repository().id();
             // A reader who may read anything in a repository may see its name.
-            var needed = kind.equals(ScmItemEvents.REPOSITORY) ? Feature.ALL : Set.of(feature(kind));
-            if (needed.stream()
-                    .noneMatch(one -> RepositoryReadAccess.permits(allowed, row.getRepositoryId(), Set.of(one))))
-                continue;
-            var page = all.onConnection(row.getConnectionId());
-            var provider = row.getProviderId();
-            var repository = page.repository(provider, row.getRepositoryId(), row.getPath(), row.getRepositoryUrl());
+            var connection = readers.getOrDefault(row.item().getRootId(), List.of()).stream()
+                    .filter(one -> {
+                        var granted = granted(allowed, one, repositoryId);
+                        return kind.equals(ScmItemEvents.REPOSITORY)
+                                ? !granted.isEmpty()
+                                : granted.contains(feature(kind));
+                    })
+                    .findFirst();
+            if (connection.isEmpty()) continue;
+            var page = all.onConnection(connection.get());
+            var provider = row.repository().providerId();
+            var repository = page.repository(
+                    provider,
+                    repositoryId,
+                    row.repository().path(),
+                    row.repository().url());
             if (!(repository instanceof ProviderReference.Visible place)) continue;
             ProviderReference reference;
-            if (kind.equals(ScmItemEvents.REPOSITORY)) reference = place;
+            if (work == null) reference = place;
             else
                 reference = page.work(
-                        provider,
-                        row.getSourceId(),
-                        kind,
-                        row.getNumber(),
-                        row.getTitle(),
-                        row.getUrl(),
-                        row.getDraft(),
-                        place);
-            if (row.getDeleted() && reference instanceof ProviderReference.Visible visible) {
+                        provider, work.id(), kind, work.number(), work.title(), work.url(), work.draft(), place);
+            if (deleted && reference instanceof ProviderReference.Visible visible) {
                 reference = new ProviderReference.Visible(
                         "REMOVED",
                         visible.id(),
@@ -113,13 +123,37 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
                         null,
                         ProviderReference.UNAVAILABLE);
             }
-            var at = row.getActivityAt();
-            var revision = RepositoryReadAccess.permits(allowed, row.getRepositoryId(), Set.of(Feature.FILES))
-                    ? row.getRevision()
+            var at = work == null
+                    ? row.repository().changedAt()
+                    : work.updatedAt() != null ? work.updatedAt() : work.createdAt();
+            var revision = work != null
+                            && granted(allowed, connection.get(), repositoryId).contains(Feature.FILES)
+                    ? work.revision()
                     : null;
             if (revision != null && !revision.matches("[0-9a-f]{40}|[0-9a-f]{64}")) revision = null;
-            result.put(row.getId(), new Preview(reference, at, revision, at == null ? null : row.getActivityKind()));
+            result.put(row.item().getId(), new Preview(reference, at, revision, at == null ? null : activity(work)));
         }
         return result;
+    }
+
+    private static Set<Feature> granted(
+            Map<RepositoryReadAccess.Source, Set<Feature>> allowed, long connectionId, long repositoryId) {
+        return allowed.getOrDefault(new RepositoryReadAccess.Source(connectionId, repositoryId), Set.of());
+    }
+
+    /** A removed item alone proves no deletion. Only work that its tool deleted is still named, as removed. */
+    private static boolean isShown(ScmItemRows.Row row) {
+        var item = row.item();
+        var work = row.work();
+        if (item.getRootRemoved()) return false;
+        if (work == null) return !item.getRemoved();
+        if (work.hidden() || (item.getRemoved() && !work.deleted())) return false;
+        return !work.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW) || (!item.getHolderRemoved() && !work.deleted());
+    }
+
+    private static String activity(@Nullable StoredSource work) {
+        if (work == null) return "UPDATED";
+        if (work.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) return "SUBMITTED";
+        return work.updatedAt() == null ? "CREATED" : "UPDATED";
     }
 }

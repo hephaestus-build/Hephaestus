@@ -107,7 +107,7 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
         request.setCreatedAt(Instant.now());
         request.setUpdatedAt(Instant.now());
         request = requests.saveAndFlush(request);
-        discussion = new Discussion(request);
+        discussion = Discussion.on(request);
         discussion.setNativeId("discussion");
         discussion.setCreatedAt(Instant.now());
         discussion.setUpdatedAt(Instant.now());
@@ -149,10 +149,10 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Test
     void evidenceBelongsToTheImport() {
         long root = index.importRoot(
-                        new ItemRegistration(space, ScmItemEvents.REPOSITORY, project.getId(), null, null), connection)
+                        new ItemRegistration(space, ScmItemEvents.REPOSITORY, project.getId(), null), connection)
                 .itemId();
         long change = request.getId();
-        long item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, change, root, null))
+        long item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, change, root))
                 .itemId();
         assertThat(evidence.work(space, connection, item, "GITLAB", false)).isPresent();
         assertThat(evidence.work(space, connection + 1, item, "GITLAB", false)).isEmpty();
@@ -163,7 +163,7 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(evidence.thread(space + 1, connection, change, discussion.getId()))
                 .isEmpty();
         long secret = issue(project, 2, true);
-        long hidden = index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, secret, root, null))
+        long hidden = index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, secret, root))
                 .itemId();
         assertThat(evidence.work(space, connection, hidden, "GITLAB", true)).isEmpty();
     }

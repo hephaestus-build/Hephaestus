@@ -35,12 +35,16 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemRowFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmMonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories.Monitored;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
@@ -50,6 +54,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -84,7 +89,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         when(stored.monitors(WORKSPACE, connection.getId(), SOURCE, false)).thenReturn(true);
         when(connections.findActive(WORKSPACE, connection.getId()))
                 .thenReturn(Optional.of(source(connection, origin())));
-        return new StoredRepository(SOURCE, 1L, SOURCE, "owner/repo", null);
+        return new StoredRepository(SOURCE, 1L, SOURCE, "owner/repo", null, null);
     }
 
     @Override
@@ -137,18 +142,21 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessage("Repository belongs to another provider instance");
 
-        var row = mock(ScmItemQueryRepository.MonitorRow.class);
-        when(row.getServerUrl()).thenReturn(origin());
+        var tool = manifest().kind();
         var queries = mock(ScmItemQueryRepository.class);
-        when(queries.monitored(
-                        WORKSPACE,
-                        connection.getId(),
-                        ScmItemEvents.REPOSITORY.value(),
-                        manifest().kind().name()))
-                .thenReturn(List.of(row));
-        assertThat(new ScmMonitoredRepositoryQuery(queries, connections).repositories(WORKSPACE))
-                .isEmpty();
-        verify(row).getServerUrl();
+        when(queries.repositories(WORKSPACE))
+                .thenReturn(List.of(
+                        ScmItemRowFixtures.repository(WORKSPACE, 16L, SOURCE, tool.name(), connection.getId())));
+        when(stored.repositories(List.of(SOURCE))).thenReturn(List.of(repository));
+        when(stored.monitored(WORKSPACE))
+                .thenReturn(List.of(new Monitored(5L, connection.getId(), "owner/repo", repository)));
+        when(providers.requireByIds(Set.of(1L)))
+                .thenReturn(Map.of(1L, new IdentityProviderLookup.Provider(1L, tool.scmProviderType(), origin())));
+        var monitored = new ScmMonitoredRepositoryQuery(
+                new ScmItemRows(queries, mock(ScmItemSourceQuery.class), stored, providers, connections), connections);
+        assertThat(monitored.repositories(WORKSPACE)).isEmpty();
+        when(connections.activeSources(WORKSPACE)).thenReturn(List.of(source(connection, origin())));
+        assertThat(monitored.repositories(WORKSPACE)).containsOnlyKeys(16L);
     }
 
     @Test

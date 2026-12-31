@@ -17,18 +17,17 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.work.activity.adapter.ActivityPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -171,7 +170,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
     private long issue(String type, long nativeId, int number, User author) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 """
-            INSERT INTO issue(issue_type,native_id,provider_id,repository_id,number,author_id,created_at,state,
+            INSERT INTO github.issue(issue_type,native_id,provider_id,repository_id,number,author_id,created_at,state,
                 comments_count,is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits)
             VALUES (?,?,?,?,?,?,now(),'OPEN',0,false,false,'Work',false,0,0,0,0) RETURNING id
             """, Long.class, type, nativeId, gitProvider.getId(), testRepository.getId(), number, author.getId()));
@@ -277,7 +276,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     """, Long.class, gitProvider.getId(), pull.getId(), reviewer.getId()));
             events = new EveryActivityEvent(
                     testWorkspace.getId(),
-                    Objects.requireNonNull(RepositoryRef.from(testRepository)),
+                    testRepository.ref(),
                     testUser.getId(),
                     reviewer.getId(),
                     pull.getId(),
@@ -366,13 +365,13 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldAddTheActWhenTheAuthorBecomesKnown() {
             jdbc.update(
-                    "UPDATE issue SET author_id=NULL, state='MERGED', is_merged=true, created_at=?, merged_at=? WHERE id=?",
+                    "UPDATE github.issue SET author_id=NULL, state='MERGED', is_merged=true, created_at=?, merged_at=? WHERE id=?",
                     Timestamp.from(EveryActivityEvent.CREATED),
                     Timestamp.from(EveryActivityEvent.MERGED),
                     events.pullRequest());
             new TransactionTemplate(transactionManager)
                     .executeWithoutResult(ignored -> publisher.publishEvent(new ScmDomainEvent.PullRequestMerged(
-                            ScmEventPayload.PullRequestData.from(
+                            GitHubPayloads.pullRequestData(
                                     pullRequests.findById(events.pullRequest()).orElseThrow()),
                             EventContext.forSync(
                                     testWorkspace.getId(),
@@ -381,7 +380,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                                     EveryActivityEvent.ARRIVED))));
             assertThat(acts()).isEmpty();
 
-            jdbc.update("UPDATE issue SET author_id=? WHERE id=?", testUser.getId(), events.pullRequest());
+            jdbc.update("UPDATE github.issue SET author_id=? WHERE id=?", testUser.getId(), events.pullRequest());
             reconciler.reconcileRepository(testWorkspace.getId(), testRepository.getId());
 
             assertThat(acts())
@@ -402,13 +401,13 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         /** Stores a change of the work and publishes its event in one transaction, as the handler of an event does. */
         private void change(ActivityEventType type) {
             new TransactionTemplate(transactionManager).executeWithoutResult(ignored -> {
-                jdbc.update("UPDATE issue SET title=? WHERE id=?", type.name(), events.pullRequest());
+                jdbc.update("UPDATE github.issue SET title=? WHERE id=?", type.name(), events.pullRequest());
                 publisher.publishEvent(events.of(type));
             });
         }
 
         private @Nullable String titleOfTheWork() {
-            return jdbc.queryForObject("SELECT title FROM issue WHERE id=?", String.class, events.pullRequest());
+            return jdbc.queryForObject("SELECT title FROM github.issue WHERE id=?", String.class, events.pullRequest());
         }
 
         private List<String> acts() {
@@ -892,7 +891,10 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldAddNoCloseToAnEntryRecordedBeforeSourceKeys() {
             long issueId = issue("ISSUE", 301L, 12, testUser);
-            jdbc.update("UPDATE issue SET state='CLOSED', closed_at=? WHERE id=?", Timestamp.from(closedAt), issueId);
+            jdbc.update(
+                    "UPDATE github.issue SET state='CLOSED', closed_at=? WHERE id=?",
+                    Timestamp.from(closedAt),
+                    issueId);
             // The entry an earlier release wrote for this close, with the key shape it wrote.
             new TransactionTemplate(transactionManager)
                     .executeWithoutResult(ignored -> activityEventRepository.insertIfAbsent(
@@ -915,7 +917,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             issue.setAuthor(testUser);
             issue.setRepository(testRepository);
             issue.setClosedAt(closedAt);
-            var closed = ScmEventPayload.IssueData.from(issue);
+            var closed = GitHubPayloads.issueData(issue);
 
             // The hook redelivers the close, and a sync reads the closed issue again. Each has a
             // transaction of its own.

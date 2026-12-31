@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.stored;
 
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +10,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
 /** The stored work of every source-control tool. The rows of all tools have ids of one sequence. */
@@ -18,6 +20,7 @@ public class StoredWorkReader {
     private final List<ToolStoredWork> tools;
     private final List<ToolStoredDiscussions> discussions;
     private final List<ToolStoredRepositories> repositories;
+    private final List<ToolStoredSources> sources;
 
     public Optional<StoredRevision> revision(long id) {
         return one(tools, tool -> tool.revision(id));
@@ -66,10 +69,37 @@ public class StoredWorkReader {
         return one(repositories, tool -> tool.repositoryId(providerId, nativeId));
     }
 
+    /** As {@link ToolStoredRepositories#claimForIndex}. A repository that no tool stores any more refuses the caller. */
+    public void claimForIndex(long repositoryId) {
+        if (repositories.stream().noneMatch(tool -> tool.claimForIndex(repositoryId))) {
+            throw new ObjectOptimisticLockingFailureException(StoredRepository.class, repositoryId);
+        }
+    }
+
     /** As {@link ToolStoredRepositories#monitors}. */
     public boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available) {
         return repositories.stream()
                 .anyMatch(tool -> tool.monitors(workspaceId, connectionId, repositoryId, available));
+    }
+
+    public List<ToolStoredRepositories.Monitored> monitored(long workspaceId) {
+        return all(repositories, tool -> tool.monitored(workspaceId));
+    }
+
+    public List<StoredSource> sources(Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : all(sources, tool -> tool.sources(ids));
+    }
+
+    public Optional<Long> numbered(long repositoryId, ItemKind kind, int number) {
+        return one(sources, tool -> tool.numbered(repositoryId, kind, number));
+    }
+
+    public List<Long> live(long repositoryId, ItemKind kind) {
+        return all(sources, tool -> tool.live(repositoryId, kind));
+    }
+
+    public List<ToolStoredSources.Closing> closings(Collection<Long> workIds) {
+        return workIds.isEmpty() ? List.of() : all(sources, tool -> tool.closings(workIds));
     }
 
     public Optional<StoredDiscussion> discussion(long workId) {

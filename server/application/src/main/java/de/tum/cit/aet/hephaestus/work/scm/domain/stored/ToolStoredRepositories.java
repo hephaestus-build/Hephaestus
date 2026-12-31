@@ -8,6 +8,14 @@ import java.util.Optional;
 public interface ToolStoredRepositories {
     List<StoredRepository> repositories(Collection<Long> ids);
 
+    /**
+     * Keeps the repository stored until the transaction ends, so that an item can name it. It refuses at once while a
+     * deletion holds the row, because the caller can hold a work row that the deletion needs.
+     *
+     * @return false when this tool does not store it
+     */
+    boolean claimForIndex(long repositoryId);
+
     /** The id of the repository that this provider knows by its own ID. */
     Optional<Long> repositoryId(long providerId, long nativeId);
 
@@ -17,4 +25,10 @@ public interface ToolStoredRepositories {
      * @param available whether the repository must also be available now, with a current proof of its readers
      */
     boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available);
+
+    /** What the active connections of the workspace monitor, also a repository that is not available now. */
+    List<Monitored> monitored(long workspaceId);
+
+    /** @param path the path at which the workspace monitors it. The tool can have another one now */
+    record Monitored(long monitorId, long connectionId, String path, StoredRepository repository) {}
 }

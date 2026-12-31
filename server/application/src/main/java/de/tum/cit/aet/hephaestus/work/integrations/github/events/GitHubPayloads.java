@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullReques
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.util.Objects;
@@ -94,8 +96,7 @@ public final class GitHubPayloads {
         return Optional.of(new ScmEventPayload.ReviewData(
                 review.getId(),
                 review.getBody(),
-                de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview.State.valueOf(
-                        review.getState().name()),
+                StoredReview.State.valueOf(review.getState().name()),
                 review.isDismissed(),
                 review.getHtmlUrl(),
                 review.getAuthor() != null ? review.getAuthor().getId() : null,
@@ -130,16 +131,14 @@ public final class GitHubPayloads {
         }
         return Optional.of(new ScmEventPayload.ReviewThreadData(
                 thread.getId(),
-                de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread.State.valueOf(
-                        thread.getState().name()),
+                thread.getState() == PullRequestReviewThread.State.RESOLVED,
                 thread.getPath(),
                 thread.getLine(),
                 thread.getResolvedAt(),
                 pr.getId()));
     }
 
-    /** The shared records still name the states of the shared rows. */
-    private static de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State state(GitHubWork.State state) {
-        return de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.valueOf(state.name());
+    private static StoredWork.State state(GitHubWork.State state) {
+        return StoredWork.State.valueOf(state.name());
     }
 }

@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories.Monitored;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryRef;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -15,23 +17,30 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ScmMonitoredRepositoryQuery implements MonitoredRepositoryQuery {
-    private final ScmItemQueryRepository queries;
+    private final ScmItemRows items;
     private final ActiveConnections connections;
 
     @Override
     @Transactional(readOnly = true)
     public Map<Long, MonitoredRepositoryRef> repositories(long workspaceId) {
         Map<Long, MonitoredRepositoryRef> found = new LinkedHashMap<>();
+        var monitors = items.monitored(workspaceId);
+        var rows = items.repositories(workspaceId);
         for (var source : connections.activeSources(workspaceId)) {
-            for (var row : queries.monitored(
-                    workspaceId,
-                    source.connectionId(),
-                    ScmItemEvents.REPOSITORY.value(),
-                    source.kind().name())) {
-                if (!source.isAt(row.getServerUrl())) continue;
-                var ref = new MonitoredRepositoryRef(row.getItemId(), row.getMonitorId(), row.getNameWithOwner());
-                if (found.putIfAbsent(ref.repositoryItemId(), ref) != null)
-                    throw new IllegalStateException("Repository item has ambiguous monitor identity");
+            for (var row : rows) {
+                if (!Objects.equals(row.item().getConnectionId(), source.connectionId())
+                        || !source.kind().name().equals(row.item().getTool())
+                        || !source.isAt(row.provider().serverUrl())) continue;
+                for (var monitor : monitors) {
+                    if (monitor.connectionId() != source.connectionId()
+                            || monitor.repository().id() != row.repository().id()) continue;
+                    var ref = new MonitoredRepositoryRef(
+                            row.item().getId(),
+                            monitor.monitorId(),
+                            row.repository().path());
+                    if (found.putIfAbsent(ref.repositoryItemId(), ref) != null)
+                        throw new IllegalStateException("Repository item has ambiguous monitor identity");
+                }
             }
         }
         return Map.copyOf(found);
@@ -40,9 +49,13 @@ public class ScmMonitoredRepositoryQuery implements MonitoredRepositoryQuery {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, Long> itemsByMonitor(long workspaceId) {
-        return queries.itemsByMonitor(workspaceId, ScmItemEvents.REPOSITORY.value()).stream()
+        var itemIds = items.repositories(workspaceId).stream()
+                .collect(Collectors.toMap(
+                        row -> row.repository().id(), row -> row.item().getId()));
+        return items.monitored(workspaceId).stream()
+                .filter(monitor -> itemIds.containsKey(monitor.repository().id()))
                 .collect(Collectors.toUnmodifiableMap(
-                        ScmItemQueryRepository.MonitorItemRow::getMonitorId,
-                        ScmItemQueryRepository.MonitorItemRow::getItemId));
+                        Monitored::monitorId,
+                        monitor -> itemIds.get(monitor.repository().id())));
     }
 }

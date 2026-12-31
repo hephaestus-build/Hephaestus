@@ -23,6 +23,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
@@ -91,20 +92,6 @@ public class SlackChannelConsentService {
         this.announcements = announcements;
     }
 
-    private SlackMonitoredChannelDTO describe(SlackMonitoredChannel channel) {
-        return SlackMonitoredChannelDTO.from(
-                channel, slackConnections.findActive(channel.getWorkspaceId()).orElse(null));
-    }
-
-    /** All allow-listed channels for the workspace with their consent state. */
-    @Transactional(readOnly = true)
-    public List<SlackMonitoredChannelDTO> listChannels(long workspaceId) {
-        var team = slackConnections.findActive(workspaceId).orElse(null);
-        return monitoredChannelRepository.findByWorkspaceIdOrderByCreatedAtDesc(workspaceId).stream()
-                .map(channel -> SlackMonitoredChannelDTO.from(channel, team))
-                .toList();
-    }
-
     /** The immutable consent-transition audit trail of one channel (oldest first). */
     @Transactional(readOnly = true)
     public List<SlackChannelConsentEventDTO> listConsentEvents(long workspaceId, String slackChannelId) {
@@ -155,7 +142,7 @@ public class SlackChannelConsentService {
                 throw new EntityNotFoundException("Slack connection", Long.toString(workspaceId));
             if (!attempt.claim("slack.channel.register." + workspaceId + "." + slackChannelId)) {
                 if (existing == null) throw new EntityNotFoundException("Slack channel", slackChannelId);
-                return new RegistrationOutcome(describe(existing), false);
+                return new RegistrationOutcome(existing, false);
             }
             if (existing != null) {
                 if (binding != null) return applyExistingRegistrationInTx(existing, resolvedName);
@@ -178,7 +165,7 @@ public class SlackChannelConsentService {
                     ConsentState.PENDING,
                     null);
             if (needsJoin) joins.enqueue(saved, Objects.requireNonNull(registered.getId()));
-            return new RegistrationOutcome(describe(saved), existing == null);
+            return new RegistrationOutcome(saved, existing == null);
         });
     }
 
@@ -201,30 +188,30 @@ public class SlackChannelConsentService {
             var registered = recordAudit(
                     workspaceId, channel.getSlackChannelId(), from, ConsentState.PENDING, "channel re-added");
             joins.enqueue(channel, Objects.requireNonNull(registered.getId()));
-            return new RegistrationOutcome(describe(channel), false);
+            return new RegistrationOutcome(channel, false);
         }
         if (changed) {
             monitoredChannelRepository.save(channel);
         }
-        return new RegistrationOutcome(describe(channel), false);
+        return new RegistrationOutcome(channel, false);
     }
 
     /**
      * Transition a channel to {@code target}, running the guarded state machine: validate the edge, queue activation or erase on revoke, and append the immutable audit row. A same-state request is an
      * idempotent no-op.
      *
-     * @return the channel's DTO after the transition
+     * @return the channel after the transition
      * @throws EntityNotFoundException            if the channel is not allow-listed in this workspace (404)
      * @throws SlackChannelConsentViolationException if the edge is not permitted (409)
      */
-    public SlackMonitoredChannelDTO transition(
+    public SlackMonitoredChannel transition(
             long workspaceId, String slackChannelId, ConsentState target, @Nullable String reason) {
-        if (!SlackChannelConsentTarget.supports(target))
-            throw new SlackChannelConsentViolationException("Choose ACTIVE, PAUSED or REVOKED.");
+        if (!Set.of(ConsentState.ACTIVE, ConsentState.PAUSED, ConsentState.REVOKED)
+                .contains(target)) throw new SlackChannelConsentViolationException("Choose ACTIVE, PAUSED or REVOKED.");
         var channel = monitoredChannelRepository
                 .findByWorkspaceIdAndSlackChannelId(workspaceId, slackChannelId)
                 .orElseThrow(() -> new EntityNotFoundException("Slack channel", slackChannelId));
-        Supplier<SlackMonitoredChannelDTO> change = () -> transitionInTx(workspaceId, slackChannelId, target, reason);
+        Supplier<SlackMonitoredChannel> change = () -> transitionInTx(workspaceId, slackChannelId, target, reason);
         return target == ConsentState.ACTIVE
                 ? connected(workspaceId, channel.getSlackTeamId(), channel.getConnectionId(), change)
                 : inTx(change);
@@ -250,14 +237,13 @@ public class SlackChannelConsentService {
         });
     }
 
-    private SlackMonitoredChannelDTO transitionInTx(
+    private SlackMonitoredChannel transitionInTx(
             long workspaceId, String channelId, ConsentState target, @Nullable String reason) {
         var channel = channelLocks
                 .hold(workspaceId, channelId)
                 .orElseThrow(() -> new EntityNotFoundException("Slack channel", channelId));
         var from = channel.getConsentState();
-        if (from == target || (from == ConsentState.ACTIVATING && target == ConsentState.ACTIVE))
-            return describe(channel);
+        if (from == target || (from == ConsentState.ACTIVATING && target == ConsentState.ACTIVE)) return channel;
         boolean firstActivation =
                 target == ConsentState.ACTIVE && (from == ConsentState.PENDING || from == ConsentState.FAILED);
         ConsentState next = firstActivation ? ConsentState.ACTIVATING : target;
@@ -269,7 +255,7 @@ public class SlackChannelConsentService {
             var request = recordAudit(workspaceId, channelId, from, ConsentState.ACTIVATING, reason);
             if (from == ConsentState.PENDING) joins.enqueue(channel, Objects.requireNonNull(request.getId()));
             announcements.enqueue(channel, request, from == ConsentState.FAILED);
-            return describe(channel);
+            return channel;
         }
         switch (target) {
             case ACTIVE -> {
@@ -304,7 +290,7 @@ public class SlackChannelConsentService {
             case PENDING, ACTIVATING, FAILED -> throw new IllegalStateException("Not a requested consent state");
         }
         recordAudit(workspaceId, channelId, from, target, reason);
-        return describe(channel);
+        return channel;
     }
 
     /** Whether the channel was told that everyone who can open it can read its threads. */
@@ -324,7 +310,7 @@ public class SlackChannelConsentService {
      * @throws EntityNotFoundException if one of the channels is not on the list or belongs to an earlier connection; then no
      *     channel gets a post
      */
-    public List<SlackMonitoredChannelDTO> postReadersNotice(long workspaceId, Collection<String> slackChannelIds) {
+    public List<SlackMonitoredChannel> postReadersNotice(long workspaceId, Collection<String> slackChannelIds) {
         var ids = new TreeSet<>(slackChannelIds);
         var known = monitoredChannelRepository.findByWorkspaceIdOrderByCreatedAtDesc(workspaceId).stream()
                 .collect(Collectors.toMap(SlackMonitoredChannel::getSlackChannelId, Function.identity()));
@@ -345,13 +331,13 @@ public class SlackChannelConsentService {
                 .toList());
     }
 
-    private SlackMonitoredChannelDTO askReadersNoticeInTx(long workspaceId, String channelId) {
+    private SlackMonitoredChannel askReadersNoticeInTx(long workspaceId, String channelId) {
         var channel = channelLocks
                 .hold(workspaceId, channelId)
                 .orElseThrow(() -> new EntityNotFoundException("Slack channel", channelId));
         if (channel.getConsentState() != ConsentState.ACTIVE
                 || channel.getReadersNoticeAt() != null
-                || channel.getReadersNoticeRequestId() != null) return describe(channel);
+                || channel.getReadersNoticeRequestId() != null) return channel;
         var request = recordAudit(
                 workspaceId,
                 channelId,
@@ -363,7 +349,7 @@ public class SlackChannelConsentService {
         channel.setReadersNoticeFailed(false);
         monitoredChannelRepository.save(channel);
         announcements.enqueueReadersNotice(channel, request);
-        return describe(channel);
+        return channel;
     }
 
     private <T> T connected(long workspaceId, String teamId, @Nullable Long connectionId, Supplier<T> work) {
@@ -455,7 +441,7 @@ public class SlackChannelConsentService {
     }
 
     /** Whether {@link #register} added a new channel (201) or found an existing one (200). */
-    public record RegistrationOutcome(SlackMonitoredChannelDTO channel, boolean created) {}
+    public record RegistrationOutcome(SlackMonitoredChannel channel, boolean created) {}
 
     // --- platform-event wrappers (Slack channel-lifecycle handlers) ---
     //

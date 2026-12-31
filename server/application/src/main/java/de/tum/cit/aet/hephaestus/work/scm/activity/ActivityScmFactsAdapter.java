@@ -1,12 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.activity;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -17,9 +13,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ActivityScmFactsAdapter implements ActivityScmFacts {
     private final UserRepository users;
-    private final ScmMemberRepository members;
-    private final OrganizationRepository organizations;
-    private final TeamRepository teams;
 
     @Override
     public Optional<User> user(long userId) {
@@ -34,19 +27,5 @@ class ActivityScmFactsAdapter implements ActivityScmFacts {
     @Override
     public User userReference(long userId) {
         return users.getReferenceById(userId);
-    }
-
-    @Override
-    public Optional<User> userWithTeams(long userId) {
-        return members.withTeams(List.of(userId)).stream().findFirst();
-    }
-
-    @Override
-    public List<Team> organizationTeams(long organizationId) {
-        return organizations
-                .findById(organizationId)
-                .map(organization ->
-                        teams.findAllByOrganizationIdAndProviderId(organizationId, organization.getProviderId()))
-                .orElse(List.of());
     }
 }

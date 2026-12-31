@@ -7,14 +7,18 @@ import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelations;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -26,7 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ScmLinkedWork implements WorkRelations {
-    private final ScmItemQueryRepository queries;
+    private final ScmItemRows items;
+    private final StoredWorkReader stored;
     private final ScmItemReferences references;
 
     public record Resolved(long itemId, boolean hasLinkedWork) {}
@@ -58,11 +63,7 @@ public class ScmLinkedWork implements WorkRelations {
 
     private Map<Long, Links> read(long workspaceId, long reader, Map<Long, ProviderReference> work, int limit) {
         if (work.isEmpty()) return Map.of();
-        var rows = queries.closingLinks(
-                workspaceId,
-                work.keySet().toArray(Long[]::new),
-                ScmItemEvents.PULL_REQUEST.value(),
-                ScmItemEvents.ISSUE.value());
+        var rows = closingLinks(workspaceId, List.copyOf(work.keySet()));
         var ids = new LinkedHashSet<Long>();
         for (var row : rows) {
             ids.add(row.itemId());
@@ -97,6 +98,38 @@ public class ScmLinkedWork implements WorkRelations {
                                     peer.lastActivityKind())));
         }
         return result;
+    }
+
+    private record ClosingLink(
+            long itemId, long sourceId, @Nullable Long peerId) {}
+
+    /** A stored link names two rows of the tool. Each must still have a live item of its own. */
+    private List<ClosingLink> closingLinks(long workspaceId, List<Long> sourceIds) {
+        var closings = stored.closings(sourceIds);
+        var sources = Stream.concat(
+                        sourceIds.stream(),
+                        closings.stream().flatMap(link -> Stream.of(link.changeId(), link.issueId())))
+                .distinct()
+                .toList();
+        var bySource = items.ofWork(workspaceId, sources).stream()
+                .filter(item -> item.getTool() != null)
+                .collect(Collectors.groupingBy(ScmItemQueryRepository.Node::getSourceId));
+        var links = new ArrayList<ClosingLink>();
+        for (long source : sourceIds) {
+            for (var root : bySource.getOrDefault(source, List.of())) {
+                var peers = closings.stream()
+                        .filter(link -> link.changeId() == source || link.issueId() == source)
+                        .map(link -> link.changeId() == source ? link.issueId() : link.changeId())
+                        .flatMap(peer -> bySource.getOrDefault(peer, List.of()).stream())
+                        .filter(peer -> Objects.equals(peer.getTool(), root.getTool()))
+                        .map(ScmItemQueryRepository.Node::getId)
+                        .sorted(Comparator.reverseOrder())
+                        .toList();
+                if (peers.isEmpty()) links.add(new ClosingLink(root.getId(), source, null));
+                for (long peer : peers) links.add(new ClosingLink(root.getId(), source, peer));
+            }
+        }
+        return links;
     }
 
     private static boolean matches(@Nullable ProviderReference expected, Visible current) {

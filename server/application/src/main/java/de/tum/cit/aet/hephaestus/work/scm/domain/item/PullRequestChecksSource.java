@@ -48,7 +48,8 @@ class PullRequestChecksSource implements ItemChecksSource {
                 ? PullRequestChecksRecord.retained(
                         occasionEvidence.occasion(item, eventId).record())
                 : stored.change(Objects.requireNonNull(item.sourceId()))
-                        .map(change -> Objects.requireNonNull(change.checks(), "A pinned change has a head"))
+                        .map(change ->
+                                change.checksOf(Objects.requireNonNull(change.head(), "A pinned change has a head")))
                         .orElse(null);
         return checks == null ? ItemChecks.NONE_REPORTED : PullRequestChecksRecord.readiness(checks);
     }

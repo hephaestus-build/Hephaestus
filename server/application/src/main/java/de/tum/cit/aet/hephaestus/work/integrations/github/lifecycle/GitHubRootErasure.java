@@ -43,8 +43,7 @@ class GitHubRootErasure implements ToolRootErasure {
         // Only the repositories and the pull requests name the workspace of a team without an organization.
         var unclaimed = new LinkedHashMap<Organization, List<Long>>();
         for (Organization organization : organizations.findAllById(releasedRoots)) {
-            unclaimed.put(
-                    organization, unclaimedTeams(organization, List.of(organization.getId()), repositoryIds));
+            unclaimed.put(organization, unclaimedTeams(organization, List.of(organization.getId()), repositoryIds));
         }
         return remaining -> finish(workspaceId, connectionId, unclaimed, remaining);
     }
@@ -58,8 +57,8 @@ class GitHubRootErasure implements ToolRootErasure {
         if (connectionId != null) {
             unclaimed.replaceAll((organization, ids) -> {
                 if (ids.isEmpty()) return ids;
-                var kept = Set.copyOf(
-                        unclaimedTeams(organization, links.linkedTo(workspaceId), remainingRepositoryIds));
+                var kept =
+                        Set.copyOf(unclaimedTeams(organization, links.linkedTo(workspaceId), remainingRepositoryIds));
                 return ids.stream().filter(id -> !kept.contains(id)).toList();
             });
         }
@@ -103,8 +102,6 @@ class GitHubRootErasure implements ToolRootErasure {
     private List<Long> unclaimedTeams(
             Organization organization, Collection<Long> organizationIds, Collection<Long> repositoryIds) {
         return teams.findIdsWithoutOrganizationLinkedTo(
-                organization.getProviderId(),
-                organizationIds.toArray(Long[]::new),
-                repositoryIds.toArray(Long[]::new));
+                organization.getProviderId(), organizationIds.toArray(Long[]::new), repositoryIds.toArray(Long[]::new));
     }
 }

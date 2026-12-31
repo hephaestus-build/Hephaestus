@@ -73,14 +73,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         var roots = new WorkspaceRootsAdapter(workspaceRepository, links, mock());
         var monitors = new RepositoryMonitors(List.of(repositories));
         eraser = new ScmWorkspaceContentEraser(
-                links,
-                roots,
-                sources,
-                monitors,
-                unusedRepositories,
-                List.of(rootErasure),
-                eventPublisher,
-                context);
+                links, roots, sources, monitors, unusedRepositories, List.of(rootErasure), eventPublisher, context);
         lenient()
                 .when(rootErasure.begin(anyLong(), any(), anyCollection(), anyCollection()))
                 .thenReturn(rootStep);

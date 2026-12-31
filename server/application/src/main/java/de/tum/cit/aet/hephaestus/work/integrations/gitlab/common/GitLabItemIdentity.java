@@ -15,10 +15,10 @@ import org.springframework.stereotype.Component;
 
 /**
  * Keeps one GitLab item out of the row of another. GitLab lets an admin create an issue at the number of a deleted one
- * (<a href="https://docs.gitlab.com/api/issues/#create-an-issue">create an issue</a>), and the database still holds the
- * row of the deleted item, marked as deleted or still live. Its feedback, events and references belong to the deleted item,
- * so only a sync can give the number of a deleted item to a new row. Each refusal names the repository, the
- * number and both native IDs, and counts on {@value GitLabMetrics#SCM_ITEM_IDENTITY_REFUSALS} by the path that refused.
+ * (<a href="https://docs.gitlab.com/api/issues/#create-an-issue">create an issue</a>), and the database can still hold
+ * the live row of the deleted item. Its feedback, events and references belong to the deleted item, so the row keeps the
+ * number until a complete list hides it. Each refusal names the repository, the number and both native IDs, and counts on
+ * {@value GitLabMetrics#SCM_ITEM_IDENTITY_REFUSALS} by the path that refused.
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)

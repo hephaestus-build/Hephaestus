@@ -93,9 +93,6 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private RepositoryRepository repositoryRepository;
 
     @Autowired
-    private de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository storedRepositories;
-
-    @Autowired
     private IssueRepository issueRepository;
 
     @Autowired
@@ -255,7 +252,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 locks,
                 layout,
                 monitorCommands,
-                storedRepositories,
+                items,
                 properties,
                 new SimpleMeterRegistry());
     }

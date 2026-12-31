@@ -26,7 +26,7 @@ class ScmRepositoryAccessTest extends BaseUnitTest {
         var connections = mock(ActiveConnections.class);
         var stored = mock(StoredWorkReader.class);
         var access = new ScmRepositoryAccess(connections, stored, mock());
-        var repository = new StoredRepository(3L, 2L, 3L, "owner/repo", null);
+        var repository = new StoredRepository(3L, 2L, 3L, "owner/repo", null, null);
         var provider = new IdentityProviderLookup.Provider(2L, type, "https://example.test");
 
         assertThat(catchThrowable(() -> access.authorize(1L, 5L, repository, provider)))

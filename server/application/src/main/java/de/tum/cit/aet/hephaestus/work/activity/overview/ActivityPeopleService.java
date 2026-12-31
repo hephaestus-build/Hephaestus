@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionDTO;
@@ -12,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionSeries
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityBreakdownDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityCountsDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityFacetsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityHighlightsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityLastWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
@@ -26,11 +26,11 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWeekDTO;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ToolPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -39,57 +39,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ActivityPeopleService {
     private final ActivityPeopleQueryRepository queries;
-    private final ActivityScopeResolver scopes;
     private final ScmReferences references;
     private final IntegrationManifestRegistry manifests;
     private final Clock clock;
     private final RepositoryReadAccess access;
-    private final WorkspaceTeamSettingsService teamSettings;
-    private final WorkspaceAccessService workspaceAccess;
-
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ActivityPeopleDTO people(
-            long workspace, ActivityPeopleRangeParams params, @Nullable String team, Set<String> repositoryKeys) {
-        var source = references.page(workspace);
-        var filters = memberFilters(workspace, source);
-        var scope = selected(filters, team, repositoryKeys);
-        var facets = filters.facets();
-        return aggregate(scope.page(source), scope, params, facets.teams(), facets.repositories());
-    }
-
-    ActivityScope selected(ActivityFilters filters, @Nullable String team, Set<String> repositoryKeys) {
-        if (team == null || filters.teams().stream().noneMatch(entry -> team.equals(ActivityFilters.selector(entry))))
-            return filters.select(team, repositoryKeys);
-        var selected = filters.select(null, repositoryKeys);
-        var ids = filters.descendants(team);
-        var members = ActivityTeamAccess.members(queries, filters.workspaceId(), ids);
-        return narrow(selected, ids, members.actorIds(), filters);
-    }
-
-    static ActivityScope narrow(ActivityScope selected, Set<Long> ids, Set<Long> actors, ActivityFilters filters) {
-        boolean local = !selected.imports().isEmpty()
-                && filters.teams().stream()
-                        .anyMatch(team -> ids.contains(team.id())
-                                && team.reference() instanceof ProviderReference.Visible visible
-                                && visible.origin()
-                                        .sourceKey()
-                                        .equals(Long.toString(selected.source().connectionId())));
-        return new ActivityScope(
-                selected.workspaceId(),
-                actors,
-                local ? ids : Set.of(),
-                actors.isEmpty() ? Set.of() : selected.imports());
-    }
+    private final ScmPlaces places;
 
     ActivityFilters memberFilters(long workspace, ScmReferences.Page source) {
         var grants = SecurityUtils.getCurrentAccountId()
@@ -98,30 +61,38 @@ public class ActivityPeopleService {
         var rows = queries.findRepositories(workspace).stream()
                 .filter(row -> grants.containsKey(new Source(row.getConnectionId(), row.getId())))
                 .toList();
-        var teams = rows.stream()
-                .map(ActivityPeopleQueryRepository.RepositoryRow::getOrganizationId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .flatMap(id -> queries
-                        .teams(
-                                source,
-                                workspace,
-                                id,
-                                teamSettings.getExcludedTeamIds(workspace, id, !workspaceAccess.isAdmin()))
-                        .stream())
+        var connections = rows.stream()
+                .map(ActivityPeopleQueryRepository.RepositoryRow::getConnectionId)
+                .collect(Collectors.toSet());
+        return new ActivityFilters(
+                workspace, repositories(source, rows, grants), teams(source, workspace, connections));
+    }
+
+    private List<ActivityFilters.Team> teams(ScmReferences.Page page, long workspace, Set<Long> connections) {
+        var reader = SecurityUtils.getCurrentAccountId();
+        if (reader.isEmpty()) return List.of();
+        // A team narrows activity to its people, so the answer tells who is in it.
+        var offered = places.selectable(workspace, reader.get()).stream()
+                .filter(ScmPlaces.Selectable::peopleReadable)
+                .map(ScmPlaces.Selectable::group)
+                .filter(group -> connections.contains(group.connectionId()))
                 .toList();
-        var offered = rows.stream()
-                                .map(ActivityPeopleQueryRepository.RepositoryRow::getConnectionId)
-                                .distinct()
-                                .limit(2)
-                                .count()
-                        < 2
-                ? teams
-                : teams.stream()
-                        .map(team -> new ActivityTeamDTO(
-                                team.id(), ActivityFilters.selector(team), team.reference(), team.parentId()))
-                        .toList();
-        return new ActivityFilters(workspace, repositories(source, rows, grants), offered);
+        var keys = offered.stream().map(ToolPlaces.Group::key).collect(Collectors.toSet());
+        return offered.stream()
+                .map(group -> new ActivityFilters.Team(
+                        group,
+                        new ActivityTeamDTO(
+                                group.key(),
+                                page.onConnection(group.connectionId())
+                                        .team(
+                                                group.providerId(),
+                                                group.id(),
+                                                Objects.requireNonNullElse(group.name(), group.path()),
+                                                group.path()),
+                                group.parentKey() != null && keys.contains(group.parentKey())
+                                        ? group.parentKey()
+                                        : null)))
+                .toList();
     }
 
     private List<ActivityFilters.Repository> repositories(
@@ -147,7 +118,6 @@ public class ActivityPeopleService {
                                     .map(ScmManifest::publishesStandaloneComments)
                                     .orElse(false)),
                     "source:" + visible.origin().sourceKey(),
-                    row.getPathCount() > 1,
                     new ActivityRepositoryDTO(row.getId(), row.getKey(), visible)));
         }
         return List.copyOf(result);
@@ -155,12 +125,6 @@ public class ActivityPeopleService {
 
     ActivityFilters filters(long workspace) {
         return memberFilters(workspace, references.page(workspace));
-    }
-
-    /** What {@link #people} lists to narrow by, without counting anyone. No period or scope changes it. */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ActivityFacetsDTO facets(long workspace) {
-        return filters(workspace).facets();
     }
 
     ActivityPeopleDTO aggregate(
@@ -232,15 +196,6 @@ public class ActivityPeopleService {
                         lastWork.get(row.getActorId()),
                         List.copyOf(weeks.getOrDefault(row.getActorId(), List.of()))))
                 .toList();
-    }
-
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ActivityPersonDetailDTO ownActivity(
-            long workspace, ActivityPeopleRangeParams params, @Nullable String team, Set<String> repositoryKeys) {
-        var page = references.page(workspace);
-        var filters = memberFilters(workspace, page);
-        var scope = selected(filters, team, repositoryKeys);
-        return person(page, filters, scope, params, scopes.ownActor(scope));
     }
 
     ActivityPersonDetailDTO person(

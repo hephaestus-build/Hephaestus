@@ -125,7 +125,8 @@ class IssueContentSourceTest extends BaseUnitTest {
     void shouldKeepAnUnknownProviderCountPartialEvenWhenCommentsAreStored() {
         Issue issue = richIssue();
         issue.setCommentsCount(null);
-        stubComments(List.of(comment("bob", "first", Instant.parse("2025-06-01T10:00:00Z"))));
+        when(issueCommentRepository.findMessages(ISSUE_ID))
+                .thenReturn(List.of(comment("bob", "first", Instant.parse("2025-06-01T10:00:00Z"))));
         holds(issueRepository, ISSUE_ID, issue);
 
         var captured = provider.capture(request(sampleMetadata(), issue), Set.of(COMMENTS));

@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.ScmMirrorErasedEvent;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryDeletedInToolEvent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ScmRepositoryItemLifecycle {
     private final ItemIndexService writer;
-    private final RepositoryRepository repositories;
+    private final StoredWorkReader stored;
     private final ScmRepositoryAccess access;
     private final ScmWorkItemIndex work;
     private final ScmItemSourceQuery queries;
@@ -121,13 +121,13 @@ public class ScmRepositoryItemLifecycle {
     private void index(long workspaceId, long connectionId, List<Long> repositoryIds, boolean retainIndex) {
         var monitored = new ArrayList<StoredRepository>();
         for (long repositoryId : repositoryIds.stream().distinct().sorted().toList()) {
-            if (!repositories.monitors(workspaceId, connectionId, repositoryId)) {
+            if (!stored.monitors(workspaceId, connectionId, repositoryId, false)) {
                 if (retainIndex) continue;
                 writer.findOnConnection(workspaceId, connectionId, ScmItemEvents.REPOSITORY.value(), repositoryId)
                         .ifPresent(item -> stop(workspaceId, item.itemId(), repositoryId, connectionId));
                 continue;
             }
-            repositories.claimForIndex(repositoryId);
+            stored.claimForIndex(repositoryId);
             var repository = access.require(repositoryId);
             // Empty when a removal committed since the check above. It has already unindexed the repository.
             if (!queries.claimMonitoringWorkspaces(

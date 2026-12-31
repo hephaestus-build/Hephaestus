@@ -114,7 +114,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         var project = pr.getProject();
         project.setPathWithNamespace("group/project");
         pr.setTitle(null);
-        when(pullRequests.lock(project.getId(), 5)).thenReturn(Optional.empty(), Optional.of(pr));
+        when(pullRequests.lock(project.getId(), 5)).thenReturn(Optional.empty()).thenReturn(Optional.of(pr));
         when(pullRequests.insertIfAbsent(PROVIDER_ID, MR, project.getId(), 5)).thenReturn(1);
         when(pullRequests.saveAndFlush(pr)).thenReturn(pr);
         var writer = new MergeRequestWriter(pullRequests);

@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor.SyncReviewerData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUtils;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.time.Instant;
@@ -470,7 +470,7 @@ public class GitLabMergeRequestReadiness {
                 eventPublisher.publishEvent(new ScmDomainEvent.ReviewDismissed(
                         GitLabPayloads.review(
                                 approval.getId(),
-                                PullRequestReview.State.DISMISSED,
+                                StoredReview.State.DISMISSED,
                                 mergeRequest,
                                 user,
                                 approvalsUrl(mergeRequest),
@@ -485,7 +485,7 @@ public class GitLabMergeRequestReadiness {
         return new ScmDomainEvent.ReviewSubmitted(
                 GitLabPayloads.review(
                         approval.getId(),
-                        PullRequestReview.State.APPROVED,
+                        StoredReview.State.APPROVED,
                         mergeRequest,
                         user,
                         approvalsUrl(mergeRequest),

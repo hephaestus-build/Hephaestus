@@ -40,7 +40,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChann
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentActions;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackMonitoredChannelDTO;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConsentTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEvent;
@@ -111,7 +110,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** Service-layer lifecycle test; HTTP authorization is covered by SlackChannelAdminControllerIntegrationTest.
+/** Service-layer lifecycle test; HTTP authorization is covered by ConnectionChannelControllerIntegrationTest.
  * SlackConversationSchemaContractIntegrationTest covers the Liquibase schema.
  *
  * Ingest requires timestamps after consent, but review requires a settled thread.
@@ -372,10 +371,10 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {false, true})
     void shouldEraseTheChannelWhenAnAdminRevokesConsentOrSlackDeletesIt(boolean deletedInSlack) {
 
-        SlackMonitoredChannelDTO registered = consentService
+        SlackMonitoredChannel registered = consentService
                 .register(workspaceId, C1, "general", EventSteps.untracked())
                 .channel();
-        assertThat(registered.consentState()).isEqualTo(ConsentState.PENDING);
+        assertThat(registered.getConsentState()).isEqualTo(ConsentState.PENDING);
         assertThat(currentChannel(C1).getConsentAnnouncedAt()).isNull();
         consentService.register(workspaceId, C2, "random", EventSteps.untracked());
 

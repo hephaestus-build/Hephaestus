@@ -91,7 +91,9 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     void shouldLetOnlyTheHolderOfTheGroupWriteAStoredProjectWhenBothConnectIt() {
         Group held = storedGroup();
         var stored = storedProject(PROJECT);
-        when(connected.findIdCovering(OWNER, 7L, 701L)).thenReturn(Optional.empty(), Optional.of(70L));
+        when(connected.findIdCovering(OWNER, 7L, 701L))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(70L));
         when(connected.findIdCovering(SECOND, 7L, 701L)).thenReturn(Optional.of(71L));
         when(workspaceGroups.findByWorkspaceIdAndConnectionId(OWNER, 7L))
                 .thenReturn(Optional.of(new WorkspaceGroup(5L, OWNER, 7L)));

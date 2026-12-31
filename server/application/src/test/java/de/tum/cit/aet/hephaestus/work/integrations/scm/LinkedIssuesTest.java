@@ -63,15 +63,16 @@ class LinkedIssuesTest extends BaseUnitTest {
 
     @Test
     void readsWhatEachIssueSaysAndNamesWhatIsNotKnown() {
-        when(stored.closedBy(CHANGE)).thenReturn(List.of(issue(12, "Read a file twice", ada)));
+        var closed = issue(12, "Read a file twice", ada);
+        when(stored.closedBy(CHANGE)).thenReturn(List.of(closed));
         var branch = new Occurrence("source_branch", 0, 3, 12, true);
         names(new IssueMentions(
                 numbers(12, 20, 30, 40),
                 List.of(branch),
                 List.of(new IssueMentions.Elsewhere("acme/docs#4", false)),
                 true));
-        when(stored.issues(REPOSITORY, List.of(20, 30, 40)))
-                .thenReturn(List.of(issue(20, "Private words", declined), issue(30, "Confidential", ada)));
+        var mentioned = List.of(issue(20, "Private words", declined), issue(30, "Confidential", ada));
+        when(stored.issues(REPOSITORY, List.of(20, 30, 40))).thenReturn(mentioned);
         admits(ScmItemEvents.ISSUE, 12, 20);
 
         var read = read(IdentityProviderType.GITLAB, true, true);
@@ -187,14 +188,14 @@ class LinkedIssuesTest extends BaseUnitTest {
 
     private static StoredIssue issue(int number, String title, User author) {
         return new StoredIssue(
-                work(100L + number, number, title, StoredWork.State.OPEN, author), null, null, false, null);
+                work(100L + number, number, title, StoredWork.State.OPEN, author), null, null, false, null, null);
     }
 
     private static StoredWork work(long id, int number, String title, StoredWork.State state, User author) {
         return new StoredWork(
                 id,
                 id,
-                new StoredRepository(REPOSITORY, 8, 90, "acme/app", null),
+                new StoredRepository(REPOSITORY, 8, 90, "acme/app", null, null),
                 number,
                 null,
                 title,

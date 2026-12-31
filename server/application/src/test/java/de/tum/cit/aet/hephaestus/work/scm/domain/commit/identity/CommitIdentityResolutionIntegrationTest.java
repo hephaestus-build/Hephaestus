@@ -1849,7 +1849,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         jdbc.update("DELETE FROM commit_contributor WHERE id = ?", contributor);
         assertThat(states()).hasSize(1);
-        jdbc.update("DELETE FROM repository WHERE id = ?", repository.id());
+        jdbc.update("DELETE FROM git_repository WHERE id = ?", repository.id());
 
         assertThat(states()).isEmpty();
     }

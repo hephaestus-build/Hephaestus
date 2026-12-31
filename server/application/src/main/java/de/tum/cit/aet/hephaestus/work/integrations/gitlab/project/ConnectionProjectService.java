@@ -1,22 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabTokenValidationService;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.WorkspaceGroupRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabRepositorySelectionService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.AvailableProjectsDTO.AvailableProjectDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectionProjectDTO.GitLabProjectAction;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectionProjectDTO.GitLabProjectReading;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectionProjectDetailDTO.ProjectEndingDTO;
@@ -55,13 +47,9 @@ public class ConnectionProjectService {
     private static final String PROJECT = "GitLab project";
 
     private final RecordedConnections connections;
-    private final ActiveConnections active;
-    private final GitLabCalls gitlab;
-    private final GitLabTokenValidationService listing;
+    private final AvailableProjects available;
     private final ConnectedProjectRepository connected;
     private final ProjectRepository projects;
-    private final GroupRepository groups;
-    private final WorkspaceGroupRepository workspaceGroups;
     private final WorkspaceRepositoryMonitorService monitoring;
     private final GitLabStoppedProjectService stopped;
     private final GitLabRepositorySelectionService selection;
@@ -149,7 +137,7 @@ public class ConnectionProjectService {
                                 "Practice results and feedback about this work stay until their own retention ends."));
     }
 
-    /** @param groupId a group in Hephaestus that is in the group of the connection, or null for all of them */
+    /** As {@link AvailableProjects#page}, without the projects that this connection includes. */
     public AvailableProjectsDTO available(
             long workspaceId,
             long connectionId,
@@ -157,40 +145,10 @@ public class ConnectionProjectService {
             @Nullable Long groupId,
             @Nullable String cursor) {
         var connection = requireActive(workspaceId, connectionId);
-        var source = active.findForRequests(workspaceId, connectionId).orElseThrow(ConnectionProjectService::ended);
-        var root = source.accountPath();
-        if (root == null) throw ended();
-        var group = groupId == null ? root : groupPath(workspaceId, connectionId, root, groupId);
         var included = rows(workspaceId, connection).stream()
                 .map(ConnectionProjectDTO::nativeId)
                 .collect(Collectors.toSet());
-        try {
-            var page = listing.listGroupProjects(
-                    gitlab.ofWorkspace(workspaceId, source.fencingToken()), group, cursor, query);
-            return new AvailableProjectsDTO(
-                    page.content().stream()
-                            .filter(project -> !included.contains(Long.toString(project.id())))
-                            .map(project -> new AvailableProjectDTO(
-                                    Long.toString(project.id()),
-                                    project.fullPath(),
-                                    ConnectionProjectDTO.groupOf(project.fullPath())))
-                            .toList(),
-                    page.nextCursor());
-        } catch (ConnectionEndedException changed) {
-            throw new RepositorySelectionChangedException(changed);
-        }
-    }
-
-    private String groupPath(long workspaceId, long connectionId, String root, long groupId) {
-        var held = workspaceGroups
-                .findByWorkspaceIdAndConnectionId(workspaceId, connectionId)
-                .flatMap(own -> groups.findById(own.getGroupId()))
-                .map(Group::getProviderId);
-        return groups.findById(groupId)
-                .filter(group -> held.isPresent() && held.get().equals(group.getProviderId()))
-                .map(Group::getFullPath)
-                .filter(path -> path.equalsIgnoreCase(root) || GitLabTokenValidationService.isInside(root, path))
-                .orElseThrow(() -> new EntityNotFoundException("GitLab group", groupId));
+        return available.page(workspaceId, connectionId, query, groupId, cursor, included);
     }
 
     /**
@@ -321,7 +279,7 @@ public class ConnectionProjectService {
         return connection;
     }
 
-    private static ResponseStatusException ended() {
+    static ResponseStatusException ended() {
         return new ResponseStatusException(
                 HttpStatus.CONFLICT, "This GitLab connection is not active. Connect GitLab again.");
     }

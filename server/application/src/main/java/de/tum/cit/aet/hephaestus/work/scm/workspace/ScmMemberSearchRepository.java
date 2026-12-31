@@ -1,13 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ToolPlaces;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.StringJoiner;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Session;
@@ -36,34 +38,48 @@ class ScmMemberSearchRepository implements MembershipSearch {
           AND (CAST(:teamMembers AS bigint[]) IS NULL OR u.id = ANY(CAST(:teamMembers AS bigint[])))
         """;
 
-    private final WorkspaceMirror mirror;
     private final ConnectedProvider providers;
-    private final TeamMembershipRepository teamMemberships;
+    private final List<ToolPlaces> tools;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
     @Override
     public Page<Long> findMembers(Filter filter, List<Order> order, Pageable page) {
-        var teamId = filter.teamId();
-        Long providerId = teamId == null
-                ? providers.findIdentityProviderId(filter.workspaceId()).orElse(null)
-                : mirror.team(filter.workspaceId(), teamId)
-                        .map(Team::getProviderId)
-                        .orElse(null);
-        if (teamId != null && providerId == null) return Page.empty(page);
-        Long[] teamMembers = teamId == null
-                ? null
-                : teamMemberships.findMembersWithInherited(teamId).toArray(Long[]::new);
-        var ids = query("SELECT m.account_id " + MEMBERS + orderBy(order), filter, providerId, teamMembers)
+        Long providerId;
+        Long[] teamMembers = null;
+        if (filter.teamId() == null) {
+            providerId = providers.findIdentityProviderId(filter.workspaceId()).orElse(null);
+        } else {
+            var team =
+                    team(filter.workspaceId(), Long.toString(filter.teamId())).orElse(null);
+            if (team == null) return Page.empty(page);
+            providerId = team.providerId();
+            teamMembers = tools.stream()
+                    .flatMap(tool -> tool.members(filter.workspaceId(), Set.of(team.key())).stream())
+                    .map(member -> member.account().getUserId())
+                    .toArray(Long[]::new);
+        }
+        var named = teamMembers;
+        var ids = query("SELECT m.account_id " + MEMBERS + orderBy(order), filter, providerId, named)
                 .setFirstResult(PageableUtils.getOffsetAsInteger(page))
                 .setMaxResults(page.getPageSize())
                 .getResultList();
         return PageableExecutionUtils.getPage(
                 ids,
                 page,
-                () -> query("SELECT count(*) " + MEMBERS, filter, providerId, teamMembers)
+                () -> query("SELECT count(*) " + MEMBERS, filter, providerId, named)
                         .getSingleResult());
+    }
+
+    /** Empty for a team that its tool keeps secret from the reader, like for an unknown one. */
+    private Optional<ToolPlaces.Group> team(long workspaceId, String number) {
+        var reader = CurrentAccount.idOrNull();
+        if (reader == null) return Optional.empty();
+        return tools.stream()
+                .flatMap(tool -> tool.groups(workspaceId, reader, true).stream())
+                .filter(group -> group.named("team", number))
+                .findFirst();
     }
 
     private NativeQuery<Long> query(
