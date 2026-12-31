@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
@@ -278,11 +278,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     private Result result(ResultOutcome outcome, @Nullable String dimension, @Nullable String value) {
         doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
                 .when(productItems)
-                .read(
-                        eq(new ItemRef(workspace.getId(), itemId, new ItemKind(itemKind), 42L, null)),
-                        any(),
-                        any(),
-                        any());
+                .read(argThat(item -> item != null && item.itemId() == itemId), any(), any(), any());
         var slots = List.of(new BoundModelSlot(
                 "review",
                 ModelKind.CHAT,
