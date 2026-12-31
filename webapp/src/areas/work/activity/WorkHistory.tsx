@@ -139,9 +139,7 @@ export function WorkHistory({
 					</Timeline>
 				</ItemScope>
 			)}
-			{earlier && (
-				<p className="text-sm text-muted-foreground">Older activity isn’t shown here.</p>
-			)}
+			{earlier && <p className="text-sm text-muted-foreground">Older activity isn’t shown here.</p>}
 		</div>
 	);
 }
