@@ -3,11 +3,9 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.TeamRefDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCommitsDTO;
@@ -20,11 +18,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows.Account;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.MergeStateStatus;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
@@ -33,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestReportDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestSuiteDTO;
+import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceOrganizationRepository;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -53,29 +53,62 @@ public class ScmWorkDetail {
     private static final int LIMIT = 100;
     private final ScmItemReferences items;
     private final ScmReferences references;
-    private final ScmWorkDetailRepository rows;
+    private final List<ToolWorkRows> tools;
+    private final WorkspaceOrganizationRepository organizations;
+    private final WorkspaceTeamSettingsService teams;
     private final ReviewedDiff diffs;
     private final ScmLinks links;
     private final IntegrationManifestRegistry manifests;
 
-    private List<TeamRefDTO> requestedTeams(ItemRef item, long connection, long provider, ScmReferences.Page page) {
-        return rows.requestedTeams(item.workspaceId(), item.itemId(), connection, provider).stream()
+    private ToolWorkRows rows(ItemRef item) {
+        return tools.stream()
+                .filter(rows -> rows.tool().name().equals(item.sourceTool()))
+                .findFirst()
+                .orElseThrow(ScmWorkDetail::unavailable);
+    }
+
+    private List<TeamRefDTO> requestedTeams(
+            ToolWorkRows rows, ItemRef item, long connection, long provider, ScmReferences.Page page) {
+        var links = organizations.linked(new Long[] {item.workspaceId()}, new Long[] {connection}).stream()
+                .map(WorkspaceOrganizationRepository.Link::organizationId)
+                .toList();
+        var hidden = links.stream()
+                .flatMap(organization -> teams.getExcludedTeamIds(item.workspaceId(), organization, true).stream())
+                .collect(Collectors.toSet());
+        return rows.requestedTeams(Objects.requireNonNull(item.sourceId()), links).stream()
+                .filter(request -> !hidden.contains(request.id()))
                 .map(request -> new TeamRefDTO(
                         request.id(),
                         page.team(provider, request.id(), request.name(), request.slug()),
-                        request.at(),
-                        request.askerId() == null || request.login() == null
-                                ? null
-                                : new UserInfoDTO(
-                                        request.askerId(),
-                                        request.login(),
-                                        page.person(
-                                                provider,
-                                                request.askerId(),
-                                                request.login(),
-                                                request.askerName(),
-                                                request.avatar(),
-                                                request.profile()))))
+                        request.requestedAt(),
+                        user(page, provider, request.requestedBy())))
+                .toList();
+    }
+
+    private static @Nullable UserInfoDTO user(ScmReferences.Page page, long provider, @Nullable Account account) {
+        return account == null
+                ? null
+                : new UserInfoDTO(
+                        account.id(),
+                        account.login(),
+                        page.person(
+                                provider,
+                                account.id(),
+                                account.login(),
+                                account.name(),
+                                account.avatar(),
+                                account.url()));
+    }
+
+    private static List<ReviewerDTO> reviewers(
+            ScmReferences.Page page, long provider, List<ToolWorkRows.Reviewer> reviewers) {
+        return reviewers.stream()
+                .map(reviewer -> new ReviewerDTO(
+                        Objects.requireNonNull(user(page, provider, reviewer.account())),
+                        ReviewerDTO.ReviewerState.valueOf(reviewer.standing().name()),
+                        reviewer.requestedAt(),
+                        user(page, provider, reviewer.requestedBy())))
+                .sorted(OpenWorkService.LISTED)
                 .toList();
     }
 
@@ -102,36 +135,36 @@ public class ScmWorkDetail {
                 })
                 .toList();
         if (admitted.isEmpty()) return Map.of();
-        var ids = admitted.stream().map(ItemRef::itemId).toList();
-        var connections =
-                admitted.stream().map(ItemRef::connectionId).distinct().toList();
-        var labels = rows.labels(workspaceId, ids, connections).stream()
-                .collect(Collectors.groupingBy(ScmWorkDetailRepository.Tag::itemId));
-        var reviews = rows.reviews(workspaceId, ids, connections, User.Type.USER).stream()
-                .collect(Collectors.groupingBy(WorkItemQueryRepository.StandingReview::getPullRequestId));
-        var requests = rows.requests(workspaceId, ids, connections, User.Type.USER).stream()
-                .collect(Collectors.groupingBy(WorkItemQueryRepository.ReviewRequest::getPullRequestId));
         var result = new HashMap<Long, Summary>();
-        var page = references.page(workspaceId);
-        for (var item : admitted) {
-            var work = Objects.requireNonNull(roots.get(item));
-            var tags = labels.getOrDefault(item.itemId(), List.of()).stream()
-                    .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), work.repository()))
-                    .toList();
-            Integer approvals = null;
-            if (work.type() == WorkItemDTO.WorkItemType.PULL_REQUEST) {
-                var reviewers = OpenWorkService.reviewersOf(
-                        page.onConnection(Objects.requireNonNull(item.connectionId())),
-                        null,
-                        reviews.getOrDefault(work.id(), List.of()),
-                        requests.getOrDefault(work.id(), List.of()),
-                        manifest(item).map(ScmManifest::keepsReviewersListed).orElse(false));
-                approvals = Math.toIntExact(reviewers.stream()
-                        .filter(reviewer -> reviewer.state() == ReviewerDTO.ReviewerState.APPROVED)
-                        .count());
-            }
-            result.put(item.itemId(), new Summary(approvals, tags));
-        }
+        admitted.stream()
+                .collect(Collectors.groupingBy(item -> List.of(Objects.requireNonNull(item.sourceTool()), item.kind())))
+                .values()
+                .forEach(group -> {
+                    var rows = rows(group.getFirst());
+                    var kind = group.getFirst().kind();
+                    var ids = group.stream()
+                            .map(item -> Objects.requireNonNull(item.sourceId()))
+                            .toList();
+                    var labels = rows.labels(kind, ids);
+                    boolean pull = kind.equals(ScmItemEvents.PULL_REQUEST);
+                    var reviewers = pull ? rows.reviewers(ids) : Map.<Long, List<ToolWorkRows.Reviewer>>of();
+                    for (var item : group) {
+                        var work = Objects.requireNonNull(roots.get(item));
+                        result.put(
+                                item.itemId(),
+                                new Summary(
+                                        pull
+                                                ? Math.toIntExact(reviewers.getOrDefault(work.id(), List.of()).stream()
+                                                        .filter(reviewer ->
+                                                                reviewer.standing() == ToolWorkRows.Standing.APPROVED)
+                                                        .count())
+                                                : null,
+                                        labels.getOrDefault(work.id(), List.of()).stream()
+                                                .map(tag -> LabelInfoDTO.of(
+                                                        tag.id(), tag.name(), tag.color(), work.repository()))
+                                                .toList()));
+                    }
+                });
         return result;
     }
 
@@ -142,7 +175,7 @@ public class ScmWorkDetail {
             @Nullable String sourceBranch,
             @Nullable String targetBranch,
             List<SourceOccurrenceDTO> history,
-            int omitted,
+            boolean earlier,
             @Nullable WorkCheckRunsDTO checkRuns,
             @Nullable Integer changedFiles,
             @Nullable Integer additions,
@@ -167,7 +200,7 @@ public class ScmWorkDetail {
             @Nullable String mergeCommitSha,
             @Nullable String mergeCommitUrl,
             @Nullable Boolean mergeable,
-            @Nullable MergeStateStatus mergeStateStatus) {}
+            @Nullable String mergeStatus) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<Read> read(ItemRef item, long accountId, Visible reference, @Nullable String revision) {
@@ -183,24 +216,18 @@ public class ScmWorkDetail {
                 || !reference.id().equals(source.toString())
                 || !reference.equals(current.reference())
                 || !Objects.equals(revision, current.revision())) throw unavailable();
-        var row = rows.work(item.workspaceId(), item.itemId(), connection, source)
-                .orElseThrow(ScmWorkDetail::unavailable);
+        var rows = rows(item);
+        var row = rows.work(item.kind(), source).orElseThrow(ScmWorkDetail::unavailable);
         var page = references.page(item.workspaceId()).onConnection(connection);
         var place = page.repository(row.providerId(), row.repositoryId(), row.path(), row.url());
         if (!(place instanceof Visible repo) || !repo.asPlace().equals(reference.place())) throw unavailable();
         var repository = new RepositoryInfoDTO(row.repositoryId(), repo, null);
-        var author = row.authorId() == null || row.login() == null
-                ? null
-                : new UserInfoDTO(
-                        row.authorId(),
-                        row.login(),
-                        page.person(
-                                row.providerId(),
-                                row.authorId(),
-                                row.login(),
-                                row.name(),
-                                row.avatar(),
-                                row.profile()));
+        var people = rows.people(item.kind(), source).stream()
+                .collect(Collectors.groupingBy(
+                        ToolWorkRows.Involved::role,
+                        Collectors.mapping(
+                                person -> Objects.requireNonNull(user(page, row.providerId(), person.account())),
+                                Collectors.toList())));
         // Where files require a separate grant, preview supplies a revision only to a reader of the files.
         var tool = manifest(item);
         boolean files = revision != null
@@ -208,55 +235,35 @@ public class ScmWorkDetail {
         var work = new WorkItemDTO(
                 source,
                 pull ? WorkItemDTO.WorkItemType.PULL_REQUEST : WorkItemDTO.WorkItemType.ISSUE,
-                row.state(),
+                Issue.State.valueOf(row.state()),
                 Boolean.TRUE.equals(row.draft()),
                 row.decision(),
                 // The checks belong to the code.
                 files ? row.currentChecks() : null,
                 repository,
-                author,
+                first(people.get(ToolWorkRows.Role.AUTHOR)),
                 row.createdAt(),
                 row.updatedAt(),
                 pull
-                        ? OpenWorkService.reviewersOf(
+                        ? reviewers(
                                 page,
-                                null,
-                                rows.reviews(
-                                        item.workspaceId(),
-                                        List.of(item.itemId()),
-                                        List.of(connection),
-                                        User.Type.USER),
-                                rows.requests(
-                                        item.workspaceId(),
-                                        List.of(item.itemId()),
-                                        List.of(connection),
-                                        User.Type.USER),
-                                tool.map(ScmManifest::keepsReviewersListed).orElse(false))
+                                row.providerId(),
+                                rows.reviewers(List.of(source)).getOrDefault(source, List.of()))
                         : null,
-                pull ? requestedTeams(item, connection, row.providerId(), page) : null,
+                pull ? requestedTeams(rows, item, connection, row.providerId(), page) : null,
                 reference);
-        var labels = rows.labels(item.workspaceId(), List.of(item.itemId()), List.of(connection)).stream()
+        var labels = rows.labels(item.kind(), List.of(source)).getOrDefault(source, List.of()).stream()
                 .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), repository))
                 .toList();
-        var events = rows.history(
-                item.workspaceId(), connection, source, row.providerId(), ActivityKind.storedEventTypes(), LIMIT);
+        var events = rows.history(item.kind(), source, LIMIT + 1);
         var history = events.stream()
+                .limit(LIMIT)
                 .map(event -> {
-                    ProviderReference actor = event.actorId() == null || event.login() == null
-                            ? null
-                            : page.person(
-                                    row.providerId(),
-                                    event.actorId(),
-                                    event.login(),
-                                    event.name(),
-                                    event.avatar(),
-                                    event.profile());
-                    var kind = ActivityKind.of(ActivityEventType.valueOf(event.kind()))
-                            .orElseThrow();
+                    var actor = user(page, row.providerId(), event.actor());
                     return new SourceOccurrenceDTO(
-                            kind.name(),
+                            event.kind(),
                             event.at(),
-                            actor instanceof Visible visible ? visible : null,
+                            actor != null && actor.reference() instanceof Visible visible ? visible : null,
                             event.body(),
                             !files || event.path() == null ? null : plain(event.path()),
                             files ? event.line() : null,
@@ -266,23 +273,7 @@ public class ScmWorkDetail {
                             event.id());
                 })
                 .toList();
-        int omitted = events.isEmpty() ? 0 : Math.toIntExact(events.getFirst().total() - events.size());
         String pipelineUrl = files ? pipeline(row, reference) : null;
-        var actors = rows.actors(item.workspaceId(), item.itemId(), connection, source).stream()
-                .collect(Collectors.groupingBy(
-                        ScmWorkDetailRepository.Actor::role,
-                        Collectors.mapping(
-                                actor -> new UserInfoDTO(
-                                        actor.id(),
-                                        actor.login(),
-                                        page.person(
-                                                row.providerId(),
-                                                actor.id(),
-                                                actor.login(),
-                                                actor.name(),
-                                                actor.avatar(),
-                                                actor.profile())),
-                                Collectors.toList())));
         var mirror = files && pull && revision != null && revision.equals(row.sha())
                 ? diffs.current(item, accountId, reference, row.repositoryId(), row.baseSha(), revision)
                 : null;
@@ -293,7 +284,7 @@ public class ScmWorkDetail {
                 files ? row.head() : null,
                 files ? row.base() : null,
                 history,
-                omitted,
+                events.size() > LIMIT,
                 files ? checks(row, reference) : null,
                 files ? row.changedFiles() : null,
                 files ? row.additions() : null,
@@ -304,32 +295,27 @@ public class ScmWorkDetail {
                 pipelineUrl != null && revision != null && revision.equals(row.sha()) ? report(row) : null,
                 pull && files
                         ? ReviewDiscussions.read(
-                                rows.replies(item.workspaceId(), connection, source, row.providerId(), LIMIT + 1),
-                                page,
-                                row.providerId(),
-                                links,
-                                reference,
-                                LIMIT)
+                                rows.replies(source, LIMIT + 1), page, row.providerId(), links, reference, LIMIT)
                         : new WorkDiscussionsDTO(false, List.of()),
                 mirror == null ? null : mirror.changes(),
-                pull && files ? commits(item, connection, source, row, page, reference, mirror) : null,
-                actors.getOrDefault(ScmWorkDetailRepository.Actor.ASSIGNEE, List.of()),
-                row.state() == Issue.State.OPEN ? null : row.closedAt(),
-                first(actors.get(ScmWorkDetailRepository.Actor.CLOSED_BY)),
+                pull && files ? commits(rows, source, row, page, reference, mirror) : null,
+                people.getOrDefault(ToolWorkRows.Role.ASSIGNEE, List.of()),
+                work.state() == Issue.State.OPEN ? null : row.closedAt(),
+                first(people.get(ToolWorkRows.Role.CLOSED_BY)),
                 pull
                         ? new Merge(
                                 row.mergedAt(),
-                                first(actors.get(ScmWorkDetailRepository.Actor.MERGED_BY)),
+                                first(people.get(ToolWorkRows.Role.MERGED_BY)),
                                 files && row.mergedAt() != null ? row.mergeCommitSha() : null,
                                 files && row.mergedAt() != null ? links.commit(reference, row.mergeCommitSha()) : null,
                                 row.mergeable(),
-                                row.mergeStateStatus())
+                                row.mergeStatus())
                         : null,
                 row.milestone() == null || row.milestoneState() == null
                         ? null
                         : new WorkMilestoneDTO(
                                 plain(row.milestone()),
-                                row.milestoneState().name(),
+                                row.milestoneState(),
                                 row.milestoneDueOn(),
                                 links.milestone(reference, row.milestoneUrl()))));
     }
@@ -340,10 +326,9 @@ public class ScmWorkDetail {
 
     /** The mirror lists the commits of the current head. Without it only the count of the tool is known. */
     private WorkCommitsDTO commits(
-            ItemRef item,
-            long connection,
+            ToolWorkRows rows,
             long source,
-            ScmWorkDetailRepository.Work row,
+            ToolWorkRows.Work row,
             ScmReferences.Page page,
             Visible reference,
             ReviewedDiff.@Nullable Current mirror) {
@@ -354,18 +339,16 @@ public class ScmWorkDetail {
                     mirror == null
                             ? !Integer.valueOf(0).equals(row.commits())
                             : !Integer.valueOf(0).equals(mirror.totalCommits()));
-        var authors = rows
-                .commitAuthors(
-                        item.workspaceId(),
-                        item.itemId(),
-                        connection,
-                        source,
-                        mirror.commits().stream()
-                                .map(ReviewedDiff.CommitLine::sha)
-                                .toList())
-                .stream()
-                .collect(Collectors.toMap(ScmWorkDetailRepository.CommitAuthor::sha, author -> author));
-        if (authors.values().stream().anyMatch(ScmWorkDetailRepository.CommitAuthor::erased))
+        var authors =
+                rows
+                        .commitAuthors(
+                                source,
+                                mirror.commits().stream()
+                                        .map(ReviewedDiff.CommitLine::sha)
+                                        .toList())
+                        .stream()
+                        .collect(Collectors.toMap(ToolWorkRows.CommitAuthor::sha, author -> author));
+        if (authors.values().stream().anyMatch(ToolWorkRows.CommitAuthor::erased))
             return new WorkCommitsDTO(mirror.totalCommits(), List.of(), true);
         var commits = mirror.commits().stream()
                 .map(commit -> {
@@ -374,18 +357,7 @@ public class ScmWorkDetail {
                             commit.sha(),
                             commit.title(),
                             commit.authoredAt(),
-                            author == null || author.id() == null || author.login() == null
-                                    ? null
-                                    : new UserInfoDTO(
-                                            author.id(),
-                                            author.login(),
-                                            page.person(
-                                                    row.providerId(),
-                                                    author.id(),
-                                                    author.login(),
-                                                    author.name(),
-                                                    author.avatar(),
-                                                    author.profile())),
+                            author == null ? null : user(page, row.providerId(), author.account()),
                             links.commit(reference, commit.sha()));
                 })
                 .toList();
@@ -395,7 +367,7 @@ public class ScmWorkDetail {
                 mirror.totalCommits() == null || mirror.totalCommits() > commits.size());
     }
 
-    private static @Nullable WorkTestReportDTO report(ScmWorkDetailRepository.Work row) {
+    private static @Nullable WorkTestReportDTO report(ToolWorkRows.Work row) {
         var pipeline = row.pipeline();
         if (pipeline == null || pipeline.testReport() == null) return null;
         var report = pipeline.testReport();
@@ -422,7 +394,7 @@ public class ScmWorkDetail {
                         .toList());
     }
 
-    private @Nullable String pipeline(ScmWorkDetailRepository.Work row, Visible reference) {
+    private @Nullable String pipeline(ToolWorkRows.Work row, Visible reference) {
         var pipeline = row.pipeline();
         if (pipeline == null
                 || row.sha() == null
@@ -432,7 +404,7 @@ public class ScmWorkDetail {
         return links.pipeline(reference, pipeline.path());
     }
 
-    private @Nullable WorkCheckRunsDTO checks(ScmWorkDetailRepository.Work row, Visible reference) {
+    private @Nullable WorkCheckRunsDTO checks(ToolWorkRows.Work row, Visible reference) {
         var pipeline = row.pipeline();
         if (pipeline != null && row.checksAt() != null && pipeline(row, reference) != null) {
             return new WorkCheckRunsDTO(

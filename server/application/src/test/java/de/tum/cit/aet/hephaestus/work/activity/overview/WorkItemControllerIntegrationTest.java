@@ -213,6 +213,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "/counts?by=status",
                 "/counts?of=activity&from=2026-03-01&to=2026-03-08&by=status",
                 "/durations?measure=merge&person=me",
+                "/durations?measure=merge&team=1",
+                "/durations?measure=merge&group=1",
                 "/durations?measure=merge&by=person"))
             get(workspace, refused).expectStatus().isBadRequest().expectBody(Void.class);
 
@@ -754,6 +756,281 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .get("content")))
                 .singleElement()
                 .satisfies(row -> assertThat(asMap(row)).containsEntry("id", second));
+    }
+
+    /** Stored work, and the activity of a period: both take the same places. */
+    private static final List<String> BOTH = List.of("", "of=activity&from=2026-12-14&to=2026-12-28&");
+
+    @Test
+    void shouldNarrowStoredWorkAndActivityToARepositoryAndToTheWorkOfATeam() {
+        provider = ensureGitHubProvider();
+        User reader = persistUser("team-reader");
+        User peer = persistUser("team-peer");
+        User outsider = persistUser("team-outsider");
+        Workspace workspace =
+                createWorkspace("work-teams", "Work teams", "work-teams", AccountType.ORG, persistUser("team-owner"));
+        connectActivitySource(workspace, provider);
+        Workspace other = createWorkspace(
+                "work-teams-b", "Other teams", "work-teams-b", AccountType.ORG, persistUser("team-owner-b"));
+        connectActivitySource(other, provider);
+        ensureMembership(workspace, reader, WorkspaceRole.MEMBER);
+        ensureMembership(other, reader, WorkspaceRole.MEMBER);
+        long account = accountId(reader);
+        Repository app = repository();
+        Repository library = repository();
+        for (Workspace target : List.of(workspace, other))
+            for (Repository repository : List.of(app, library)) {
+                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                        target, repository.getNameWithOwner(), repository.getNativeId()));
+                listed(target, repository, reader);
+            }
+        for (Workspace target : List.of(workspace, other)) {
+            String day = "2026-12-22T09:00:00Z";
+            // The second workspace has the same work of its own.
+            boolean first = target == workspace;
+            opened(target, first ? pull(target, app, peer, 1, "Member", day, work -> {}) : held(target, app, 1), day);
+            opened(
+                    target,
+                    first ? pull(target, app, outsider, 2, "Outsider", day, work -> {}) : held(target, app, 2),
+                    day);
+            opened(
+                    target,
+                    first ? pull(target, library, peer, 3, "Elsewhere", day, work -> {}) : held(target, library, 3),
+                    day);
+        }
+        long organization = organization(workspace);
+        long course = team(organization, null, "VISIBLE");
+        long inside = team(organization, course, "VISIBLE");
+        long secret = team(organization, null, "SECRET");
+        holds(course, app);
+        holds(secret, app);
+        joins(inside, peer);
+        joins(secret, peer);
+
+        String ofApp = "repository=" + app.getId();
+        for (String base : BOTH) {
+            assertThat(titlesOf(workspace, account, base + ofApp))
+                    .as(base)
+                    .containsExactlyInAnyOrder("Member", "Outsider");
+            // The member is in the team inside, and the repository belongs to the outer one.
+            assertThat(titlesOf(workspace, account, base + "team=" + course))
+                    .as(base)
+                    .containsExactly("Member");
+            var counts = as(workspace, account, "/counts?" + base + "type=github.pull_request&by=type&team=" + course);
+            assertThat(count(counts.get("total"))).as(base).isOne();
+            assertThat(titlesOf(
+                            workspace,
+                            account,
+                            String.valueOf(asMap(counts.get("total")).get("query"))))
+                    .as(base)
+                    .containsExactly("Member");
+            assertThat(titlesOf(workspace, account, base + "team=" + course + "&" + ofApp))
+                    .as(base)
+                    .containsExactly("Member");
+            // The inner team has no repository, a place and a team must both hold, and a team that the
+            // reader cannot see answers like one that does not exist or that is of the other tool.
+            for (String nothing : List.of(
+                    "team=" + inside,
+                    "team=" + course + "&repository=" + library.getId(),
+                    "team=" + secret,
+                    "team=999999999",
+                    "group=" + course)) nothing(workspace, account, base + nothing);
+            nothing(other, account, base + "team=" + course);
+            assertThat(titlesOf(other, account, base + ofApp)).as(base).hasSize(2);
+        }
+
+        joins(secret, reader);
+        for (String base : BOTH)
+            assertThat(titlesOf(workspace, account, base + "team=" + secret))
+                    .as(base)
+                    .containsExactly("Member");
+
+        // Requests to a team of the reader. The team is hidden in the workspace, and still asks its own members.
+        String ofTeams = "role=team-reviewer&person=me";
+        nothing(workspace, account, ofTeams, true);
+        jdbc.update(
+                "INSERT INTO workspace_team_settings(workspace_id,team_id,hidden) VALUES (?,?,true)",
+                workspace.getId(),
+                secret);
+        long asked = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM issue WHERE repository_id=? AND number=2", Long.class, app.getId()));
+        jdbc.update("INSERT INTO pull_request_requested_team(pull_request_id,team_id) VALUES (?,?)", asked, secret);
+        jdbc.update("""
+                INSERT INTO pull_request_requested_team(pull_request_id,team_id)
+                SELECT id,? FROM issue WHERE repository_id=? AND number=1
+                """, inside, app.getId());
+        assertThat(asList(as(workspace, account, "/items?" + ofTeams).get("content")))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(asMap(asMap(row).get("reference"))).containsEntry("title", "Outsider");
+                    assertThat(asMap(row))
+                            .containsEntry(
+                                    "requestedTeams",
+                                    List.of(Objects.requireNonNull(jdbc.queryForObject(
+                                            "SELECT name FROM team WHERE id=?", String.class, secret))));
+                });
+        assertThat(count(as(workspace, account, "/counts?type=github.pull_request&" + ofTeams)
+                        .get("total")))
+                .isOne();
+        // The organization of the team is of the first workspace.
+        nothing(other, account, ofTeams, true);
+        jdbc.update("UPDATE issue SET is_draft=true WHERE id=?", asked);
+        nothing(workspace, account, ofTeams, true);
+        jdbc.update("UPDATE issue SET is_draft=false, author_id=? WHERE id=?", reader.getId(), asked);
+        nothing(workspace, account, ofTeams, true);
+        jdbc.update("UPDATE issue SET author_id=? WHERE id=?", outsider.getId(), asked);
+        jdbc.update(
+                "INSERT INTO pull_request_requested_reviewers(pull_request_id,user_id) VALUES (?,?)",
+                asked,
+                reader.getId());
+        nothing(workspace, account, ofTeams, true);
+        jdbc.update("DELETE FROM pull_request_requested_reviewers WHERE pull_request_id=?", asked);
+        assertThat(titlesOf(workspace, account, ofTeams)).containsExactly("Outsider");
+        jdbc.update("""
+                INSERT INTO pull_request_review(native_id,provider_id,pull_request_id,author_id,state,is_dismissed,submitted_at)
+                VALUES (?,?,?,?,'APPROVED',false,now())
+                """, nativeIds.incrementAndGet(), provider.getId(), asked, reader.getId());
+        nothing(workspace, account, ofTeams, true);
+        for (String refused : List.of(
+                "role=team-reviewer&person=github.account." + peer.getId(),
+                "role=team-reviewer&person=me&person=member." + accountId(peer),
+                "role=team-reviewer&person=me&stage=review",
+                "role=team-reviewer"))
+            http.get()
+                    .uri(WORK + "/items?" + refused, workspace.getWorkspaceSlug())
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+
+        jdbc.update(
+                "INSERT INTO workspace_team_settings(workspace_id,team_id,hidden) VALUES (?,?,true)",
+                workspace.getId(),
+                course);
+        for (String base : BOTH)
+            for (long hidden : new long[] {course, inside}) nothing(workspace, account, base + "team=" + hidden);
+    }
+
+    @Test
+    void shouldNarrowStoredWorkAndActivityToTheProjectsOfAGroup() {
+        provider = ensureGitLabProvider();
+        User reader =
+                userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "group-reader", provider));
+        Workspace workspace = createWorkspace("work-groups", "Work groups", "work-groups", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        long account = accountId(reader);
+        Repository project = repository();
+        Repository elsewhere = repository();
+        String day = "2026-12-22T09:00:00Z";
+        for (Repository repository : List.of(project, elsewhere)) {
+            monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                    workspace, repository.getNameWithOwner(), repository.getNativeId()));
+            listed(workspace, repository, reader);
+            access(repository, "PRIVATE", "PRIVATE", "PRIVATE");
+            opened(
+                    workspace,
+                    pull(
+                            workspace,
+                            repository,
+                            reader,
+                            1,
+                            repository == project ? "Inside" : "Outside",
+                            day,
+                            work -> {}),
+                    day);
+        }
+        long organization = organization(workspace);
+        long group = team(organization, null, "VISIBLE");
+        long subgroup = team(organization, group, "VISIBLE");
+        holds(subgroup, project);
+        for (String base : BOTH) {
+            // No member is needed: a group stands for its projects.
+            for (String places : List.of("group=" + group, "group=" + subgroup, "project=" + project.getId()))
+                assertThat(titlesOf(workspace, account, base + places))
+                        .as(base + places)
+                        .containsExactly("Inside");
+            nothing(workspace, account, base + "team=" + group);
+        }
+    }
+
+    private void nothing(Workspace workspace, long account, String question) {
+        nothing(workspace, account, question, false);
+    }
+
+    /** @param known whether the reader learns that there is none, and not only that nothing is there to see */
+    private void nothing(Workspace workspace, long account, String question, boolean known) {
+        assertThat(titlesOf(workspace, account, question)).as(question).isEmpty();
+        if (known) {
+            assertThat(count(as(workspace, account, "/counts?type=github.pull_request&" + question)
+                            .get("total")))
+                    .as(question)
+                    .isZero();
+            return;
+        }
+        assertThat(as(workspace, account, "/counts?type=github.pull_request&by=type&" + question))
+                .as(question)
+                .doesNotContainKey("total")
+                .containsEntry("groups", List.of());
+    }
+
+    private List<String> titlesOf(Workspace workspace, long account, String question) {
+        return asList(as(workspace, account, "/items?" + question).get("content")).stream()
+                .map(row -> String.valueOf(asMap(asMap(row).get("reference")).get("title")))
+                .toList();
+    }
+
+    /** The item of work that another workspace stored first. */
+    private String held(Workspace workspace, Repository repository, int number) {
+        long space = Objects.requireNonNull(workspace.getId());
+        var root = index.importRoot(
+                new ItemRegistration(
+                        space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.getId()), null, null),
+                WorkspaceTestFixtures.sourceId(space));
+        long work = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM issue WHERE repository_id=? AND number=?", Long.class, repository.getId(), number));
+        return Long.toString(
+                index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work, root.itemId(), null))
+                        .itemId());
+    }
+
+    private long organization(Workspace workspace) {
+        long id = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO organization(provider_id,native_id,login) VALUES (?,?,?) RETURNING id",
+                Long.class,
+                provider.getId(),
+                nativeIds.incrementAndGet(),
+                workspace.getWorkspaceSlug()));
+        WorkspaceTestFixtures.linkOrganization(workspace, id);
+        return id;
+    }
+
+    private long team(long organization, @Nullable Long parent, String privacy) {
+        long nativeId = nativeIds.incrementAndGet();
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO team(provider_id,native_id,organization_id,parent_id,name,slug,privacy)
+                VALUES (?,?,?,?,?,?,?) RETURNING id
+                """,
+                Long.class,
+                provider.getId(),
+                nativeId,
+                organization,
+                parent,
+                "Team " + nativeId,
+                "team-" + nativeId,
+                privacy));
+    }
+
+    private void holds(long team, Repository repository) {
+        jdbc.update(
+                "INSERT INTO team_repository_permission(team_id,repository_id,permission) VALUES (?,?,'WRITE')",
+                team,
+                repository.getId());
+    }
+
+    private void joins(long team, User user) {
+        jdbc.update("INSERT INTO team_membership(team_id,user_id,role) VALUES (?,?,'MEMBER')", team, user.getId());
     }
 
     /** The promise of every number: its query lists that many items. */
