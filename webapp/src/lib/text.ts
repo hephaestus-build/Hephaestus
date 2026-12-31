@@ -31,3 +31,7 @@ export const andList = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
 /** Orders names as a reader does, without regard to case or accents: "Élodie" sits with "Elodie". */
 export const nameOrder = new Intl.Collator(undefined, { sensitivity: "base" });
+
+export function countOf(count: number, singular: string, plural: string): string {
+	return `${count} ${count === 1 ? singular : plural}`;
+}

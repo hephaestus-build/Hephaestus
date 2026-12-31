@@ -140,6 +140,18 @@ export const NoConnections = meta.story({
 	},
 });
 
+/** Two Outline servers. Each is its own row, and one more can be connected. */
+export const TwoOutlineConnections = meta.story({
+	args: {
+		tools: [tool("OUTLINE", [wiki, row("OUTLINE", 7, "Acme Handbook", 2)])],
+	},
+	play: async ({ canvas }) => {
+		const outline = within(canvas.getByRole("region", { name: "Outline" }));
+		await expect(outline.getAllByRole("listitem")).toHaveLength(2);
+		await expect(outline.getByRole("link", { name: "Connect Outline" })).toBeVisible();
+	},
+});
+
 export const OneConnection = meta.story({
 	args: { tools: [tool("GITHUB", [acme]), tool("GITLAB", []), tool("SLACK", [])] },
 });

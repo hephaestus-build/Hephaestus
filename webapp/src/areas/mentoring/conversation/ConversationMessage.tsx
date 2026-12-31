@@ -20,7 +20,7 @@ import { practiceLevel } from "@/components/practice-vocabulary/practice-profile
 import { InlineLink } from "@/components/ui/inline-link";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
 import { EvidenceReaderContext } from "@/integrations/citations/readers";
-import { ResultExcerpt } from "@/integrations/citations/ResultEvidence";
+import { ResultExcerpt } from "@/integrations/citations/ResultExcerpt";
 import { conversationSource } from "@/integrations/items/conversation";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { SourceLabel } from "@/integrations/items/SourceLabel";

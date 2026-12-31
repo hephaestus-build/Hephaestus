@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useDeferredValue, useState } from "react";
+import { lazy, useDeferredValue, useState } from "react";
 import { z } from "zod";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { queryLoadState } from "@/lib/panel-state";
@@ -14,11 +14,9 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { AdminWorkspacesTable } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
-import {
-	AppointOwnerDialog,
-	type OwnerCandidate,
-} from "@/areas/workspaces/admin/workspaces/AppointOwnerDialog";
+import type { OwnerCandidate } from "@/areas/workspaces/admin/workspaces/AppointOwnerDialog";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { SearchInput } from "@/components/ui/input-group";
@@ -36,6 +34,12 @@ import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { WORKSPACE_ROLE_LABELS } from "@/lib/workspace-roles";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+const AppointOwnerDialog = lazy(async () => {
+	const { AppointOwnerDialog: Dialog } =
+		await import("@/areas/workspaces/admin/workspaces/AppointOwnerDialog");
+	return { default: Dialog };
+});
 
 export const Route = createFileRoute("/_authenticated/admin/workspaces")({
 	head: instanceAdminHead(PAGE_LABELS["instance-workspaces"]),
@@ -99,7 +103,9 @@ function AdminWorkspacesPage() {
 				onAppointOwner={appoint.open}
 			/>
 
-			<AppointOwnerDialog {...appoint.dialog} />
+			<LoadOnOpen open={appoint.dialog.workspace !== null}>
+				<AppointOwnerDialog {...appoint.dialog} />
+			</LoadOnOpen>
 
 			<ConfirmAccessDialog
 				open={appoint.challenge !== undefined}

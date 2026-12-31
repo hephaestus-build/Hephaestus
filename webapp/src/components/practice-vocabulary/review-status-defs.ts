@@ -141,6 +141,11 @@ export function isActiveReview(status: ReviewStatus): boolean {
 	return status === "QUEUED" || status === "RUNNING";
 }
 
+/** A review that ended without a result of its own: what is missing from it says nothing about the work. */
+export function endedEarly(status: ReviewStatus): boolean {
+	return status === "FAILED" || status === "CANCELLED";
+}
+
 /** Why a review stopped, as the server recorded it. */
 export const REVIEW_STOP_REASON_SENTENCES = {
 	TIMED_OUT: "It ran past the time it is allowed and was stopped.",

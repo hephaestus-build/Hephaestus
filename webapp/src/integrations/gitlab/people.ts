@@ -10,6 +10,7 @@ import {
 } from "@/integrations/people/structure";
 import { Mark } from "./components/Mark";
 import { ProjectIcon } from "./scope";
+import { tool } from "./tool";
 
 const sources = new Map([
 	["DIRECT", "Direct"],
@@ -40,6 +41,7 @@ const group = {
 };
 
 export const people: PeopleAdapter = {
+	provider: tool.provider,
 	structures: new Map<string, StructureView>([
 		["GROUP", { name: "Group", icon: Mark, ...group }],
 		["SUBGROUP", { name: "Subgroup", icon: FolderIcon, ...group }],

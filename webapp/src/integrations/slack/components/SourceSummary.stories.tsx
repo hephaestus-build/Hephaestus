@@ -1,13 +1,13 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { WorkListItem } from "@/integrations/items/work-list-item";
-import { threadWork } from "@/integrations/slack/items/thread/work-example";
+import { threadPage } from "@/integrations/slack/items/thread/work-example";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { SourceSummary } from "./SourceSummary";
 
-const { reference } = threadWork.item;
+const { reference } = threadPage.work.item;
 const author = exampleReference({
 	provider: "SLACK",
 	kind: "person",

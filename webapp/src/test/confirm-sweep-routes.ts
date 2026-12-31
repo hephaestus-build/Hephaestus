@@ -1,6 +1,6 @@
 import { createRouter } from "@tanstack/react-router";
 
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import { commandList } from "@/lib/commands/command-list";
 import { isRecord } from "@/lib/is-record";
 import { isolated } from "@/lib/isolate-text";
@@ -285,7 +285,7 @@ export const MEMBER_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/my-reviews": {
 		url: "/w/acme/my-reviews",
-		heading: "Work",
+		heading: "My reviews",
 	},
 	"/_authenticated/w/$workspaceSlug/onboarding": {
 		url: "/w/acme/onboarding",

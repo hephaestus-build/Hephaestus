@@ -1,8 +1,8 @@
 import type { WorkNoun } from "@/api/types.gen";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Button } from "@/components/ui/button";
-import { article } from "@/integrations/items/sentence";
 import { workNames } from "@/lib/item-kinds";
+import { article } from "@/lib/work-nouns";
 import { useWorkOptions } from "@/lib/work-options";
 
 export interface GreetingProps {

@@ -281,6 +281,17 @@ export function feedbackSentence(
 	return destination === "work" ? `${NOTHING_POSTED} ${words}` : words;
 }
 
+/** A review that ended early has no result, and "nothing to show" would read like one. */
+export function feedbackSentenceAfterEarlyEnd(
+	feedback: FeedbackAfterReview | null | undefined,
+	destination: "work" | "personal",
+): string | undefined {
+	const outcome = feedback?.[destination];
+	return outcome === "NO_FEEDBACK" || outcome === "NOTHING_TO_SAY"
+		? undefined
+		: feedbackSentence(feedback, destination);
+}
+
 /**
  * Why the work got nothing from a review, given all of that review's feedback for the work. Undefined when something
  * was posted or can still be posted, and when the review has no feedback for the work.

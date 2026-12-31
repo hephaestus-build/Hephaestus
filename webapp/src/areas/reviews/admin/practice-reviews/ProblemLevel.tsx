@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { CitationLocation } from "@/integrations/citations/CitationEvidence";
+import { CitationLocation } from "@/integrations/citations/CitationLocation";
 
 import type { ReviewProblemDetail } from "@/api/types.gen";
 import {
@@ -20,7 +20,8 @@ import { DrawerBody } from "@/components/ui/drawer";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
-import { citationLocation, ResultEvidence } from "@/areas/reviews/vocabulary/ResultEvidence";
+import { citationLocation } from "@/areas/reviews/vocabulary/citation-place";
+import { ResultEvidence } from "@/areas/reviews/vocabulary/ResultEvidence";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { levelFoldKey } from "./level-folds";

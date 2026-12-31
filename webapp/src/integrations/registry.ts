@@ -3,7 +3,7 @@ import type { VisibleReference } from "@/api/types.gen";
 import { useWorkGlyph } from "./artwork";
 import type { LibraryAdapter } from "./define-integration";
 
-export { useArtwork, useArtworks, useWorkGlyph } from "./artwork";
+export { useArtwork, useWorkGlyph } from "./artwork";
 export { displayHost } from "./tools";
 
 /** A mark needs neither the tool's state vocabulary nor its native views. */
