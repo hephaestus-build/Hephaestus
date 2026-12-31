@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepos
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectWriteAccess;
 import de.tum.cit.aet.hephaestus.work.scm.common.RepeatedOutage;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.DeletedComments;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -40,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 public class GitLabNoteReconciliationService {
-    private final GitLabOrganizationLinkService organizationLinks;
+    private final GitLabProjectWriteAccess access;
     private final GitLabProjectAdmission admission;
     private final DeletedComments deletedComments;
     private final GitLabIssueRepository issues;
@@ -69,7 +69,7 @@ public class GitLabNoteReconciliationService {
             GitLabSyncReports.Cancellation cancellation,
             GitLabProjectAdmission.ProjectRead read) {
         if (!admission.current(read)) return new Outcome(0, false, 0);
-        if (!organizationLinks.mayWriteRepository(workspaceId, repository)) return new Outcome(0, true, 0);
+        if (!access.mayWrite(workspaceId, repository)) return new Outcome(0, true, 0);
         int removed = 0;
         boolean skipped = false;
         int unverified = 0;
@@ -142,8 +142,8 @@ public class GitLabNoteReconciliationService {
             GitLabSyncReports.Cancellation cancellation,
             GitLabProjectAdmission.ProjectRead start,
             RepeatedOutage outage) {
-        if (!parent.getProject().getId().equals(repository.getId())
-                || !organizationLinks.mayWriteRepository(workspaceId, repository)) return new Outcome(0, true, 0);
+        if (!parent.getProject().getId().equals(repository.getId()) || !access.mayWrite(workspaceId, repository))
+            return new Outcome(0, true, 0);
         // Snapshot candidates before network reads so concurrent inserts cannot be deleted.
         Instant settled = clock.instant().minus(GitLabDeletedIssues.REPLICA_LAG);
         var local = storedNotes.findListed(parent.getId(), settled);
@@ -203,9 +203,8 @@ public class GitLabNoteReconciliationService {
                 });
             }
             Integer removed = transactions.execute(status -> {
-                if (cancellation.stopsHere()
-                        || !admission.hold(read)
-                        || !organizationLinks.mayWriteRepository(workspaceId, repository)) return 0;
+                if (cancellation.stopsHere() || !admission.hold(read) || !access.mayWrite(workspaceId, repository))
+                    return 0;
                 return removal.remove(parent, stale, localDiscussions, workspaceId, clock.instant());
             });
             // A cancel can also stop the removal itself, and the notes of this parent then stay.

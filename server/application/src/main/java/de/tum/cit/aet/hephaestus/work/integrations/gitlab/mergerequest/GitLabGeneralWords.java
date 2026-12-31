@@ -40,6 +40,15 @@ public final class GitLabGeneralWords {
         };
     }
 
+    /** Whether GitLab would merge now; null while GitLab still works it out or did not say it. */
+    public static @Nullable Boolean mergeable(@Nullable String detailedMergeStatus) {
+        if (detailedMergeStatus == null) return null;
+        return switch (detailedMergeStatus) {
+            case "checking", "approvals_syncing", "unchecked", "preparing" -> null;
+            default -> "mergeable".equals(detailedMergeStatus);
+        };
+    }
+
     /**
      * A standing request for changes decides, over any approval. Without one the merge request is approved only when
      * somebody approved it and GitLab says that the approval rules are met: GitLab says that also of a project that
