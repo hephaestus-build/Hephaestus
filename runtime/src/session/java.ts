@@ -30,9 +30,7 @@ export const offers = z.strictObject({
 		z.strictObject({
 			name: id,
 			words: z.string(),
-			inputs: z.array(
-				z.strictObject({ name: id, words: z.string(), required: z.boolean() }),
-			),
+			inputs: z.array(z.strictObject({ name: id, words: z.string(), required: z.boolean() })),
 			own: z.array(z.strictObject({ key: id, name: id, at: z.string() })),
 		}),
 	),
