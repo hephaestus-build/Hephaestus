@@ -432,7 +432,8 @@ public class ItemPlans {
      */
     @Transactional
     public long spoken(long workspaceId, long itemId, String by, String token, @Nullable String text) {
-        PlanLock.Step step = locks.lock(workspaceId, itemId);
+        PlanLock.Step step = locks.lockExisting(workspaceId, itemId).orElse(null);
+        if (step == null) return 0;
         List<Problem> problems =
                 step.problems.values().stream().map(PlanProblem::problem).toList();
         for (PlanEntry entry : step.entries.values()) {
@@ -478,7 +479,8 @@ public class ItemPlans {
      */
     @Transactional
     public void unfinished(long workspaceId, long itemId, String by, String reason) {
-        PlanLock.Step step = locks.lock(workspaceId, itemId);
+        PlanLock.Step step = locks.lockExisting(workspaceId, itemId).orElse(null);
+        if (step == null) return;
         for (PlanEntry entry : step.entries.values()) {
             if (entry.getState() == Entry.State.PLANNED && step.writerOf(entry).equals(by)) {
                 entry.reason("Hephaestus did not finish. " + reason);

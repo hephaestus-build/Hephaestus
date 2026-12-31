@@ -1,0 +1,177 @@
+package de.tum.cit.aet.hephaestus.mentoring.runtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
+import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * A purge does not wait for the turns of the sessions. A session can have a turn that runs, and a wake that is stored and
+ * not delivered. After the purge neither sends anything, and neither brings a row or a store back.
+ */
+class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    /** Each table that a session, its plan, a review or a send writes. */
+    private static final List<String> WRITTEN = List.of(
+            "session", "item_news_head", "item_news", "feedback_plan", "session_person", "agent_action", "review");
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private MonitoredPullRequestData monitored;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private ItemPlans plans;
+
+    @Autowired
+    private SessionWakes wakes;
+
+    @Autowired
+    private MentorCallbacks mentors;
+
+    @Autowired
+    private WorkCallbacks works;
+
+    @Autowired
+    private RuntimeClient runtime;
+
+    @Autowired
+    private ObjectMapper json;
+
+    private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+
+    private ReviewIntegrationData.Scenario scenario;
+    private long workspace;
+    private long item;
+    private long person;
+    private String mentor;
+    private String work;
+
+    @BeforeEach
+    void startTheSessions() {
+        scenario = monitored.of(data.scenario());
+        workspace = scenario.workspace().getId();
+        item = scenario.item().getId();
+        person = Objects.requireNonNull(scenario.account().getId());
+        mentor = Sessions.mentor(workspace, person);
+        work = Sessions.work(item);
+        owner.update(
+                "INSERT INTO session(address,workspace_id,account_id) VALUES (?,?,?),(?,?,NULL)",
+                mentor,
+                workspace,
+                person,
+                work,
+                workspace);
+        plans.push(workspace, item, "push-1", "B");
+        doReturn(SharedTestDoubles.runtimeState("canceled"))
+                .when(runtime)
+                .post(eq("control"), eq(workspace), startsWith("session:"), eq("system"), eq("erase"), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"QUEUED", "RUNNING"})
+    void shouldEraseTheSessionsAndLetNothingComeBackWhenTheWorkspaceIsPurgedDuringTheirWork(ReviewStatus review) {
+        data.activeReview(scenario, person, review, Instant.now(), person);
+
+        lifecycle.purgeWorkspace(scenario.workspace().getWorkspaceSlug());
+
+        for (String session : List.of(mentor, work))
+            verify(runtime, timeout(Duration.ofSeconds(10)).atLeastOnce())
+                    .post(eq("control"), eq(workspace), eq("session:" + session), eq("system"), eq("erase"), any());
+        assertNothingIsLeft();
+
+        // The wakes that were stored before the purge arrive now.
+        wakes.wake(new SessionWoken(workspace, mentor));
+        wakes.wake(new SessionWoken(workspace, work));
+        verify(runtime, never()).post(eq("event"), anyLong(), anyString(), anyString(), anyString(), any());
+
+        // A turn that runs until its engine hears of the erasure can still ask Java.
+        assertThatThrownBy(() -> mentors.invoke(asMentor(), "together", request("say")))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> works.invoke(asWork(), "together", request("say")))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> mentors.pay(asMentor(), "reserve", route -> {
+                    throw new AssertionError("A model call of a purged workspace");
+                }))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> works.pay(asWork(), "reserve", route -> {
+                    throw new AssertionError("A model call of a purged workspace");
+                }))
+                .isInstanceOf(SecurityException.class);
+        assertNothingIsLeft();
+    }
+
+    /** Java takes the end of a turn without a check of access, so that a session whose person left can end too. */
+    @Test
+    void shouldStartNoPlanAgainWhenATurnEndsAfterThePurge() {
+        lifecycle.purgeWorkspace(scenario.workspace().getWorkspaceSlug());
+
+        works.invoke(asWork(), "ended", json.readTree("""
+                {"end":"failed","unfinished":{"reason":"The turn could not finish.","items":[]}}
+                """));
+        mentors.invoke(asMentor(), "ended", json.readTree("""
+                {"end":"failed","unfinished":{"reason":"The turn could not finish.","items":["%d"]}}
+                """.formatted(item)));
+        mentors.invoke(asMentor(), "together", json.readTree("""
+                {"op":"spoken","key":"late","request":
+                    {"mentor":"%s","item":"%d","token":"late","outcome":"said","text":"Told after the purge"}}
+                """.formatted(mentor, item)));
+
+        assertNothingIsLeft();
+    }
+
+    private void assertNothingIsLeft() {
+        assertThat(WRITTEN)
+                .allSatisfy(table -> assertThat(owner.queryForObject(
+                                "SELECT count(*) FROM " + table + " WHERE workspace_id=?", Long.class, workspace))
+                        .as(table)
+                        .isZero());
+    }
+
+    private JsonNode request(String op) {
+        return json.createObjectNode().put("op", op).put("key", "late").set("request", json.createObjectNode());
+    }
+
+    private Binding asMentor() {
+        return new Binding(workspace, "session:" + mentor, person, 1, "PERSONAL");
+    }
+
+    private Binding asWork() {
+        return new Binding(workspace, "session:" + work, 0, 1, "OPERATIONAL");
+    }
+}
