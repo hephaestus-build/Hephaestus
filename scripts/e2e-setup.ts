@@ -543,11 +543,14 @@ async function selectPullRequest(
 	workspaceId: number,
 ): Promise<number | undefined> {
 	const parameters: unknown[] = [workspaceId];
+	const path = config.provider === "github" ? "name_with_owner" : "path_with_namespace";
 	let pullRequestScope =
-		"FROM issue i JOIN repository r ON r.id=i.repository_id JOIN repository_to_monitor rtm ON rtm.workspace_id=$1 AND lower(rtm.name_with_owner)=lower(r.name_with_owner) AND rtm.native_id=r.native_id AND rtm.provider_id=r.provider_id WHERE i.issue_type='PULL_REQUEST'";
+		config.provider === "github"
+			? "FROM github.pull_request i JOIN github.repository r ON r.id=i.repository_id JOIN github.connected_repository c ON c.workspace_id=$1 AND c.native_id=r.native_id AND c.provider_id=r.provider_id WHERE i.deleted_at IS NULL"
+			: "FROM gitlab.merge_request i JOIN gitlab.project r ON r.id=i.project_id JOIN gitlab.connected_project c ON c.workspace_id=$1 AND c.native_id=r.native_id AND c.provider_id=r.provider_id WHERE i.deleted_at IS NULL";
 	if (config.repository !== undefined) {
 		parameters.push(config.repository);
-		pullRequestScope += ` AND lower(r.name_with_owner)=lower($${parameters.length})`;
+		pullRequestScope += ` AND lower(r.${path})=lower($${parameters.length})`;
 	}
 	if (config.pullRequestId === undefined) {
 		const result = await database.query<{ id: number }>(

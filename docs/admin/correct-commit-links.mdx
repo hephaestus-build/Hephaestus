@@ -124,10 +124,12 @@ The email stays in the queue.
 4. Preview the rows. Write down the IDs of the repositories that the cause affected, and check that each count is plausible:
 
    ```sql
-   SELECT q.repository_id, p.type, r.name_with_owner, count(*)
+   SELECT q.repository_id, p.type, coalesce(r.name_with_owner, l.path_with_namespace) AS path, count(*)
      FROM commit_identity_resolution q
-     JOIN repository r ON r.id = q.repository_id
-     JOIN identity_provider p ON p.id = r.provider_id
+     JOIN git_repository g ON g.id = q.repository_id
+     JOIN identity_provider p ON p.id = g.provider_id
+     LEFT JOIN github.repository r ON r.id = g.id
+     LEFT JOIN gitlab.project l ON l.id = g.id
     WHERE q.state = 'UNANSWERED' AND q.finished_at BETWEEN '<from>' AND '<to>'
     GROUP BY 1, 2, 3 ORDER BY 4 DESC;
    ```
