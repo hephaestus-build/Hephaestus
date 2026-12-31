@@ -99,7 +99,7 @@ class PersonCollector {
             var key = PersonKeys.ofMember(membership.accountId());
             if (!membership.neverJoined())
                 drafts.put(key, new Draft(key, row.account(), new LinkedHashMap<>(), membership, membership.hidden()));
-            if (!membership.hidden() || membership.leftAt() == null) continue;
+            if (!hiddenOutside(row)) continue;
             linked(row.account()).forEach(reference -> {
                 var account = new Person(accountKey(reference), reference, false, membership.accountId());
                 var draft = new Draft(account.key(), null, new LinkedHashMap<>(), null, true);
@@ -107,6 +107,20 @@ class PersonCollector {
                 drafts.put(account.key(), draft);
             });
         }
+    }
+
+    private static boolean hiddenOutside(MembershipViews.Managed row) {
+        return row.membership().hidden() && row.membership().leftAt() != null;
+    }
+
+    /** The Hephaestus account of a hidden person who is not a member now, by the key of any account that they linked. */
+    Optional<Long> hiddenOutside(long workspaceId, String accountKey) {
+        return keys.managed(workspaceId).stream()
+                .filter(PersonCollector::hiddenOutside)
+                .filter(row -> linked(row.account())
+                        .anyMatch(reference -> accountKey(reference).equals(accountKey)))
+                .map(row -> row.membership().accountId())
+                .findFirst();
     }
 
     private static @Nullable AutomatedBy automatedBy(Person account, Set<String> marked) {
