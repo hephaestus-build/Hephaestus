@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -10,10 +11,12 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -27,12 +30,21 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
     private static final int MAX_CHOICES = 50;
     private static final int MAX_DAYS = 400;
 
-    private static final Set<String> SEVERAL = Set.of("tool", "type", "status", "person", "repository", "project");
+    private static final Set<String> SEVERAL = Set.of("tool", "type", "status", "person", "repository", "project", "team", "group");
     private static final Set<String> ONE = Set.of("of", "role", "stage", "from", "to", "measure", "q");
-    /** Agreed names that no read can answer yet. */
-    private static final Set<String> UNANSWERED = Set.of("team");
+    /** The keys that name a place, with the tool that has such places. */
+    private static final Map<String, IntegrationKind> PLACES = Map.of(
+            "repository",
+            IntegrationKind.GITHUB,
+            "team",
+            IntegrationKind.GITHUB,
+            "project",
+            IntegrationKind.GITLAB,
+            "group",
+            IntegrationKind.GITLAB);
     /** What a tool can say about its activity. The other keys are facts that only stored work has. */
-    private static final Set<String> OF_ACTIVITY = Set.of("of", "tool", "type", "person", "from", "to");
+    private static final Set<String> OF_ACTIVITY =
+            Set.of("of", "tool", "type", "person", "repository", "project", "team", "group", "from", "to");
 
     private static final Set<String> OF_CHANGES = Set.of("draft", "changes", "failed", "review", "merge", "merged");
     private static final Map<String, Set<String>> VALUES = Map.of(
@@ -51,8 +63,6 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
         var values = new TreeMap<String, List<String>>();
         parameters.forEach((key, given) -> {
             if (beside.contains(key)) return;
-            if (UNANSWERED.contains(key))
-                throw new InvalidInputException("Work cannot be filtered by " + key + " yet.");
             boolean several = SEVERAL.contains(key);
             if (!several && !ONE.contains(key))
                 throw new InvalidInputException("Work has no such filter. Check the address.");
@@ -115,6 +125,19 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
         return has("of");
     }
 
+    /** Whether the question names a place, so that only work in a repository or project answers it. */
+    boolean placed() {
+        return PLACES.keySet().stream().anyMatch(this::has);
+    }
+
+    /** The places of both tools under these keys, each as its tool and its number. */
+    List<String> places(String... keys) {
+        return Stream.of(keys)
+                .flatMap(key -> all(key).stream()
+                        .map(id -> Objects.requireNonNull(PLACES.get(key)).name() + ":" + id))
+                .toList();
+    }
+
     /** Whether every answer is a pull request or a merge request. */
     boolean changesOnly() {
         return has("stage")
@@ -135,6 +158,12 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
 
     long days() {
         return ChronoUnit.DAYS.between(day("from"), day("to"));
+    }
+
+    WorkItemQuery onlyPlaces() {
+        var places = new TreeMap<>(values);
+        places.keySet().retainAll(PLACES.keySet());
+        return new WorkItemQuery(places);
     }
 
     WorkItemQuery with(String key, String value) {

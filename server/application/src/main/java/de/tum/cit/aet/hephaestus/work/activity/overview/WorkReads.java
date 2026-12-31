@@ -65,7 +65,7 @@ public class WorkReads {
     private static final Set<String> MEASURED_BY = Set.of("type");
     /** One of these must narrow a list: work of all tools and people is no list that anybody reads. */
     private static final Set<String> NARROWING =
-            Set.of("tool", "type", "person", "status", "stage", "measure", "q", "repository", "project");
+            Set.of("tool", "type", "person", "status", "stage", "measure", "q", "repository", "project", "team", "group");
 
     private final WorkItemRowRepository rows;
     private final WorkActivity activity;
@@ -88,7 +88,7 @@ public class WorkReads {
             throw new InvalidInputException("Sort by -lastEventAt or by openedAt.");
         if (NARROWING.stream().noneMatch(query::has))
             throw new InvalidInputException(
-                    "Name a tool, a type, a repository or project, a status or a person, or search for words.");
+                    "Name a tool, a type, a repository or project, a team or group, a status or a person, or search for words.");
         boolean oldestFirst = "openedAt".equals(sort);
         long accountId = act.requireSelf();
         var asked = types(query);
@@ -121,7 +121,11 @@ public class WorkReads {
             long workspaceId, PersonAct act, WorkItemQuery query, @Nullable String cursor, int size) {
         long accountId = act.requireSelf();
         var after = TimeIdCursor.decode(cursor);
-        var found = activity.read(workspaceId, accountId, happened(accountId, query), start(query), end(query));
+        var found = inPlaces(
+                workspaceId,
+                accountId,
+                query,
+                activity.read(workspaceId, accountId, happened(accountId, query), start(query), end(query)));
         var left = WorkActivity.latest(found.rows()).stream()
                 .filter(item ->
                         after == null || WorkActivity.NEWEST.compare(item, new Latest(after.id(), after.at(), "")) > 0)
@@ -191,12 +195,16 @@ public class WorkReads {
             boolean counted) {
         long accountId = act.requireSelf();
         var now = clock.instant();
-        var found = activity.read(
+        var found = inPlaces(
                 workspaceId,
                 accountId,
-                happened(accountId, query),
-                start(earlier == null ? query : earlier),
-                end(query));
+                query,
+                activity.read(
+                        workspaceId,
+                        accountId,
+                        happened(accountId, query),
+                        start(earlier == null ? query : earlier),
+                        end(query)));
         var start = query.day("from");
         var asking = persons(accountId, query);
         // Of a person whom this reader cannot see, not even that there is no work is told.
@@ -214,7 +222,7 @@ public class WorkReads {
         var visible = new HashSet<Origin>();
         var answered = new HashSet<IntegrationKind>();
         var incomplete = new HashSet<Origin>();
-        var asked = types(query);
+        var asked = happened(accountId, query).types();
         sources.visible(workspaceId, accountId).forEach((tool, origins) -> {
             boolean covered = activity.covers(tool);
             if (covered) answered.add(tool);
@@ -239,7 +247,9 @@ public class WorkReads {
         Predicate<String> knows = key -> known.computeIfAbsent(key, ignored -> {
             var type = types.require(key);
             return answered.contains(type.tool())
-                    && (!type.stored() || rows.offered(workspaceId, accountId, type.code()));
+                    && (type.stored()
+                            ? rows.offered(workspaceId, accountId, type.code(), query)
+                            : !query.placed());
         });
         var shown = admitted.shown(
                 workspaceId,
@@ -359,7 +369,7 @@ public class WorkReads {
                                             : group.latest().getFirst().at(),
                                     null,
                                     // How long the work of one person waits is no number to show (ADR 0202 rule 3).
-                                    query.has("person") || query.has("q") ? null : group.oldest(),
+                                    query.has("person") || query.has("team") || query.has("q") ? null : group.oldest(),
                                     latest(
                                             shown,
                                             group.latest(),
@@ -408,9 +418,9 @@ public class WorkReads {
         // A search can be the name of a person.
         if (query.has("person") || query.has("role") || query.has("q"))
             throw new InvalidInputException("Durations are not shown for one person.");
-        // One person can do all the work of a repository.
-        if (query.has("repository") || query.has("project"))
-            throw new InvalidInputException("Durations are not shown for one repository or project.");
+        // One person can do all the work of a repository, and a team can be one person.
+        if (query.placed())
+            throw new InvalidInputException("Durations are not shown for one repository, project, team or group.");
         groups(by, MEASURED_BY);
         var now = clock.instant();
         var measured = rows.durations(workspaceId, accountId, filter(accountId, query, by), by);
@@ -515,7 +525,28 @@ public class WorkReads {
     }
 
     private WorkActivity.Filter happened(long accountId, WorkItemQuery query) {
-        return new WorkActivity.Filter(types(query), persons(accountId, query));
+        var asked = types(query);
+        // A thread, a document and a board are in no repository, so their tools are not asked.
+        if (query.placed())
+            asked = (asked == null ? types.stored() : asked)
+                    .stream().filter(WorkTypes.Type::stored).collect(Collectors.toSet());
+        return new WorkActivity.Filter(asked, persons(accountId, query));
+    }
+
+    /** What happened in the places of the question. The tools answered only with work that the reader may open. */
+    private WorkActivity.Found inPlaces(
+            long workspaceId, long accountId, WorkItemQuery query, WorkActivity.Found found) {
+        if (!query.placed() || found.rows().isEmpty()) return found;
+        var placed = rows.placed(
+                workspaceId,
+                accountId,
+                query,
+                found.rows().stream().map(WorkActivity.Row::itemId).collect(Collectors.toSet()));
+        return new WorkActivity.Found(
+                found.rows().stream()
+                        .filter(row -> placed.holds(row.itemId(), row.person()))
+                        .toList(),
+                found.incomplete());
     }
 
     private static @Nullable Set<String> persons(long accountId, WorkItemQuery query) {
@@ -551,9 +582,10 @@ public class WorkReads {
                 persons(accountId, query),
                 null,
                 null,
+                null,
                 query.has("from") ? start(query) : null,
                 query.has("from") ? end(query) : null,
-                query.has("person") || query.has("q") || by.contains("person"),
+                query.has("person") || query.has("team") || query.has("q") || by.contains("person"),
                 query.changesOnly() || by.contains("stage"));
     }
 

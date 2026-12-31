@@ -75,6 +75,18 @@ public class WorkItemController {
                             "Ids of GitLab projects, as the list of projects gives them. With `repository` too, the work of both")
             List<String> project,
 
+            @Nullable
+            @Schema(
+                    description =
+                            "Ids of GitHub teams, as the list of teams gives them: work of a member, in a repository that the team has access to. The teams inside a team count too. One that you cannot see has no work here, the same as one that does not exist")
+            List<String> team,
+
+            @Nullable
+            @Schema(
+                    description =
+                            "Ids of GitLab groups, as the list of teams gives them: the work in the projects of the group and of its subgroups. With `team` too, the work of both")
+            List<String> group,
+
             @Nullable @Schema(description = "Keys of people, or `me`")
             List<String> person,
 
@@ -145,7 +157,7 @@ public class WorkItemController {
             operationId = "listWorkItems",
             summary = "List the work that a query selects and that you can open in its tool",
             description =
-                    "It needs a tool, a type, a repository or project, a status, a person or words to search for. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.")
+                    "It needs a tool, a type, a repository or project, a team or group, a status, a person or words to search for. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.")
     public CursorPageDTO<WorkItemRowDTO> listWorkItems(
             WorkspaceContext workspace,
             @ParameterObject WorkItemQueryParams keys,

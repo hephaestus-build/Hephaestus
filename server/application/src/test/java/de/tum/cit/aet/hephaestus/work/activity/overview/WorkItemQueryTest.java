@@ -40,7 +40,7 @@ class WorkItemQueryTest {
                 "q=",
                 "q=one&q=two",
                 "of=activity&from=2026-12-01&to=2026-12-08&q=route",
-                "team=7",
+                "team=",
                 "status=waiting",
                 "status=",
                 "role=participant&person=me",
@@ -53,8 +53,7 @@ class WorkItemQueryTest {
                 "of=everything",
                 "of=activity",
                 "of=activity&from=2024-12-01&to=2026-12-01",
-                "of=activity&from=2026-12-01&to=2026-12-08&status=open",
-                "of=activity&from=2026-12-01&to=2026-12-08&repository=7"
+                "of=activity&from=2026-12-01&to=2026-12-08&status=open"
             })
     void shouldRefuseWhatItCannotAnswer(String text) {
         assertThatThrownBy(() -> query(text)).isInstanceOf(InvalidInputException.class);
