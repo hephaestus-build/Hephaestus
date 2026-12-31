@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import java.util.List;
@@ -89,18 +92,30 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldResolveOnlyTheSelectedImportEvenWhenItsSiblingIsStillActive() {
+    void shouldResolveAnAddressOnlyThroughAConnectionOfThisWorkspaceThatStillReadsTheRepository() {
         var workspace = scenario.workspace();
         var mirrored = lookup.mirror(workspace, IdentityProviderType.GITHUB, true);
         var sibling = lookup.monitorToo(workspace, IdentityProviderType.GITHUB, mirrored);
-        String path = "/practices/review-context?url=" + mirrored.url() + "&source=" + mirrored.connectionId();
+        var elsewhere =
+                lookup.monitorToo(data.inAnotherWorkspace(scenario).workspace(), IdentityProviderType.GITHUB, mirrored);
+        String path = "/practices/review-context?url=" + mirrored.url() + "&source=";
 
+        // Both connections read the repository, and the work is one item.
         assertLookup(mirrored.url(), sibling);
-        get(path).expectStatus().isNotFound();
+        get(path + mirrored.connectionId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.item.id")
+                .isEqualTo(Long.toString(sibling.itemId()));
+        get(path + elsewhere.connectionId()).expectStatus().isNotFound();
 
-        var selected = lookup.register(workspace, mirrored);
-        context(mirrored.url()).expectStatus().isNotFound();
-        get(path).expectStatus().isOk().expectBody().jsonPath("$.item.id").isEqualTo(Long.toString(selected.itemId()));
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .update("DELETE FROM github.connected_repository WHERE id=?", mirrored.connectedId()))
+                .isOne();
+
+        get(path + mirrored.connectionId()).expectStatus().isNotFound();
+        assertLookup(mirrored.url(), sibling);
     }
 
     @Test
