@@ -14,6 +14,8 @@ import org.springframework.data.repository.query.Param;
         "Discussions are shared by the workspaces of one GitLab server; a caller proves its connection first")
 public interface DiscussionRepository extends JpaRepository<Discussion, Long> {
     /** An issue and a merge request never have the same row id, so one id names the work. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query("""
             SELECT d FROM Discussion d
             WHERE d.nativeId = :nativeId AND (d.mergeRequest.id = :workId OR d.issue.id = :workId)
