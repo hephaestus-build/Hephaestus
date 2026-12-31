@@ -131,6 +131,19 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldEndAnActionThatSilentModeHeldBackOnlyWhenItIsWithheldAndNotWritten() {
+        when(store.silencedSinceQueued(any())).thenReturn(true);
+
+        assertThat(run(InactiveWorkspace.WITHHELD, false, this::write))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.SILENCED));
+        assertThat(executed).isFalse();
+
+        assertThat(run(InactiveWorkspace.WITHHELD, true, attempt -> new ActionResult.Done("found")))
+                .isEqualTo(new ActionResult.Done("found"));
+        assertThat(run(InactiveWorkspace.WAITS, false, this::write)).isEqualTo(new ActionResult.Done(null));
+    }
+
+    @Test
     void shouldTreatAMissingWorkspaceAsInactive() {
         when(workspaces.find(WORKSPACE)).thenReturn(Optional.empty());
 

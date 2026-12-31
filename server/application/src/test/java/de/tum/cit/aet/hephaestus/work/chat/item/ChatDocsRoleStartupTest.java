@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.Slack
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackLooks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.ChannelReaders;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.ThreadItemSource;
@@ -126,6 +127,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
         runner.withBean(ConversationFeedbackErasure.class, () -> mock(ConversationFeedbackErasure.class))
                 .withBean(ConversationContextFence.class, () -> mock(ConversationContextFence.class))
                 .withBean(SlackConversationIdentityResolver.class, () -> mock(SlackConversationIdentityResolver.class))
+                .withBean(SlackLooks.class, () -> mock(SlackLooks.class))
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context)

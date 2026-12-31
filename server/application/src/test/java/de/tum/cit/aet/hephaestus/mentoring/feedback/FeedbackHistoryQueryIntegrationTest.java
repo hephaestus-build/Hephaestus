@@ -351,7 +351,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     }
 
     @Test
-    void shouldExposeAnAuthorizedReadyBriefWithoutInventingAThreadReceipt() {
+    void shouldExposeAnAuthorizedReadyBriefWithoutInventingADelivery() {
         var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
         var proof = result();
         bind(row, proof);

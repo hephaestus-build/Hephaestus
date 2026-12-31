@@ -156,28 +156,23 @@ public interface SlackThreadRows extends Repository<SlackThread, Long> {
         String getDetails();
     }
 
-    /** The newest messages of a thread from {@code first} on and before {@code before}, newest first. */
+    /** The newest {@code size} messages of a thread before the Slack time {@code before}. */
+    record Part(String channel, String root, String before, int size) {}
+
+    /** Newest first. */
     @NativeQuery("""
         SELECT m.slack_ts AS stamp, m.author_slack_user_id AS author,
         """ + SlackActivityRepository.AUTHOR_NAME + """
           AS authorName, m.text AS text, m.edited_at IS NOT NULL AS edited, CAST(m.current_details AS text) AS details
         FROM slack_message m JOIN slack_monitored_channel c
           ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
-        WHERE m.workspace_id=:workspaceId AND c.connection_id=:connectionId AND m.slack_channel_id=:channel
-          AND coalesce(m.slack_thread_ts,m.slack_ts)=:root AND m.slack_ts ~ '^[0-9]{10}[.][0-9]{6}$'
-          AND m.slack_ts >= :first AND m.slack_ts < :before
+        WHERE m.workspace_id=:workspaceId AND c.connection_id=:connectionId AND m.slack_channel_id=:#{#part.channel()}
+          AND coalesce(m.slack_thread_ts,m.slack_ts)=:#{#part.root()} AND m.slack_ts ~ '^[0-9]{10}[.][0-9]{6}$'
+          AND m.slack_ts >= :#{#part.root()} AND m.slack_ts < :#{#part.before()}
           AND btrim(m.text)<>'' AND btrim(m.author_slack_user_id)<>''
         """ + SlackMessageRepository.MESSAGE_READ_GUARD
-            + " ORDER BY m.slack_ts DESC LIMIT :size")
-    List<Message> messages(
-            long workspaceId,
-            long connectionId,
-            String activeTeamId,
-            String channel,
-            String root,
-            String first,
-            String before,
-            int size);
+            + " ORDER BY m.slack_ts DESC LIMIT :#{#part.size()}")
+    List<Message> messages(long workspaceId, long connectionId, String activeTeamId, Part part);
 
     /** The channels in which the account wrote in a stored thread. */
     @NativeQuery("""

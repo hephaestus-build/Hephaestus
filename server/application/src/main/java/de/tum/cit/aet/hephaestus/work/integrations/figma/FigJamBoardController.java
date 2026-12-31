@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -40,6 +42,7 @@ public class FigJamBoardController {
             @NonNull WorkItemPageDTO work, @NonNull FigJamBoardDTO board) {}
 
     @GetMapping("/boards")
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
             operationId = "listFigJamBoards",
@@ -68,6 +71,7 @@ public class FigJamBoardController {
     }
 
     @GetMapping("/boards/{itemId}")
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
             operationId = "getFigJamBoard",
