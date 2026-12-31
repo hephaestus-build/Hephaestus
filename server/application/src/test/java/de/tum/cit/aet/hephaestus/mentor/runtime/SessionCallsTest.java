@@ -61,6 +61,7 @@ class SessionCallsTest {
                     workspaces,
                     new SessionTurns(meters)),
             looks,
+            mock(BoardFeedbackDesk.class),
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
     private ObjectNode call(String op) {

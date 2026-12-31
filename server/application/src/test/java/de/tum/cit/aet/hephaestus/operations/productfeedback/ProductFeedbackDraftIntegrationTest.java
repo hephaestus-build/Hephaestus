@@ -180,8 +180,8 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         assertThat(draft.send(call).path("state").asString()).isEqualTo("reconcile");
         draft.complete(call);
         draft.complete(call);
-        runs.ended(subject(report).key(), "asked", ANSWER, null);
-        runs.ended(subject(report).key(), "asked", "Another answer", null);
+        runs.ended(subject(report).key(), ANSWER, null);
+        runs.ended(subject(report).key(), "Another answer", null);
 
         assertThat(usage(call))
                 .containsEntry("workspace_id", null)
@@ -292,7 +292,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         var counter = drafts(outcome);
         double before = counter.count();
 
-        runs.ended(subject(report).key(), "asked", null, reason);
+        runs.ended(subject(report).key(), null, reason);
 
         assertThat(counter.count()).isEqualTo(before + 1);
         var filing = filings.findById(report).orElseThrow();
@@ -306,7 +306,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         UUID report = report();
         jdbc.update("UPDATE product_feedback_filing SET state='STOPPED' WHERE feedback_id=?", report);
 
-        runs.ended(subject(report).key(), "asked", "A late draft", null);
+        runs.ended(subject(report).key(), "A late draft", null);
 
         var filing = filings.findById(report).orElseThrow();
         assertThat(filing.getState()).isEqualTo(FilingState.STOPPED);
@@ -434,7 +434,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         Supplier<Boolean> write = operation.equals("reserve")
                 ? () -> call(report).openIfCurrent().isPresent()
                 : () -> {
-                    runs.ended(subject(report).key(), "asked", ANSWER, null);
+                    runs.ended(subject(report).key(), ANSWER, null);
                     // The end of a run whose report is gone changes nothing.
                     return filings.existsById(report);
                 };
