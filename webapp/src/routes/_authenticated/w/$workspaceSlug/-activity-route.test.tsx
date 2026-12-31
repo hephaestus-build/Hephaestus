@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, assert, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { chartLevelId } from "@/areas/work/chart-level";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { listLevel } from "@/integrations/levels/level-kinds";
@@ -1748,6 +1748,55 @@ describe("Workspace activity", () => {
 		// All open work, also of the statuses that have none now.
 		expect(listTargetOf(screen.getByRole("link", { name: /^Show all/u }))).toBe(
 			"type=github.pull_request&status=review&status=open&status=changes&status=merge&status=failed&status=draft",
+		);
+	});
+
+	it("writes the number of the busiest day on its column, once the chart is in view", async () => {
+		// jsdom sees nothing by itself: here every box is in view as soon as it is watched.
+		vi.stubGlobal(
+			"IntersectionObserver",
+			class extends ObserverStub {
+				constructor(seen: (entries: { isIntersecting: boolean }[]) => void) {
+					super();
+					this.observe.mockImplementation(() => {
+						seen([{ isIntersecting: true }]);
+					});
+				}
+			},
+		);
+		// And every box has the size of a card, which the chart measures before it draws.
+		const size = vi
+			.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+			.mockReturnValue(new DOMRect(0, 0, 240, 64));
+		onTestFinished(() => {
+			size.mockRestore();
+		});
+		serveGitHubRequests();
+		server.use(
+			serveOverview([
+				{
+					...countOf("github.pull_request", "PULL_REQUEST_MERGED", 11),
+					buckets: [
+						{ start: "2026-09-01T00:00:00Z", count: 7 },
+						{ start: "2026-09-02T00:00:00Z", count: 4 },
+						{ start: "2026-09-03T00:00:00Z", count: 0 },
+					],
+				},
+			]),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&from=2026-09-01&to=2026-09-30");
+
+		const plot = await waitFor(() => {
+			const drawn = document.querySelector('[data-slot="plot"] svg');
+			assert(drawn, "No chart drawn");
+			return drawn;
+		}, ROUTE_RENDER_WAIT);
+
+		// Only the peak has its number on it.
+		await waitFor(() =>
+			expect([...plot.querySelectorAll("text")].map((text) => text.textContent)).toStrictEqual([
+				"7",
+			]),
 		);
 	});
 
