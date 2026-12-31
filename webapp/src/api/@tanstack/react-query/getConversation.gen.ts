@@ -14,9 +14,6 @@ import type {
 export const getConversationQueryKey = (options: Options<GetConversationData>) =>
 	createQueryKey("getConversation", options, false, ["Conversation"]);
 
-/**
- * The developer's conversation: what runs now, its threads and how far it reached
- */
 export const getConversationOptions = (options: Options<GetConversationData>) =>
 	queryOptions<
 		GetConversationResponse,

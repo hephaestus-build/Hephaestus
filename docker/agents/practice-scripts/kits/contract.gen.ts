@@ -36,11 +36,6 @@ export const records = {
 		source: "docs.document.core",
 		resource: "contracts/items/docs.document.schema.json",
 	},
-	"scm.file": {
-		...scm.file,
-		source: "scm.repository.tree",
-		resource: "contracts/items/scm/file.schema.json",
-	},
 	"scm.issue": {
 		...scm.issue,
 		source: "scm.issue.core",
@@ -55,10 +50,5 @@ export const records = {
 		...scm.pull_request_review,
 		source: "scm.pull-request.core",
 		resource: "contracts/items/scm/pull_request_review.schema.json",
-	},
-	"scm.repository": {
-		...scm.repository,
-		source: "scm.repository.tree",
-		resource: "contracts/items/scm/repository.schema.json",
 	},
 } as const;

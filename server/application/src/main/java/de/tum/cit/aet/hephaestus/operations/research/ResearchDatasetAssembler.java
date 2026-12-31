@@ -260,7 +260,7 @@ final class ResearchDatasetAssembler {
                         result.activeMark()))
                 .toList();
         List<ResearchDataset.Problem> problemRecords = rows.problems().stream()
-                .filter(problem -> problemIds.contains(problem.id()))
+                .filter(problem -> resultIds.contains(problem.resultId()))
                 .map(problem -> new ResearchDataset.Problem(
                         keys.key(Kind.PROBLEM, problem.id()),
                         keys.key(Kind.RESULT, problem.resultId()),
@@ -342,7 +342,7 @@ final class ResearchDatasetAssembler {
                 sortedBy(itemRecords, ResearchDataset.Item::key),
                 sortedBy(reviewRecords, ResearchDataset.Review::key),
                 sortedBy(resultRecords, ResearchDataset.Result::key),
-                sortedBy(problemRecords, ResearchDataset.Problem::key),
+                sortedBy(problemRecords, problem -> problem.key() + " " + problem.result()),
                 sortedBy(feedbackRecords, ResearchDataset.Feedback::key));
         var receiptCounts = new ReceiptCounts(
                 participantKeys.size(), resultRecords.size(), problemRecords.size(), feedbackRecords.size(), (int)

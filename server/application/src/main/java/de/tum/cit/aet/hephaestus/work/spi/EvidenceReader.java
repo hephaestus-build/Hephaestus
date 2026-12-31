@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
+import de.tum.cit.aet.hephaestus.platform.security.HiddenCharacters;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.time.Instant;
 import java.util.List;

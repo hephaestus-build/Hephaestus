@@ -145,8 +145,7 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     /** Feedback that cites the result, inserted after the preview as a composer would. */
     private UUID feedback(UUID resultId) {
         UUID id = UUID.randomUUID();
-        var result =
-                jdbc.queryForMap("SELECT review_id, item_id, person_account_id FROM result WHERE id = ?", resultId);
+        var result = jdbc.queryForMap("SELECT review_id, item_id, about_account_id FROM result WHERE id = ?", resultId);
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
                         + "created_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','READY',?,?)",
@@ -156,7 +155,7 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 result.get("item_id"),
                 result.get("item_id"),
                 scenario.workspace().getId(),
-                result.get("person_account_id"),
+                result.get("about_account_id"),
                 BODY,
                 Timestamp.from(Instant.now()));
         jdbc.update(
@@ -166,7 +165,7 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace().getId(),
                 id,
                 resultId,
-                result.get("person_account_id"));
+                result.get("about_account_id"));
         return id;
     }
 

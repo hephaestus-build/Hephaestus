@@ -15,13 +15,11 @@ import { deliveryOutcome } from "@/areas/reviews/vocabulary/delivery-state-defs"
 import type { BadgeVariant } from "@/components/patterns/status/status-def";
 import {
 	partialReviewScope,
-	REVIEW_JOB_PROCESSING_DEFS,
 	reviewStopReasonSentence,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { durationBetween } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
-import { firstStartedAt, invocationCompletedAt, latestAttempt } from "./job-utils";
 import {
 	countOf,
 	feedbackOf,
@@ -32,6 +30,7 @@ import {
 	reachedDeveloper,
 } from "./lineage-chain";
 import type { TraceStage } from "./lineage-story";
+import { runsEndedAt } from "./review-runs";
 import { chainReview, type TraceNode } from "./review-trace";
 
 export type TraceSpanKind = "asked" | "queue" | "preparation" | "execution" | "run" | "delivery";
@@ -65,7 +64,7 @@ export interface TraceSpan {
  * The one thing a reader of a trace looks for first: where the path was lost, held or slowed, and
  * why, in one line next to the verdict.
  *
- * - `failed`: the review failed or was cancelled before it finished.
+ * - `failed`: the review failed or was canceled before it finished.
  * - `lost`: a result or feedback did not arrive or no longer stands. A partial review is placed
  *   here, at its results, because it may have run to the end; its recorded reason says why.
  * - `slow`: everything arrived, but one wait took half an hour or more.
@@ -159,8 +158,8 @@ export function traceSpans(
 	if (review === undefined) {
 		return [];
 	}
-	// Without the first pickup, the queue and the run are not measured.
-	const pickedUp = firstStartedAt(detail?.runtime);
+	// Without the first start, the queue and the run are not measured.
+	const pickedUp = detail?.firstStartedAt;
 	const [delivered] = feedbackOnPath(records, review, here)
 		.map((entry) => entry.deliveredAt)
 		.filter((deliveredAt) => deliveredAt !== null)
@@ -174,15 +173,15 @@ export function traceSpans(
 		),
 		span(
 			"queue",
-			"From when the review was asked for to when its first attempt started",
+			"From when the review was asked for to when it started",
 			review.createdAt,
 			pickedUp,
 		),
 		span(
 			"run",
-			"From the first attempt's start to when all recorded attempts ended",
+			"From when it started to when all of its runs ended",
 			pickedUp,
-			invocationCompletedAt(detail?.runtime?.jobs ?? []),
+			runsEndedAt(detail?.runs ?? []),
 		),
 		span(
 			"delivery",
@@ -292,17 +291,6 @@ function lost(losses: readonly FeedbackLoss[]): { tone: LossTone; icon: LucideIc
 	return { tone, icon: EyeOffIcon };
 }
 
-function runtimeFailure(detail: ReviewDetail | undefined): { error?: string; latest?: number } {
-	const jobs = detail?.runtime?.jobs ?? [];
-	const failed = [...jobs].reverse().find((job) => hasText(job.errorMessage));
-	return {
-		error: hasText(failed?.errorMessage)
-			? failed.errorMessage.trim().replace(/\.?$/u, ".")
-			: undefined,
-		latest: latestAttempt(jobs),
-	};
-}
-
 function reviewBottleneck(
 	review: ReviewRef,
 	detail: ReviewDetail | undefined,
@@ -310,8 +298,6 @@ function reviewBottleneck(
 ): TraceBottleneck | undefined {
 	const stopReason = detail?.stopReason ?? null;
 	const because = stopReason === null ? undefined : reviewStopReasonSentence(stopReason);
-	const { error, latest } = runtimeFailure(detail);
-	const tries = latest === undefined ? "" : ` It stopped on attempt ${latest}.`;
 	switch (review.status) {
 		case "FAILED": {
 			const timedOut = stopReason === "TIMED_OUT" || stopReason === "DEADLINE";
@@ -319,7 +305,7 @@ function reviewBottleneck(
 				kind: "failed",
 				stage: "review",
 				title: timedOut ? "Review timed out" : "Review failed",
-				text: `${error ?? because ?? "It stopped on an error. The error is not recorded here."}${tries}`,
+				text: because ?? "It stopped on an error. The error is not recorded here.",
 				tone: "destructive",
 				icon: timedOut ? TimerOffIcon : CircleAlertIcon,
 			};
@@ -340,7 +326,7 @@ function reviewBottleneck(
 			return {
 				kind: "failed",
 				stage: "review",
-				title: "Review cancelled",
+				title: "Review canceled",
 				text: because ?? "Somebody stopped it before it finished.",
 				tone: "outline",
 				icon: CircleSlashIcon,
@@ -359,34 +345,21 @@ function reviewBottleneck(
 			};
 		}
 		case "RUNNING": {
-			const jobs = detail?.runtime?.jobs ?? [];
-			if (invocationCompletedAt(jobs) !== undefined) {
-				const failed = jobs.some((job) => job.processingStatus === "FAILED");
-				const pending = jobs.some(
-					(job) => job.processingStatus === "NONE" || job.processingStatus === "PENDING",
-				);
-				let title = "Review still open";
-				let text = "The recorded attempts ended; this review has not closed.";
-				if (failed) {
-					title = REVIEW_JOB_PROCESSING_DEFS.FAILED.label;
-					text = `${REVIEW_JOB_PROCESSING_DEFS.FAILED.description} The review remains open.`;
-				} else if (pending) {
-					title = "Awaiting finalization";
-					text = "The recorded attempts ended; the server has not finalized this review.";
-				}
+			const runs = detail?.runs ?? [];
+			if (runsEndedAt(runs) !== undefined) {
 				return {
 					kind: "waiting",
 					stage: "review",
-					title,
-					text,
-					tone: failed ? "warning" : "secondary",
+					title: "Awaiting finalization",
+					text: "Its runs ended, and the review has not closed yet.",
+					tone: "secondary",
 					icon: HourglassIcon,
 				};
 			}
-			const [running] = jobs
-				.filter((job) => job.status === "RUNNING")
-				.map((job) => job.startedAt)
-				.filter((startedAt) => startedAt !== null)
+			const [running] = runs
+				.filter((run) => run.endedAt === undefined)
+				.map((run) => run.startedAt)
+				.filter((startedAt) => startedAt !== undefined)
 				.sort((a, b) => a.getTime() - b.getTime());
 			return {
 				kind: "waiting",
@@ -394,8 +367,8 @@ function reviewBottleneck(
 				title: running === undefined ? "Review still open" : "Running",
 				text:
 					running === undefined
-						? "The review remains open; no attempt duration is known here."
-						: `An attempt has been running for ${durationBetween(running, now)}.`,
+						? "The review is open. How long it has run is not known here."
+						: `It has been running for ${durationBetween(running, now)}.`,
 				tone: "secondary",
 				icon: HourglassIcon,
 				span: "run",

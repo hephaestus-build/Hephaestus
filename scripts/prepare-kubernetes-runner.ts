@@ -3,7 +3,7 @@ import { appendFile } from "node:fs/promises";
 import { output, run } from "./lib/process.ts";
 import { availableBytes, freeDiskFor, requireHostedRunner } from "./lib/runner-disk.ts";
 
-// Node containers unpack separate copies of the application and sandbox images on Docker's filesystem.
+// Node containers unpack separate copies of the application and runtime images on Docker's filesystem.
 export const MINIMUM_FREE_BYTES = 25 * 1024 ** 3;
 
 export function checkFreeSpace(available: number): string {

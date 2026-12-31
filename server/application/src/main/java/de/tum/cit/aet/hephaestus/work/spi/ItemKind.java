@@ -25,6 +25,10 @@ public record ItemKind(String value) {
         return value.startsWith("scm.");
     }
 
+    public boolean isRepository() {
+        return value.equals("scm.repository");
+    }
+
     public static final String DOCUMENT = "docs.document";
 
     public boolean isDocument() {

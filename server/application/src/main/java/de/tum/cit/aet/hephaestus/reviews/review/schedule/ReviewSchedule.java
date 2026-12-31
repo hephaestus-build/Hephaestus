@@ -9,7 +9,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
@@ -61,11 +60,8 @@ public class ReviewSchedule {
     @Column(name = "cadence", nullable = false, length = 16)
     private ReviewCadence cadence = ReviewCadence.DAILY;
 
-    @Column(name = "lookback_days")
-    private @Nullable Integer lookbackDays;
-
-    @Column(name = "budget_usd", precision = 18, scale = 6)
-    private @Nullable BigDecimal budgetUsd;
+    @Column(name = "lookback_days", nullable = false)
+    private int lookbackDays;
 
     @Default
     @ColumnDefault("true")

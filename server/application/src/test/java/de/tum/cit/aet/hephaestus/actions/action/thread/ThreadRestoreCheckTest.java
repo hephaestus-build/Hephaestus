@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.CheckResult;
 import de.tum.cit.aet.hephaestus.actions.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.actions.spi.ThreadResolutionWriter;
@@ -57,7 +56,7 @@ class ThreadRestoreCheckTest {
         when(writer.readResolved(place, address)).thenReturn(state);
         var adapter = new ThreadMessageAdapter(messages, owner, List.of(writer), sources, mapper);
         var check = new ActionCheck(
-                id, 1L, ActionKind.WORK_THREAD, "key", "delivery", payload, null, null, Instant.EPOCH, false);
+                id, 1L, ThreadMessageAdapter.KIND, "key", "delivery", payload, null, null, Instant.EPOCH, false);
 
         when(connection.has(ConnectionProblemType.PROVIDER_SUSPENDED)).thenReturn(true, false);
         assertThat(adapter.toolPaused(1L, payload)).isTrue();

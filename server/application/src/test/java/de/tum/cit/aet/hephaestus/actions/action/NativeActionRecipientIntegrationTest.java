@@ -8,12 +8,16 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.actions.adapter.ActionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -74,10 +78,39 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         recipient = new PersonIdentity(providerId, "U" + UUID.randomUUID(), "T_NATIVE");
     }
 
+    @Test
+    void shouldWaitOnlyForTheOwnersMentorReplyAndReportAnOverdueWrite(@Autowired RunningActions running) {
+        String key = "slack_notice:" + workspace.getId() + ":T1:D9:100.1:mentor:" + ownerAccountId + ":1";
+        var payload = mapper.createObjectNode().put("channelId", "D9").put("messageTs", "100.1");
+        payload.putObject("mentor").put("team", "T1");
+        actions.enqueue(ActionRequest.keyedByIdempotency(
+                SlackMessageAdapter.NOTICE,
+                workspace.getId(),
+                key,
+                key,
+                payload,
+                new ActionRequest.Options(
+                        ownerAccountId, 1, null, recipient, new RestoreScope.SourceTime(Instant.EPOCH))));
+        assertThat(running.sendingSlackMessage(ownerAccountId, RunningActions.SLACK_SEND_LIMIT))
+                .isFalse();
+        ActionTestSupport.due(jdbc, key);
+        var attempt = ActionTestSupport.claimLane(jdbc, mapper, key, context).orElseThrow();
+        assertThat(running.sendingSlackMessage(ownerAccountId, RunningActions.SLACK_SEND_LIMIT))
+                .isTrue();
+        assertThat(running.overdueSlackReplies(ownerAccountId, Duration.ZERO)).isEmpty();
+        assertThat(attempt.fence().beginWrite()).isTrue();
+        assertThat(running.sendingSlackMessage(ownerAccountId, Duration.ZERO)).isFalse();
+        assertThat(running.overdueSlackReplies(ownerAccountId, Duration.ZERO))
+                .containsExactly(new ExternalDelivery(workspace.getId(), "slack:T1/D9?after=100.1&answers=1"));
+        assertThat(running.overdueSlackReplies(-1, Duration.ZERO)).isEmpty();
+        ActionTestSupport.record(context, attempt, new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+        assertThat(running.overdueSlackReplies(ownerAccountId, Duration.ZERO)).isEmpty();
+    }
+
     private UUID enqueue(long workspaceId, PersonIdentity target) {
         String key = "native-test:" + UUID.randomUUID();
         return actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.SLACK_NOTICE,
+                SlackMessageAdapter.NOTICE,
                 workspaceId,
                 key,
                 key,
@@ -89,7 +122,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         return ActionTestSupport.withAdapter(context, new ActionAdapter() {
             @Override
             public ActionKind kind() {
-                return ActionKind.SLACK_NOTICE;
+                return SlackMessageAdapter.NOTICE;
             }
 
             @Override
@@ -236,7 +269,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
     private UUID emailTo(long accountId, JsonNode payload) {
         String key = "email-to:" + UUID.randomUUID();
         return actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 null,
                 key,
                 key,

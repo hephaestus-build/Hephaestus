@@ -29,7 +29,7 @@ const old = new Date(now - (BOUND_DAYS + 1) * day).toISOString();
 const atBound = new Date(now - BOUND_DAYS * day).toISOString();
 
 const crossSpawn = (version: string, published = fresh) => ({
-	Target: "docker/agents/pi/pnpm-lock.yaml",
+	Target: "docker/agents/practice-scripts/pnpm-lock.yaml",
 	Vulnerabilities: [vulnerability("CVE-2026-137199", "cross-spawn", version, published)],
 });
 

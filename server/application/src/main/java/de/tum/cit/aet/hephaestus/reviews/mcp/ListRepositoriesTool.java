@@ -55,7 +55,7 @@ class ListRepositoriesTool implements McpTool {
                 jsonMapper,
                 "list_repositories",
                 "List repositories",
-                "Lists the repositories of this workspace by item id, for choosing which ones Hephaestus reviews.",
+                "Lists the repositories of this workspace by item id, for choosing where Hephaestus reviews work.",
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA);
     }

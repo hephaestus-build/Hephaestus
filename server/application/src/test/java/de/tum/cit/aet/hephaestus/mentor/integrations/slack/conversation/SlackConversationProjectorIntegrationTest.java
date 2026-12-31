@@ -28,15 +28,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.adapter.ActionPersonDataCatalog;
@@ -54,7 +54,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -63,7 +62,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationStatements;
@@ -71,9 +69,11 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentor.feedback.EarlierDecisions;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
@@ -104,7 +104,6 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -181,9 +180,6 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     private ConversationEntryService entries;
 
     @Autowired
-    private ConversationContextPathBuilder paths;
-
-    @Autowired
     private ConversationSearch searches;
 
     @Autowired
@@ -256,13 +252,15 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     private ActionExecutor executorFor(SlackMessageService transport, OutboundEgressGuard guard, Workspaces summaries) {
         return ActionTestSupport.withAdapter(
-                context, contentFor(transport, guard, summaries).adapter(ActionKind.SLACK_POST));
+                context, contentFor(transport, guard, summaries).adapter(SlackMessageAdapter.POST));
     }
 
     private SlackMessageContent contentFor(
             SlackMessageService transport, OutboundEgressGuard guard, Workspaces summaries) {
         var beans = new StaticListableBeanFactory(Map.of("slack", transport));
         return new SlackMessageContent(
+                mock(AgentActions.class),
+                mock(FeedbackCopyLocations.class),
                 beans.getBeanProvider(SlackMessageService.class),
                 replies,
                 messages,
@@ -587,8 +585,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 }))
                 .isTrue();
 
-        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(account, List.of()))
-                .isEmpty();
+        assertThat(answersForErasure()).isEmpty();
         ActionTestSupport.record(
                 context,
                 claim,
@@ -1820,7 +1817,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     /** Answers the question from its context, so that the answer derives from what the attempt read. */
     private void answer(ConversationTurnService.Submission asked) {
         var running = claims.claim(asked.turn());
-        paths.forTurn(workspace.getId(), running.getId(), ZoneOffset.UTC);
+        claims.read(running);
         end(running, "An answer");
     }
 
@@ -2143,11 +2140,18 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         return asked;
     }
 
+    private List<ExternalDelivery> answersForErasure() {
+        var entries = context.getBean(ConversationPersonDataCatalog.class).contributors().stream()
+                .filter(store -> store.store().equals("conversation_entry"))
+                .findFirst()
+                .orElseThrow();
+        return entries.externalDeliveries(entries.select(new PersonScope(account, List.of(), List.of())));
+    }
+
     private void assertListedForErasure(ConversationTurnService.Submission asked) {
         var dm = new ExternalDelivery(
                 workspace.getId(), "slack:T1/D9?after=" + asked.question().getSlackTs() + "&answers=1");
-        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(account, List.of()))
-                .containsExactly(dm);
+        assertThat(answersForErasure()).containsExactly(dm);
     }
 
     @Test
@@ -2155,19 +2159,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         var ts = answered(asked, "200.1");
 
-        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(account, List.of()))
-                .containsExactly(new ExternalDelivery(workspace.getId(), locator(asked, ts)));
-    }
-
-    @Test
-    void shouldKeepTheSelectedReceiptWhenTheQuestionIsNoLongerStored() {
-        var receipt = new ExternalDelivery(
-                workspace.getId(),
-                SlackReplyDeletion.locator(
-                        "T1", "D9", "200.1", UUID.randomUUID().toString()));
-
-        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(null, List.of(receipt)))
-                .containsExactly(receipt);
+        assertThat(answersForErasure()).containsExactly(new ExternalDelivery(workspace.getId(), locator(asked, ts)));
     }
 
     @Test
@@ -2179,9 +2171,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var receipt = new ExternalDelivery(workspace.getId(), locator(asked, "200.1"));
         var dm = new ExternalDelivery(
                 workspace.getId(), "slack:T1/D9?after=" + asked.question().getSlackTs() + "&answers=1");
-        var repliesForErasure = context.getBean(PersonConversationReplies.class);
-        assertThat(repliesForErasure.answersForErasure(account, List.of())).containsExactly(receipt, dm);
-        assertThat(repliesForErasure.answersForErasure(null, List.of(receipt))).containsExactly(receipt, dm);
+        assertThat(answersForErasure()).containsExactly(receipt, dm);
     }
 
     @Test
@@ -2193,7 +2183,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         entries.deleteMessage(workspace.getId(), asked.question().getId());
         deleteFromSlack(new ArrayList<>(List.of(ts)), new ActionResult.Done(null));
 
-        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(account, List.of()))
+        assertThat(answersForErasure())
                 .containsExactlyInAnyOrder(
                         new ExternalDelivery(workspace.getId(), locator(asked, ts)),
                         new ExternalDelivery(
@@ -2262,7 +2252,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     void shouldTakeBackTheUnknownFirstPostWhenTheQuestionIsDeletedWhileTheRepeatWaits() {
         var asked = reserveSecondPost();
         var owner = spy(contentFor(slack, EgressGuards.open(), workspaceSummaries));
-        executor = ActionTestSupport.withAdapter(context, owner.adapter(ActionKind.SLACK_POST));
+        executor = ActionTestSupport.withAdapter(context, owner.adapter(SlackMessageAdapter.POST));
         entries.deleteMessage(workspace.getId(), asked.question().getId());
         attempt(asked);
 
@@ -2355,11 +2345,6 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     @ValueSource(booleans = {true, false})
     void shouldSayThatTheFileWasNotReadOnlyWhenTheQuestionHadOne(boolean withFile) {
         var asked = ask(main, ConversationTurn.Surface.SLACK, withFile);
-        assertThat(context.getBean(ConversationSituation.class)
-                        .render(workspace.getId(), asked.turn().getId(), ZoneOffset.UTC)
-                        .contains("a file, which you cannot read"))
-                .isEqualTo(withFile);
-
         answered(asked, slackTime(Duration.ofMinutes(1), 1));
 
         verify(slack)

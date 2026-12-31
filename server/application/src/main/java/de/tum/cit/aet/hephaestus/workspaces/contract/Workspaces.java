@@ -14,4 +14,9 @@ public interface Workspaces {
 
     /** Each active workspace, team or personal. */
     List<WorkspaceFacts> active();
+
+    /** Includes suspended and purged workspaces that can still have data to erase. */
+    List<Long> allIds();
+
+    Optional<Long> personalId(long accountId);
 }

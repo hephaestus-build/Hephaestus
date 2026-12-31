@@ -6,7 +6,6 @@ import {
 	assignMemberRoleMutation,
 	followProviderRoleMutation,
 	getOwnMembershipQueryKey,
-	getUsersWithTeamsQueryKey,
 	listMembershipsQueryKey,
 	listWorkspacesQueryKey,
 	removeMemberMutation,
@@ -72,9 +71,7 @@ export function useMemberActions({
 	const toggleHidden = useMutation({
 		...setMemberHiddenMutation(),
 		onSuccess: (_data, { path: { workspaceSlug: submitted, accountId } }) => {
-			const activeWorkspace = { path: { workspaceSlug: submitted } };
 			refreshMembership(submitted, accountId);
-			void queryClient.invalidateQueries({ queryKey: getUsersWithTeamsQueryKey(activeWorkspace) });
 			// A hidden member is data that a reader may no longer see, so no cached copy waits on the refresh.
 			void resetWorkspaceReads(queryClient, submitted, MEMBER_VISIBILITY_READS);
 		},
@@ -102,9 +99,6 @@ export function useMemberActions({
 			refreshMembership(path.workspaceSlug, updated.account.id);
 			if (rejoins) {
 				void resetWorkspaceReads(queryClient, path.workspaceSlug, MEMBER_VISIBILITY_READS);
-				void queryClient.invalidateQueries({
-					queryKey: getUsersWithTeamsQueryKey({ path: { workspaceSlug: path.workspaceSlug } }),
-				});
 			} else {
 				void invalidateWorkspaceReads(
 					queryClient,
@@ -146,9 +140,6 @@ export function useMemberActions({
 			void queryClient.resetQueries({ queryKey: link.queryKey });
 			void resetWorkspaceReads(queryClient, path.workspaceSlug, MEMBER_VISIBILITY_READS);
 			refreshMembership(path.workspaceSlug, path.accountId);
-			void queryClient.invalidateQueries({
-				queryKey: getUsersWithTeamsQueryKey({ path: { workspaceSlug: path.workspaceSlug } }),
-			});
 			// The list says whether the reader is a workspace's only owner.
 			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		},

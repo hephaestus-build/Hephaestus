@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
 import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople;
-import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -58,13 +57,6 @@ import org.springframework.web.bind.annotation.RestController;
  *
  */
 class CodeQualityTest extends HephaestusArchitectureTest {
-    private static final Map<String, Integer> CONTRACT_INTERFACE_METHODS =
-            Map.of("de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor", 9);
-
-    // Exact counts with the default methods, for published interfaces that are wide only because of them.
-    private static final Map<String, Integer> PORT_METHODS = Map.of(
-            "de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind", 9,
-            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler", 9);
 
     @Nested
     class GodClassTests {
@@ -129,10 +121,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // A placement has one writer. The copy repository pairs its reads and writes with the stored text.
                     "StoredCommentPlacements",
                     "FeedbackCopyRepository",
-                    // The one lease model of agent work: every transition a caller makes on agent_run goes through it
-                    // (docs/contributor/agent-runs.mdx). Only the reaper writes runs on its own, for expired leases and
-                    // overdue runs.
-                    "AgentRuns",
                     // The one Slack Web API gateway. OutboundEgressArchitectureTest keeps every Slack SDK call in a
                     // declared gateway that consults the write guard, so a read split out of it would need a second
                     // gateway that guards reads.
@@ -377,14 +365,12 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     .filter(m -> m.getModifiers().contains(JavaModifier.ABSTRACT))
                                     .count();
 
-                            Integer contracted = CONTRACT_INTERFACE_METHODS.get(javaClass.getName());
-                            int limit = contracted == null ? MAX_INTERFACE_METHODS : contracted;
-                            if (methodCount > limit || (contracted != null && methodCount != contracted)) {
+                            if (methodCount > MAX_INTERFACE_METHODS) {
                                 events.add(SimpleConditionEvent.violated(
                                         javaClass,
                                         String.format(
                                                 "%s has %d abstract methods (max %d) - ISP violation",
-                                                javaClass.getSimpleName(), methodCount, limit)));
+                                                javaClass.getSimpleName(), methodCount, MAX_INTERFACE_METHODS)));
                             }
                         }
                     };
@@ -422,15 +408,12 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     .filter(m -> !m.getModifiers().contains(JavaModifier.PRIVATE))
                                     .count();
 
-                            Integer contracted = PORT_METHODS.getOrDefault(
-                                    javaClass.getName(), CONTRACT_INTERFACE_METHODS.get(javaClass.getName()));
-                            int limit = contracted == null ? MAX_SPI_METHODS : contracted;
-                            if (methodCount > limit || (contracted != null && methodCount != contracted)) {
+                            if (methodCount > MAX_SPI_METHODS) {
                                 events.add(SimpleConditionEvent.violated(
                                         javaClass,
                                         String.format(
                                                 "SPI %s has %d abstract+default methods (max %d) - split interface",
-                                                javaClass.getSimpleName(), methodCount, limit)));
+                                                javaClass.getSimpleName(), methodCount, MAX_SPI_METHODS)));
                             }
                         }
                     };
@@ -457,8 +440,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // early.
                     "AccountPurger", // PersonDataService's registry includes CoreAccountPersonDataCatalog, which
                     // depends on this purger; resolve the erasure coordinator after initialization.
-                    "LlmModelCapabilityProbe", // Catalog controllers remain available without the agent runtime;
-                    // no provider call occurs when its proxy gateway is absent.
                     "ProviderMembershipService", // Sync callers exist on every role; PeopleRegistryService is
                     // server-only.
                     "MemberConnectionsService", // Every role reads the choices; PeopleRegistryService and MemberLocks
@@ -471,8 +452,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // server-only.
                     "MembershipAudit", // MemberRemovalContributor is implemented by project, which is server-only; on
                     // another role no module keeps an admin's removal
-                    "EvidenceCaptures", // Exists on every server, but only the agent runtime, which has AgentSandboxes,
-                    // starts a capture.
                     "PracticeService", // Only a catalog practice with a workflow needs WorkflowVersionService, which
                     // exists on the server role.
                     "PracticeDeletionTags", // Only draft tags need PracticeTrials, which exists on the server role.
@@ -491,6 +470,9 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "PracticesPersonDataCatalog", // SlackReplyDeletion exists only while Slack is enabled; without
                     // it the erasure freezes no reply, and the administrator resolves the replies.
                     "SlackReplyDeletionPersonDataStore", // The same optional Slack port, read when a preview freezes.
+                    "MentorRuntime", // The client of the runtime exists only with its address; without it a call
+                    // answers 503.
+                    "MentorCallbacks", // Slack replies are optional on the server.
                     "SlackMessageContent", // Slack and account-link blocks are optional on the server.
                     "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
                     // send ends without its adapter, so the queue settles the open command itself
@@ -510,15 +492,14 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // removal waits for authorization.
                     "OutlineResourceAdapter", // The client is conditional on Outline runtime; without it a removal
                     // waits for authorization.
-                    "TurnContextLoads", // Context loaders are optional beans of each integration; a server
-                    // without one, or with Git mirrors off, still serves the folder's documents
                     "PersonalDispatchGrant", // PersonalAttemptLeases is server-only; an absent port grants no personal
                     // call
-                    "PersonalCallChecks", // The same server-only lease port; an absent port sends no personal call
-                    "PersonalModelAdmissionAdapter", // RunModelCalls is agent-runtime only; without it no personal
-                    // model is set up, so readiness and the call agree
-                    "ReviewHealthService" // ReviewDispatchHolds is agent-runtime only; a server without the agent
-                    // runtime reports the queue stall without its dispatch hold counts
+                    "PersonalModelAdmissionAdapter", // RunModelCalls is optional; without it no personal model
+                    // is set up, so readiness and the call agree
+                    "ToolActionStore", // Whoever proposes actions may supply a gate and take receipts. A server without
+                    // such an owner asks nobody
+                    "OutlineCommentCalls" // The Outline clients are conditional on Outline; without them the actions
+                    // are not offered
                     );
 
             ArchCondition<JavaField> beJustifiedProvider =
@@ -559,6 +540,25 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                 .orElse(false));
 
         /*
+         * The transfer of the review history of an earlier release. It runs in the migrate mode, on the one JDBC session that
+         * holds the migration lock, before a repository, a tenant or the entity manager exists. A new class here needs
+         * that same reason.
+         */
+        private static final DescribedPredicate<JavaClass> STOPPED_UPGRADE = DescribedPredicate.describe(
+                "the transfer of the stopped review history",
+                javaClass -> Set.of(
+                                "connections.connection.StoppedConnections",
+                                "reviews.adapter.StoppedReviewEvidence",
+                                "reviews.runtime.StoppedReviewHistory",
+                                "reviews.runtime.StoppedTraceCheck",
+                                "work.evidence.pin.LegacyEvidence",
+                                "work.evidence.pin.StoppedEvidenceImport")
+                        .contains(javaClass
+                                .getName()
+                                .substring(BASE_PACKAGE.length() + 1)
+                                .replaceFirst("\\$.*", "")));
+
+        /*
          * The person-data boundary includes Accounts privacy, its SPI adapters, source owners, account
          * absorption, the two account adapters that unlink audit and disclosure records and callers of the copy fence's leased
          * session. PersonalDataMapArchTest checks erasure coverage, including tables without an entity.
@@ -584,7 +584,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
          * Spring's JDBC templates and clients run SQL that neither the tenancy statement inspector nor the
          * repository query rules can see. Configuration hands them to libraries. platform.persistence
          * and the two named classes hold the schema infrastructure that has to run outside a
-         * repository's transaction, and the person-data boundary has its own guard.
+         * repository's transaction, and the person-data boundary has its own guard. STOPPED_UPGRADE names the rest.
          */
         @Test
         void rawSqlLivesInRepositories() {
@@ -599,6 +599,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     .areNotAssignableTo(Repository.class)
                     .and(DescribedPredicate.not(CONFIGURATION))
                     .and(DescribedPredicate.not(PERSON_DATA_BOUNDARY))
+                    .and(DescribedPredicate.not(STOPPED_UPGRADE))
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("org.springframework.jdbc.core..")

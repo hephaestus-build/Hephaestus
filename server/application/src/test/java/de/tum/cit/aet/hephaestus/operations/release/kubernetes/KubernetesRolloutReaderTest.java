@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.operations.release.kubernetes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.kubernetes.NoRequestRetries;
 import de.tum.cit.aet.hephaestus.operations.release.Rollout;
+import de.tum.cit.aet.hephaestus.testconfig.NoRequestRetries;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodBuilder;
 import io.fabric8.kubernetes.api.model.apps.ReplicaSet;

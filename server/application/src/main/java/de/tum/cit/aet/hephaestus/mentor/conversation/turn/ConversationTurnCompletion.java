@@ -44,14 +44,6 @@ public class ConversationTurnCompletion {
 
     private static final Logger log = LoggerFactory.getLogger(ConversationTurnCompletion.class);
 
-    public static final String COULD_NOT_START = "Hephaestus could not start. Try again in a moment.";
-
-    public static final String TOOK_TOO_LONG = "Hephaestus took too long to reply and stopped. Try again.";
-
-    /** A turn that may no longer go on (ADR 0134). It names no cause: some causes are private to one person. */
-    public static final String ACCESS_CHANGED =
-            "Something changed while Hephaestus replied, so it stopped. Ask again to see if it can answer now.";
-
     /**
      * The {@code detail} of an ended turn that its sandbox did not report a kind of failure for. Every series of the
      * completed counter carries the tag, so its values stay the sandbox's closed failure details and this one.
@@ -189,15 +181,6 @@ public class ConversationTurnCompletion {
             evaluation.record(new EvaluationObservations.Silence(workspaceId, turnId, SilenceReason.SILENT_MODE));
     }
 
-    /**
-     * Bills an attempt whose run lost its holder ({@link ConversationTurnService#takeBack(ConversationTurn, boolean)}) or that was
-     * taken back.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void billLostAttempt(ConversationTurnService.LostAttempt lost) {
-        billLost(lost);
-    }
-
     private void billLost(ConversationTurnService.LostAttempt lost) {
         ConversationTurn turn = lost.turn();
         long workspaceId = turn.getWorkspaceId();
@@ -211,7 +194,7 @@ public class ConversationTurnCompletion {
     }
 
     /**
-     * Bills an attempt that the ledger took back ({@link ConversationTurnService#requeueRunning}). If usage rows still name the turn, their
+     * Bills an attempt that the ledger took back ({@link ConversationTurnService#takeBack}). If usage rows still name the turn, their
      * cost is recorded, but not the turn's surface or status. A person's erasure detaches those rows from the turn
      * ({@code AgentPersonDataCatalog}), so after it nothing is recorded.
      */

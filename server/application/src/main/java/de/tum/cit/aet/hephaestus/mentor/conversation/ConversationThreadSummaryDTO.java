@@ -26,7 +26,13 @@ public record ConversationThreadSummaryDTO(
         @Schema(
                 description = "Sequence number of the thread's newest shown message; 0 when it has none",
                 requiredMode = RequiredMode.REQUIRED)
-        long latestSeq) {
+        long latestSeq,
+
+        @Schema(
+                description =
+                        "Mentor session position of the last change in this thread. Zero before the first event or outside the session.",
+                requiredMode = RequiredMode.REQUIRED)
+        long position) {
 
     static ConversationThreadSummaryDTO from(ConversationEntryRepository.ThreadSummary thread) {
         return new ConversationThreadSummaryDTO(
@@ -34,6 +40,7 @@ public record ConversationThreadSummaryDTO(
                 thread.getParentEntryId(),
                 thread.getReplies(),
                 thread.getLastReplyAt(),
-                thread.getLatestSeq());
+                thread.getLatestSeq(),
+                0);
     }
 }

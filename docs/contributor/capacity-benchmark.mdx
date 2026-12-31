@@ -16,11 +16,11 @@ Record the release, image digests, node capacity, allocatable memory, reserves a
 Set a memory floor that leaves at least 1 GiB plus the eviction reserve.
 Stop new load before available memory crosses that floor.
 
-The test-only fixture uses namespace `capacity-bench-20261030` and a separate sandbox namespace.
+The test-only fixture uses namespace `capacity-bench-20261030`.
 It must have its own PostgreSQL and generated credentials.
 Do not copy sessions, provider keys or application data from another release.
 Block public routes and external delivery.
-Retain the private paths that the application needs: DNS, database, sandbox gateway and Kubernetes API.
+Retain the private paths that the application needs: DNS, database, runtime callback and object storage.
 
 ## 2. Prepare the replay
 
@@ -45,7 +45,7 @@ node scripts/capacity-fixture.ts --replay tmp/replay.json --out tmp/provider.jso
 
 The provider never forwards a request.
 It records timestamps and synthetic correlation markers, without request bodies or credentials.
-It supports OpenAI chat completions and a bounded synthetic read-tool path.
+It supports OpenAI chat completions and a bounded history search.
 It is not a judge of practices or a complete review/composition fixture.
 Use `--tool-mode none` for a controlled single-call experiment.
 Keep that result separate from the default mixed-read case.
@@ -76,7 +76,7 @@ Export that same address as `BENCH_KUBERNETES_API_CIDR`, and set `HELM_NAMESPACE
 Use that environment variable to select the namespace; do not pass Helm's `-n` or `--namespace` flag.
 Provision this release's credentials and PostgreSQL TLS from the [Kubernetes install procedure](/admin/kubernetes).
 Never use the existing installation's credentials.
-The renderer gives the three bench priority classes values below 1000 and `preemptionPolicy: Never`.
+The renderer gives the two bench priority classes values below 1000 and `preemptionPolicy: Never`.
 If an earlier fixture created different classes, stop all its Pods before you replace those owned classes.
 
 Helm 4 uses a `postrenderer/v1` plugin.
@@ -93,6 +93,8 @@ The fixture seeder creates synthetic sessions through the supported endpoint and
    It refuses a database with non-synthetic workspaces or accounts before it writes anything.
    It creates only the synthetic workspace and loopback identity provider, then links the synthetic memberships and identities.
 3. Run the seeder with `CAPACITY_SEED_MODE=models` to configure the fake model.
+4. Set `HEPHAESTUS_RUNTIME_MODEL_BINDINGS` in the lab Secret to the JSON the seeder prints. Restart the lab runtime.
+   The test renderer mounts a workerd configuration that sends provider requests to the replay Service.
 
 A linked identity is required by the normal person-data write fence.
 The model and its binding must have the same declared privacy tier.
@@ -133,16 +135,15 @@ Exact completed counts and refused/dropped arrivals must reconcile.
 An empty completion rate must fail the run.
 Keep failed and interrupted evidence.
 
-### Sweep turn admission
+### Record a step
 
 Use `COURSE_SSE=1` for the typed TypeScript driver.
 It opens one event subscription per identity and waits for terminal turn events without polling.
 It records arrival scheduling, request send, first turn event, first answer text and completion.
 The existing polling driver remains a diagnostic path; its extra HTTP requests affect CPU measurements.
 
-Set the server's admission and its chart-derived sandbox quota together in the isolated release.
-Keep sandbox requests and limits unchanged.
-For each limit, use 40, 80 and 120 users with three turns and 30-second think time.
+Keep runtime requests and limits unchanged.
+Use 40, 80 and 120 users with three turns and 30-second think time.
 Set the fake to 3-second first token, 500 output tokens and the recorded stream speed.
 
 Create an operator state file with `state` and `source` fields.
@@ -154,14 +155,14 @@ The step checks this file and the merge queue before load and every 30 seconds.
 It also detects changes to main or the shared deployment generations.
 
 ```bash
-node scripts/capacity-bench-step.ts --label admission-16-users-40 \
-  --admission 16 --users 40 --operator-state tmp/operator-state.json
+node scripts/capacity-bench-step.ts --label users-40 \
+  --users 40 --operator-state tmp/operator-state.json
 ```
 
 The sampler stops the driver below 1 GiB plus a 256 MiB eviction reserve.
 An unexpected sampler exit also stops the load.
 Use `scripts/capacity-bench-stop.ts` inside the driver container to cancel its synthetic turns through the owner API.
-The step verifies idle synthetic owners before load, then resets their conversations in the isolated database.
+The step verifies idle synthetic owners before load, then resets their conversations through the owner API.
 After load, it verifies owner cleanup again and saves checksums for every receipt.
 The SSE driver uses snapshot recovery reads when the server drops notifications; it does not poll periodically.
 Export receipts before you stop the server Pod: the driver volume is ephemeral.
@@ -263,7 +264,7 @@ Measure `hikaricp_connections_pending`, acquisition timeouts and acquisition lat
 ## Recorded conversation baseline
 
 This measurement ran on release 0.95.0, with 4 vCPUs and 15.61 GiB of memory, before conversation turns ran in sandboxes.
-It does not describe the sandbox runtime.
+It does not describe the private runtime.
 Each case had 40 synthetic users, three turns each and 30 seconds between turns. The users arrived over one second.
 The deterministic provider used a first token at 3 seconds, 500 declared output tokens and 13 seconds per call.
 Each turn made one call, with no tools, reviews or provider throttles.

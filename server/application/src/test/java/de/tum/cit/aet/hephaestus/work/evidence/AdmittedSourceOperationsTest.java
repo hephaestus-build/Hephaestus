@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -71,7 +71,7 @@ class AdmittedSourceOperationsTest {
     private static final IntegrationKind TOOL =
             new IntegrationKind("QUILLROOM", IntegrationFamily.DOCUMENTATION, "Quillroom");
     private static final DocumentItemDescriptor DOCUMENT = new DocumentItemDescriptor();
-    private static final ItemRef ITEM = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null, null, 31L, TOOL.name());
+    private static final ItemRef ITEM = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null, 31L, TOOL.name());
     private static final Entry PAGE = new Entry(
             "occurrence",
             "v2",
@@ -82,7 +82,8 @@ class AdmittedSourceOperationsTest {
             null,
             List.of(),
             DOCUMENT.evidence().recordSource(),
-            null);
+            null,
+            List.of());
     private static final Section TEXT = new Section("document", "complete", List.of(PAGE), List.of());
 
     private final JsonMapper mapper = new JsonMapper();
@@ -100,7 +101,7 @@ class AdmittedSourceOperationsTest {
     @Test
     void shouldReadOnlyTheExactSubmittedVersionAndLoseItWhenTheSenderWithdraws() {
         var access = new Access(1, 7, "review", "review-id", 1, "BOARD");
-        var board = new ItemRef(1, 9, CapturedBoardDescriptor.BOARD, 101L, null, null);
+        var board = new ItemRef(1, 9, CapturedBoardDescriptor.BOARD, 101L, null);
         var version = UUID.randomUUID();
         var fact = new CapturedVersionFacts.Fact(101, board.kind().value(), 7, version, 1, true);
         var facts = mock(CapturedVersionFacts.class);
@@ -188,10 +189,10 @@ class AdmittedSourceOperationsTest {
     void shouldBindAReviewToItsChangeAndRepositoryOnTheSameImport() {
         var tool = IntegrationKind.GITHUB;
         var descriptor = new PullRequestReviewItemDescriptor();
-        var review = new ItemRef(1, 9, descriptor.kind(), 101L, 8L, null, 31L, tool.name());
-        var change = new ItemRef(1, 8, ScmItemEvents.PULL_REQUEST, 102L, 7L, null, 31L, tool.name());
-        var repo = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 103L, null, null, 31L, tool.name());
-        var sibling = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 103L, null, null, 32L, tool.name());
+        var review = new ItemRef(1, 9, descriptor.kind(), 101L, 8L, 31L, tool.name());
+        var change = new ItemRef(1, 8, ScmItemEvents.PULL_REQUEST, 102L, 7L, 31L, tool.name());
+        var repo = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 103L, null, 31L, tool.name());
+        var sibling = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 103L, null, 32L, tool.name());
         var snapshot = new ItemSnapshot(
                 review,
                 new ItemVersion("v2", null),
@@ -209,7 +210,8 @@ class AdmittedSourceOperationsTest {
                 null,
                 List.of(),
                 descriptor.evidence().recordSource(),
-                null);
+                null,
+                List.of());
         when(items.find(1, 8)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(change, false, 31L)));
         when(items.find(1, 7)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, false, 31L)));
         var operations =
@@ -233,26 +235,30 @@ class AdmittedSourceOperationsTest {
     }
 
     @Test
-    void shouldBindAReadToItsMemberAndTheKindOfItsOwner() {
+    void shouldBindMentorReadsToTheAskingMemberAndRefuseAReviewGrant() {
         var operations = documents();
-        var dependencies = operations.capture(REVIEW, "9", null).orElseThrow().dependencies();
-        var peer = new Access(1, 8, "review", "review-id", 1, "PERSONAL");
-        assertThat(operations.permits(peer, "9", "v2", dependencies)).isFalse();
-        assertThat(operations.permits(
-                        new Access(1, 7, "calibration", "review-id", 1, "PERSONAL"), "9", "v2", dependencies))
-                .isFalse();
-        assertThat(operations.permits(REVIEW, "9", "v2", dependencies)).isTrue();
-        assertThatThrownBy(() -> new Access(1, 7, "mentor", "conversation", 1, "PERSONAL"))
-                .isInstanceOf(IllegalArgumentException.class);
+        var review = operations.capture(REVIEW, "9", null).orElseThrow();
+        var mentor = new Access(1, 7, "mentor", "conversation", 1, "PERSONAL");
+        when(source.permits(ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(true);
+        when(reader.read(mentor, pinned(31))).thenReturn(List.of(TEXT));
+        var answer = operations.capture(mentor, "9", null).orElseThrow();
+        verify(members, times(2))
+                .mayServe(new Members.Work(1, new Members.People(Set.of(7L)), ServingUse.PERSONAL_QUESTION, NOW));
+        assertThat(operations.permits(mentor, "9", "v2", review.dependencies())).isFalse();
+        assertThat(operations.permits(mentor, "9", "v2", answer.dependencies())).isTrue();
+        var peer = new Access(1, 8, "mentor", "conversation", 1, "PERSONAL");
+        assertThat(operations.permits(peer, "9", "v2", answer.dependencies())).isFalse();
+        var system = new Access(1, 0, "mentor", "conversation", 1, "PERSONAL");
+        assertThat(operations.capture(system, "9", null)).isEmpty();
     }
 
     @Test
     void shouldNeverRedirectAnUnboundOrRemovedDocumentToASiblingTool() {
         var operations = documents();
         var snapshot = operations.capture(REVIEW, "9", null).orElseThrow();
-        var other = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null, null, 32L, IntegrationKind.OUTLINE.name());
-        var unbound = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null, null);
-        var foreign = new ItemRef(2, 9, DOCUMENT.kind(), 101L, null, null, 31L, TOOL.name());
+        var other = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null, 32L, IntegrationKind.OUTLINE.name());
+        var unbound = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null);
+        var foreign = new ItemRef(2, 9, DOCUMENT.kind(), 101L, null, 31L, TOOL.name());
         when(items.find(1, 9))
                 .thenReturn(Optional.of(new ItemIndexService.IndexedItem(other, false, 32L)))
                 .thenReturn(Optional.of(new ItemIndexService.IndexedItem(unbound, false, null)))
@@ -261,6 +267,35 @@ class AdmittedSourceOperationsTest {
             assertThat(operations.permits(RUN, "9", "v2", snapshot.dependencies()))
                     .isFalse();
         verify(reader, never()).authorize(any(), eq(other), any());
+    }
+
+    @Test
+    void shouldKeepACopyWhileTheWorkGainsKeysAndEndItWhenAKeyIsGone() {
+        var operations = documents();
+        var keys = operations.capture(REVIEW, "9", null).orElseThrow().dependencies();
+        when(reader.authorize(RUN, ITEM, "v2"))
+                .thenReturn(Optional.of(
+                        new Proof(PROOF.expiresAt(), List.of("epoch", "selection", "new-comment"), List.of(8L, 9L))))
+                .thenReturn(Optional.of(new Proof(PROOF.expiresAt(), List.of("epoch", "new-comment"), List.of(8L))));
+        assertThat(operations.permits(RUN, "9", "v2", keys)).isTrue();
+        assertThat(operations.permits(RUN, "9", "v2", keys)).isFalse();
+        // A list of true keys without the binding of this reader and item is not a copy of this reader.
+        assertThat(operations.permits(REVIEW, "9", "v2", List.of("epoch"))).isFalse();
+    }
+
+    @Test
+    void shouldNameWhatArrivedDuringACaptureAndDiscardItWhenAKeyWentAway() {
+        var operations = documents();
+        var grown = new Proof(PROOF.expiresAt(), List.of("epoch", "selection", "new-comment"), List.of(8L, 9L));
+        when(reader.authorize(REVIEW, ITEM, "v2"))
+                .thenReturn(Optional.of(PROOF))
+                .thenReturn(Optional.of(grown))
+                .thenReturn(Optional.of(grown))
+                .thenReturn(Optional.of(PROOF));
+        var snapshot = operations.capture(REVIEW, "9", null).orElseThrow();
+        assertThat(snapshot.dependencies()).contains("new-comment");
+        assertThat(snapshot.accounts()).contains(9L);
+        assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
     }
 
     @Test
@@ -307,7 +342,17 @@ class AdmittedSourceOperationsTest {
     void shouldRefuseDuplicateOccurrencesAndUndeclaredFields() {
         var operations = documents();
         var foreign = new Entry(
-                "other", "v2", "notes", "private", null, null, null, List.of(), CapturedWorkSource.ELEMENTS, null);
+                "other",
+                "v2",
+                "notes",
+                "private",
+                null,
+                null,
+                null,
+                List.of(),
+                CapturedWorkSource.ELEMENTS,
+                null,
+                List.of());
         when(reader.read(REVIEW, pinned(31)))
                 .thenReturn(List.of(TEXT, TEXT))
                 .thenReturn(List.of(new Section("document", "complete", List.of(PAGE, PAGE), List.of())))
@@ -340,6 +385,28 @@ class AdmittedSourceOperationsTest {
     void shouldRequireCanonicalWorkKeys(String work) {
         assertThat(documents().capture(REVIEW, work, null)).isEmpty();
         verifyNoInteractions(items);
+    }
+
+    @Test
+    void shouldRequireTheOriginalGrantAndAnIndependentGrantForIdenticalContent() {
+        var operations = documents();
+        var peer = new Access(1, 8, "review", "review-id", 1, "PERSONAL");
+        var original = new Proof(PROOF.expiresAt(), PROOF.dependencies(), PROOF.accounts(), "record-v2");
+        when(reader.authorize(REVIEW, ITEM, "v2")).thenReturn(Optional.of(original));
+        var dependencies = operations.capture(REVIEW, "9", null).orElseThrow().dependencies();
+        assertThat(operations.permitsReader(REVIEW, 7, "9", "v2", dependencies)).isTrue();
+        assertThat(operations.permitsReader(REVIEW, 0, "9", "v2", dependencies)).isFalse();
+        assertThat(operations.permitsReader(REVIEW, 8, "9", "v2", dependencies)).isFalse();
+        when(reader.authorize(peer, ITEM, "v2"))
+                .thenReturn(Optional.of(new Proof(PROOF.expiresAt(), List.of("peer"), PROOF.accounts(), "partial")));
+        assertThat(operations.permitsReader(REVIEW, 8, "9", "v2", dependencies)).isFalse();
+        when(reader.authorize(peer, ITEM, "v2"))
+                .thenReturn(Optional.of(new Proof(PROOF.expiresAt(), List.of("peer"), PROOF.accounts(), "record-v2")));
+        assertThat(operations.permitsReader(REVIEW, 8, "9", "v2", dependencies)).isTrue();
+        assertThat(operations.permitsReader(REVIEW, 8, "9", "v2", List.of("forged")))
+                .isFalse();
+        when(reader.authorize(REVIEW, ITEM, "v2")).thenReturn(Optional.empty());
+        assertThat(operations.permitsReader(REVIEW, 8, "9", "v2", dependencies)).isFalse();
     }
 
     private SourceOperations documents() {

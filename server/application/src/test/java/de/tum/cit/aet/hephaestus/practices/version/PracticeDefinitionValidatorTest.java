@@ -13,9 +13,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
-import de.tum.cit.aet.hephaestus.work.evidence.CompletenessPolicy;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalog;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
@@ -54,13 +52,14 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 .when(catalog.sourcesFor("scm.pull_request"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core")));
         lenient().when(options.require(new ItemKind("scm.pull_request"))).thenReturn(descriptor);
+        lenient().when(descriptor.reviewable()).thenReturn(true);
         lenient().when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
         lenient().when(descriptor.events()).thenReturn(List.of(event));
         lenient().when(event.name()).thenReturn(new ItemEventName("scm.pull_request.opened"));
         lenient().when(event.bindableForAuthoring()).thenReturn(true);
         lenient()
                 .when(descriptor.reviewCapabilities())
-                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of()));
+                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of()));
         validator = new PracticeDefinitionValidator(sources, options);
     }
 
@@ -81,6 +80,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         for (var entry : seeded.properties()) {
             var restored = (ObjectNode) entry.getValue().deepCopy();
             ((ObjectNode) restored.path("reads")).remove("contract");
+            restored.remove("scan");
             if (entry.getKey().equals("review-thoroughness")) {
                 // It listens for an event of another kind of work, so it never ran. Bringing it back needs a valid
                 // event.
@@ -117,7 +117,6 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 original.reviewedBy(),
                 original.criteria(),
                 null,
-                null,
                 true,
                 original.guidance());
         validator.validate(new ItemKind("scm.pull_request"), nobody);
@@ -135,7 +134,6 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 original.reads(),
                 original.reviewedBy(),
                 original.criteria(),
-                null,
                 null,
                 true,
                 original.guidance());
@@ -203,51 +201,10 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                         List.of()),
                 original.criteria(),
                 null,
-                null,
                 false,
                 original.guidance());
         // Every reviewer keeps the reads, so choosing Hephaestus again restores them.
         assertThatNoException().isThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), people));
-    }
-
-    @Test
-    void shouldValidateTheScanSourcesSeparatelyFromTheItemSources() {
-        enableScan(true);
-        var definition = withScan(scanReads(ReadNeed.COMPLETE));
-        validator.validate(new ItemKind("scm.pull_request"), definition);
-        assertThat(definition.reads().sources())
-                .extracting(PracticeReadSource::source)
-                .containsExactly(new SourceKind("scm.pull-request.core"));
-        assertThat(Objects.requireNonNull(definition.scan()).reads().sources())
-                .extracting(PracticeReadSource::source)
-                .containsExactly(new SourceKind("scm.repository.tree"));
-    }
-
-    @Test
-    void shouldRejectARequiredItemSourceInTheScanReadRequirements() {
-        enableScan(true);
-        var definition = withScan(DefinitionTestFixtures.definition().reads());
-        assertThatThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), definition))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("item kind");
-    }
-
-    @Test
-    void shouldRejectCompleteScanReadsWhenTheSourceSupportsOnlyPartialCapture() {
-        enableScan(false);
-        var definition = withScan(scanReads(ReadNeed.COMPLETE));
-        assertThatThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), definition))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("complete capture");
-    }
-
-    @Test
-    void shouldRejectAnAutomatedScanWithOnlyOptionalContext() {
-        enableScan(true);
-        var definition = withScan(scanReads(ReadNeed.OPTIONAL));
-        assertThatThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), definition))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("required read source");
     }
 
     @Test
@@ -256,7 +213,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         when(catalog.sourcesFor("scm.pull_request"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core"), checkout));
         when(descriptor.reviewCapabilities())
-                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of(), Set.of()));
+                .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of()));
         var readsCheckout = withReads(
                 DefinitionTestFixtures.definition(),
                 new PracticeReads(List.of(
@@ -276,22 +233,6 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                         + " The guide \"Practice files\" has two examples.");
     }
 
-    private void enableScan(boolean supportsComplete) {
-        when(descriptor.reviewCapabilities())
-                .thenReturn(new ReviewCapabilities(
-                        List.of(), List.of(), Set.of(), Set.of(), Set.of(new ItemKind("scm.file"))));
-        lenient().when(catalog.sourcesFor("scm.file")).thenReturn(Set.of(new SourceKind("scm.repository.tree")));
-        var source = mock(SourceContract.class);
-        lenient()
-                .when(sources.requireSource(new SourceKind("scm.repository.tree")))
-                .thenReturn(source);
-        lenient().when(source.completenessPolicy()).thenReturn(new CompletenessPolicy(supportsComplete, true, true));
-    }
-
-    private static PracticeReads scanReads(ReadNeed need) {
-        return new PracticeReads(List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), need)));
-    }
-
     private static PracticeDefinition withReads(PracticeDefinition original, PracticeReads reads) {
         return new PracticeDefinition(
                 original.name(),
@@ -302,23 +243,6 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
-                original.lineNotes(),
-                original.guidance());
-    }
-
-    private static PracticeDefinition withScan(PracticeReads reads) {
-        var original = DefinitionTestFixtures.definition();
-        return new PracticeDefinition(
-                original.name(),
-                new ReviewOn(List.of(), Map.of()),
-                original.appliesWhen(),
-                original.about(),
-                original.reads(),
-                original.reviewedBy(),
-                original.criteria(),
-                original.script(),
-                new ScanDefinition(new ItemKind("scm.file"), List.of("**/*.ts"), List.of(), List.of("**/*"), reads),
                 original.lineNotes(),
                 original.guidance());
     }

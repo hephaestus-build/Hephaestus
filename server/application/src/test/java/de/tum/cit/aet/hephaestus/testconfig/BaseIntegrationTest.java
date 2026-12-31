@@ -1,18 +1,20 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration;
 import de.tum.cit.aet.hephaestus.actions.integrations.gitlab.feedback.ScriptedGitLabTransport;
 import de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
+import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import java.time.Instant;
@@ -52,17 +54,19 @@ import tools.jackson.databind.ObjectMapper;
     ScriptedGitHubTransport.class,
     ScriptedGitLabTransport.class,
     // Stateless review fixtures: one shared import keeps every test that uses them in this context.
-    // ScanReportTestData needs the server role, which every subclass keeps.
     ReviewIntegrationData.class,
+    StoredResults.class,
     ReviewLookupData.class,
     ReviewAdmissionData.class,
     MonitoredPullRequestData.class,
-    ScanReportTestData.class,
     BoardStorageData.class,
     ConversationTurnClaims.class,
     PracticeModelTestFixtures.class,
     DisconnectErasureCheck.class,
     WaitingConnectionReads.class,
+    // A tool that only the tests have, with actions that no other code names.
+    QuillroomConnection.Stored.class,
+    StampIntegration.class,
 })
 // Webhook tests observe the handoff from HTTP to the inbox. Tests of a trial say whether the admin can open the work.
 // Spring resets the spies after each test.

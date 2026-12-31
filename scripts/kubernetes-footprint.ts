@@ -4,14 +4,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 import { asArray, asRecord, parseJson } from "./lib/json.ts";
-import { parseContainerIdentities } from "./lib/kubernetes-footprint.ts";
-import { output } from "./lib/process.ts";
 import {
 	distribution,
 	parseQueueObservation,
 	positiveInteger,
 	queueReport,
-} from "./lib/sandbox-footprint-report.ts";
+} from "./lib/kubernetes-footprint-report.ts";
+import { parseContainerIdentities } from "./lib/kubernetes-footprint.ts";
+import { output } from "./lib/process.ts";
 
 const { values } = parseArgs({
 	options: {

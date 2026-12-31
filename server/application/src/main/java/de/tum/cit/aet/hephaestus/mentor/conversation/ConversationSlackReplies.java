@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.Kind;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.actions.action.LaneAction;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
@@ -299,6 +299,28 @@ public class ConversationSlackReplies {
                 expiresAt);
     }
 
+    /**
+     * Takes a Mentor's answer out of Slack after the person deleted the question. No conversation entry holds this
+     * answer, so the id of its action names it, as in the locator that a person's erasure uses.
+     *
+     * @param removal names the answer by its Slack timestamp
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void removeMentorAnswer(long workspaceId, long accountId, UUID answer, Removal removal) {
+        if (removal.ts() == null || !removal.reaches(removal.ts())) return;
+        String key = replyKey(answer);
+        // A removal is asked for once.
+        if (actions.byKeys(workspaceId, List.of(key)).containsKey(key)) return;
+        remove(
+                workspaceId,
+                key,
+                key,
+                new Payload(answer, null, null, removal, null),
+                accountId,
+                MAX_DELETE_ATTEMPTS,
+                null);
+    }
+
     /** The key that the message carries. Without the action of its post, nobody knows it. */
     private String deliveryKey(long workspaceId, String key, @Nullable LaneAction post) {
         return Optional.ofNullable(post)
@@ -316,7 +338,7 @@ public class ConversationSlackReplies {
             @Nullable Instant expiresAt) {
         revisions.enqueueAgain(
                 new ActionRequest(
-                        ActionKind.SLACK_POST,
+                        SlackMessageAdapter.POST,
                         workspaceId,
                         key,
                         key,
@@ -346,7 +368,7 @@ public class ConversationSlackReplies {
     private ActionRequest request(
             long workspaceId, long accountId, String key, String deliveryKey, Payload payload, Instant sourceTime) {
         return new ActionRequest(
-                ActionKind.SLACK_POST,
+                SlackMessageAdapter.POST,
                 workspaceId,
                 key,
                 key,

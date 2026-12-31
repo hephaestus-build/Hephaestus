@@ -10,9 +10,6 @@ import type {
 	SetConversationVoteResponse,
 } from "../../types.gen.js";
 
-/**
- * Rate one of Hephaestus's messages as helpful or not helpful
- */
 export const setConversationVoteMutation = (
 	options?: Partial<Options<SetConversationVoteData>>,
 ): UseMutationOptions<

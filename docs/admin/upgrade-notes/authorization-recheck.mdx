@@ -18,7 +18,6 @@ So old and new servers cannot run together.
 - A narrowing raises the generation of the workspace.
   The narrowings are a membership that ends, is left, moves to another workspace or loses a role.
   Claiming an account also counts, because it removes the memberships of the account that it absorbs.
-  Work that the server does itself, without a sandbox, does not start while it may not go on.
 - The upgrade also adds the time of the last leave to each membership.
 - A run checks before each source read and each model call if its work may go on.
   It stops with the stop reason `AUTHORITY_CHANGED` in these cases:
@@ -35,5 +34,4 @@ So old and new servers cannot run together.
 ## Check that it worked
 
 The migration Job completes and the server becomes ready.
-`authority_refused_total` counts the refusals, by `boundary` and `reason`.
-The counter is at 0 after the upgrade, and rises only when work may no longer go on while it runs.
+A review that may no longer go on shows its reason on its page.

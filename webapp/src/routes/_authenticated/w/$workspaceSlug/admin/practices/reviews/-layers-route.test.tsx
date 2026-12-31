@@ -716,7 +716,6 @@ describe("the reviews of a piece of work", () => {
 					...trace,
 					reviews: trace.reviews.map((review) => ({
 						...review,
-						kind: "SCAN",
 						item: { ...review.item, id: "9999" },
 					})),
 				}),

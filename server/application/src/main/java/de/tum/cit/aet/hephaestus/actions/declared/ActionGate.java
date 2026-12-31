@@ -1,0 +1,19 @@
+package de.tum.cit.aet.hephaestus.actions.declared;
+
+/**
+ * Decides, right before a write to a tool starts, whether a proposed action is still wanted. The owner of the sessions
+ * implements it, for example because news on the work arrived after the action was proposed.
+ */
+public interface ActionGate {
+    /**
+     * Hephaestus asks before each start of a write, also before a new try after one that wrote nothing. It does not ask
+     * while an earlier write waits for its proof. The call runs in the transaction that saves the start, before any
+     * other lock of the action, so the owner can lock the work first. If that transaction rolls back, nothing starts.
+     *
+     * @param key the key under which the action was proposed. The server also takes actions back under keys of its own,
+     *     and the answer for a key that the owner does not know is true
+     * @return false to end the action as {@link ActionOutcome#NOT_ATTEMPTED}. This transaction then rolls back with
+     *     every change of the owner in it, and the owner learns the end through {@link ActionReceipts}
+     */
+    boolean mayStart(long workspaceId, String key);
+}

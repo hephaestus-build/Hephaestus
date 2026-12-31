@@ -13,9 +13,6 @@ public final class PracticePageCards {
     /** A card names a pattern: NOT_MET results of its practice on at least this many distinct pieces of work. */
     public static final int MIN_DISTINCT_ITEMS = 2;
 
-    /** A quote shorter than this is too common to count as copied from the current work. */
-    static final int MIN_COPIED_QUOTE = 12;
-
     private PracticePageCards() {}
 
     /** Whether NOT_MET results on {@code distinctItems} pieces of work make a pattern that a card may name. */
@@ -31,17 +28,6 @@ public final class PracticePageCards {
     /** Whether the card's title, body and next step fit together in the one text that the page stores. */
     public static boolean fits(String title, String body, String nextStep) {
         return PracticePageFeedbackBody.render(title, body, nextStep).length() <= PracticePageFeedbackBody.MAX_LENGTH;
-    }
-
-    /**
-     * Whether a card's body copies a quote that the current work's citations hold. A card describes a pattern across
-     * items, so it never repeats one item's words. Case, quotation marks and runs of whitespace do not count.
-     */
-    public static boolean copiesCurrentQuote(String body, Collection<String> currentQuotes) {
-        String normalizedBody = normalized(body);
-        return currentQuotes.stream()
-                .map(PracticePageCards::normalized)
-                .anyMatch(quote -> quote.length() >= MIN_COPIED_QUOTE && normalizedBody.contains(quote));
     }
 
     static String normalized(String value) {

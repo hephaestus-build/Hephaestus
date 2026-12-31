@@ -57,8 +57,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
                 ScmItemEvents.ISSUE.value(),
                 ScmItemEvents.PULL_REQUEST.value(),
                 ScmItemEvents.PULL_REQUEST_REVIEW.value(),
-                ScmItemEvents.REPOSITORY.value(),
-                ScmItemEvents.FILE.value());
+                ScmItemEvents.REPOSITORY.value());
     }
 
     @Override
@@ -69,8 +68,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     @Override
     public List<PersonIdentity> identitiesForSource(long workspaceId, String itemKind, long sourceId) {
         // Tree captures omit Git authorship; person attribution stays with the source work.
-        if (itemKind.equals(ScmItemEvents.REPOSITORY.value()) || itemKind.equals(ScmItemEvents.FILE.value()))
-            return List.of();
+        if (itemKind.equals(ScmItemEvents.REPOSITORY.value())) return List.of();
         if (!itemKinds().contains(itemKind)) throw new IllegalArgumentException("Unsupported SCM item kind");
         if (itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value())) {
             var review = work.reviews(List.of(sourceId)).get(sourceId);

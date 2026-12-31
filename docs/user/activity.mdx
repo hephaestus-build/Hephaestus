@@ -1,29 +1,26 @@
 ---
 title: Activity
-description: Follow work across your connected tools, find what needs you and see activity by day or week.
+description: Follow work across your connected tools, find what needs you and see activity over a period.
 page_type: feature
 ---
 
 Use **Work** to follow a GitHub pull request, a GitLab merge request or an issue.
-The same timeline can show Slack threads, Outline documents and FigJam boards.
-You can also find work that needs you and prepare a record of your recent work.
+You can also see Slack threads, Outline documents and FigJam boards there.
+**Work** shows what needs you, and helps you prepare a record of your recent work.
 Every workspace member can use these views.
 
 ## Choose whose work to see [#the-two-activity-pages]
 
 Select **Work** in the sidebar.
 
-- **Yours** opens on **By item**. If you have a connected code account, **Needs your attention** comes before your timeline.
-- **Workspace** opens on **People** when the list is available. Select **Items** to see the workspace timeline.
+- **Yours** shows your own work. **Needs your attention** comes first, then the counts of the period, then a table of your work.
+- **Workspace** shows the counts and the table for everyone’s work.
 
-Each timeline shows the work you can read.
+If you open **Work** without a choice, you see **Yours** when you have work of your own. Otherwise you see **Workspace**.
+
 If you have several tools, keep **All tools** selected to see their work together.
-To focus on one tool, select it from the list. The site address helps distinguish two sites that use the same tool.
+To focus on one tool, select it from the list.
 You can see a FigJam board you submitted even without a linked account.
-
-With **All tools** selected, **Trends**, **People** and **Open work** show GitHub and GitLab in separate sections.
-For example, you can see GitHub **Pull requests** and GitLab **Merge requests** on the same page.
-**Trends** also shows counts for Slack messages and replies, Outline publications and revisions, and FigJam board submissions.
 
 You can see only work that Hephaestus can confirm you may read.
 Two members can see different counts.
@@ -36,87 +33,65 @@ You need a connected account on that site and a role that lets you read code.
 On GitLab, you need at least the Reporter role. A Guest cannot read code.
 The list includes access through a group invited to the project.
 
-If Hephaestus cannot confirm your access, it leaves that work out of counts, filters and timelines.
+If Hephaestus cannot confirm your access, it leaves that work out of counts, filters and lists.
 The work appears again when Hephaestus can confirm access.
 
 ## Follow an item
 
-1. Select **By item** on **Yours** or **Items** on **Workspace**.
-2. Choose a period.
-3. Find the repository, project, channel, collection or board.
-4. Select the arrow at the start of the row to see the history.
+1. On **Yours** or **Workspace**, choose a period.
+2. In the table, open a type of work, such as **Pull requests** or **Threads**. You see its latest items.
+3. Select **Show all** to list all of that work in a side panel.
+4. Select an item to open it.
 
-Each group starts with up to five items, newest activity first.
-For example, **Show all 12** expands a group with 12 items already loaded.
-Select **Show fewer** to return to the newest five.
-Scroll down or select **Show earlier activity** to load older items.
-The counts beside each group cover the items loaded so far.
-**Other activity** groups code activity that Hephaestus cannot place in a repository or project.
+The item with the latest activity comes first. The panel loads more items as you scroll.
+From an item that you opened in the panel, use **Previous work** and **Next work** to read the items one after the other.
+Select **Back** to return to the list.
 
-An item can have several events in the period.
-For example, you might open GitHub pull request **#42** on Monday and merge it on Friday.
-On GitLab, you might comment on merge request **!18** and later approve it.
-
-A Slack thread shows when someone started it and when people replied.
-An Outline document shows its publication and saved revisions.
-A FigJam board shows when someone submitted a version.
-The timeline covers the events Hephaestus has stored. A name appears when the event identifies the person.
-
-The history lists up to 20 of the most recent events for each item, oldest first.
-If an item has more than 20 events, the count still includes the earlier ones.
-Stripes mark dates with incomplete history.
-If individual dates are unavailable, the row can still show action counts and the time of the latest activity.
-
-When Hephaestus has details for an item, select its title to open them in a side panel or on a separate page.
-You can also use **Linked work** beside the title or **Item details** in the history when available.
 To visit the original item, use the link near the title, such as **Open in GitHub**.
 Under **Linked work**, you can follow a pull request to the issue it closes.
-Select **Back** in the panel to return to the pull request.
+
+The history of an item can hold several events.
+For example, you might open GitHub pull request **#42** on Monday and merge it on Friday.
+On GitLab, you might comment on merge request **!18** and later approve it.
+A name appears when the event identifies the person.
 
 For a pull request or merge request, you can read comments on the changes.
 A comment can refer to an earlier revision. Check the revision and file before you act on it.
 On a GitLab merge request, you can also see test counts by suite when GitLab shares a report.
 
 For an Outline document, look under **Revision history**.
+The newest revision comes first.
 When two versions are available, select **Compare with previous** to see what changed.
+If Hephaestus cannot get both versions from Outline, select **Retry**.
 
 Under **Your latest review**, you can see an observation alongside the code, message or passage it cites.
 Select **Open review** to see the review. Select **Open observation** to return to the evidence for a practice.
 The review can be more recent than the events in your selected period.
 
-You can also [request a practice review](#request-a-review) from **Open work**.
-
 ## Find work that needs you
 
 1. Select **Work** in the sidebar.
-2. On **Yours**, read **Needs your attention** for review requests, failed checks and decisions on your changes.
-3. Select **Open work** to see each tool separately or to find assigned issues.
-4. To see work where someone else acts next, open **Waiting on others**.
+2. On **Yours**, read **Needs your attention**.
+3. Select an item to open it.
 
-**Needs your attention** lists requests from GitHub and GitLab together when you select **All tools**.
-Requests with a known date come first, oldest first.
-If the request date is missing, **opened** tells you when the author opened the change.
-
-**Open work** shows current work regardless of the period you chose in **By item**.
-
-**Waiting on others** starts collapsed.
-**Assigned issues** lists the open issues assigned to you.
-Each list shows the most recently updated work. If more items exist, a note tells you how many you can see.
+The section shows current work, whatever period you chose.
+With **All tools** selected, it lists work from GitHub and GitLab together.
+If nothing waits for you, the page says **Nothing needs your attention**.
 
 ### Needs your attention [#needs-you]
 
-| Group | GitHub | GitLab |
+| Why it’s there | GitHub | GitLab |
 | --- | --- | --- |
-| **Review requested** | Pull requests that still need your review | Merge requests that still need your review |
-| **Returned to you** | Your pull requests with requested changes or failed checks | Your merge requests with requested changes or failed checks |
-| **Approved** | Your approved pull requests | Your approved merge requests |
+| Someone asked you for a review | Pull requests that still need your review | Merge requests that still need your review |
+| Your work came back | Your pull requests with requested changes or failed checks | Your merge requests with requested changes or failed checks |
+| Your work is approved | Your approved pull requests that are ready to merge | Your approved merge requests that are ready to merge |
 
-When reviewers are available, their marks show who approved, requested changes, commented or still has a review request.
-In **Open work**, if no listed work waits for you, the section says **Nothing needs your attention**.
+The section lists the first items of each kind. If there are more, a link opens the whole list.
+A review request stays here while GitHub or GitLab still asks you, even if another reviewer has already answered.
 
 ### Whose access counts for your open work
 
-Only you see your **Open work**.
+Only you see what needs your attention.
 It includes work in GitHub repositories and GitLab projects that [you can read](./activity.mdx#the-two-activity-pages).
 Another member’s lack of access does not hide your work.
 If a site is available but you have no connected account, **Yours** asks you to connect one.
@@ -124,69 +99,56 @@ If a site is available but you have no connected account, **Yours** asks you to 
 After an access change or a Hephaestus update, private work can be missing until Hephaestus reads the next complete member list.
 You can still check the work directly on GitHub or GitLab.
 
-### Waiting on others
+## Find Outline documents [#outline-documents]
 
-- **Waiting for review** includes your open GitHub pull requests and GitLab merge requests that still await a decision.
-- **Drafts** lists your draft pull requests on GitHub and draft merge requests on GitLab.
-- **Covered by other reviewers** lists requests for your review that another reviewer has settled for now.
-- **Requested from your team** lists GitHub pull requests that ask one of your teams for a review.
-- **Reviewed by you** lists GitLab merge requests that still name you after you approved them or requested changes.
+1. On **Yours** or **Workspace**, select **Outline** in the list of tools.
+2. Choose a period. The list shows the documents that were published or revised in it.
+3. To narrow the list, select a **Collection**, or choose **Unresolved comments** or **No unresolved comments**.
+4. Select a document to open it.
 
-Another reviewer covers your request when they request changes.
-An approval also covers it if the site reports an approved decision.
+**Yours** shows only documents that you published or revised. You see only the documents that your connected Outline account can read.
 
-Your own review never covers your request.
-The request returns to **Review requested** when the covering approval or request for changes is gone.
-
-On GitHub, **Requested from your team** names the team.
-It leaves out work that you opened, drafts, and work that you approved or requested changes on.
-A request that also asks you appears under **Review requested**.
+Above the list, you can see how many documents were published or revised, how many have unresolved comments, and how many nobody edited recently.
+Select a number to list exactly those documents.
+Unresolved comments and documents without a recent edit are counted as of today, so the period does not change them.
+Under **Collections**, you see the same numbers for each collection.
 
 ## Request a review
 
-When your workspace allows practice review requests, look for **Request review** on your own open work and your assigned issues.
-You cannot use it on someone else’s work just because they asked you to review it.
+You can request a review of your own work, when your workspace allows practice review requests.
 
-1. On **Yours**, select **Open work**.
-2. Find your GitHub pull request, GitLab merge request or assigned issue.
+1. Open your GitHub pull request, GitLab merge request or issue from **Work**.
+2. Go to **Review history and requests**.
 3. Select **Request review**.
 
-A message says that the review started, or explains why it did not.
+If you can’t request a review now, the button is off and the page says why.
 After the review records an observation about your work, it appears in [Reviews of your work](./practice-profile.mdx#reviews-of-your-work).
 [Request another review](./practice-profile.mdx#request-another-review) lists the other ways to ask.
 
 ## See your work over a period
 
-1. On **Yours** or **Workspace**, select **Trends**.
-2. If you have several tools, keep **All tools** selected or choose one.
-3. Choose **30 days**, **90 days**, **12 months**, **All time** or **Custom period**.
-4. For a custom period, select the first and last day in your local time.
-5. Select **Apply** to use the custom period.
+1. On **Yours** or **Workspace**, choose **30 days**, **90 days**, **12 months**, **All time** or **Custom period**.
+2. For a custom period, select the first and last day in your local time.
+3. Select **Apply** to use the custom period.
 
-When a chart is available, it shows every category at once. Select **Day** or **Week**.
-Select **Show as table** to read the same counts for each day or week.
-The chart groups events by UTC day or week. Weeks start on Monday.
+At the top, each tool with work in the period shows its own counts.
+Select **Show all charts** to see the charts that your tools and the period have data for:
 
-On **Yours**, open a GitHub or GitLab summary tile to see the work behind its count.
-The name above each category of the chart opens the same work.
-
-| Tile | What the main number counts | Also shown |
+| Chart | What it shows | Where |
 | --- | --- | --- |
-| **Pull requests** on GitHub | Your pull requests that merged | Those you opened and those closed without a merge |
-| **Merge requests** on GitLab | Your merge requests that merged | Those you opened and those closed without a merge |
-| **Reviews** | Other people’s work you reviewed, once per item | Approvals, requests for changes and reviews with comments only |
-| **Comments** | Your comments | Comments in conversations and on code |
-| **Issues** | Issues you opened | Your closed issues |
+| **Open work** | Open pull requests and merge requests by status, with the age of the oldest | **Workspace** |
+| **Activity** | The counts of each tool for the period | **Yours** and **Workspace** |
+| **Time to merge** | The median time that merged pull requests and merge requests took to their first review and to the merge | **Workspace** |
+| **Year** | A calendar of the last year for each type of work, whatever period you chose | **Yours** and **Workspace** |
+| **Code reviews** | How many merged pull requests and merge requests a person reviewed | **Workspace** |
 
-The **Reviews** chart counts reviews issued.
-For example, if you review the same GitLab merge request twice, the chart counts two reviews.
-The **Reviews** tile counts one merge request.
+GitHub and GitLab keep separate counts.
+For example, you can see GitHub **Pull requests** and GitLab **Merge requests** on the same page.
+Slack, Outline and FigJam count messages and replies, publications and revisions, and board submissions.
 
-The tiles compare counts with the previous period of the same length when available.
-**All time** has no previous period.
-The bars on GitHub and GitLab tiles show weekly counts on each tile’s own scale.
-Slack, Outline and FigJam tiles show daily counts for periods up to 31 days and weekly counts for longer periods.
-When a breakdown is available, look under **Repositories** for GitHub or **Projects** for GitLab.
+**Activity** also shows the count of the previous period of the same length when it is available.
+**All time** has no previous period, no **Time to merge** and no **Code reviews**.
+The charts count by UTC day or week. Weeks start on Monday.
 
 ### Who receives a count
 
@@ -197,121 +159,42 @@ When a breakdown is available, look under **Repositories** for GitHub or **Proje
 
 These counts do not measure time spent planning, pairing or helping someone.
 
-## Copy your timeline as text
+## Copy your work as text [#copy-your-timeline-as-text]
 
-1. Select **By item** on **Yours** or **Items** on **Workspace**.
-2. Choose the dates and filters.
-3. Select **Copy as text**.
-4. Check the preview.
-5. Select the button with the item count, such as **Copy 12 items**.
+1. On **Yours** or **Workspace**, choose a period other than **All time**, and your filters.
+2. Above the table, select **Copy as text**.
+3. Check the preview.
+4. Select the button with the item count, such as **Copy 12 items**.
 
-The preview uses the same dates and filters as the timeline.
-Each line names the item and its activity, with a link when one is available.
+The preview uses the same dates and filters as the table.
+Each line names one item with its last activity, and links to it when a link is available.
+On **Workspace**, the line also names the author.
+The text counts days in UTC.
 
-If the timeline includes Slack, Outline or FigJam, you can copy up to 50 items, most recent first.
-If more items match, the button says **Copy first 50 items**. The pasted text shows the same limit.
-If Hephaestus left events out of an item’s history, that line tells you how many.
-
-For a timeline limited to GitHub and GitLab, you can copy the whole period, including items you haven’t loaded.
-If the period has more than 1,000 items, choose a shorter period.
+You can copy up to 50 items. If more match, the button says **Copy first 50 items**, and the text says that there is more.
 
 ## See what the workspace works on
 
 1. Select **Work** in the sidebar.
 2. Select **Workspace**.
 3. Choose a period.
-4. If **Everyone** appears, open it and choose a GitHub team or a GitLab group to see its work across tools.
-5. To narrow the list to a repository or project, choose a GitHub or GitLab site. Then use **Repository** or **Project** if available.
-
-Changing tools clears the repository or project filter.
-To see the team’s work across tools again, clear any repository or project filters and select **All tools**.
-Select **Everyone** to clear the team or group filter.
-
-The filter includes members of subteams or subgroups.
-On the team’s own site, only work in the team’s repositories or projects counts.
-On other tools, Hephaestus uses members’ linked accounts to find their work.
-People who worked in the selected repositories or projects can appear even without a workspace role.
-
-To check for gaps in history, select a GitHub or GitLab site and look below the title on **People** or **Trends**.
-For example, *History since 3 March 2024 for 12 of 14 repositories* means two repositories may have missing work.
-
-### The newest work
-
-On **People**, **Latest activity** shows up to five items across the selected scope, newest first.
-Each row shows one item, its actions and the people who receive credit for them.
-A bot alone does not move work up.
-Work that is no longer available [can appear without a link](#a-row-has-no-link).
-Select **Items** to see more work or [copy the timeline](#copy-your-timeline-as-text).
-
-### Activity by person
-
-1. On **Workspace**, select **People**.
-2. In **Activity by person**, select a column heading to sort the table.
-3. Select it again to reverse the order.
-4. Select a person to see their summary tiles, counts by repository or project, and timeline.
-
-The table starts with the person who worked last.
-People with the same number stay in name order, and nobody has a position number.
-
-| Column | What it shows |
-| --- | --- |
-| **Last work** | The last item the person worked on in the period, and when |
-| **Pull requests** on GitHub | Pull requests opened, then pull requests merged |
-| **Merge requests** on GitLab | Merge requests opened, then merge requests merged |
-| **Reviews** | Items reviewed, then how many people’s work these reviews were on |
-| **Issues** | Issues opened |
-| **Contributions** | The sum of the three counts below |
-
-On GitHub, contributions count pull requests opened, pull requests reviewed and issues opened.
-On GitLab, they count merge requests opened, merge requests reviewed and issues opened.
-Each reviewed item counts once in the period.
-Merges and comments add nothing to the total. Each contribution has the same weight.
-
-Point to a figure to read what it counts. A dash means none.
-A **New** badge marks a first contribution to the workspace in the period.
-It appears only when Hephaestus has the complete history of the selected repositories or projects.
-The address of the page keeps the view, so you can share it.
-
-Bot accounts never count as people.
-They appear under **Automation** with a **Bot** badge.
-An account that a workspace admin counts as automation shows **Treated as automation**.
+4. To see the work of one tool, select it from the list of tools.
 
 ## For workspace admins
-
-### Count an account as automation
-
-Workspace admins can count a machine user account as automation.
-
-1. On **Workspace**, select **People**.
-2. Open the account from the table.
-3. Select **Treat as automation**.
-
-The account moves under **Automation**.
-To undo this, open the account under **Automation**, and select **Count as a person**.
-A bot account from GitHub or GitLab always stays automation.
 
 ### Hide a person from workspace activity
 
 Workspace admins can hide a member under **People**, on the **Members** tab.
 To hide a GitHub team or a GitLab group, open it under **People** and select **Hide**.
-A person without a membership has no setting of their own. To hide such a person when they ask:
-
-1. On **Workspace**, select **People**.
-2. Open the person.
-3. Select **Hide from activity**.
-4. Select **Hide** to confirm.
 
 The person leaves the **Workspace** tab and its totals.
-To bring them back at once, select **Undo** in the message.
-Later, select **Show again** under **Hidden people** in the workspace’s **Settings**.
+To bring back a person without a membership, select **Show again** under **Hidden people** in the workspace’s **Settings**.
 
 Hiding changes the **Workspace** tab and the counts on the [**Workspace** tab of **Practices**](./practices-across-the-workspace.mdx).
 Members you hide can still see their own activity.
 Hiding is about lists and numbers. If you open a pull request or an issue, you still see the names that its tool shows there.
 
-A hidden team and its subteams stay out of the team filter and its counts.
 Members see a secret GitHub team only when they are in it, or when GitHub says that they own the organization.
-Requests to a hidden team appear under **Requested from your team** for its members.
 
 ## Troubleshooting
 
@@ -319,24 +202,9 @@ Requests to a hidden team appear under **Requested from your team** for its memb
 
 Counts and lists leave out work that Hephaestus cannot confirm you may read.
 Check [which GitHub repositories and GitLab projects count](./activity.mdx#the-two-activity-pages).
-Check the site and filters, then open **People** or **Trends** to check how far back the history goes.
-In **Items**, load earlier activity before you compare group counts.
-
-### A request is in the wrong group
-
-GitHub decides when a pull request counts as approved. GitLab makes that decision for a merge request.
-
-- On GitHub, and on GitLab before 16.11, your earlier approval counts toward the decision. On GitLab 16.11 and later, a new request for your review removes it.
-- Without a decision, only a request for changes covers a request. GitHub gives no decision where a branch needs no review. GitLab gives none until Hephaestus reads the approvals of the merge request.
-- GitLab keeps a reviewer listed after their decision, so the merge request moves to **Reviewed by you**. A review with comments only leaves it under **Review requested**.
-- A new request from the author moves a merge request back to **Review requested**. On GitLab before 18.6, this can wait until Hephaestus next reads the merge request.
-- Requests for changes on merge requests need GitLab Premium. Without it, requests for changes do not count.
+Then check the tool, the period and the filters.
+If a tool did not answer in full, a note below the table names it.
 
 ### A row has no link
 
 An item can still count even if the site no longer has it or Hephaestus has no link for it.
-
-### Older timeline work does not appear
-
-In the timeline, select **Show earlier activity** to load older items.
-To see more items already loaded, [expand the group](#follow-an-item).

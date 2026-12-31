@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -9,8 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -27,7 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -64,12 +60,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     ReviewService reviews;
 
     @Autowired
-    ReviewJobCompletionService completion;
-
-    @Autowired
-    ReviewRuntimeRepository runtimeRows;
-
-    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -93,7 +83,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 review.getItemId(),
                 scenario.item().getKind(),
                 scenario.item().getSourceId(),
-                null,
                 null);
         var source = new SourceKind("scm.pull-request.core");
         jdbc.update(
@@ -313,7 +302,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 review.getItemId(),
                 scenario.item().getKind(),
                 scenario.item().getSourceId(),
-                null,
                 null);
         var source = new SourceKind("scm.pull-request.core");
         jdbc.update(
@@ -327,7 +315,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     }
 
     private double ended(String status, String reason) {
-        return meters.counter(PracticeMetrics.REVIEW_ENDED, "kind", "item", "status", status, "reason", reason)
+        return meters.counter(PracticeMetrics.REVIEW_ENDED, "status", status, "reason", reason)
                 .count();
     }
 
@@ -340,7 +328,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 scenario.item().getId(),
                 scenario.item().getKind(),
                 scenario.item().getSourceId(),
-                null,
                 null);
         var version = new ItemVersion("closure-selection", null);
         var pinned = new ItemSnapshot(
@@ -351,7 +338,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 List.of(),
                 new ItemLabel(ref.itemId(), "Work", "Work", "pull request", 1, null, null, IntegrationKind.GITHUB));
         doReturn(pinned).when(productItems).pin(ref, version);
-        doReturn(true).when(budget).canRequest(workspace, ReviewKind.ITEM, null);
+        doReturn(true).when(budget).canRequest(workspace);
         doReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)))
                 .when(models)
                 .models(workspace, List.of());
@@ -392,43 +379,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     }
 
     @Test
-    void shouldWithholdAReadyPracticeWhenItsRetryIsCancelledWhileQueued() {
-        var pending = admissions.pending(data.scenario(), Instant.now(), null);
-        // A lost attempt requeued: capture left the practice READY, and the job holds no claim.
-        RuntimeJobTestData.updateJobs(
-                jdbc,
-                "UPDATE review_job SET status='QUEUED',completed_at=NULL,cancellation_reason=NULL,processing_status='NONE',started_at=NULL WHERE id=?",
-                pending.jobId());
-        transactions.executeWithoutResult(ignored -> starts.requeue(
-                pending.review().getWorkspaceId(), pending.review().getId()));
-        doReturn(Set.of(pending.jobId()))
-                .when(runtime)
-                .activeJobIds(
-                        pending.review().getWorkspaceId(), pending.review().getId());
-
-        double before = ended("cancelled", "cancelled");
-        assertThat(reviews.cancel(
-                        pending.review().getWorkspaceId(), pending.review().getId()))
-                .isTrue();
-        assertThat(jdbc.queryForObject(
-                        "SELECT status FROM review WHERE workspace_id=? AND id=?",
-                        String.class,
-                        pending.review().getWorkspaceId(),
-                        pending.review().getId()))
-                .isEqualTo("QUEUED");
-        assertThat(ended("cancelled", "cancelled")).isEqualTo(before);
-        doReturn(Set.of())
-                .when(runtime)
-                .activeJobIds(
-                        pending.review().getWorkspaceId(), pending.review().getId());
-        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-        completion.tick();
-
-        assertClosedWithheld(pending, "CANCELLED");
-        assertThat(ended("cancelled", "cancelled")).isEqualTo(before + 1);
-    }
-
-    @Test
     void shouldWithholdAQueuedPracticeWhenAReviewWithoutAJobIsCancelled() {
         var scenario = data.scenario();
         var pending = admissions.pending(scenario, Instant.now(), known(scenario.account()));
@@ -448,42 +398,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         assertClosedWithheld(pending, "CANCELLED");
         assertThat(ended("cancelled", "cancelled")).isEqualTo(before + 1);
         assertThat(recorded(pending.review().getId()))
-                .containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
-    }
-
-    /**
-     * Settlement closes a review from its already cancelled job. Unknown attribution carries its own reason into the
-     * review. A person-data cancellation keeps its reason on the job and closes the review as cancelled.
-     */
-    @ParameterizedTest
-    @CsvSource({
-        "PERSON_ATTRIBUTION_UNKNOWN, CANCELLED/PERSON_ATTRIBUTION_UNKNOWN",
-        "PERSON_DATA_ERASED, CANCELLED/CANCELLED"
-    })
-    void shouldSettleAReviewFromItsJobsRecordedPersonDataCancellation(String cause, String ended) {
-        var scenario = data.scenario();
-        var pending = admissions.pending(scenario, Instant.now(), known(scenario.account()));
-        RuntimeJobTestData.updateJobs(
-                jdbc,
-                "UPDATE review_job SET status='CANCELLED',started_at=NULL,completed_at=now(),cancellation_reason=?"
-                        + " WHERE id=?",
-                cause,
-                pending.jobId());
-
-        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-        completion.tick();
-
-        assertThat(jdbc.queryForObject(
-                        "SELECT cancellation_reason FROM review_job WHERE id=?", String.class, pending.jobId()))
-                .isEqualTo(cause);
-        assertThat(jdbc.queryForObject(
-                        "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",
-                        String.class,
-                        pending.review().getWorkspaceId(),
-                        pending.review().getId()))
-                .isEqualTo(ended);
-        assertThat(recorded(pending.review().getId()))
-                .as("the review does not read as cancelled when nobody cancelled it")
                 .containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
     }
 
@@ -633,76 +547,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                                 + " ORDER BY audience",
                         String.class,
                         review);
-    }
-
-    /**
-     * A deleted issue or repository removes the item while its review can still run (#5550). However the job ended, its
-     * settlement must finish: retention and workspace removal wait for it. Selection never sees a draft practice, but its
-     * trial settles the same.
-     */
-    @ParameterizedTest
-    @CsvSource(
-            nullValues = "-",
-            value = {
-                "ACTIVE, CANCELLED, -, CANCELLED/CANCELLED, WITHHELD/CANCELLED, FAILED",
-                "ACTIVE, FAILED, -, PARTIAL/EXECUTION_FAILED, WITHHELD/EXECUTION_FAILED, FAILED",
-                "ACTIVE, COMPLETED, BUDGET, PARTIAL/EXECUTION_INCOMPLETE, WITHHELD/BUDGET, DONE",
-                "DRAFT, COMPLETED, BUDGET, PARTIAL/EXECUTION_INCOMPLETE, WITHHELD/BUDGET, DONE"
-            })
-    void shouldSettleAReviewWhoseItemWasRemoved(
-            String practiceState,
-            String jobStatus,
-            @Nullable String nonResult,
-            String ended,
-            String practice,
-            String processing) {
-        var scenario = data.scenario();
-        var pending = admissions.pending(scenario, Instant.now(), null);
-        RuntimeJobTestData.updateJobs(
-                jdbc,
-                "UPDATE review_job SET status=?,processing_status='NONE',cancellation_reason=NULL,started_at=now(),"
-                        + "execution_started_at=now(),completed_at=now() WHERE id=?",
-                jobStatus,
-                pending.jobId());
-        if (nonResult != null)
-            RuntimeJobTestData.updateJobs(
-                    jdbc,
-                    "UPDATE review_job SET capture=CAST(? AS jsonb),admission_attempt=0,admission_digest=? WHERE id=?",
-                    "{\"nonResults\":[{\"practiceSlug\":\""
-                            + scenario.practice().getSlug() + "\",\"reason\":\"" + nonResult + "\"}]}",
-                    "a".repeat(64),
-                    pending.jobId());
-        jdbc.queryForList(
-                "SELECT item_end(workspace_id,id,now()) FROM item WHERE id=?",
-                pending.review().getItemId());
-        // The runtime is a mock here. Settlement withholds a practice only for an unsettled job, and closes the review
-        // only after the job settled, so both checks read the job row.
-        long workspace = pending.review().getWorkspaceId();
-        var reviewId = pending.review().getId();
-        doAnswer(ignored -> runtimeRows.unsettledJobIds(workspace, reviewId))
-                .when(runtime)
-                .unsettledJobIds(workspace, reviewId);
-        jdbc.update(
-                "UPDATE practice SET state=? WHERE id=?",
-                practiceState,
-                scenario.practice().getId());
-
-        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-        completion.tick();
-
-        assertThat(jdbc.queryForObject(
-                        "SELECT processing_status FROM review_job WHERE id=?", String.class, pending.jobId()))
-                .isEqualTo(processing);
-        assertThat(jdbc.queryForObject(
-                        "SELECT status||'/'||stop_reason FROM review WHERE id=?",
-                        String.class,
-                        pending.review().getId()))
-                .isEqualTo(ended);
-        assertThat(jdbc.queryForObject(
-                        "SELECT state||'/'||reason FROM review_item WHERE review_id=?",
-                        String.class,
-                        pending.review().getId()))
-                .isEqualTo(practice);
     }
 
     private void assertClosedWithheld(ReviewAdmissionData.Pending pending, String reason) {

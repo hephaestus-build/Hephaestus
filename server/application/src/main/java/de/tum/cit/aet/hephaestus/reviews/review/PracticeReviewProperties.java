@@ -17,7 +17,6 @@ import org.springframework.validation.annotation.Validated;
  * @param maxRequestsPerRequesterPerHour
  *                            manual review requests per person, workspace and hour. 0 disables the limit.
  * @param samplingTemperature requested model sampling temperature, or null for the provider default.
- * @param practiceModelCalls  The model calls that each practice of a scan may use.
  * @param practiceOutputTokens The output tokens of a practice that the pinned method of a review records. No call is
  *                            refused for them.
  */
@@ -27,5 +26,4 @@ import org.springframework.validation.annotation.Validated;
 public record PracticeReviewProperties(
         @Min(0) @DefaultValue("5") int maxRequestsPerRequesterPerHour,
         @Nullable @DecimalMin("0.0") @DecimalMax("2.0") Double samplingTemperature,
-        @Min(1) @DefaultValue("36") int practiceModelCalls,
         @Min(1000) @DefaultValue("48000") int practiceOutputTokens) {}

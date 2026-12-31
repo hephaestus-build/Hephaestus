@@ -215,7 +215,7 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
      */
     @Transactional(readOnly = true)
     public boolean sending(@Nullable Long account) {
-        return account != null && actions.sendingSlackMessage(account, LIMIT);
+        return account != null && actions.sendingSlackMessage(account, RunningActions.SLACK_SEND_LIMIT);
     }
 
     /**
@@ -293,7 +293,7 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
      * Every copy outside Hephaestus, with who acts on it. A reply that the selection froze for deletion is
      * Hephaestus's, until its delete ended without removing it and nobody resolved it. Its own store lists it, so
      * another store's entry for the same message is left out. No delete reaches unconfirmed answers, so their line is
-     * the administrator's.
+     * the administrator's. A frozen line stands for each other line of its DM that counts no more answers.
      */
     @Transactional(readOnly = true)
     public List<ListedCopy> listed(
@@ -307,8 +307,8 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
         var known = request == null ? Map.<String, Reply>of() : recorded(request);
         var messages = replies.stream().map(PersonDataReplyDeletions::message).collect(Collectors.toUnmodifiableSet());
         var copies = new ArrayList<ListedCopy>();
-        for (var copy : deliveries)
-            if (!messages.contains(message(copy)))
+        for (var copy : SlackReplyDeletion.grouped(deliveries))
+            if (!messages.contains(message(copy)) && replies.stream().noneMatch(line -> covers(line, copy)))
                 copies.add(new ListedCopy(copy.workspaceId(), copy.locator(), CopyHandler.ADMINISTRATOR));
         for (var reply : replies) {
             var recordedReply = known.get(reply.locator());
@@ -320,6 +320,16 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
             copies.add(new ListedCopy(reply.workspaceId(), reply.locator(), handler));
         }
         return copies;
+    }
+
+    /** Whether {@code line} stands for at least as many unconfirmed answers of the same DM as {@code other}. */
+    private static boolean covers(ExternalDelivery line, ExternalDelivery other) {
+        String dm = SlackReplyDeletion.unconfirmedDm(other.locator());
+        return dm != null
+                && line.workspaceId() == other.workspaceId()
+                && dm.equals(SlackReplyDeletion.unconfirmedDm(line.locator()))
+                && SlackReplyDeletion.unconfirmedCount(line.locator())
+                        >= SlackReplyDeletion.unconfirmedCount(other.locator());
     }
 
     /** The message that a delivery names, whichever DM its locator names. */

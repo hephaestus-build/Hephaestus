@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters.MAX
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
@@ -11,22 +12,21 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries.ItemFilter;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries.ProblemFilter;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
@@ -34,6 +34,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,13 +57,13 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     private static final PageRequest PAGE = PageRequest.ofSize(20);
 
     @Autowired
-    ScanReportTestData data;
+    PracticeVersionService versions;
 
     @Autowired
     ReviewIntegrationData reviews;
 
     @Autowired
-    ReviewRepository scans;
+    ReviewRepository reviewRows;
 
     @Autowired
     ResultRepository results;
@@ -70,25 +72,65 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     SqlStatementCounter statements;
 
     @Autowired
+    SightingRepository sightings;
+
+    @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    ReviewLookupData lookup;
+
+    @Autowired
+    ItemRepository items;
+
     QueryPlans plans;
-    ScanReportTestData.Scenario scenario;
-    Review scan;
-    Result file;
+    ReviewIntegrationData.Scenario scenario;
+    Result result;
     long ws;
     long account;
     String slug;
 
     @BeforeEach
-    void seedScan(@Autowired Environment environment) {
+    void seedReview(@Autowired Environment environment) {
         plans = new QueryPlans(environment);
-        scenario = data.scenario();
-        scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
-        ws = scan.getWorkspaceId();
-        account = Objects.requireNonNull(scenario.owner().account().getId());
-        slug = scenario.owner().practice().getSlug();
-        file = data.result(scenario, scan, account);
+        var seeded = reviews.scenario();
+        // Only work that can be read again has a current result.
+        var work = lookup.work(seeded.workspace(), IdentityProviderType.GITHUB, true);
+        scenario = new ReviewIntegrationData.Scenario(
+                seeded.workspace(),
+                seeded.account(),
+                seeded.practice(),
+                items.findById(work.itemId()).orElseThrow());
+        ws = scenario.workspace().getId();
+        account = Objects.requireNonNull(scenario.account().getId());
+        slug = scenario.practice().getSlug();
+        result = capturedResult(scenario, Instant.now().minusSeconds(60));
+    }
+
+    /** A result whose review captured the pull request as it is stored now. */
+    private Result capturedResult(ReviewIntegrationData.Scenario target, Instant at) {
+        var recorded = reviews.operationalResult(target, ResultOutcome.NOT_MET, at);
+        jdbc.update(
+                "UPDATE review_practice SET capture_decision=?::jsonb WHERE workspace_id=? AND review_id=?",
+                reviews.capturedSources(target, Set.of(new SourceKind("scm.pull-request.core")))
+                        .toString(),
+                ws,
+                recorded.getReviewId());
+        return recorded;
+    }
+
+    private void anotherResult() {
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                ws,
+                "other-" + UUID.randomUUID().toString().substring(0, 8),
+                scenario.item().getKind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                account));
+        var target =
+                new ReviewIntegrationData.Scenario(scenario.workspace(), reviews.member(ws), practice, scenario.item());
+        capturedResult(target, Instant.now());
     }
 
     /** The filter of the staff pages, which alone take a currentness filter. */
@@ -101,59 +143,40 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
                 null, null, null, practice, null, null, null, null, Currentness.CURRENT, null, null, null, null);
     }
 
-    private static ProblemFilter open(@Nullable String practice) {
-        return new ProblemFilter(practice, null, null, null, true);
-    }
-
     @Test
-    void shouldKeepCountsAndCursorTiesWhenFilteringOnePractice() {
-        data.repositoryPractice(scenario, scan, true);
+    void shouldKeepCountsAndProblemOrderWhenFilteringOnePractice() {
+        ReviewIntegrationData.seeAnotherProblem(
+                jdbc,
+                result.getId(),
+                sightings.findSeen(ws, List.of(result.getId())).getFirst().getProblemId());
+        anotherResult();
         var filter = new ReviewFilterParams(null, null, null, null, slug, null, null, null, null, null);
-        assertThat(scans.search(ws, filter, PAGE).getContent())
+        assertThat(reviewRows.search(ws, filter, PAGE).getContent())
                 .extracting(Review::getId)
-                .containsExactly(scan.getId());
-        assertThat(scans.countMatching(ws, filter)).isOne();
-        assertThat(scans.items(scan, null, 1, new ItemFilter(slug, null, null, null)))
-                .singleElement()
-                .satisfies(item -> assertThat(item.resultId()).isEqualTo(file.getId()));
-        var first = scans.problems(scan, null, 1, open(slug)).getFirst();
-        var second = scans.problems(scan, first.cursor(), 1, open(slug)).getFirst();
-        assertThat(first.resultId()).isEqualTo(file.getId());
-        assertThat(second.resultId()).isEqualTo(file.getId());
-        assertThat(second.cursor().position()).isGreaterThan(first.cursor().position());
-        assertThat(scans.problems(scan, second.cursor(), 1, open(slug))).isEmpty();
-        var ids = List.of(scan.getId());
-        var proofs = scans.proofIds(ws, ids, null, 20, null, true);
-        assertThat(proofs).hasSize(2).doesNotHaveDuplicates().contains(file.getId());
-        assertThat(scans.proofIds(ws, ids, proofs.getFirst(), 1, null, true)).containsExactly(proofs.getLast());
+                .containsExactly(result.getReviewId());
+        assertThat(reviewRows.countMatching(ws, filter)).isOne();
         assertThat(results.countMatching(ws, current("unknown"), false)).isZero();
         assertThat(results.countProblems(ws, current(slug), OPEN)).isEqualTo(2);
         assertThat(results.problems(ws, current(slug), OPEN, PageRequest.of(1, 1))
                         .getContent())
                 .singleElement()
-                .satisfies(problem ->
-                        assertThat(problem.getId()).isEqualTo(second.cursor().problemId()));
-        reviews.mark(file, ResultMarkKind.INCORRECT, account);
+                .satisfies(problem -> assertThat(problem.getPosition()).isOne());
+        reviews.mark(result, ResultMarkKind.INCORRECT, account);
         // The mark does not change which reviews a practice finds, as it would show staff a personal observation's
         // mark.
-        assertThat(scans.countMatching(ws, filter)).isOne();
+        assertThat(reviewRows.countMatching(ws, filter)).isOne();
         assertThat(results.countProblems(ws, current(slug), OPEN)).isZero();
-        assertThat(scans.problems(scan, null, 20, open(slug))).isEmpty();
-        assertThat(scans.proofIds(ws, ids, null, 20, file.getPracticeId(), true))
-                .isEmpty();
-        assertThat(scans.proofIds(ws, ids, null, 20, file.getPracticeId(), false))
-                .containsExactly(file.getId());
     }
 
     @Test
     void shouldCountAndListOnlyResultsInTheSelectedGroup(
             @Autowired PracticeGroupRepository groups, @Autowired PracticeRepository practices) {
-        data.repositoryPractice(scenario, scan, true);
+        anotherResult();
         var group = new PracticeGroup();
-        group.setWorkspaceId(scenario.owner().workspace().getId());
-        group.setSlug("file-checks");
-        group.setName("File checks");
-        var practice = practices.findById(file.getPracticeId()).orElseThrow();
+        group.setWorkspaceId(scenario.workspace().getId());
+        group.setSlug("change-checks");
+        group.setName("Change checks");
+        var practice = practices.findById(result.getPracticeId()).orElseThrow();
         practice.setGroup(groups.saveAndFlush(group));
         practices.saveAndFlush(practice);
 
@@ -163,33 +186,32 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         assertThat(results.countMatching(ws, filter, false)).isOne();
         assertThat(results.list(ws, filter, ResultSort.NEWEST, false, PAGE).getContent())
                 .extracting(Result::getId)
-                .containsExactly(file.getId());
+                .containsExactly(result.getId());
     }
 
     @Test
-    void shouldKeepPersonalFindingsOutOfTheStaffCandidates(@Autowired PracticeVersionService versions) {
-        var owner = scenario.owner();
+    void shouldKeepPersonalFindingsOutOfTheStaffCandidates() {
         var other = versions.create(new PracticeVersionService.NewPractice(
                 ws,
                 "personal-only",
-                owner.item().getKind(),
+                scenario.item().getKind(),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
-                owner.account().getId()));
+                scenario.account().getId()));
         var personal = reviews.result(
-                new ReviewIntegrationData.Scenario(owner.workspace(), owner.account(), other, owner.item()),
+                new ReviewIntegrationData.Scenario(scenario.workspace(), scenario.account(), other, scenario.item()),
                 ResultOutcome.NOT_MET,
                 Instant.now().minusSeconds(30));
-        long filePin = Objects.requireNonNull(file.getPracticeVersionId());
+        long operationalPin = Objects.requireNonNull(result.getPracticeVersionId());
         long personalPin = Objects.requireNonNull(personal.getPracticeVersionId());
 
         var person = statements.measure(() -> results.list(ws, currentForPerson(null), ResultSort.NEWEST, false, PAGE));
         var staff = statements.measure(() -> results.list(ws, current(null), ResultSort.NEWEST, false, PAGE));
 
-        assertThat(pins(person, List.of(ws))).containsExactlyInAnyOrder(filePin, personalPin);
-        assertThat(pins(staff, List.of(ws))).containsExactly(filePin);
-        assertThat(staff.value().getContent()).extracting(Result::getId).containsExactly(file.getId());
+        assertThat(pins(person, List.of(ws))).containsExactlyInAnyOrder(operationalPin, personalPin);
+        assertThat(pins(staff, List.of(ws))).containsExactly(operationalPin);
+        assertThat(staff.value().getContent()).extracting(Result::getId).containsExactly(result.getId());
         assertThat(results.countMatching(ws, current(null), false)).isOne();
         assertThat(results.countMatching(ws, current(other.getSlug()), false)).isZero();
     }
@@ -197,33 +219,27 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldBoundCandidateSizesAndStatementCountsWhenMorePracticesMatch() {
         var one = cost(1);
-        for (int i = 1; i < 12; i++) data.repositoryPractice(scenario, scan, true);
+        for (int i = 1; i < 12; i++) anotherResult();
         assertThat(cost(12)).isEqualTo(one);
         var history = statements.measure(() -> results.forDevelopersSince(ws, List.of(account), Instant.EPOCH, true));
-        assertThat(history.value()).extracting(ResultFacts::id).containsExactly(file.getId());
+        assertThat(history.value()).extracting(ResultFacts::id).containsExactly(result.getId());
         candidates(history, 1, List.of(ws, account, Timestamp.from(Instant.EPOCH)));
         var all = statements.measure(() -> results.forDevelopersSince(ws, List.of(account), Instant.EPOCH, false));
-        assertThat(all.value()).extracting(ResultFacts::id).containsExactly(file.getId());
+        assertThat(all.value()).extracting(ResultFacts::id).containsExactly(result.getId());
         assertThat(all.sql()).noneMatch(sql -> sql.contains(PINS) || sql.contains("JOIN practice"));
     }
 
     private List<Long> cost(int count) {
         var rows = statements.measure(() -> results.list(ws, current(null), ResultSort.NEWEST, false, PAGE));
         var problems = statements.measure(() -> results.problems(ws, current(null), OPEN, PAGE));
-        var scanProblems = statements.measure(() -> scans.problems(scan, null, 20, open(null)));
-        var proofs = statements.measure(() -> scans.proofIds(ws, List.of(scan.getId()), null, 20, null, true));
         assertThat(rows.value().getContent())
                 .hasSize(count)
                 .extracting(Result::getId)
-                .contains(file.getId());
-        assertThat(problems.value().getTotalElements()).isEqualTo(count + 1);
-        assertThat(scanProblems.value()).hasSize(count + 1);
-        assertThat(proofs.value()).hasSize(count).contains(file.getId());
+                .contains(result.getId());
+        assertThat(problems.value().getTotalElements()).isEqualTo(count);
         candidates(rows, count, List.of(ws));
         candidates(problems, count, List.of(ws));
-        candidates(scanProblems, count, List.of(ws, scan.getId(), ws, scan.getId(), ws, ws));
-        candidates(proofs, count, List.of(ws, scan.getId()));
-        return List.of(rows.statements(), problems.statements(), scanProblems.statements(), proofs.statements());
+        return List.of(rows.statements(), problems.statements());
     }
 
     @Test
@@ -247,28 +263,19 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldReadCandidatesAndPagesThroughAnIndexWithAndWithoutAPracticeFilter(boolean filtered) {
-        data.repositoryPractice(scenario, scan, true);
+        anotherResult();
         var practice = filtered ? slug : null;
         int expected = filtered ? 1 : 2;
-        String selected = "{" + file.getPracticeId() + "}";
+        String selected = "{" + result.getPracticeId() + "}";
         checkSlugPages(practice);
         var rows = statements.measure(() -> results.list(ws, current(practice), ResultSort.NEWEST, false, PAGE));
         var problems = statements.measure(() -> results.problems(ws, current(practice), OPEN, PAGE));
-        var members = statements.measure(() -> scans.problems(scan, null, 20, open(practice)));
-        var proofs = statements.measure(() ->
-                scans.proofIds(ws, List.of(scan.getId()), null, 20, filtered ? file.getPracticeId() : null, true));
         var resultArgs = new ArrayList<Object>(List.of(ws));
-        var memberArgs = new ArrayList<Object>(List.of(ws, scan.getId(), ws, scan.getId(), ws, ws));
-        var proofArgs = new ArrayList<Object>(List.of(ws, scan.getId()));
         if (filtered) {
             resultArgs.add(selected);
-            memberArgs.add(selected);
-            proofArgs.add(file.getPracticeId());
         }
         assertIndexed(rows, expected, resultArgs, "SELECT r.* FROM result");
         assertIndexed(problems, expected, resultArgs, "SELECT child.*");
-        assertIndexed(members, expected, memberArgs, "SELECT x.*");
-        assertIndexed(proofs, expected, proofArgs, "SELECT DISTINCT r.id,r.id::text");
         if (!filtered) {
             var history =
                     statements.measure(() -> results.forDevelopersSince(ws, List.of(account), Instant.EPOCH, true));
@@ -286,23 +293,19 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
 
     private void checkSlugPages(@Nullable String practice) {
         var filter = new ReviewFilterParams(null, null, null, null, practice, null, null, null, null, null);
-        var reviewsPage = statements.measure(() -> scans.search(ws, filter, PAGE));
-        var items = statements.measure(() -> scans.items(scan, null, 20, new ItemFilter(practice, null, null, null)));
+        var reviewsPage = statements.measure(() -> reviewRows.search(ws, filter, PAGE));
         String lookup = "SELECT p.id FROM practice p";
         if (practice != null) {
             var absent = new SqlParameterValue(Types.VARCHAR, null);
             var args = List.of(ws, practice, practice, absent, absent);
             String query = sql(reviewsPage, lookup);
-            assertThat(sql(items, lookup)).isEqualTo(query);
             var matches = jdbc.queryForList(query, Long.class, args.toArray());
-            assertThat(matches).containsExactly(file.getPracticeId());
+            assertThat(matches).containsExactly(result.getPracticeId());
             assertIndexed(query);
         } else {
             assertThat(reviewsPage.sql()).noneMatch(query -> query.contains(lookup));
-            assertThat(items.sql()).noneMatch(query -> query.contains(lookup));
         }
         assertIndexed(sql(reviewsPage, "SELECT q.* FROM review q"));
-        assertIndexed(sql(items, "AS problem_count FROM review_item"));
     }
 
     private void candidates(SqlStatementCounter.Measurement<?> read, int expected, List<?> args) {
@@ -311,7 +314,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
                 .hasSize(expected)
                 .hasSizeLessThanOrEqualTo(MAX_CANDIDATE_PINS)
                 .doesNotHaveDuplicates()
-                .contains(Objects.requireNonNull(file.getPracticeVersionId()));
+                .contains(Objects.requireNonNull(result.getPracticeVersionId()));
     }
 
     private List<Long> pins(SqlStatementCounter.Measurement<?> read, List<?> args) {

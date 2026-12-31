@@ -1,0 +1,49 @@
+{
+	"name": "Default",
+	"inputs": ["required sources", "targets"],
+	"roles": {
+		"judge": {
+			"kind": "decision",
+			"required": true
+		}
+	},
+	"sequence": [
+		{
+			"kind": "each",
+			"id": "targets",
+			"label": "targets",
+			"line": 12,
+			"body": [
+				{
+					"kind": "loop",
+					"line": 16,
+					"label": "Iterations decided while running",
+					"body": [
+						{
+							"kind": "loop",
+							"line": 19,
+							"label": "Iterations decided while running",
+							"body": [
+								{
+									"kind": "read",
+									"id": "source",
+									"label": "source",
+									"line": 20,
+									"body": []
+								}
+							]
+						}
+					]
+				},
+				{
+					"kind": "agent",
+					"id": "judge",
+					"label": "Check the practice",
+					"role": "judge",
+					"line": 42,
+					"body": []
+				}
+			]
+		}
+	]
+}

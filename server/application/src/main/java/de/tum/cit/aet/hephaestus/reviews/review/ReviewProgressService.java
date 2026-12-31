@@ -22,7 +22,7 @@ public class ReviewProgressService {
 
     /**
      * @param shown each review's status
-     * @return progress keyed by review id; a scan has none
+     * @return progress keyed by review id
      */
     public Map<UUID, ReviewProgressDTO> progress(long workspaceId, Map<UUID, ReviewStatus> shown) {
         if (shown.isEmpty()) return Map.of();

@@ -182,7 +182,6 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
                         Objects.requireNonNull(scenario.item().getId()),
                         scenario.item().getKind(),
                         scenario.item().getSourceId(),
-                        null,
                         null)));
         var references = mock(ProductReferenceQuery.class);
         when(references.items(anyLong(), anyCollection())).thenReturn(Map.of());

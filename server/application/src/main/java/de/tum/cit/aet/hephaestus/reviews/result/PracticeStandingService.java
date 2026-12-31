@@ -15,9 +15,9 @@ import de.tum.cit.aet.hephaestus.reviews.result.trend.PracticeTrend;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.PracticeTrendService;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOrder;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
@@ -28,9 +28,12 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -78,10 +81,25 @@ public class PracticeStandingService {
     private final ReviewPracticeQueries practiceQueries;
     private final PracticeTrendService practiceTrendService;
     private final Clock clock;
+    private final QuotesInText quotes;
 
+    /** @param access which quoted work the developer may open now, for the words of the delivered feedback */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
-    public List<PracticeStandingDTO> getStandings(Long workspaceId) {
-        return getStandingSnapshot(workspaceId).dtos();
+    public List<PracticeStandingDTO> getStandings(Long workspaceId, QuoteAccess access) {
+        return currentDeveloperLookup
+                .currentDeveloperId()
+                .map(developerId -> visibilityPolicy
+                        .asOneRead(
+                                workspaceId,
+                                () -> readStandingSnapshots(
+                                        workspaceId,
+                                        List.of(clock.instant()),
+                                        history(workspaceId, developerId, practiceTrendService.horizon()),
+                                        SourceReadAudience.HUMAN_RECORDED_STANDING,
+                                        access))
+                        .getFirst())
+                .orElse(StandingSnapshot.EMPTY)
+                .dtos();
     }
 
     public StandingSnapshot getStandingSnapshot(Long workspaceId) {
@@ -114,7 +132,8 @@ public class PracticeStandingService {
     public List<StandingSnapshot> getStandingSnapshots(Long workspaceId, List<Instant> edges, History history) {
         return visibilityPolicy.asOneRead(
                 workspaceId,
-                () -> readStandingSnapshots(workspaceId, edges, history, SourceReadAudience.HUMAN_RECORDED_STANDING));
+                () -> readStandingSnapshots(
+                        workspaceId, edges, history, SourceReadAudience.HUMAN_RECORDED_STANDING, null));
     }
 
     /**
@@ -125,11 +144,13 @@ public class PracticeStandingService {
         private final Instant since;
         private final List<ResultView> views;
         private final Set<UUID> permitted;
+        private final Details details;
 
-        private History(Instant since, List<ResultView> views, Set<UUID> permitted) {
+        private History(Instant since, List<ResultView> views, Set<UUID> permitted, Details details) {
             this.since = since;
             this.views = views;
             this.permitted = permitted;
+            this.details = details;
         }
 
         /** The views the read's purpose permits, in the history's order. */
@@ -158,7 +179,50 @@ public class PracticeStandingService {
         return new History(
                 since,
                 resultViewQuery.viewsOnDemand(workspaceId, rows),
-                visibilityPolicy.permitsHistory(workspaceId, rows, purpose));
+                visibilityPolicy.permitsHistory(workspaceId, rows, purpose),
+                details(workspaceId, rows));
+    }
+
+    /**
+     * What the facts of a result leave out and a standing needs.
+     *
+     * @param workflowKey the workflow that judged; null for a result of a release before the runs
+     * @param markedIncorrect whether an active Incorrect mark keeps the result from replacing an older one
+     * @param replacedAt when a newer result, which is deleted since, replaced the result
+     * @param severity the severity of the worst problem that the result saw
+     */
+    private record Detail(
+            @Nullable String workflowKey,
+            boolean markedIncorrect,
+            @Nullable Instant replacedAt,
+            @Nullable Severity severity) {
+        static final Detail NONE = new Detail(null, false, null, null);
+
+        boolean replacedBy(Instant moment) {
+            return replacedAt != null && !replacedAt.isAfter(moment);
+        }
+    }
+
+    /** The {@link Detail} of each result of one read. A result that was deleted since its facts were read has none. */
+    private record Details(Map<UUID, Detail> byResult) {
+        Detail of(ResultView view) {
+            return byResult.getOrDefault(view.result().id(), Detail.NONE);
+        }
+    }
+
+    private Details details(long workspaceId, Collection<ResultFacts> rows) {
+        if (rows.isEmpty()) return new Details(Map.of());
+        Map<UUID, Detail> details = new HashMap<>();
+        for (var row : results.findStandingDetails(
+                workspaceId, rows.stream().map(ResultFacts::id).distinct().toArray(UUID[]::new)))
+            details.put(
+                    row.getId(),
+                    new Detail(
+                            row.getWorkflowKey(),
+                            row.getMarkedIncorrect(),
+                            row.getReplacedAt(),
+                            row.getSeverity() == null ? null : Severity.valueOf(row.getSeverity())));
+        return new Details(details);
     }
 
     /**
@@ -179,11 +243,17 @@ public class PracticeStandingService {
                                 developerId,
                                 practiceTrendService.horizon(),
                                 SourceUsePurpose.CONVERSATIONAL_MENTORING),
-                        SourceReadAudience.PROCESSING));
+                        SourceReadAudience.PROCESSING,
+                        null));
     }
 
+    /** @param access null for a read that shows no words of delivered feedback: it does not read them */
     private List<StandingSnapshot> readStandingSnapshots(
-            Long workspaceId, List<Instant> edges, History history, SourceReadAudience audience) {
+            Long workspaceId,
+            List<Instant> edges,
+            History history,
+            SourceReadAudience audience,
+            @Nullable QuoteAccess access) {
         // One instant for the evidence and the trend, so no result lies inside the read but before the trend.
         Instant since = practiceTrendService.horizon();
         Instant until = Collections.max(edges);
@@ -192,17 +262,20 @@ public class PracticeStandingService {
                         && !view.result().recordedAt().isAfter(until))
                 .toList();
         Set<UUID> visible = history.permitted;
-        Map<UUID, String> deliveredGuidance = deliveredGuidanceByResult(
-                workspaceId,
-                window.stream()
-                        .map(view -> view.result().id())
-                        .filter(visible::contains)
-                        .collect(Collectors.toSet()));
+        Map<UUID, String> deliveredGuidance = access == null
+                ? Map.of()
+                : deliveredGuidanceByResult(
+                        workspaceId,
+                        window.stream()
+                                .map(view -> view.result().id())
+                                .filter(visible::contains)
+                                .collect(Collectors.toSet()),
+                        access);
         Eligibility eligibility = eligibility(workspaceId);
 
         return edges.stream()
                 .map(edge -> {
-                    StandingRows rows = StandingRows.at(window, edge);
+                    StandingRows rows = StandingRows.at(window, history.details, edge);
                     return snapshot(
                             rows,
                             readable(workspaceId, window, rows, edge, audience),
@@ -226,7 +299,7 @@ public class PracticeStandingService {
         Eligibility eligibility = eligibility(workspaceId);
         Instant now = clock.instant();
         List<ResultView> window = developerIds.isEmpty() ? List.of() : load(workspaceId, developerIds, since, now);
-        StandingRows rows = StandingRows.at(window, now);
+        StandingRows rows = StandingRows.at(window, details(workspaceId, rowsOf(window)), now);
         // Counts quote nothing, so the workspace read skips the per-result delivery check that quotes need.
         StandingAccess readable = new StandingAccess(Set.of(), standingAccess(workspaceId, rows, now));
         Map<Long, StandingSnapshot> byDeveloper = new LinkedHashMap<>();
@@ -260,8 +333,8 @@ public class PracticeStandingService {
             Map<Long, StandingSnapshot> byDeveloper, Map<String, List<PracticeFacts>> eligiblePracticesByGroup) {}
 
     private List<ResultView> load(Long workspaceId, Collection<Long> developerIds, Instant since, Instant until) {
-        // Ended rows load too: the live run a requested review replaced still stands, and verdictless rows
-        // distinguish NO_OPPORTUNITY from NOT_OBSERVED.
+        // Replaced results load too: the live run that the result of a requested review replaced still stands, and
+        // verdictless rows distinguish NO_OPPORTUNITY from NOT_OBSERVED.
         return resultViewQuery
                 .viewsOnDemand(workspaceId, results.forDevelopersSince(workspaceId, developerIds, since, false))
                 .stream()
@@ -274,26 +347,47 @@ public class PracticeStandingService {
     }
 
     /**
-     * What a standing at one moment reads: the claims held then, and each piece of work's live run that still
+     * What a standing at one moment reads: the results that stood then, and each piece of work's live run that still
      * stands then.
      */
-    private record StandingRows(List<ResultView> current, List<ResultView> live) {
-        static StandingRows at(List<ResultView> window, Instant edge) {
+    private record StandingRows(List<ResultView> current, List<ResultView> live, Details details) {
+        static StandingRows at(List<ResultView> window, Details details, Instant edge) {
+            Map<WorkKey, List<ResultView>> byWork = new LinkedHashMap<>();
+            window.stream()
+                    .filter(view -> !view.result().recordedAt().isAfter(edge))
+                    .forEach(view -> byWork.computeIfAbsent(WorkKey.of(view.result()), key -> new ArrayList<>())
+                            .add(view));
+            Set<UUID> standing = new HashSet<>();
+            List<ResultView> live = new ArrayList<>();
+            byWork.values().forEach(recorded -> {
+                ResultsOfWork work = ResultsOfWork.of(recorded, details, edge);
+                Map<UUID, ResultView> liveRuns = new LinkedHashMap<>();
+                for (ResultView view : work.standing()) {
+                    standing.add(view.result().id());
+                    work.liveRun(view)
+                            .ifPresent(run -> liveRuns.putIfAbsent(run.result().id(), run));
+                }
+                live.addAll(liveRuns.values());
+            });
             return new StandingRows(
                     window.stream()
-                            .filter(view -> holdsClaimAt(view.result(), edge))
+                            .filter(view -> standing.contains(view.result().id()))
                             .toList(),
-                    liveRunsAt(window, edge));
+                    live,
+                    details);
         }
 
         StandingRows of(Long developerId) {
             return new StandingRows(
                     current.stream()
-                            .filter(view -> developerId.equals(view.result().developerId()))
+                            .filter(view ->
+                                    developerId.equals(view.result().about().accountId()))
                             .toList(),
                     live.stream()
-                            .filter(view -> developerId.equals(view.result().developerId()))
-                            .toList());
+                            .filter(view ->
+                                    developerId.equals(view.result().about().accountId()))
+                            .toList(),
+                    details);
         }
     }
 
@@ -334,90 +428,99 @@ public class PracticeStandingService {
                 edge);
     }
 
-    private static boolean holdsClaimAt(ResultFacts result, Instant edge) {
-        return !result.recordedAt().isAfter(edge)
-                && (result.endedAt() == null || result.endedAt().isAfter(edge));
+    private record WorkKey(long practiceId, long itemId, About about) {
+        static WorkKey of(ResultFacts result) {
+            return new WorkKey(result.practiceId(), result.itemId(), result.about());
+        }
     }
 
     /**
-     * Each piece of work's live run that stands at {@code edge}. A requested or backfilled review takes over the
-     * current claim on its work, yet it is a self-selected sample: it neither counts toward nor hides the live run
-     * before it. So the claim held at {@code edge} is followed back through the claims it replaced, on the same
-     * work version, to the newest live run. A newer live run is that run. A work change does not end the chain: the
-     * newest decision about the work stands until a newer review of the work replaces it, even when a push started
-     * no review of the practice (ADR 0065). Such a result counts but is not quoted: quotes follow the current claim,
-     * and the lines it cites may be gone from the new version. A repair or a removal ends the chain. An outranked
-     * result never held the claim.
+     * The results of one piece of work for one practice and subject that were recorded by one moment, newest first.
+     * The results themselves say which of them stood at that moment: each one that none of the others replaced, and
+     * none that is deleted since. The rule is that of {@link ResultRepository#REPLACED}. It
+     * is read here and not in SQL, because the live run needs to know which result replaced which.
      *
-     * <p>A migrated predecessor remains historical assessment only. The classifier keeps it out of current
-     * proof, quotes and trends. The results stay as recorded: this reads their end facts.
+     * <p>Each piece of work's live run that stands at that moment follows from it. The result of a requested or
+     * backfilled review replaces the result before it, yet it is a self-selected sample: it neither counts toward nor
+     * hides the live run before it. So a result that stood is followed back through the results that it replaced, to
+     * the newest live run. A newer live run is that run. A change of the work replaces nothing: the newest decision
+     * about the work stands until a newer review of the work replaces it, even when a push started no review of the
+     * practice (ADR 0065). Such a result counts but is not quoted: a quote needs current sources, and the lines that
+     * it cites may be gone from the new version.
+     *
+     * <p>A migrated predecessor remains historical assessment only. The classifier keeps it out of current proof,
+     * quotes and trends.
      */
-    private static List<ResultView> liveRunsAt(List<ResultView> window, Instant edge) {
-        Map<ClaimKey, List<ResultView>> claims = new LinkedHashMap<>();
-        window.stream()
-                .filter(view -> !view.result().recordedAt().isAfter(edge))
-                .forEach(view -> claims.computeIfAbsent(ClaimKey.of(view.result()), key -> new ArrayList<>())
-                        .add(view));
-        List<ResultView> live = new ArrayList<>();
-        claims.values().forEach(claim -> Claim.of(claim).liveRunAt(edge).ifPresent(live::add));
-        return live;
-    }
-
-    private record ClaimKey(
-            long practiceId, long itemId, @Nullable Long developerId) {
-        static ClaimKey of(ResultFacts result) {
-            return new ClaimKey(result.practiceId(), result.itemId(), result.developerId());
-        }
-    }
-
-    /** One piece of work's results for one practice and developer, newest first. */
-    private record Claim(List<ResultView> newestFirst) {
-        static Claim of(List<ResultView> views) {
-            return new Claim(views.stream()
-                    .sorted(Comparator.comparing(PracticeStandingService::order).reversed())
-                    .toList());
+    private record ResultsOfWork(List<ResultView> newestFirst, Details details, Instant moment) {
+        static ResultsOfWork of(List<ResultView> recorded, Details details, Instant moment) {
+            return new ResultsOfWork(
+                    recorded.stream()
+                            .sorted(Comparator.comparing(PracticeStandingService::order)
+                                    .reversed())
+                            .toList(),
+                    details,
+                    moment);
         }
 
-        Optional<ResultView> liveRunAt(Instant edge) {
-            ResultView holder = newestFirst.stream()
-                    .filter(view -> holdsClaimAt(view.result(), edge))
-                    .findFirst()
-                    .or(() -> newestEndedByWorkChange(newestFirst.stream()))
-                    .orElse(null);
+        List<ResultView> standing() {
+            return newestFirst.stream()
+                    .filter(view -> !details.of(view).replacedBy(moment))
+                    .filter(view -> newestFirst.stream().noneMatch(newer -> replaces(newer, view)))
+                    .toList();
+        }
+
+        Optional<ResultView> liveRun(ResultView standing) {
+            ResultView holder = standing;
             while (holder != null && !isLive(holder)) {
                 ResultView successor = holder;
-                List<ResultView> older = newestFirst.stream()
-                        .filter(view -> order(view).compareTo(order(successor)) < 0)
-                        .toList();
-                holder = older.stream()
-                        .filter(view -> replacedBy(view.result(), successor.result()))
+                holder = newestFirst.stream()
+                        .filter(view -> replaces(successor, view))
+                        .filter(view -> stoodUntil(successor, view))
+                        .filter(this::stoodOnce)
                         .findFirst()
-                        .or(() -> newestEndedByWorkChange(older.stream()))
                         .orElse(null);
             }
             return Optional.ofNullable(holder);
         }
 
         /**
-         * The newest of {@code newestFirst} that held the claim, when a work change ended it. An outranked result
-         * never held the claim, so it neither stands nor hides the result before it.
+         * Whether {@code newer} replaces {@code older}: it is later in the order of the reviews, and the same workflow
+         * judged both. A result of a release before the runs names no workflow, so it replaces and yields to the
+         * result of each workflow. A result that is marked incorrect replaces nothing.
          */
-        private static Optional<ResultView> newestEndedByWorkChange(Stream<ResultView> newestFirst) {
-            return newestFirst
-                    .filter(view -> view.result().endReason() != ResultEndReason.OUTRANKED)
-                    .findFirst()
-                    .filter(view -> view.result().endReason() == ResultEndReason.WORK_CHANGED);
+        private boolean replaces(ResultView newer, ResultView older) {
+            Detail detail = details.of(newer);
+            String workflow = detail.workflowKey();
+            String replaced = details.of(older).workflowKey();
+            return later(newer, older)
+                    && (workflow == null || replaced == null || workflow.equals(replaced))
+                    && !detail.markedIncorrect();
+        }
+
+        /** False when a result that is deleted since replaced {@code older} before {@code newer} did. */
+        private boolean stoodUntil(ResultView newer, ResultView older) {
+            Instant replacedAt = details.of(older).replacedAt();
+            return replacedAt == null || !replacedAt.isBefore(newer.result().recordedAt());
+        }
+
+        /**
+         * False for a result that was replaced when it was recorded, because a review later in the order recorded its
+         * result first. Such a result never stood, so it neither is a live run nor hides the result before it.
+         */
+        private boolean stoodOnce(ResultView view) {
+            if (details.of(view).replacedBy(view.result().recordedAt())) return false;
+            return newestFirst.stream()
+                    .noneMatch(newer ->
+                            !newer.result().recordedAt().isAfter(view.result().recordedAt()) && replaces(newer, view));
         }
     }
 
-    // ResultClaimWriter ends the claim it replaces at the replacing result's recording, or at the replaced
-    // result's own recording when that is later. That end time links a claim to the claim it replaced.
-    private static boolean replacedBy(ResultFacts prior, ResultFacts successor) {
-        Instant replacedAt =
-                successor.recordedAt().isBefore(prior.recordedAt()) ? prior.recordedAt() : successor.recordedAt();
-        return prior.endReason() == ResultEndReason.REPLACED
-                && replacedAt.equals(prior.endedAt())
-                && Objects.equals(prior.itemVersion(), successor.itemVersion());
+    /** One review can hold two results about one person after an account claim, so the ids decide last. */
+    private static boolean later(ResultView newer, ResultView older) {
+        int byReview = order(newer).compareTo(order(older));
+        return byReview != 0
+                ? byReview > 0
+                : newer.result().id().toString().compareTo(older.result().id().toString()) > 0;
     }
 
     private static ReviewOrder order(ResultView view) {
@@ -495,7 +598,8 @@ public class PracticeStandingService {
         Map<String, PracticeEvidence> reviewedBySlug = new LinkedHashMap<>();
         for (PracticeFacts practice : eligibility.practices()) {
             reviewedBySlug.put(
-                    practice.slug(), PracticeEvidence.classify(current.getOrDefault(practice.slug(), List.of())));
+                    practice.slug(),
+                    PracticeEvidence.classify(current.getOrDefault(practice.slug(), List.of()), rows.details()));
         }
         // Reading whether a result's sources are current reads its work, so only the results a standing could
         // quote are read, all in one batch. A candidate whose sources changed makes room for the next, read then.
@@ -510,7 +614,8 @@ public class PracticeStandingService {
         for (PracticeFacts practice : eligibility.practices()) {
             String slug = practice.slug();
             PracticeEvidence reviewed = Objects.requireNonNull(reviewedBySlug.get(slug));
-            PracticeEvidence recorded = PracticeEvidence.classify(earlier.getOrDefault(slug, List.of()));
+            PracticeEvidence recorded =
+                    PracticeEvidence.classify(earlier.getOrDefault(slug, List.of()), rows.details());
             List<ResultView> liveRuns = live.getOrDefault(slug, List.of());
             PracticeTrend trend = practiceTrendService.calculateSelectedPractice(liveRuns, since);
             OptionalDouble liveShare = trend.recentMetShare(window, STANDING_DECAY);
@@ -529,6 +634,7 @@ public class PracticeStandingService {
                         TrendSupportDTO.from(trend.support()),
                         readable.quotable(),
                         deliveredGuidance,
+                        rows.details(),
                         StandingBasis.CURRENT_REVIEWS);
                 standings.add(new StandingSnapshot.PracticeStandingSnapshot(
                         dto, reviewed.observed(), liveRuns, trend, share));
@@ -542,6 +648,7 @@ public class PracticeStandingService {
                         null,
                         Set.of(),
                         Map.of(),
+                        rows.details(),
                         recorded.observed().stream()
                                         .anyMatch(view -> view.result().practiceVersionId() == null)
                                 ? StandingBasis.EARLIER_REVIEWS_CRITERIA_UNKNOWN
@@ -609,6 +716,7 @@ public class PracticeStandingService {
             @Nullable TrendSupportDTO trendSupport,
             Set<UUID> quotable,
             Map<UUID, String> deliveredGuidance,
+            Details details,
             StandingBasis basis) {
         PracticeGroupFacts group = practice.group();
         PracticeDefinition definition = definition(practice);
@@ -620,8 +728,8 @@ public class PracticeStandingService {
                 definition.guidance().whyItMatters(),
                 definition.guidance().whatGoodLooksLike(),
                 standing,
-                feedback(evidence.problems(), MAX_FEEDBACK_PER_PRACTICE, quotable, deliveredGuidance),
-                feedback(evidence.strengths(), MAX_STRENGTHS_PER_PRACTICE, quotable, deliveredGuidance),
+                feedback(evidence.problems(), MAX_FEEDBACK_PER_PRACTICE, quotable, deliveredGuidance, details),
+                feedback(evidence.strengths(), MAX_STRENGTHS_PER_PRACTICE, quotable, deliveredGuidance, details),
                 direction,
                 trendSupport,
                 false,
@@ -629,7 +737,11 @@ public class PracticeStandingService {
     }
 
     private List<PracticeStandingResultDTO> feedback(
-            List<ResultView> practiceResults, int cap, Set<UUID> quotable, Map<UUID, String> deliveredGuidance) {
+            List<ResultView> practiceResults,
+            int cap,
+            Set<UUID> quotable,
+            Map<UUID, String> deliveredGuidance,
+            Details details) {
         return practiceResults.stream()
                 .filter(view -> quotable.contains(view.result().id()))
                 .filter(ResultView::hasCurrentSources)
@@ -640,7 +752,7 @@ public class PracticeStandingService {
                                 ? ProviderText.write(view.item().reference(), ProviderText.Detail.SHORT)
                                 : view.result().summary(),
                         deliveredGuidance.get(view.result().id()),
-                        view.result().severity(),
+                        details.of(view).severity(),
                         view.result().outcome(),
                         view.item(),
                         view.review().getOrigin()))
@@ -681,12 +793,13 @@ public class PracticeStandingService {
                     : candidates.subList(first.size(), candidates.size()).stream();
         }
 
-        static PracticeEvidence classify(List<ResultView> group) {
+        static PracticeEvidence classify(List<ResultView> group, Details details) {
             Map<ResultOutcome, List<ResultView>> byOutcome = group.stream()
                     .collect(Collectors.groupingBy(view -> view.result().outcome()));
             return new PracticeEvidence(
                     bucket(byOutcome, ResultOutcome.NOT_MET).stream()
-                            .sorted(Comparator.comparingInt(PracticeStandingService::severityRank))
+                            .sorted(Comparator.comparingInt(
+                                    view -> rankOf(details.of(view).severity())))
                             .toList(),
                     bucket(byOutcome, ResultOutcome.MET),
                     Stream.concat(
@@ -728,8 +841,8 @@ public class PracticeStandingService {
          *     {@link PracticeEvidence#observed()} builds it: problems worst severity first, then strengths, then
          *     the rows that reached no verdict; earlier reviews only for a standing read from them; empty for a
          *     practice nothing reached
-         * @param liveRuns each piece of work's live run that still stands, also one a requested or backfilled review
-         *     replaced as the current claim: what the trend counts
+         * @param liveRuns each piece of work's live run that still stands, also one that the result of a requested or
+         *     backfilled review replaced: what the trend counts
          * @param trend the trend the standing was read off, for a reader that needs the opportunities behind a
          *     standing rather than the label — which practices are holding, and over how many pieces of work
          * @param share the continuous standing of a practice that has one, else null. The level above
@@ -766,11 +879,23 @@ public class PracticeStandingService {
     }
 
     // Practice-page feedback covers several items and cannot describe guidance for one result.
-    private Map<UUID, String> deliveredGuidanceByResult(Long ws, Set<UUID> ids) {
+    private Map<UUID, String> deliveredGuidanceByResult(Long ws, Set<UUID> ids, QuoteAccess access) {
         if (ids.isEmpty()) return Map.of();
-        return results.deliveredGuidance(ws, ids).stream()
+        var delivered = results.deliveredGuidance(ws, ids);
+        var words = quotes.of(
+                ws,
+                delivered.stream()
+                        .collect(Collectors.toMap(
+                                ResultRepository.DeliveredGuidance::getResultId,
+                                guidance -> Arrays.stream(guidance.getBasis().split(","))
+                                        .map(UUID::fromString)
+                                        .toList())),
+                access);
+        return delivered.stream()
                 .collect(Collectors.toMap(
-                        ResultRepository.DeliveredGuidance::getResultId, ResultRepository.DeliveredGuidance::getBody));
+                        ResultRepository.DeliveredGuidance::getResultId,
+                        guidance -> Objects.requireNonNull(words.get(guidance.getResultId()))
+                                .shown(guidance.getBody())));
     }
 
     private static final int UNRANKED = Integer.MAX_VALUE;
@@ -780,10 +905,6 @@ public class PracticeStandingService {
                 .mapToInt(result -> rankOf(result.severity()))
                 .min()
                 .orElse(UNRANKED);
-    }
-
-    private static int severityRank(ResultView view) {
-        return rankOf(view.result().severity());
     }
 
     private static int rankOf(@Nullable Severity severity) {

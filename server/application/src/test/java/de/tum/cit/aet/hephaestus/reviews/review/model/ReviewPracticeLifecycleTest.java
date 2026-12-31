@@ -20,25 +20,6 @@ class ReviewPracticeLifecycleTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheFirstReasonWhenCaptureDecidesTheSameStateAgain() {
-        var practice = new ReviewPractice();
-        practice.decideCapture(ReviewPracticeStatus.WITHHELD, "source_contract_unsupported");
-        practice.decideCapture(ReviewPracticeStatus.WITHHELD, "READINESS_REFUSED");
-
-        assertThat(practice.getReason()).isEqualTo("source_contract_unsupported");
-    }
-
-    @Test
-    void shouldDecideARunningPracticeReadyAgainOnARetriedCapture() {
-        var practice = new ReviewPractice();
-        practice.decideCapture(ReviewPracticeStatus.READY, null);
-        practice.start();
-        practice.decideCapture(ReviewPracticeStatus.READY, null);
-
-        assertThat(practice.getStatus()).isEqualTo(ReviewPracticeStatus.READY);
-    }
-
-    @Test
     void shouldRefuseToMoveAFinishedPractice() {
         var practice = new ReviewPractice();
         practice.start();

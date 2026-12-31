@@ -4,14 +4,19 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultFollowUpDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -20,7 +25,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ResultFollowUps {
-    private final ProblemLineageRepository lineage;
+    private final SightingRepository sightings;
     private final ResultFactsQuery results;
     private final ResultVisibilityPolicy visibility;
     private final Evidence evidence;
@@ -29,11 +34,14 @@ class ResultFollowUps {
         static final Read EMPTY = new Read(null, List.of());
     }
 
-    /** The caller admitted the earlier result. Each linked result still needs its own evidence check. */
+    /**
+     * What the next result said about each problem of the earlier one. The caller admitted the earlier result. Each
+     * later result still needs its own evidence check.
+     */
     Read read(Result prior, ResultView view) {
         var review = view.review();
-        var version = prior.getItemVersion();
-        var reader = prior.getDeveloperId();
+        var version = prior.getRevision();
+        var reader = prior.getAboutAccountId();
         var kind = prior.getItemKind();
         if (reader == null
                 || !prior.isAdmissibleProof()
@@ -51,34 +59,60 @@ class ResultFollowUps {
                 || !"AVAILABLE".equals(source.availability())) return Read.EMPTY;
         var head = evidence.reviewedHead(kind, version, review.getBaseVersion());
         long ws = prior.getWorkspaceId();
-        var links = lineage.followUps(ws, prior.getId(), prior.getItemId(), kind, prior.getPracticeId(), reader);
+        var links = sightings.findFollowUps(ws, prior.getId());
         if (links.isEmpty()) return new Read(head, List.of());
-        var linked = results
-                .facts(
-                        ws,
-                        links.stream()
-                                .map(ProblemLineageRepository.FollowUp::getResultId)
-                                .distinct()
-                                .toList())
-                .stream()
-                .filter(ResultFacts::isAdmissibleProof)
-                .collect(Collectors.toMap(ResultFacts::id, Function.identity()));
+        var linked =
+                results
+                        .facts(
+                                ws,
+                                links.stream()
+                                        .map(SightingRepository.FollowUp::getResultId)
+                                        .distinct()
+                                        .toList())
+                        .stream()
+                        .filter(ResultFacts::isAdmissibleProof)
+                        .collect(Collectors.toMap(ResultFacts::id, Function.identity()));
         var admitted = visibility.permitsShown(ws, linked.values(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        var words =
+                sightings
+                        .findSeen(
+                                ws,
+                                Stream.concat(Stream.of(prior.getId()), linked.keySet().stream())
+                                        .toList())
+                        .stream()
+                        .collect(Collectors.toMap(
+                                sighting -> new Sighting.Key(sighting.getResultId(), sighting.getProblemId()),
+                                Function.identity()));
         var followUps = new ArrayList<ResultFollowUpDTO>();
         for (var link : links) {
             var next = linked.get(link.getResultId());
             if (next == null || !admitted.contains(next.id())) continue;
-            var pinned = next.itemVersion();
+            var pinned = next.revision();
             if (pinned == null || pinned.isBlank() || pinned.length() > 1024) continue;
+            var before = words.get(new Sighting.Key(prior.getId(), link.getProblemId()));
+            var after = words.get(new Sighting.Key(next.id(), link.getProblemId()));
             followUps.add(new ResultFollowUpDTO(
-                    link.getPriorProblemId(),
-                    next.id(),
                     link.getProblemId(),
-                    link.getComparison(),
+                    next.id(),
+                    link.getSeen() ? link.getProblemId() : null,
+                    !link.getSeen()
+                            ? ProblemBaselineState.ABSENT
+                            : before != null && after != null && sameWords(before, after)
+                                    ? ProblemBaselineState.UNCHANGED
+                                    : ProblemBaselineState.UPDATED,
                     pinned,
                     evidence.reviewedHead(kind, pinned, link.getBaseVersion()),
                     next.recordedAt()));
         }
         return new Read(head, followUps);
+    }
+
+    /** Whether two results say the same about a problem that both saw, whatever lines their quotes are on. */
+    private static boolean sameWords(Sighting before, Sighting after) {
+        return before.getSeverity() == after.getSeverity()
+                && Objects.equals(before.getStatement(), after.getStatement())
+                && Objects.equals(before.getExplanation(), after.getExplanation())
+                && Objects.equals(before.getNextStep(), after.getNextStep())
+                && Objects.equals(before.getBasis(), after.getBasis());
     }
 }

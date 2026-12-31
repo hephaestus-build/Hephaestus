@@ -2,14 +2,11 @@ import { assert, describe, expect, it } from "vitest";
 
 import type { SourceActivityCount, SourceActivitySummary } from "@/api/types.gen";
 import { exampleReference } from "@/stories/integrations/test-data";
-import { activityPeople, storyWorld } from "@/stories/world/world-api";
 
 import {
 	countsOfSources,
-	coverageOf,
 	groupsOfSources,
 	measuresOf,
-	newcomersOf,
 	overviewFromReads,
 	codeMeasuresOf,
 } from "./overview-reads";
@@ -54,39 +51,6 @@ const label = (_provider: string, kind: string) =>
 		"document.updated": "Documents updated",
 	})[kind];
 
-describe("coverageOf and newcomersOf", () => {
-	const people = activityPeople(storyWorld());
-
-	it("names the repositories whose history is not complete, and nothing when all are", () => {
-		const missing = people.coverage.totalRepositories - people.coverage.completeRepositories;
-		expect(coverageOf(people)?.incomplete).toMatchObject({
-			count: missing,
-			of: people.coverage.totalRepositories,
-		});
-		const complete = {
-			...people,
-			coverage: {
-				totalRepositories: 3,
-				completeRepositories: 3,
-				since: new Date(people.from.getTime() - 1),
-			},
-		};
-		expect(coverageOf(complete)).toBeUndefined();
-	});
-
-	it("lists only people the read marks as first contributors, newest first, never automation", () => {
-		const rows = newcomersOf(people);
-		const marked = new Set(people.highlights.firstContributors);
-		const automation = new Set(people.automation.map(({ person }) => person.id));
-		expect(rows.filter(({ person }) => !marked.has(person.id))).toStrictEqual([]);
-		expect(rows.filter(({ person }) => automation.has(person.id))).toStrictEqual([]);
-		expect(rows.map(({ at }) => at.getTime())).toStrictEqual(
-			rows.map(({ at }) => at.getTime()).sort((a, b) => b - a),
-		);
-		expect(rows.every(({ first }) => first === undefined)).toBe(true);
-	});
-});
-
 describe("measuresOf", () => {
 	const measures = measuresOf(SUMMARY, label);
 
@@ -121,8 +85,6 @@ describe("overviewFromReads", () => {
 				previous: "Previous 30 days",
 				span: { from: day("2026-12-01"), to: day("2026-12-04") },
 			},
-			coverage: undefined,
-			newcomers: undefined,
 			openWork: undefined,
 			flows: undefined,
 			reviewing: undefined,
@@ -150,7 +112,6 @@ const gitHubReviews = (_: string, kind: string) => GITHUB_REVIEWS.get(kind);
 
 describe("codeMeasuresOf", () => {
 	const people = {
-		...activityPeople(storyWorld()),
 		from: day("2026-12-01"),
 		to: day("2026-12-04"),
 		actionSeries: {

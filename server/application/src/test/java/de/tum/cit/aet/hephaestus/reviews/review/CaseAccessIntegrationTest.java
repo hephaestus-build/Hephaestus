@@ -127,23 +127,22 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRequireTheOriginalConnectionButNoMirrorForARepositoryCase(@Autowired ConnectionRepository connections) {
+    void shouldRequireTheOriginalConnectionOfACase(@Autowired ConnectionRepository connections) {
         var peer = new Connection(
                 item.workspaceId(),
                 IntegrationKind.GITHUB,
                 new GitHubAppConfig(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), null));
         ConnectionFixtures.reachState(peer, ConnectionState.ACTIVE);
         connections.saveAndFlush(peer);
-        var repository = items.require(item.workspaceId(), Objects.requireNonNull(item.parentId()));
         long connection = Objects.requireNonNull(capture.dependencies().connection());
-        assertThat(repositoryAccess(repository, connection)).isEqualTo(Access.AVAILABLE);
-        assertThat(repositoryAccess(repository, peer.getId())).isEqualTo(Access.ENDED);
+        assertThat(accessThrough(connection)).isEqualTo(Access.AVAILABLE);
+        assertThat(accessThrough(peer.getId())).isEqualTo(Access.ENDED);
     }
 
-    private Access repositoryAccess(ItemRef repository, long connection) {
+    private Access accessThrough(long connection) {
         var dependencies = new Dependencies(
                 1L,
-                repository.kind().value(),
+                item.kind().value(),
                 connection,
                 List.of(),
                 List.of(),
@@ -156,7 +155,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
                 capture.id(),
                 capture.workspace(),
                 capture.account(),
-                repository.itemId(),
+                item.itemId(),
                 "a".repeat(40),
                 capture.capturedAt(),
                 capture.expiresAt(),

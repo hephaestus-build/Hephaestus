@@ -426,7 +426,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
             var initial = decisions.open(input.workspaceId(), input.itemId()).getFirst();
             assertThat(occasions.claimDue(initial.decidedAt(), Instant.EPOCH, Instant.EPOCH, true, 100, 0))
                     .extracting(ReviewOccasionRepository.DueEvent::getId)
-                    .doesNotContain(id);
+                    .contains(id);
             assertThat(decisions.decide(
                             input.workspaceId(),
                             id,
@@ -603,7 +603,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         long workspace = workspaces
                 .save(WorkspaceTestFixtures.activeWorkspace("event-" + UUID.randomUUID()))
                 .getId();
-        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.pull_request"), 1L, null, null));
+        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.pull_request"), 1L, null));
         return new ItemEventInput(
                 workspace,
                 item.itemId(),
@@ -643,7 +643,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         long workspace = workspaces
                 .save(WorkspaceTestFixtures.activeWorkspace("event-" + UUID.randomUUID()))
                 .getId();
-        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), 1L, null, null));
+        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), 1L, null));
         return new ItemEventInput(
                 workspace,
                 item.itemId(),

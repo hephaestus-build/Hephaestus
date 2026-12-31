@@ -1,4 +1,4 @@
-/** The grammar of an image reference, shared by the sandbox and the deployment checks. */
+/** The grammar of the server image reference in a release lock. */
 @org.springframework.modulith.NamedInterface("image")
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.platform.image;

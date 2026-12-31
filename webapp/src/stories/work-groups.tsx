@@ -1,4 +1,4 @@
-import type { VisibleReference, WorkCountGroup } from "@/api/types.gen";
+import type { CursorPageDtoWorkItemRow, VisibleReference, WorkCountGroup } from "@/api/types.gen";
 import { itemOfLatest } from "@/areas/work/work-rows";
 import { groupsOfCounts } from "@/areas/work/work-table";
 import { WorkAttention } from "@/areas/work/WorkAttention";
@@ -62,6 +62,16 @@ export const groupOptions = [
 ] satisfies WorkTableProps["options"];
 
 export const typeGroups = groupsOfCounts({ groups: byType }, { by: "type", listLink });
+/** The issues of GitHub and those of GitLab, which both tools call "Issues". */
+export const issueGroups = groupsOfCounts(
+	{
+		groups: [
+			typeGroup([issue], 180, 6, [1, 2, 0, 3]),
+			typeGroup([{ ...issue, id: "93", origin: merge.origin }], 240, 4, [2, 0, 1, 1]),
+		],
+	},
+	{ by: "type", listLink },
+);
 export const weekGroups = groupsOfCounts({ groups: byWeek }, { by: "week", listLink });
 
 /** What waits for the reader and the table, as the route places them on a page of Work. */
@@ -90,3 +100,22 @@ export const tableExample = (
 		itemLink={(id) => <a href={`#work-${id}`} />}
 	/>
 );
+
+/** A page of the list of work: one item of each tool. With a cursor, more work matches. */
+export function workPage(nextCursor?: string): CursorPageDtoWorkItemRow {
+	return {
+		content: [openPull, merge, thread, notes, board].map((reference, index) => ({
+			id: reference.id,
+			type: workType(reference.origin.provider, reference.kind)?.key ?? reference.kind,
+			reference,
+			people: [
+				{
+					role: "author" as const,
+					person: { key: "ada", name: "Ada Lovelace", account: reference },
+				},
+			],
+			lastEventAt: minutesBefore(5 + index * 60),
+		})),
+		nextCursor,
+	};
+}

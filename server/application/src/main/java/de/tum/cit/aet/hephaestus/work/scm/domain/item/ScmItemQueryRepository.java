@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.item.Item;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
 import java.time.Instant;
 import java.util.List;
@@ -160,13 +159,11 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         WITH selected AS (SELECT * FROM item WHERE workspace_id=:workspaceId AND id IN (:ids))
         SELECT idx.id,
           CASE idx.kind WHEN :#{#kinds.repository()} THEN repository.name_with_owner
-            WHEN :#{#kinds.file()} THEN idx.path
             ELSE work.title END AS title,
           idx.kind,
           work.number, repository.name_with_owner AS container, provider.type AS provider_type,
           CASE WHEN idx.removed_at IS NOT NULL OR work.deleted_at IS NOT NULL THEN NULL
             WHEN idx.kind=:#{#kinds.repository()} THEN repository.html_url
-            WHEN idx.kind=:#{#kinds.file()} THEN NULL
             WHEN idx.kind=:#{#kinds.review()} THEN review.html_url
             ELSE work.html_url END AS url
         FROM selected idx
@@ -189,7 +186,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
           (idx.kind=:#{#kinds.issue()} AND work.issue_type='ISSUE')
           OR (idx.kind=:#{#kinds.pullRequest()} AND work.issue_type='PULL_REQUEST')
           OR (idx.kind=:#{#kinds.review()} AND holder.kind=:#{#kinds.pullRequest()} AND holder.source_id=review.pull_request_id)
-          OR idx.kind=:#{#kinds.repository()} OR (idx.kind=:#{#kinds.file()} AND holder.kind=:#{#kinds.repository()}))
+          OR idx.kind=:#{#kinds.repository()})
         """, nativeQuery = true)
     List<LabelRow> labels(
             @Param("workspaceId") long workspaceId,
@@ -224,7 +221,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     /** A removed index row alone proves no deletion. Only a source tombstone can identify removed work. */
     @Query(value = """
         SELECT i.id, i.kind, i.source_id, root.connection_id, r.id AS repository_id, r.provider_id, r.name_with_owner AS path, r.html_url AS repository_url,
-            CASE WHEN i.kind=:#{#kinds.file()} THEN i.path ELSE w.title END AS title,
+            w.title AS title,
             w.number, CASE WHEN i.kind=:#{#kinds.pullRequest()} THEN coalesce(w.is_draft,false) ELSE false END AS draft,
             CASE WHEN i.kind=:#{#kinds.review()} THEN review.html_url ELSE w.html_url END AS url,
             w.deleted_at IS NOT NULL AS deleted,
@@ -256,7 +253,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         monitor ON monitor.workspace_id=root.workspace_id AND monitor.connection_id=root.connection_id
             AND monitor.provider_id=r.provider_id AND monitor.native_id=r.native_id AND monitor.name_with_owner=r.name_with_owner
         WHERE i.workspace_id=:workspaceId AND i.id IN (:ids) AND (i.removed_at IS NULL OR w.deleted_at IS NOT NULL)
-            AND (i.kind=:#{#kinds.repository()} OR (i.kind=:#{#kinds.file()} AND i.path IS NOT NULL)
+            AND (i.kind=:#{#kinds.repository()}
               OR (w.provider_id=r.provider_id AND w.repository_id=r.id AND NOT w.hidden_as_confidential AND (
                 (i.kind=:#{#kinds.issue()} AND w.issue_type='ISSUE')
                 OR (i.kind=:#{#kinds.pullRequest()} AND w.issue_type='PULL_REQUEST')
@@ -305,7 +302,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         boolean getDeleted();
     }
 
-    record KindNames(String repository, String file, String review, String pullRequest, String issue) {}
+    record KindNames(String repository, String review, String pullRequest, String issue) {}
 
     @Query(value = """
                 SELECT i.id, work.id AS pull_id, work.issue_type, work.merged_at, work.repository_id,
@@ -415,24 +412,6 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         """, nativeQuery = true)
     List<WorkRow> owners(@Param("sourceIds") List<Long> sourceIds, @Param("reviews") boolean reviews);
 
-    /**
-     * The stored facts of one issue or pull request that its version and its source relation read, without loading
-     * the work: a stored pull request can leave fields outside them, such as its line counts, empty.
-     */
-    @WorkspaceAgnostic("Reads the native SCM mirror row of an indexed item; its repository is authorized before use")
-    @Query(value = """
-        SELECT work.repository_id AS repository_id, work.deleted_at IS NOT NULL AS deleted,
-          work.base_ref_oid AS base_ref_oid, work.head_ref_oid AS head_ref_oid, work.title, work.body
-        FROM issue work WHERE work.id=:sourceId
-          AND work.issue_type=CASE :kind WHEN 'scm.pull_request' THEN 'PULL_REQUEST' WHEN 'scm.issue' THEN 'ISSUE' END
-        """, nativeQuery = true)
-    Optional<WorkFacts> work(@Param("kind") String kind, @Param("sourceId") long sourceId);
-
-    /** Every issue the stored pull request closes, as its entity's closing issues hold them. */
-    @WorkspaceAgnostic("Reads the native SCM mirror rows linked to an indexed pull request after its authorization")
-    @Query("SELECT DISTINCT i FROM PullRequest p JOIN p.closingIssues i WHERE p.id = :pullRequestId")
-    List<Issue> closingIssues(@Param("pullRequestId") long pullRequestId);
-
     @Query(value = """
         SELECT parent.id FROM item parent JOIN pull_request_review review ON review.pull_request_id=parent.source_id
         WHERE parent.workspace_id=:workspaceId AND parent.parent_id=:repositoryItemId AND parent.kind=:pullKind AND review.id=:reviewId
@@ -500,25 +479,6 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         String getNameWithOwner();
 
         String getServerUrl();
-    }
-
-    interface WorkFacts {
-        @Nullable
-        Long getRepositoryId();
-
-        boolean getDeleted();
-
-        @Nullable
-        String getBaseRefOid();
-
-        @Nullable
-        String getHeadRefOid();
-
-        @Nullable
-        String getTitle();
-
-        @Nullable
-        String getBody();
     }
 
     interface WorkRow {

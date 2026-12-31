@@ -10,13 +10,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class PracticePageFeedbackRouter {
     public boolean supportsPattern(Result about, Collection<Result> support) {
-        return about.getDeveloperId() != null
+        return about.getAboutAccountId() != null
                 && about.getOutcome() == ResultOutcome.NOT_MET
                 && PracticePageCards.supportsPattern(support.stream()
                         .filter(row -> row.getWorkspaceId() == about.getWorkspaceId()
                                 && row.getPracticeId() == about.getPracticeId()
-                                && Objects.equals(row.getDeveloperId(), about.getDeveloperId())
-                                && row.getEndedAt() == null
+                                && Objects.equals(row.getAboutAccountId(), about.getAboutAccountId())
                                 && row.getOutcome() == ResultOutcome.NOT_MET)
                         .map(Result::getItemId)
                         .distinct()

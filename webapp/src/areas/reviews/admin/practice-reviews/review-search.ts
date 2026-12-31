@@ -165,7 +165,6 @@ export const reviewsSearchSchema = z
 	.object({
 		...scope,
 		status: enumValues(statusValues(REVIEW_STATUS_DEFS)),
-		kind: z.enum(["ITEM", "SCAN"]).optional().catch(undefined),
 		// Set by a figure of the queue card; the list shows it as a pill to remove.
 		queueState: z.enum(QUEUE_STATES).optional().catch(undefined),
 	})
@@ -240,7 +239,6 @@ export function reviewsQuery(
 		...scopeQuery(search),
 		size,
 		status: nonEmpty(search.status ?? []),
-		kind: search.kind,
 		queueState: search.queueState,
 		itemId: search.itemId,
 		sort: search.order,

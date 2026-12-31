@@ -142,33 +142,6 @@ class SourceContractValueTest {
     }
 
     @Test
-    void shouldRejectEmptyManifestAndReadinessCollections() {
-        Instant now = Instant.parse("2026-08-03T10:00:00Z");
-
-        assertThatIllegalArgumentException()
-                .isThrownBy(() -> new JobFolderIndex(
-                        new SourceContractVersion("1.2.0"),
-                        "a".repeat(64),
-                        "scm.pull_request",
-                        now,
-                        List.of(),
-                        List.of(),
-                        List.of(),
-                        List.of()));
-        assertThatIllegalArgumentException()
-                .isThrownBy(
-                        () -> new AutomatedReviewReadinessDecision("review-quality", now, true, List.of(), List.of()));
-        assertThat(new AutomatedReviewReadinessDecision(
-                                "no-automated-review",
-                                now,
-                                false,
-                                List.of(AutomatedReviewReadinessReason.NO_AUTOMATED_REVIEW),
-                                List.of())
-                        .sourceChecks())
-                .isEmpty();
-    }
-
-    @Test
     void shouldEnforceAssessmentReasonCodeSemantics() {
         Instant now = Instant.parse("2026-08-03T10:00:00Z");
         SourceKind kind = new SourceKind("scm.pull-request.diff");

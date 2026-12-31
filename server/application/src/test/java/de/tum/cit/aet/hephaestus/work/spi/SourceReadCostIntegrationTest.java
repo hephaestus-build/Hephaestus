@@ -61,7 +61,6 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
         assertThat(registered)
                 .containsExactlyInAnyOrder(
                         ScmItemEvents.REPOSITORY,
-                        ScmItemEvents.FILE,
                         ScmItemEvents.ISSUE,
                         ScmItemEvents.PULL_REQUEST,
                         ScmItemEvents.PULL_REQUEST_REVIEW,
@@ -72,12 +71,10 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
 
     private static ItemRef missingItem(long workspaceId, ItemKind kind) {
         if (kind.equals(ThreadEvents.THREAD))
-            return new ItemRef(workspaceId, 1, kind, 3L, null, null, 4L, IntegrationKind.SLACK.name());
+            return new ItemRef(workspaceId, 1, kind, 3L, null, 4L, IntegrationKind.SLACK.name());
         if (kind.equals(DocumentEvents.DOCUMENT))
-            return new ItemRef(workspaceId, 1, kind, 3L, null, null, 4L, IntegrationKind.OUTLINE.name());
-        return kind.equals(ScmItemEvents.FILE)
-                ? new ItemRef(workspaceId, 1, kind, null, 2L, "a.txt")
-                : new ItemRef(workspaceId, 1, kind, 3L, null, null);
+            return new ItemRef(workspaceId, 1, kind, 3L, null, 4L, IntegrationKind.OUTLINE.name());
+        return new ItemRef(workspaceId, 1, kind, 3L, null);
     }
 
     @Test

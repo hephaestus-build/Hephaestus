@@ -193,6 +193,56 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReadEachPageOfTheRunsAndSayWhenALaterPageIsMissing() {
+        var client = mock(HttpGraphQlClient.class);
+        var first = mock(GraphQlClient.RequestSpec.class);
+        var second = mock(GraphQlClient.RequestSpec.class);
+        when(clients.forConnection(eq(1L), any(), any())).thenReturn(client);
+        when(client.documentName(anyString())).thenReturn(first);
+        when(first.variable(anyString(), any())).thenReturn(first);
+        when(first.variable("after", "next")).thenReturn(second);
+        when(first.execute()).thenAnswer(_ -> {
+            var page = rollup(true, "SUCCESS", LINT_PASSED);
+            page.getContexts().getPageInfo().setEndCursor("next");
+            return Mono.just(answer(page));
+        });
+        when(second.execute())
+                .thenAnswer(_ -> Mono.just(laterPage(rollup(false, "SUCCESS", LINT_PASSED, "run9", "later report"))))
+                .thenReturn(Mono.error(new GraphQlTransportException(
+                        "fixture transport failure", new IOException(), mock(GraphQlRequest.class))));
+        List<HeadCheckRuns> stored = new ArrayList<>();
+
+        reader().read(1L, "acme/web", SHA, stored::add);
+        reader().read(1L, "acme/web", SHA, stored::add);
+
+        assertThat(stored.getFirst().runs()).hasSize(6);
+        assertThat(stored.getFirst().complete()).isTrue();
+        // A failed page leaves the runs that the last whole read stored.
+        assertThat(stored).hasSize(1);
+    }
+
+    private static ClientGraphQlResponse answer(GHStatusCheckRollup page) {
+        var response = laterPage(page);
+        var suites = mock(ClientResponseField.class);
+        when(response.field("repository.object.checkSuites")).thenReturn(suites);
+        when(suites.toEntity(GHCheckSuiteConnection.class)).thenReturn(suites("COMPLETED", 3));
+        return response;
+    }
+
+    /** The suites come with the first page. */
+    private static ClientGraphQlResponse laterPage(GHStatusCheckRollup page) {
+        var response = mock(ClientGraphQlResponse.class);
+        var oid = mock(ClientResponseField.class);
+        var rollup = mock(ClientResponseField.class);
+        when(response.isValid()).thenReturn(true);
+        when(response.field("repository.object.oid")).thenReturn(oid);
+        when(oid.getValue()).thenReturn(SHA);
+        when(response.field("repository.object.statusCheckRollup")).thenReturn(rollup);
+        when(rollup.toEntity(GHStatusCheckRollup.class)).thenReturn(page);
+        return response;
+    }
+
+    @Test
     void shouldReadNothingWhenGitHubCannotBeReached() {
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);

@@ -1,18 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { definitionOf } from "@/mocks/fixtures/practice";
-import {
-	mockDefinitionOptions,
-	mockPullRequestItemType,
-	mockScan,
-	practiceValueOf,
-} from "./fixtures";
+import { mockDefinitionOptions, mockPullRequestItemType, practiceValueOf } from "./fixtures";
 import {
 	blankDraft,
 	keptUnused,
 	definitionOfDraft,
 	draftErrors,
 	draftOf,
+	freshKindDraft,
+	kindDraftOf,
 	NO_GROUP,
 	type PracticeDefinitionDraft,
 } from "./practice-definition-draft";
@@ -30,9 +27,6 @@ function saved(value: PracticeDefinitionDraft) {
 describe("definitionOfDraft", () => {
 	it("gives back an untouched practice exactly as it was loaded", () => {
 		expect(saved(draft())).toStrictEqual(practiceValueOf());
-		expect(saved(draftOf(practiceValueOf({ scan: mockScan })))).toStrictEqual(
-			practiceValueOf({ scan: mockScan }),
-		);
 	});
 
 	it("keeps every character that the review reads during an unrelated edit", () => {
@@ -55,10 +49,10 @@ describe("definitionOfDraft", () => {
 		).toStrictEqual({ ...loaded.definition, lineNotes: !loaded.definition.lineNotes });
 	});
 
-	it("keeps the reads, scan and limits when people review the practice", () => {
+	it("keeps the reads and limits when people review the practice", () => {
 		const value = saved(
 			draft({
-				scan: mockScan,
+				extensions: [".ts"],
 				reviewedBy: {
 					by: "PEOPLE",
 					humanReason: { code: "MEETING_NOT_CAPTURED", description: "Decided in a meeting.\n" },
@@ -70,7 +64,7 @@ describe("definitionOfDraft", () => {
 		).definition;
 
 		expect(value.reads.sources).not.toStrictEqual([]);
-		expect(value.scan).toStrictEqual(mockScan);
+		expect(value.reads.extensions).toStrictEqual([".ts"]);
 		expect(value.reviewedBy).toStrictEqual({
 			by: "PEOPLE",
 			humanReason: { code: "MEETING_NOT_CAPTURED", description: "Decided in a meeting.\n" },
@@ -107,18 +101,28 @@ describe("definitionOfDraft", () => {
 		expect(value.definition.reads).toStrictEqual({ sources: draft().settings.reads });
 	});
 
-	it("preserves the saved scan block during an unrelated edit", () => {
-		const scan = {
-			...mockScan,
-			include: ["src/**/*.ts", "src/**/*.ts"],
-		};
-		const loaded = draftOf(practiceValueOf({ scan }));
-		const value = definitionOfDraft(
-			{ ...loaded, name: "Explain every change" },
-			mockPullRequestItemType,
-		);
-		expect(value.definition.name).toBe("Explain every change");
-		expect(value.definition.scan).toStrictEqual(scan);
+	it("keeps the file extensions when another field or the read sources change, and saves none when cleared", () => {
+		const { reads } = practiceValueOf().definition;
+		const loaded = draftOf(practiceValueOf({ reads: { ...reads, extensions: [".java", ".ts"] } }));
+		const sources = reads.sources.slice(0, 1);
+
+		expect(saved({ ...loaded, name: "Explain every change" }).definition.reads).toStrictEqual({
+			...reads,
+			extensions: [".java", ".ts"],
+		});
+		expect(
+			saved({ ...loaded, settings: { ...loaded.settings, reads: sources } }).definition.reads,
+		).toStrictEqual({ sources, extensions: [".java", ".ts"] });
+		expect(saved({ ...loaded, extensions: undefined }).definition.reads).toStrictEqual(reads);
+	});
+
+	it("starts another kind of work without file extensions and gives them back with the kind", () => {
+		const loaded = draft({ extensions: [".ts"] });
+		const kept = kindDraftOf(loaded);
+		const other = { ...loaded, ...freshKindDraft(mockPullRequestItemType) };
+
+		expect(saved(other).definition.reads).not.toHaveProperty("extensions");
+		expect(saved({ ...other, ...kept }).definition.reads.extensions).toStrictEqual([".ts"]);
 	});
 });
 
@@ -128,12 +132,10 @@ describe("keptUnused", () => {
 	});
 
 	it("names what the practice keeps, unused, while Nobody reviews it", () => {
-		const value = draft({
-			scan: mockScan,
-		});
+		const value = draft();
 		expect(
 			keptUnused({ ...value, reviewedBy: { ...value.reviewedBy, by: "NOBODY" } }),
-		).toStrictEqual(["the read sources", "the repository review settings"]);
+		).toStrictEqual(["the read sources"]);
 	});
 });
 
@@ -184,21 +186,21 @@ describe("draftErrors", () => {
 });
 
 describe("practice route identifiers", () => {
-	it.each(["scans", "reviews", "definition-options"])(
-		"refuses reserved %s before submit",
+	it.each(["reviews", "definition-options"])("refuses reserved %s before submit", (slug) => {
+		const errors = draftErrors(draft({ slug }), "create", mockDefinitionOptions, reveals);
+		expect(errors.summary).toContainEqual(
+			expect.objectContaining({
+				message: "This identifier is not available. Choose a different one.",
+			}),
+		);
+	});
+	it.each(["p", "ab", "reviews-summary", "a".repeat(64)])(
+		"keeps accepted identifier %s",
 		(slug) => {
 			const errors = draftErrors(draft({ slug }), "create", mockDefinitionOptions, reveals);
-			expect(errors.summary).toContainEqual(
-				expect.objectContaining({
-					message: "This identifier is not available. Choose a different one.",
-				}),
-			);
+			expect(errors.byField["practice-slug"]).toBeUndefined();
 		},
 	);
-	it.each(["p", "ab", "scans-summary", "a".repeat(64)])("keeps accepted identifier %s", (slug) => {
-		const errors = draftErrors(draft({ slug }), "create", mockDefinitionOptions, reveals);
-		expect(errors.byField["practice-slug"]).toBeUndefined();
-	});
 	it.each(["A", "p--q", "a".repeat(65), "p\n"])("refuses malformed identifier %s", (slug) => {
 		const errors = draftErrors(draft({ slug }), "create", mockDefinitionOptions, reveals);
 		expect(errors.summary).toContainEqual(

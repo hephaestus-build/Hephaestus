@@ -58,7 +58,7 @@ class DefinitionSlugsTest {
 
     @Test
     void shouldKeepExistingFormatAndLengthBoundsIncludingShortIdentifiers() {
-        for (String slug : List.of("p", "ab", "scans-summary", "a".repeat(64))) {
+        for (String slug : List.of("p", "ab", "reviews-summary", "a".repeat(64))) {
             for (var type : PRACTICES) {
                 assertThat(VALIDATOR.validateValue(type, "slug", slug)).isEmpty();
             }

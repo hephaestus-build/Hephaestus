@@ -5,12 +5,11 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProblemHistoryEntry;
+import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -34,13 +33,14 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewContextResults {
     private final ResultRepository results;
-    private final ProblemRepository problems;
+    private final ResultContents contents;
     private final ResultMarkRepository marks;
     private final ReviewPracticeQueries practices;
     private final ReviewRepository reviews;
@@ -49,7 +49,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
     private final ResultCaptureTimes captureTimes;
     private final ResultHistoryRepository historyRows;
     private final AccountMembershipQuery memberships;
-    private final NotReadLines notReadLines;
+    private final JsonMapper json;
 
     @Override
     @Transactional(readOnly = true)
@@ -106,13 +106,13 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
             // Only an operator reads another developer's result, so only such a row asks whether they administer.
             if (administrator == null
                     && purpose == SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW
-                    && rows.stream().anyMatch(r -> !Objects.equals(r.getDeveloperId(), viewerAccountId)))
+                    && rows.stream().anyMatch(r -> !ResultRule.isAbout(r, viewerAccountId)))
                 administrator = memberships.isAdministrator(workspaceId, viewerAccountId);
             boolean others = Boolean.TRUE.equals(administrator);
             history(
                             workspaceId,
                             rows.stream()
-                                    .filter(r -> others || Objects.equals(r.getDeveloperId(), viewerAccountId))
+                                    .filter(r -> others || ResultRule.isAbout(r, viewerAccountId))
                                     .toList(),
                             purpose)
                     .stream()
@@ -132,14 +132,8 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
     @Transactional(readOnly = true)
     public Optional<ResultHistoryEntry> findOfProblem(
             long workspaceId, UUID problemId, long viewerAccountId, SourceUsePurpose purpose) {
-        return problems.findByIdAndWorkspaceId(problemId, workspaceId)
-                .flatMap(problem -> readable(workspaceId, problem.getResultId(), viewerAccountId, purpose));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Set<UUID> reviewsReadAsContext(long workspaceId, UUID readerId, Collection<UUID> reviewIds) {
-        return contextReviews(workspaceId, readerId, reviewIds);
+        return contents.newestThatSaw(workspaceId, problemId)
+                .flatMap(resultId -> readable(workspaceId, resultId, viewerAccountId, purpose));
     }
 
     @Override
@@ -169,9 +163,9 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
 
     /**
      * One history read. What its rows show is read for all of them at once: their practice versions, work items,
-     * reviews, custody and source decisions, problems, marks and capture times. Only each work item's current version
-     * is read per item, and only for a result whose words may be read. Nothing outlives the read, and nothing it reads
-     * ends a result.
+     * reviews, custody and source decisions, problems, quotes, marks and capture times, and why a row no longer holds.
+     * Only each work item's current version is read per item, and only for a result whose words may be read. Nothing
+     * outlives the read, and the read writes nothing.
      */
     private final class Read {
         private final long workspaceId;
@@ -181,8 +175,8 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
         private final Map<UUID, Review> reviewsById = new HashMap<>();
         private final Map<UUID, ResultSourceAuthorization.Check> checks;
         private final Map<UUID, List<ResultMarkKind>> activeMarks = new HashMap<>();
-        private final Map<UUID, List<ProblemHistoryEntry>> problemsOf = new HashMap<>();
-        private final Map<UUID, String> notRead;
+        private final ResultContents.Facts facts;
+        private final ResultContents.Words words;
         private final Map<Long, ProductItemQuery.CurrentWorkVersion> works = new HashMap<>();
         private @Nullable Map<UUID, Instant> captured;
 
@@ -190,7 +184,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
             this.workspaceId = workspaceId;
             this.rows = rows;
             var listed = rows.stream()
-                    .filter(r -> r.getPracticeVersionId() != null && r.getItemVersion() != null)
+                    .filter(r -> r.getPracticeVersionId() != null && r.getRevision() != null)
                     .toList();
             var versionIds = listed.stream()
                     .map(Result::getPracticeVersionId)
@@ -214,6 +208,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
             checks = authorization.checkAll(
                     workspaceId, shown.stream().map(Result::facts).toList(), purpose);
             var ids = shown.stream().map(Result::getId).toList();
+            facts = contents.facts(workspaceId, shown);
             if (!ids.isEmpty())
                 for (var mark : marks.findByWorkspaceIdAndResultIdInOrderByCreatedAtDescIdDesc(workspaceId, ids)) {
                     if (mark.getRemovedAt() != null) continue;
@@ -227,32 +222,28 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
                         return check != null && check.permitted();
                     })
                     .toList();
-            notRead = notReadLines.of(workspaceId, permitted);
-            var readable = permitted.stream().map(Result::getId).toList();
-            if (!readable.isEmpty())
-                problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(workspaceId, readable)
-                        .forEach(problem -> problemsOf
-                                .computeIfAbsent(problem.getResultId(), ignored -> new ArrayList<>())
-                                .add(problem(problem)));
+            words = contents.words(workspaceId, permitted);
         }
 
         Optional<ResultHistoryEntry> entry(Result result) {
-            if (result.getItemVersion() == null) return Optional.empty();
+            var revision = result.getRevision();
+            if (revision == null) return Optional.empty();
             var version =
                     PracticeVersionFacts.pinned(versionsById, result.getPracticeId(), result.getPracticeVersionId());
             var item = itemsById.get(result.getItemId());
             var review = reviewsById.get(result.getReviewId());
             var check = checks.get(result.getId());
             if (version == null || item == null || review == null || check == null) return Optional.empty();
-            var facts = check.custody();
+            var custody = check.custody();
             boolean permitted = check.permitted();
-            var children =
-                    permitted ? problemsOf.getOrDefault(result.getId(), List.of()) : List.<ProblemHistoryEntry>of();
-            var questions = new ArrayList<String>();
-            if (permitted && result.getEvidence() != null)
-                for (var question : result.getEvidence().path("openQuestions"))
-                    if (question.path("question").isString())
-                        questions.add(question.path("question").asString());
+            var children = words.problems().getOrDefault(result.getId(), List.of());
+            // Only a result whose words may be read has its quotes read.
+            var rests = words.quotes().get(result.getId());
+            var questions = rests == null
+                    ? List.<String>of()
+                    : rests.evidence().openQuestions().stream()
+                            .map(OpenQuestion::openQuestion)
+                            .toList();
             var definition = version.definition();
             var criteria = definition.get("criteria");
             return Optional.of(new ResultHistoryEntry(
@@ -264,48 +255,31 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
                     version.number(),
                     result.getItemId(),
                     item.kind().value(),
-                    result.getItemVersion(),
-                    result.getDeveloperId(),
+                    revision,
+                    result.getAboutAccountId(),
                     result.getOutcome(),
-                    result.getSeverity(),
+                    facts.severities().get(result.getId()),
                     permitted ? result.getSummary() : null,
                     result.getRecordedAt(),
-                    result.getEndedAt(),
-                    result.getEndReason(),
+                    facts.lapsed().get(result.getId()),
                     permitted ? capturedAt(result) : null,
                     permitted ? storedWorkVersion(result) : ResultHistoryEntry.StoredWorkVersion.UNKNOWN,
                     activeMarks.getOrDefault(result.getId(), List.of()),
                     children,
                     questions,
-                    notRead.get(result.getId()),
+                    words.notRead().get(result.getId()),
                     item,
                     review.getOrigin(),
                     permitted ? result.getExplanation() : null,
-                    permitted ? result.getEvidence() : null,
-                    permitted ? result.getExample() : null,
+                    rests == null ? null : json.valueToTree(rests.evidence()),
+                    rests == null || rests.example() == null ? null : json.valueToTree(rests.example()),
                     permitted ? result.getFacts() : null,
                     permitted ? criteria : null,
                     result.getEvidenceVersion(),
-                    facts.sourceJobIds(),
-                    facts.copiedIdentities(),
-                    facts.repositoryIds(),
+                    custody.sourceJobIds(),
+                    custody.copiedIdentities(),
+                    custody.repositoryIds(),
                     permitted));
-        }
-
-        private static ProblemHistoryEntry problem(Problem p) {
-            var citation = p.getCitations().isArray() && !p.getCitations().isEmpty()
-                    ? p.getCitations().get(0)
-                    : null;
-            return new ProblemHistoryEntry(
-                    p.getId(),
-                    p.getSeverity(),
-                    p.getSummary(),
-                    citation == null || !citation.path("path").isString()
-                            ? null
-                            : citation.path("path").asString(),
-                    citation == null || !citation.path("startLine").isInt()
-                            ? null
-                            : citation.path("startLine").intValue());
         }
 
         ResultHistoryEntry.StoredWorkVersion storedWorkVersion(Result result) {
@@ -313,7 +287,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
             return switch (works.computeIfAbsent(
                     result.getItemId(), itemId -> items.currentWorkVersion(workspaceId, itemId))) {
                 case ProductItemQuery.CurrentWorkVersion.Known known ->
-                    known.value().equals(result.getItemVersion())
+                    known.value().equals(result.getRevision())
                             ? ResultHistoryEntry.StoredWorkVersion.SAME
                             : ResultHistoryEntry.StoredWorkVersion.DIFFERENT;
                 case ProductItemQuery.CurrentWorkVersion.Unknown.INSTANCE ->
@@ -323,7 +297,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
             };
         }
 
-        /** The capture time of the job that produced the result, read at once for every row whose words may be read. */
+        /** When the review of the result read the work, read at once for every row whose words may be read. */
         @Nullable
         Instant capturedAt(Result result) {
             var known = captured;

@@ -9,7 +9,6 @@ public record ReviewQueueSnapshot(
         long running,
         long waiting,
         @Nullable Instant oldestWaitingSince,
-        long heldForBudget,
         List<ReviewQueueJob> head,
         long finishedLastHour,
         long finishedLastDay) {

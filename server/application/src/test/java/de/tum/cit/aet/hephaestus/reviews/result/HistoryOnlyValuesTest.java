@@ -22,19 +22,19 @@ import org.junit.jupiter.api.Test;
  */
 class HistoryOnlyValuesTest extends BaseUnitTest {
 
-    // McpTrialCodes and ReviewFeedbackRecords read each stop reason in a switch with no default, so that a new reason
+    // McpTrialCodes and ReviewFeedbackRecordsAdapter read each stop reason in a switch with no default, so a new reason
     // needs a decision there.
     private static final Map<String, Set<String>> ALLOWED = Map.of(
             "LEGACY_FAILURE",
                     Set.of(
                             "reviews/spi/ReviewStopReason.java",
                             "calibration/mcp/McpTrialCodes.java",
-                            "mentor/feedback/ReviewFeedbackRecords.java"),
+                            "mentor/feedback/ReviewFeedbackRecordsAdapter.java"),
             "LEGACY_SCOPE_UNKNOWN",
                     Set.of(
                             "reviews/spi/ReviewStopReason.java",
                             "calibration/mcp/McpTrialCodes.java",
-                            "mentor/feedback/ReviewFeedbackRecords.java"),
+                            "mentor/feedback/ReviewFeedbackRecordsAdapter.java"),
             "LEGACY_REVIEW_UNBOUND", Set.of("work/spi/ReviewRequestReason.java"),
             "LEGACY_AMBIGUOUS_RESULTS",
                     Set.of("reviews/review/model/ReviewItem.java", "reviews/result/ResultSourceAuthorization.java"),

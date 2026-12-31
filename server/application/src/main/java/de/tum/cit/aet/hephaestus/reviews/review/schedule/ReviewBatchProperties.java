@@ -7,8 +7,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 /**
  * Fleet-wide limits on review-backfill batches.
  *
- * @param batchSize how many items one driver tick offers to the review path. Kept small because the
- *     usage ledger only learns a job's cost once it ends, and a budget cap is only checked between batches.
+ * @param batchSize how many items one driver tick offers to the review path.
  * @param maxWindow the longest window a single batch may cover.
  * @param maxItems The largest number of items that one batch can be confirmed for. A larger batch is refused at
  *                 preflight.

@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Tag("database")
 class PracticeReadsMigrationTest {
@@ -59,6 +60,13 @@ class PracticeReadsMigrationTest {
         execute(database, resource("seed"));
         execute(database, resource("expect"));
         assertThat(stored(database, 978863)).isEqualTo(stored(database, 978864));
+        // The rule for file extensions arrives after the change set that the other test stops at.
+        assertThat(column(database, """
+                SELECT extension.names || ' ' || public.practice_definition_complete(
+                    jsonb_set(v.definition, '{reads,extensions}', extension.names::jsonb))
+                FROM practice_version v, (VALUES ('[".ts"]'), ('["ts"]')) extension(names)
+                WHERE v.id = 978864
+                """)).containsExactlyInAnyOrder("[\".ts\"] true", "[\"ts\"] false");
     }
 
     private static String resource(String part) throws Exception {
@@ -75,11 +83,8 @@ class PracticeReadsMigrationTest {
         ShippedCatalogFixture.LOADER
                 .catalog()
                 .practices()
-                .forEach(entry -> shipped.put(entry.slug(), entry.definition()));
-        var example = shipped.entrySet().stream()
-                .filter(entry -> entry.getValue().definition().scan() != null)
-                .findFirst()
-                .orElseThrow();
+                .forEach(entry -> shipped.put(entry.slug(), withoutExtensions(entry.definition())));
+        var example = shipped.firstEntry();
         adoptShippedPractices(jdbc, shipped, example.getKey());
         var expect = resource("expect");
         // Give three released results different contexts. Only the fixture setup bypasses the version guard.
@@ -128,7 +133,7 @@ class PracticeReadsMigrationTest {
         var validator = new PracticeDefinitionValidator(
                 sources, new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())));
         var validated = jdbc.query("""
-                SELECT slug, kind, definition FROM catalog_entry
+                SELECT slug, kind, definition #- '{definition,scan}' AS definition FROM catalog_entry
                 WHERE entry_type = 'PRACTICE' AND slug IN ('read-document', 'local-document')
                 """, (row, index) -> {
             var content = mapper.readValue(row.getString("definition"), CatalogPracticeDocument.Content.class);
@@ -173,13 +178,12 @@ class PracticeReadsMigrationTest {
                 """, workflows);
         jdbc.update("""
                 WITH pinned AS (
-                    SELECT slug, jsonb_set(doc, '{definition,reads,contract}', '"3.0.0"') AS doc
+                    SELECT slug, jsonb_set(jsonb_set(doc, '{definition,scan}', 'null'),
+                        '{definition,reads,contract}', '"3.0.0"') AS doc
                     FROM jsonb_each(?::jsonb) AS shipped(slug, doc)
                 ), offers AS (
                     INSERT INTO catalog_entry(entry_type, slug, kind, definition, base)
-                    SELECT 'PRACTICE', slug, base->>'kind', base - 'kind', base
-                    FROM (SELECT slug, CASE WHEN doc #> '{definition,scan}' = 'null' THEN doc
-                          ELSE jsonb_set(doc, '{definition,scan,reads,contract}', '"3.0.0"') END AS base FROM pinned) old
+                    SELECT 'PRACTICE', slug, doc->>'kind', doc - 'kind', doc FROM pinned
                     RETURNING slug, kind, base
                 ), cases AS (
                     SELECT 978870 + row_number() OVER (ORDER BY slug) AS id, slug, slug AS source FROM offers
@@ -201,6 +205,14 @@ class PracticeReadsMigrationTest {
                 """, mapper.writeValueAsString(shipped), example, example);
     }
 
+    /** The migrated release has no file extensions in a practice. */
+    private static CatalogPracticeDocument withoutExtensions(CatalogPracticeDocument document) {
+        var mapper = JsonMapper.builder().build();
+        ObjectNode stored = mapper.valueToTree(document);
+        ((ObjectNode) stored.path("definition").path("reads")).remove("extensions");
+        return mapper.treeToValue(stored, CatalogPracticeDocument.class);
+    }
+
     private record Adoption(String slug, PracticeDefinition current, CatalogPracticeDocument base) {}
 
     private static void assertCatalogCopies(
@@ -208,10 +220,11 @@ class PracticeReadsMigrationTest {
         var mapper = JsonMapper.builder().build();
         var copies = jdbc.query(
                 """
-                SELECT p.slug, v.definition, p.catalog_base
+                SELECT p.slug, v.definition - 'scan' AS definition, p.catalog_base #- '{definition,scan}' AS catalog_base
                 FROM practice p JOIN practice_version v ON v.workspace_id = p.workspace_id AND v.id = p.current_version_id
                 JOIN catalog_entry e ON e.entry_type = 'PRACTICE' AND e.slug = p.catalog_slug
-                JOIN jsonb_each(?::jsonb) AS shipped(slug, doc) ON shipped.slug = e.slug
+                JOIN (SELECT key AS slug, jsonb_set(value, '{definition,scan}', 'null') AS doc FROM jsonb_each(?::jsonb)) shipped
+                  ON shipped.slug = e.slug
                 LEFT JOIN workflow_version w ON w.workspace_id = v.workspace_id AND w.id = v.workflow_version_id
                 WHERE p.workspace_id = 978870 AND e.base = doc AND e.definition = doc - 'kind'
                   AND w.workflow_key IS NOT DISTINCT FROM doc #>> '{workflow,key}'
@@ -279,7 +292,8 @@ class PracticeReadsMigrationTest {
     }
 
     private static String stored(TestDatabase database, long id) {
-        return Objects.requireNonNull(column(database, "SELECT definition::text FROM practice_version WHERE id = " + id)
-                .getFirst());
+        return Objects.requireNonNull(
+                column(database, "SELECT (definition - 'scan')::text FROM practice_version WHERE id = " + id)
+                        .getFirst());
     }
 }

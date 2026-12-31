@@ -39,6 +39,10 @@ public final class FeedbackIds {
         return named(prefix(workspaceId, reviewId, developerId, destination) + "withheld/" + resultId);
     }
 
+    public static UUID boardDecision(long workspaceId, long accountId, UUID resultId, String position) {
+        return named("board/" + workspaceId + "/" + accountId + "/" + resultId + "/" + position);
+    }
+
     public static UUID copy(UUID feedbackId, FeedbackCopyKind kind, int position) {
         if (position < 0) {
             throw new IllegalArgumentException("Copy position must be nonnegative.");

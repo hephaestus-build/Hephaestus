@@ -103,6 +103,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "Conversation",
             "ConversationEntry",
             "ConversationTurn",
+            "SessionRecord", // direct workspace_id scalar
             // Through Workspace.organizationId (ID-based relationship via JOIN)
             "OrganizationMembership", // organizationId -> Workspace.organizationId
             // Through project owner (ID-based: ownerId -> Organization/Repository/User)
@@ -144,6 +145,9 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "CommitIdentityChange", // Numeric record of corrected links on shared commit rows
             "NotificationSubscription", // Native account email preferences span workspaces and are erased with that
             // account
+            "LearningGoal", // The profile goes with the person to every workspace.
+            "FeedbackPreference", // The profile goes with the person to every workspace.
+            "OwnNote", // The profile goes with the person to every workspace.
             "PersonalGoal", // Account owner policy, also before a person joins a workspace.
             "Organization", // Synced from GitHub, workspace is set separately
             "Workspace", // Is the tenant root
@@ -188,18 +192,11 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "StoredSystemSecret", // Secrets that the instance generates for itself, sealed by the system key
             "ProvenanceSigningKey", // Instance keys that sign the provenance records of generated text
             "AccountExport", // GDPR Art. 20 self-service export; account-scoped, spans workspaces
-            "MentorEvent",
-            "MentorRequest",
-            "MentorAttempt",
-            "MentorAttemptBasis",
-            "MentorAttemptBasisEdge",
             "MentorCheckIn", // A person's agreed check-in: account-owned, with no workspace
             "MentorContactSettings", // A person's contact settings: account-owned, with no workspace
             "LoginProvider", // Instance-scoped OAuth login provider (sign-in option); not workspace-scoped
             "ConsentDecision", // Account-scoped consent evidence; spans workspaces
             "ProviderEventStep", // Owned by its provider event and deleted with it
-            // Fleet-wide public keys that verify attempt tokens; a token's workspace is a signed claim
-            "AttemptPublicKey",
             "PublicAddress", // One origin and hold for all connections of this instance
             "PublicUsageChoice", // The switch of the public usage page of this instance
             "OperatorStatement", // Who runs this server

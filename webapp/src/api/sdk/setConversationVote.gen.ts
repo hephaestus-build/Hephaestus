@@ -10,9 +10,6 @@ import type {
 	SetConversationVoteResponses,
 } from "../types.gen.js";
 
-/**
- * Rate one of Hephaestus's messages as helpful or not helpful
- */
 export const setConversationVote = <ThrowOnError extends boolean = false>(
 	options: Options<SetConversationVoteData, ThrowOnError>,
 ): RequestResult<SetConversationVoteResponses, SetConversationVoteErrors, ThrowOnError> =>

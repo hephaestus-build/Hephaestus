@@ -22,7 +22,7 @@ import tools.jackson.databind.JsonNode;
  * @param nativeRecipient the addressed provider identity, retained for native-identity erasure
  * @param restoreScope the scope declared by the kind, used by all admission paths
  * @param wanted whether the effect puts something at the provider or removes it
- * @param operation what a {@link ActionKind#WORK_COMMENT} does; NULL for every other kind
+ * @param operation what a kind that {@link ActionKind#hasOperation()} does; NULL for every other kind
  */
 public record ActionRequest(
         ActionKind kind,
@@ -76,8 +76,8 @@ public record ActionRequest(
         if (deliveryKey.isBlank()) throw new IllegalArgumentException("An action needs a delivery key");
         if (wanted == Wanted.NOT_SENT) throw new IllegalArgumentException("A request wants something at the provider");
         if (maxAttempts < 1) throw new IllegalArgumentException("An action needs at least one attempt");
-        if ((kind == ActionKind.WORK_COMMENT) != (operation != null))
-            throw new IllegalArgumentException("Exactly a comment on the work has an operation");
+        if (kind.hasOperation() != (operation != null))
+            throw new IllegalArgumentException("Exactly a kind that has operations names one");
         if (operation == FeedbackSendAction.EDIT || operation == FeedbackSendAction.READBACK)
             throw new IllegalArgumentException("The comment operation has been retired");
         var scopeRule = kind.restoreScopeRule(wanted, operation);
@@ -125,15 +125,7 @@ public record ActionRequest(
             String idempotencyKey,
             JsonNode payload,
             Options options) {
-        String prefix = switch (kind) {
-            case REVIEW_COMMAND_REPLY -> "reply";
-            case EMAIL -> "email";
-            case WORK_COMMENT -> options.operation() == FeedbackSendAction.RETRACT ? "retract" : "work";
-            case SLACK_POST -> "slack";
-            case SLACK_NOTICE -> "notify";
-            case FILE_ISSUE, WORK_THREAD -> "task";
-            case SLACK_JOIN, SLACK_CONSENT -> "channel";
-        };
+        String prefix = options.operation() == FeedbackSendAction.RETRACT ? "retract" : kind.keyPrefix();
         return new ActionRequest(
                 kind,
                 workspaceId,

@@ -14,7 +14,6 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
@@ -92,7 +91,7 @@ class EmailAdapterTest extends BaseUnitTest {
         return adapter.execute(new ActionAttempt(
                 UUID.randomUUID(),
                 null,
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 key,
                 "v0:key",
                 payload(message),

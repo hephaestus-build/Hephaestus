@@ -87,8 +87,8 @@ class MentoringLogTest {
 
     @Test
     void shouldRefuseAValueOfAnotherClassThanItsKeyTakes() {
-        assertThatThrownBy(() -> MentoringLogField.of(MentoringLogKey.REQUEST_WORK, "submitted"))
-                .as("review codes must be enum constants")
+        assertThatThrownBy(() -> MentoringLogField.of(MentoringLogKey.KIND, "submitted"))
+                .as("an event kind must be an enum constant")
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> MentoringLogField.of(MentoringLogKey.REVIEW_ID, 42L))
                 .as("an account id is no review id")

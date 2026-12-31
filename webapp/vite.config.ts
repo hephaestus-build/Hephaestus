@@ -129,7 +129,19 @@ const viteConfig = defineConfig(({ command, mode }) => ({
 					environment: "jsdom",
 					// The index of date-fns loads each of its functions from a file of its own, in every test file
 					// that reaches a date. Vitest writes one bundle, and each test file loads that one file.
-					deps: { optimizer: { client: { enabled: true, include: ["date-fns"] } } },
+					// CodeMirror checks extensions with instanceof. Load its packages together so the
+					// editor and its extensions share the same state classes in jsdom.
+					deps: {
+						optimizer: {
+							client: {
+								enabled: true,
+								include: [
+									"date-fns",
+									...runtimeDeps.filter((name) => name.startsWith("@codemirror/")),
+								],
+							},
+						},
+					},
 					exclude: [...configDefaults.exclude, "e2e/**/*.spec.ts", "tools/oxlint/rules/**"],
 					setupFiles: [
 						"./src/test/setup-zod.ts",

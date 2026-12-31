@@ -17,14 +17,6 @@ import { hasText } from "@/lib/text";
 
 export const NO_RECORD_OF_ITS_RUN = "This review has no record of its run.";
 
-/** In a scan, such a practice runs once for each file. The review keeps one of those runs. */
-export function readsManyFiles(
-	review: Pick<ReviewDetail, "kind">,
-	practice: Pick<ReviewPractice, "level">,
-): boolean {
-	return review.kind === "SCAN" && practice.level === "MEMBER";
-}
-
 /** What the list of a review says about one of its practices. */
 export function plannedPractice(
 	review: Pick<ReviewDetail, "status">,
@@ -44,10 +36,7 @@ function practiceReason(practice: ReviewPractice, active: boolean): string | nul
 		return reviewReasonSentence(practice.reason) ?? practice.reason;
 	}
 	const { status } = practice;
-	if (status === "DONE") {
-		return closedUnreviewed(practice) ? NO_RECORD_OF_ITS_RUN : null;
-	}
-	if (status === "FAILED" || status === "WITHHELD") {
+	if (status === "DONE" || status === "FAILED" || status === "WITHHELD") {
 		return null;
 	}
 	return active
@@ -55,20 +44,12 @@ function practiceReason(practice: ReviewPractice, active: boolean): string | nul
 		: NO_RECORD_OF_ITS_RUN;
 }
 
-/** The end of a scan marks an open practice as done, which must not read as a run without an observation. */
-function closedUnreviewed({ results, itemCounts }: ReviewPractice): boolean {
-	return results !== null && outcomeCounts({ results }).length === 0 && itemCounts.notReviewed > 0;
-}
-
-/**
- * A review that waits for its next attempt has started before. Without its
- * jobs, as for a personal review, nobody can say which of the two a queued review is.
- */
-export function neverStarted(review: Pick<ReviewDetail, "status" | "runtime">): boolean {
+/** Staff read no start of a personal review, so nobody can say whether a queued one has run before. */
+export function neverStarted(
+	review: Pick<ReviewDetail, "status" | "audience" | "firstStartedAt">,
+): boolean {
 	return (
-		review.status === "QUEUED" &&
-		review.runtime !== null &&
-		review.runtime.jobs.every((job) => job.attempt === 0 && job.startedAt === null)
+		review.status === "QUEUED" && review.audience !== "PERSONAL" && review.firstStartedAt === null
 	);
 }
 

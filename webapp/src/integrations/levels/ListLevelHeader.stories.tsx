@@ -8,7 +8,7 @@ import { InLevelStack } from "@/stories/level-stack";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 
-import { listLevel, personLevel, placeLevel } from "./level-kinds";
+import { listLevel, personLevel, structureLevel } from "./level-kinds";
 import { ListLevelHeader } from "./ListLevelHeader";
 import { WorkLevelLink } from "./WorkLevelLink";
 
@@ -26,7 +26,7 @@ const meta = preview.meta({
 		narrowedTo: {
 			kind: "place",
 			name: "tidewater",
-			link: <WorkLevelLink level={placeLevel("gh:a/tidewater")} />,
+			link: <WorkLevelLink level={structureLevel("github.team.tidewater")} />,
 		},
 		period: "This week",
 	},

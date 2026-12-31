@@ -1,0 +1,223 @@
+import type { WorkflowStep } from "cloudflare:workers";
+import { z } from "zod";
+import type { Java } from "#src/contract/boundary.ts";
+import type { Reason } from "#src/contract/kit.ts";
+import type { Calibration } from "./calibration/index.ts";
+import { WorkflowError } from "./channel.ts";
+import type { Run } from "./engine.ts";
+import { InterruptedError } from "./interrupted.ts";
+import { id, type Start } from "./schema.ts";
+import type { Session } from "./session/session.ts";
+
+export interface Binding {
+	workspace: string;
+	principal: string;
+	generation: number;
+	audience: string;
+	run: string;
+}
+export interface Assignment {
+	binding: Binding;
+	body: Start;
+}
+export interface Env {
+	RUN: DurableObjectNamespace<Run>;
+	SESSION: DurableObjectNamespace<Session>;
+	CALIBRATION: DurableObjectNamespace<Calibration>;
+	FLOW: Workflow<Assignment>;
+	/** The objects behind FLOW, whose class is part of workerd. */
+	INSTANCES: { getByName: (name: string) => { abort: () => Promise<void> } };
+	TOKEN: string;
+	MODELS: string;
+	JAVA: Fetcher;
+	PROVIDER: Fetcher;
+	EXECUTOR: Fetcher;
+}
+export const sha = async (text: string) =>
+	new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).toHex();
+export const ownerKey = async (b: Binding) => sha(JSON.stringify([b.workspace, b.run]));
+export async function boundedText(message: Request | Response, max = 1_048_576) {
+	const stream = message.body;
+	if (!stream) {
+		throw new WorkflowError("INVALID_ANSWER");
+	}
+	const reader = stream.getReader();
+	const decoder = new TextDecoder("utf-8", { fatal: true });
+	let size = 0;
+	let raw = "";
+	for (;;) {
+		const chunk = await reader.read();
+		const { done } = chunk;
+		const value: unknown = chunk.value;
+		if (done) {
+			break;
+		}
+		if (!(value instanceof Uint8Array)) {
+			throw new WorkflowError("INVALID_ANSWER");
+		}
+		size += value.length;
+		if (size > max) {
+			await reader.cancel();
+			throw new WorkflowError("RESOURCE_LIMIT");
+		}
+		raw += decoder.decode(value, { stream: true });
+	}
+	return raw + decoder.decode();
+}
+export async function bounded(message: Request | Response, max = 1_048_576) {
+	const body: unknown = JSON.parse(await boundedText(message, max));
+	return body;
+}
+
+const envelope = z.union([
+	z.strictObject({ ok: z.literal(true), value: z.unknown() }),
+	z.strictObject({ ok: z.literal(false), reason: id }),
+]);
+export const policy = {
+	retries: { limit: 4, delay: 1000 },
+	timeout: "4 minutes",
+	sensitive: "output",
+} as const;
+export type SessionBinding = Omit<Binding, "run"> & {
+	owner: string;
+	review?: string;
+	result?: string;
+};
+export async function javaRequest(
+	env: Env,
+	binding: SessionBinding,
+	op: keyof Java,
+	key: string,
+	body: object,
+) {
+	const { workspace, principal, generation, audience, owner } = binding;
+	const headers = {
+		authorization: `Bearer ${env.TOKEN}`,
+		"content-type": "application/json",
+		"x-runtime-workspace": workspace,
+		"x-runtime-principal": principal,
+		"x-runtime-generation": String(generation),
+		"x-runtime-audience": audience,
+		"x-runtime-owner": owner,
+		...(binding.result === undefined ? {} : { "x-runtime-result": binding.result }),
+		...(binding.review === undefined ? {} : { "x-runtime-review": binding.review }),
+	};
+	const r = await env.JAVA.fetch(`http://java/internal/runtime/${op}`, {
+		method: "POST",
+		headers,
+		redirect: "manual",
+		signal: AbortSignal.timeout(15_000),
+		body: JSON.stringify({ op, key, body, workspace }),
+	});
+	if (r.status >= 500 || r.status === 429) {
+		throw new Error("unavailable");
+	}
+	if (r.status === 409) {
+		return { ok: false, reason: "conflict" } as const;
+	}
+	if (!r.ok) {
+		return { ok: false, reason: "denied" } as const;
+	}
+	const response = envelope.parse(await bounded(r, 4_194_304));
+	if (!response.ok && response.reason === "outOfOrder") {
+		throw new Error("retry");
+	}
+	return response;
+}
+export class Host {
+	// Reserves lock the same review. Queue here so waiting branches do not hold
+	// database connections. The provider requests run outside this queue.
+	#previous = Promise.resolve(null);
+	readonly #instance: string;
+	env: Env;
+	step: WorkflowStep;
+	binding: Binding;
+	mode: Start["mode"];
+	owner: { kind: "run"; id: string };
+	/** When the run must have its answer. A review has its own limits. */
+	deadline = Number.POSITIVE_INFINITY;
+	registry: DurableObjectStub<Run>;
+	constructor(env: Env, step: WorkflowStep, b: Binding, instance: string, mode: Start["mode"]) {
+		this.mode = mode;
+		this.env = env;
+		this.step = step;
+		this.binding = b;
+		this.owner = { kind: "run", id: b.run };
+		this.registry = env.RUN.getByName(instance);
+		this.#instance = instance;
+	}
+	async active() {
+		if (await this.stopped()) {
+			throw new WorkflowError("STOPPED");
+		}
+	}
+	/**
+	 * The run object can be out of reach while this engine stops or another engine takes the object over.
+	 * An error thrown from here would end the workflow for good, so wait longer than a stop or a takeover lasts.
+	 */
+	private async stopped() {
+		for (let n = 1; ; n += 1) {
+			try {
+				return await this.env.RUN.getByName(this.#instance).stopped();
+			} catch (error) {
+				if (n === 120) {
+					throw new InterruptedError("No answer from the run", { cause: error });
+				}
+				await scheduler.wait(1000);
+			}
+		}
+	}
+	async request<K extends keyof Java>(op: K, key: string, body: Java[K]["request"]) {
+		const send = async () =>
+			javaRequest(this.env, { ...this.binding, owner: `run:${this.binding.run}` }, op, key, body);
+		if (op !== "reserve") {
+			return send();
+		}
+		const previous = this.#previous;
+		const { promise, resolve } = Promise.withResolvers<null>();
+		this.#previous = promise;
+		await previous;
+		try {
+			return await send();
+		} finally {
+			resolve(null);
+		}
+	}
+	async java<K extends keyof Java, T>(
+		op: K,
+		key: string,
+		body: Java[K]["request"],
+		schema: z.ZodType<T>,
+	) {
+		const stable = await sha(JSON.stringify([op, key]));
+		for (let i = 0; ; i += 1) {
+			const result = await this.step.do(`${op}-${stable}-${i}`, policy, async () => {
+				try {
+					return JSON.stringify(await this.request(op, stable, body));
+				} catch {
+					return null;
+				}
+			});
+			if (result !== null) {
+				const r = envelope.parse(JSON.parse(result));
+				if (!r.ok) {
+					const reasons = new Map<string, Reason>([
+						["budget", "BUDGET_REACHED"],
+						["unbound", "MODEL_UNBOUND"],
+						["denied", "WITHHELD"],
+						["conflict", "WORKFLOW_FAILED"],
+						["stale", "SUPERSEDED"],
+						["gone", "UNAVAILABLE"],
+					] as const);
+					throw new WorkflowError(reasons.get(r.reason) ?? "INVALID_ANSWER", { cause: r.reason });
+				}
+				const parsed = schema.safeParse(r.value);
+				if (!parsed.success) {
+					throw new WorkflowError("INVALID_ANSWER");
+				}
+				return parsed.data;
+			}
+			await this.step.sleep(`retry-${stable}-${i}`, Math.min(30_000, 1000 * 2 ** Math.min(i, 5)));
+		}
+	}
+}

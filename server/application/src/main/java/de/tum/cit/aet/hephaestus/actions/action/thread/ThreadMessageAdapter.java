@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.CheckResult;
 import de.tum.cit.aet.hephaestus.actions.action.InactiveWorkspace;
+import de.tum.cit.aet.hephaestus.actions.action.RestoreScopeRule;
 import de.tum.cit.aet.hephaestus.actions.action.ToolActionAdapter;
 import de.tum.cit.aet.hephaestus.actions.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.actions.spi.ThreadChange;
@@ -29,13 +30,19 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Resolves one thread on the work ({@link ActionKind#WORK_THREAD}). Each attempt reads the
+ * Resolves one thread on the work ({@link #KIND}). Each attempt reads the
  * thread back before it changes it, so an attempt whose write may have started is safe to repeat.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ThreadMessageAdapter implements ToolActionAdapter {
+    /**
+     * Resolves the provider thread of one posted note when the problems it cites are no longer present. An attempt reads
+     * the thread before it writes.
+     */
+    public static final ActionKind KIND = ActionKind.readBack("WORK_THREAD", "task", RestoreScopeRule.NOT_NEEDED);
+
     private final ThreadMessages messages;
     private final MessageOwner.Threads owner;
     private final List<ThreadResolutionWriter> writers;
@@ -44,7 +51,7 @@ public class ThreadMessageAdapter implements ToolActionAdapter {
 
     @Override
     public ActionKind kind() {
-        return ActionKind.WORK_THREAD;
+        return KIND;
     }
 
     /** The additional proof in the write fence checks the ask and holds its row while the write starts. */

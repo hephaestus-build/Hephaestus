@@ -12,7 +12,7 @@ type Api = (path: string) => Promise<unknown>;
 /** A nightly run older than this is no evidence for a release. */
 export const maxAgeHours = 48;
 
-/** The nightly jobs that qualify the cluster; the sandbox footprint benchmark is not one.
+/** The nightly jobs that qualify the cluster.
  * The chart upgrade takes the previous release to this chart, stopped or rolling as `stopEveryRoleEntries` decides. */
 function isClusterJob(name: string): boolean {
 	return (

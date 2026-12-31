@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -73,6 +74,14 @@ final class NativePracticeFixture {
                             database,
                             "SELECT count(*) FROM information_schema.columns WHERE table_name='result' AND column_name='facts'")
                     .contains("1")) sql = sql.replace("summary,coverage", "summary,facts");
+            if (PracticeMigrationFixture.column(
+                            database,
+                            "SELECT count(*) FROM information_schema.columns WHERE table_name='result' AND column_name='about_role'")
+                    .contains("1"))
+                sql = sql.replace(
+                                "item_version,person_account_id,outcome",
+                                "revision,about_account_id,about_role,outcome")
+                        .replace("978003,'MET'", "978003,'AUTHOR','MET'");
             jdbc.execute(sql);
             seed(
                     database,
@@ -100,12 +109,28 @@ final class NativePracticeFixture {
         return insertResult(outcome, facts, "now()");
     }
 
+    /** A problem that the result of {@link #insertResult} saw, with one quote if {@code quote} is not null. */
+    static String insertProblem(String id, int position, String severity, String basis, @Nullable String quote) {
+        var result = "'00000000-0000-0000-0000-000000978021'";
+        var problem = "INSERT INTO problem(id,workspace_id,item_id,practice_id,about_account_id,about_role,key)"
+                + " VALUES('" + id + "',978001,978006,978004,978003,'AUTHOR','" + id + "');"
+                + "INSERT INTO sighting(result_id,problem_id,workspace_id,seen,position,severity,statement,explanation,basis)"
+                + " VALUES(" + result + ",'" + id + "',978001,true," + position + ",'" + severity
+                + "','Missing purpose','Describe the purpose.','" + basis + "');";
+        return quote == null
+                ? problem
+                : problem + "INSERT INTO evidence(id,workspace_id,result_id,problem_id,ordinal,use,source,quote,digest)"
+                        + " VALUES(gen_random_uuid(),978001," + result + ",'" + id + "'," + position
+                        + ",'CLAIM','scm.pull-request.core','" + quote + "',encode(sha256(convert_to('" + quote
+                        + "','UTF8')),'hex'));";
+    }
+
     /** The same result, recorded at the SQL expression {@code recordedAt}. */
     static String insertResult(String outcome, String facts, String recordedAt) {
         return "INSERT INTO"
-                + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,person_account_id,outcome,summary,facts,recorded_at)"
+                + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,facts,recorded_at)"
                 + " SELECT"
-                + " '00000000-0000-0000-0000-000000978021',workspace_id,id,978004,978005,item_id,item_kind,item_version,978003,'"
+                + " '00000000-0000-0000-0000-000000978021',workspace_id,id,978004,978005,item_id,item_kind,item_version,978003,'AUTHOR','"
                 + outcome + "','Review summary'," + facts
                 + "," + recordedAt + " FROM review WHERE id='00000000-0000-0000-0000-000000978011'";
     }

@@ -244,16 +244,19 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
 
     /** A client that creates a practice reads the kinds it may choose from, each with the name a person sees. */
     @Test
-    void shouldNameEveryItemKindInCreatePractice() {
+    void shouldNameOnlyReviewableKindsInCreatePractice() {
         McpSchema.Tool create = server.listTools().stream()
                 .filter(tool -> tool.name().equals("create_practice"))
                 .findFirst()
                 .orElseThrow();
         String schema = create.inputSchema().toString();
         assertThat(items.all()).isNotEmpty();
-        items.all()
-                .forEach(item -> assertThat(schema)
-                        .contains(item.kind().value() + " (" + item.words().displayName() + ")"));
+        for (var item : items.all()) {
+            if (item.reviewable())
+                assertThat(schema)
+                        .contains(item.kind().value() + " (" + item.words().displayName() + ")");
+            else assertThat(schema).doesNotContain(item.kind().value() + " (");
+        }
     }
 
     @Test

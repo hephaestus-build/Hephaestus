@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import java.time.Instant;
 import java.util.Collection;
@@ -23,8 +24,10 @@ public interface FeedbackOfResults {
     /**
      * What staff may know of the feedback on {@code resultIds}. A result that staff may not read brings no feedback, and
      * feedback in a conversation is absent, also that it exists (ADR 0125).
+     *
+     * @param access which quoted work the reader may open now
      */
-    List<Piece> forStaff(long workspaceId, Collection<UUID> resultIds);
+    List<Piece> forStaff(long workspaceId, Collection<UUID> resultIds, QuoteAccess access);
 
     /** One piece of feedback. {@code resultIds} names only results that staff may read. */
     @NamedInterface(name = "review", propagate = false)

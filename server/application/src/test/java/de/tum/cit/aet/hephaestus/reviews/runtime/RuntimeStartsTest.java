@@ -1,0 +1,73 @@
+package de.tum.cit.aet.hephaestus.reviews.runtime;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+@Tag("unit")
+class RuntimeStartsTest {
+    @Test
+    void shouldPreserveTheConversionRefusalAfterMaintenanceWithoutCapturingEvidenceOrStartingARun() {
+        var runs = mock(ReviewRunRepository.class);
+        var authority = mock(RunAuthority.class);
+        var tx = mock(ReviewRequestTransactions.class);
+        var evidence = mock(PinnedEvidence.class);
+        var client = mock(RuntimeClient.class);
+        var outcomes = mock(RunOutcomes.class);
+        var json = JsonMapper.builder().build();
+        var starts = new RuntimeStarts(
+                runs,
+                mock(ReviewRepository.class),
+                authority,
+                tx,
+                mock(RuntimePackages.class),
+                mock(ReviewStart.class),
+                evidence,
+                client,
+                outcomes,
+                mock(KnownWork.class),
+                Clock.systemUTC(),
+                json);
+        var review = Review.builder().workspaceId(7).id(UUID.randomUUID()).build();
+        var version = json.createObjectNode().put("blocked", "NO_EQUIVALENT");
+        var run = new ReviewRun(7, review.getId(), version, json.createArrayNode(), null, Instant.EPOCH);
+        var held = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of());
+        when(tx.writeOfWorkspace(eq(7L), any()))
+                .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+        when(runs.rotate(eq(7L), eq(run.getRunId()), any())).thenReturn(1);
+        when(authority.held(eq(7L), eq(run.getRunId()), any()))
+                .thenAnswer(
+                        i -> i.<Function<RunAuthority.Locked, ?>>getArgument(2).apply(held));
+
+        when(tx.maintenanceBarrierLifted()).thenReturn(false, true);
+        starts.start(7, run.getRunId());
+        verifyNoInteractions(runs, authority, outcomes, evidence, client);
+
+        starts.start(7, run.getRunId());
+
+        verify(outcomes).fail(7, run.getRunId(), "NO_EQUIVALENT");
+        verifyNoInteractions(evidence, client);
+    }
+}

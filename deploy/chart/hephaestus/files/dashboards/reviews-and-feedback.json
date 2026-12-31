@@ -28,44 +28,25 @@
 			]
 		},
 		{
-			"title": "Where does an attempt spend its time?",
+			"title": "Where do reviews stop?",
 			"panels": [
 				{
-					"title": "Execution p95",
-					"description": "From execution start until the gateway validates the uploaded result.",
+					"title": "Incomplete execution, per hour",
+					"description": "Partial reviews with gaps. A withheld item can also cause a gap.",
 					"expr": [
-						"histogram_quantile(0.95, sum by (le) (rate(agent_job_duration_seconds_bucket{job=\"hephaestus\",phase=\"execution\"}[1h])))"
+						"sum by (namespace) (increase(practice_review_ended_total{job=\"hephaestus\",runtime_role=\"server\",status=\"partial\",reason=\"execution_incomplete\"}[1h]))"
 					],
-					"alias": ["Execution p95"],
-					"unit": "s",
-					"width": 6
-				},
-				{
-					"title": "Oldest due review",
-					"expr": [
-						"max by (band) (agent_run_oldest_due_age_seconds{job=\"hephaestus\",kind=\"review\"})"
-					],
-					"alias": ["{{band}}"],
-					"unit": "s",
+					"alias": ["{{namespace}}"],
 					"showLegend": true,
 					"width": 6
 				},
 				{
-					"title": "Stage p95",
-					"description": "Each stage of an attempt.",
+					"title": "Failed checks, per hour",
+					"description": "Failures while the server checks pending review occasions.",
 					"expr": [
-						"histogram_quantile(0.95, sum by (le, stage) (rate(agent_job_stage_duration_seconds_bucket{job=\"hephaestus\"}[1h])))"
+						"sum by (namespace) (increase(practice_review_occasion_failures_total{job=\"hephaestus\",runtime_role=\"server\"}[1h]))"
 					],
-					"alias": ["{{stage}}"],
-					"unit": "s",
-					"showLegend": true,
-					"width": 6
-				},
-				{
-					"title": "Attempts ended, per hour",
-					"description": "By outcome.",
-					"expr": ["sum by (outcome) (increase(agent_job_total{job=\"hephaestus\"}[1h]))"],
-					"alias": ["{{outcome}}"],
+					"alias": ["{{namespace}}"],
 					"showLegend": true,
 					"width": 6
 				}

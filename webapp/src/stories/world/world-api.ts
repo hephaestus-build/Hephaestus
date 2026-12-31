@@ -1,14 +1,4 @@
 import type {
-	ActivityAction,
-	ActivityBreakdown,
-	ActivityCounts,
-	ActivityKind,
-	ActivityPeople,
-	ActivityPerson,
-	ActivityPersonDetail,
-	ActivityRepository,
-	ActivityTeam,
-	ActivityWeek,
 	AdmittedWorkDetail,
 	AdmittedWorkItem,
 	CheckState,
@@ -22,7 +12,6 @@ import type {
 	ProviderReference,
 	RepositoryInfo,
 	Reviewer,
-	SourceActivity,
 	SourceOccurrence,
 	UserInfo,
 	VisibleReference,
@@ -68,18 +57,7 @@ const HOSTS: Record<Tool, string> = {
 	OUTLINE: "docs.tidewater.example",
 	FIGMA: "figma.example",
 };
-const SCM_KINDS = new Set<string>([
-	"PULL_REQUEST_OPENED",
-	"PULL_REQUEST_MERGED",
-	"PULL_REQUEST_CLOSED",
-	"REVIEW_APPROVED",
-	"REVIEW_CHANGES_REQUESTED",
-	"REVIEW_COMMENTED",
-	"COMMENTED",
-	"CODE_COMMENTED",
-	"ISSUE_OPENED",
-	"ISSUE_CLOSED",
-]);
+
 const UNAVAILABLE: ProviderReference = { availability: "UNAVAILABLE" };
 const DAY = 24 * 3_600_000;
 const WEEK = 7 * DAY;
@@ -405,41 +383,6 @@ function occurrence(world: World, item: WorldItem, event: WorldEvent): SourceOcc
 				: personReference(findPerson(world, event.actorId), item.tool),
 		decision: DECISIONS[event.kind],
 		url: itemUrl(world, item),
-	};
-}
-
-function actionsOf(events: WorldEvent[]): { kind: string; count: number }[] {
-	const counts = new Map<string, number>();
-	for (const event of events) {
-		counts.set(event.kind, (counts.get(event.kind) ?? 0) + 1);
-	}
-	return [...counts].map(([kind, count]) => ({ kind, count }));
-}
-
-/** A readable piece of work of any tool, as the activity list reads it. At most 20 occurrences. */
-function sourceActivity(world: World, item: WorldItem): SourceActivity {
-	const events = eventsOf(world, item.id);
-	const shown = events.slice(-20);
-	return {
-		itemId: item.id,
-		reference: visibleItemReference(world, item),
-		author:
-			item.authorId === undefined
-				? undefined
-				: personReference(findPerson(world, item.authorId), item.tool),
-		actions: actionsOf(events),
-		occurrences: shown.map((event) => occurrence(world, item, event)),
-		omitted: events.length - shown.length,
-		hasLinkedWork: item.links.length > 0,
-		outcome: practiceReview(world, item)?.outcome,
-		labels: item.labels.map((name) => labelInfo(item, name)),
-		participants: item.participantIds.map((personId) =>
-			personReference(findPerson(world, personId), item.tool),
-		),
-		pipelineStatus: item.checks,
-		approvalCount: item.reviewers.filter((reviewer) => reviewer.state === "APPROVED").length,
-		replyCount: item.kind === "chat.thread" ? item.commentCount : undefined,
-		stickyCount: item.kind === "design.board" ? item.commentCount : undefined,
 	};
 }
 
@@ -876,301 +819,12 @@ export function documentPage(world: World, item: WorldItem): OutlineDocumentPage
 
 // Counts
 
-const EMPTY_BREAKDOWN: ActivityBreakdown = {
-	approvals: 0,
-	changeRequests: 0,
-	codeComments: 0,
-	commentReviews: 0,
-	discussionComments: 0,
-	issuesClosed: 0,
-	pullRequestsClosed: 0,
-};
-
-interface Tally {
-	counts: ActivityCounts;
-	breakdown: ActivityBreakdown;
-	actions: Map<ActivityKind, number>;
-	first?: Date;
-	last?: WorldEvent;
-}
-
-function isActivityKind(kind: string): kind is ActivityKind {
-	return SCM_KINDS.has(kind);
-}
-
-interface Sums {
-	counts: ActivityCounts;
-	breakdown: ActivityBreakdown;
-	reviewed: Set<string>;
-	helped: Set<number>;
-}
-const review =
-	(field: "approvals" | "changeRequests" | "commentReviews") =>
-	(sums: Sums, event: WorldEvent, author?: number, personId?: number) => {
-		sums.breakdown[field] += 1;
-		sums.reviewed.add(event.itemId);
-		if (author !== undefined && author !== personId) {
-			sums.helped.add(author);
-		}
-	};
-const COUNTERS: Record<
-	ActivityKind,
-	(sums: Sums, event: WorldEvent, author?: number, personId?: number) => void
-> = {
-	PULL_REQUEST_OPENED: (sums) => {
-		sums.counts.pullRequestsOpened += 1;
-	},
-	PULL_REQUEST_MERGED: (sums) => {
-		sums.counts.pullRequestsMerged += 1;
-	},
-	PULL_REQUEST_CLOSED: (sums) => {
-		sums.breakdown.pullRequestsClosed += 1;
-	},
-	ISSUE_OPENED: (sums) => {
-		sums.counts.issuesOpened += 1;
-	},
-	ISSUE_CLOSED: (sums) => {
-		sums.breakdown.issuesClosed += 1;
-	},
-	COMMENTED: (sums) => {
-		sums.breakdown.discussionComments += 1;
-		sums.counts.comments += 1;
-	},
-	CODE_COMMENTED: (sums) => {
-		sums.breakdown.codeComments += 1;
-		sums.counts.comments += 1;
-	},
-	REVIEW_APPROVED: review("approvals"),
-	REVIEW_CHANGES_REQUESTED: review("changeRequests"),
-	REVIEW_COMMENTED: review("commentReviews"),
-};
-
-function tally(world: World, events: WorldEvent[], personId?: number): Tally {
-	const authors = authorsOf(world);
-	const sums: Sums = {
-		counts: {
-			activeWeeks: 0,
-			comments: 0,
-			contributions: 0,
-			issuesOpened: 0,
-			peopleHelped: 0,
-			pullRequestsMerged: 0,
-			pullRequestsOpened: 0,
-			pullRequestsReviewed: 0,
-		},
-		breakdown: { ...EMPTY_BREAKDOWN },
-		reviewed: new Set(),
-		helped: new Set(),
-	};
-	const actions = new Map<ActivityKind, number>();
-	const weeks = new Set<number>();
-	for (const event of events) {
-		if (isActivityKind(event.kind)) {
-			actions.set(event.kind, (actions.get(event.kind) ?? 0) + 1);
-			weeks.add(Math.floor((event.at.getTime() - world.from.getTime()) / WEEK));
-			sums.counts.contributions += 1;
-			COUNTERS[event.kind](sums, event, authors.get(event.itemId), personId);
-		}
-	}
-	sums.counts.activeWeeks = weeks.size;
-	sums.counts.pullRequestsReviewed = sums.reviewed.size;
-	sums.counts.peopleHelped = sums.helped.size;
-	return {
-		counts: sums.counts,
-		breakdown: sums.breakdown,
-		actions,
-		first: events[0]?.at,
-		last: events.at(-1),
-	};
-}
-
-const authorIndexes = new WeakMap<World, Map<string, number | undefined>>();
-function authorsOf(world: World): Map<string, number | undefined> {
-	let index = authorIndexes.get(world);
-	if (index === undefined) {
-		index = new Map(world.items.map((item) => [item.id, item.authorId]));
-		authorIndexes.set(world, index);
-	}
-	return index;
-}
-
-const toActions = (actions: Map<ActivityKind, number>): ActivityAction[] =>
-	[...actions].map(([kind, count]) => ({ kind, count }));
-
-function scmEventsIn(world: World, scope: WorldScope): WorldEvent[] {
-	const items = new Set(
-		itemsIn(world, { placeId: scope.placeId, tool: scope.tool, readableOnly: true })
-			.filter((item) => item.kind.startsWith("scm."))
-			.map((item) => item.id),
-	);
-	return world.events.filter(
-		(event) =>
-			items.has(event.itemId) &&
-			event.at >= world.from &&
-			isActivityKind(event.kind) &&
-			(scope.personId === undefined || event.actorId === scope.personId),
-	);
-}
-
 function byWeek(world: World, events: WorldEvent[]): WorldEvent[][] {
 	const weeks: WorldEvent[][] = world.weekStarts.map(() => []);
 	for (const event of events) {
 		weeks[Math.floor((event.at.getTime() - world.from.getTime()) / WEEK)]?.push(event);
 	}
 	return weeks;
-}
-
-function activityRepository(world: World, place: WorldPlace): ActivityRepository {
-	return {
-		id: world.places.indexOf(place) + 1,
-		key: place.id,
-		reference: placeReference(place),
-	};
-}
-
-function activityPerson(world: World, person: WorldPerson, events: WorldEvent[]): ActivityPerson {
-	const total = tally(world, events, person.id);
-	const lastItem = total.last === undefined ? undefined : findItem(world, total.last.itemId);
-	return {
-		person: userInfo(world, person.id),
-		kind: person.kind,
-		counts: total.counts,
-		firstContributionAt: total.first,
-		weeks: byWeek(world, events).map((week, index) => ({
-			start: need(world.weekStarts[index], "week"),
-			contributions: week.length,
-		})),
-		lastWork:
-			total.last === undefined || lastItem === undefined
-				? undefined
-				: {
-						occurredAt: total.last.at,
-						work: {
-							isDraft: lastItem.isDraft,
-							state: lastItem.scmState ?? "OPEN",
-							type: lastItem.kind === "scm.issue" ? "ISSUE" : "PULL_REQUEST",
-							reference: itemReference(world, lastItem),
-							repository: activityRepository(world, findPlace(world, lastItem.placeId)),
-						},
-					},
-	};
-}
-
-/** The people read of a workspace or of one place: who did what in the 26 weeks. */
-export function activityPeople(world: World, scope: WorldScope = {}): ActivityPeople {
-	const events = scmEventsIn(world, scope);
-	const byPerson = new Map<number, WorldEvent[]>();
-	for (const event of events) {
-		if (event.actorId !== undefined) {
-			byPerson.set(event.actorId, [...(byPerson.get(event.actorId) ?? []), event]);
-		}
-	}
-	const rows = world.people
-		.filter((person) => byPerson.has(person.id))
-		.map((person) => activityPerson(world, person, byPerson.get(person.id) ?? []));
-	const placeIds = scope.placeId === undefined ? undefined : placeIdsUnder(world, scope.placeId);
-	const inScope = world.places.filter(
-		(place) =>
-			place.readable &&
-			(placeIds === undefined || placeIds.has(place.id)) &&
-			(scope.tool === undefined || place.tool === scope.tool),
-	);
-	const repositories = inScope.filter((place) => place.kind === "scm.repository");
-	const teams: ActivityTeam[] = inScope
-		.filter((place) => place.kind === "scm.team")
-		.map((place) => {
-			const parent = place.parentId === undefined ? undefined : findPlace(world, place.parentId);
-			return {
-				id: world.places.indexOf(place) + 1,
-				key: place.id,
-				parentId: parent?.kind === "scm.team" ? world.places.indexOf(parent) + 1 : undefined,
-				reference: placeReference(place),
-			};
-		});
-	const days = new Map<number, WorldEvent[]>();
-	for (const event of events) {
-		const day = Math.floor(event.at.getTime() / 86_400_000) * 86_400_000;
-		days.set(day, [...(days.get(day) ?? []), event]);
-	}
-	return {
-		from: world.from,
-		to: world.now,
-		people: rows.filter((row) => row.kind === "PERSON"),
-		automation: rows.filter((row) => row.kind !== "PERSON"),
-		repositories: repositories.map((place) => activityRepository(world, place)),
-		teams,
-		coverage: {
-			totalRepositories: repositories.length,
-			completeRepositories: Math.max(0, repositories.length - 1),
-			since: world.from,
-		},
-		highlights: {
-			firstContributors: world.people
-				.filter(
-					(person) => person.kind === "PERSON" && person.activeFrom > 0 && byPerson.has(person.id),
-				)
-				.map((person) => person.id),
-		},
-		actionSeries: {
-			weeks: byWeek(world, events).map((week, index) => ({
-				start: need(world.weekStarts[index], "week"),
-				actions: toActions(tally(world, week).actions),
-			})),
-			days: [...days].map(([day, list]) => ({
-				start: new Date(day),
-				actions: toActions(tally(world, list).actions),
-			})),
-		},
-	};
-}
-
-/** One person's read: counts, weeks and repositories. */
-function activityPersonDetail(
-	world: World,
-	personId: number,
-	scope: WorldScope = {},
-): ActivityPersonDetail {
-	const person = findPerson(world, personId);
-	const events = scmEventsIn(world, { ...scope, personId });
-	const total = tally(world, events, personId);
-	const weeks: ActivityWeek[] = byWeek(world, events).map((week, index) => {
-		const part = tally(world, week, personId);
-		return {
-			start: need(world.weekStarts[index], "week"),
-			counts: part.counts,
-			breakdown: part.breakdown,
-		};
-	});
-	const byPlace = new Map<string, WorldEvent[]>();
-	for (const event of events) {
-		const { placeId } = findItem(world, event.itemId);
-		byPlace.set(placeId, [...(byPlace.get(placeId) ?? []), event]);
-	}
-	return {
-		person: userInfo(world, personId),
-		kind: person.kind,
-		from: world.from,
-		to: world.now,
-		counts: total.counts,
-		breakdown: total.breakdown,
-		firstContributionAt: total.first,
-		weeks,
-		repositories: [...byPlace].map(([placeId, list]) => {
-			const part = tally(world, list, personId);
-			return {
-				repository: activityRepository(world, findPlace(world, placeId)),
-				counts: part.counts,
-				breakdown: part.breakdown,
-			};
-		}),
-		actionSeries: {
-			weeks: byWeek(world, events).map((week, index) => ({
-				start: need(world.weekStarts[index], "week"),
-				actions: toActions(tally(world, week).actions),
-			})),
-			days: [],
-		},
-	};
 }
 
 interface WorldWeek {
@@ -1368,11 +1022,8 @@ export function selectWorkspace(world: World) {
 		milestones: milestonesIn(world),
 		waitingForReview: waitingForReview(world),
 		waitingForFirstAnswer: waitingForFirstAnswer(world),
-		people: activityPeople(world),
 		/** Pull requests, merge requests and issues, most recently updated first. */
 		work: items.filter((item) => item.kind.startsWith("scm.")).map((item) => workItem(world, item)),
-		/** Readable work of every tool, most recently updated first. */
-		activity: items.filter((item) => item.readable).map((item) => sourceActivity(world, item)),
 	};
 }
 
@@ -1408,9 +1059,7 @@ export function selectPlace(world: World, placeId: string) {
 		repositories: place.repositoryIds
 			.map((id) => findPlace(world, id))
 			.map((entry) => ({ place: entry, reference: placeReference(entry) })),
-		people: activityPeople(world, { placeId }),
 		work: items.filter((item) => item.kind.startsWith("scm.")).map((item) => workItem(world, item)),
-		activity: items.filter((item) => item.readable).map((item) => sourceActivity(world, item)),
 	};
 }
 
@@ -1443,7 +1092,6 @@ export function selectPerson(world: World, personId: number) {
 							"week",
 						),
 					},
-		detail: activityPersonDetail(world, personId),
 		weeks: weeklyFlow(world, { personId }),
 		waitingForReview: waitingForReview(world, { personId }),
 		openWork: {
@@ -1477,7 +1125,6 @@ export function selectPerson(world: World, personId: number) {
 				),
 			),
 		},
-		activity: items.filter((item) => item.readable).map((item) => sourceActivity(world, item)),
 	};
 }
 
@@ -1595,34 +1242,6 @@ function milestonesIn(world: World, scope: WorldScope = {}) {
 				)
 				.map((item) => workItem(world, item)),
 		}));
-}
-
-/** What happened since a moment, by what it was: the page of somebody who was away. */
-export function since(world: World, moment: Date, scope: WorldScope = {}) {
-	const items = itemsIn(world, { ...scope, readableOnly: true });
-	const touched = items.filter((item) => item.updatedAt >= moment);
-	const week = Math.floor((moment.getTime() - world.from.getTime()) / WEEK);
-	return {
-		since: moment,
-		changes: touched.length,
-		merged: touched
-			.filter(
-				(item) => item.state === "MERGED" && item.closedAt !== undefined && item.closedAt >= moment,
-			)
-			.map((item) => workItem(world, item)),
-		releases: releasesIn(world, scope).filter((release) => release.publishedAt >= moment),
-		newPeople: world.people
-			.filter((person) => person.kind === "PERSON" && person.activeFrom > week)
-			.map((person) => userInfo(world, person.id)),
-		busyThreads: touched
-			.filter((item) => item.kind === "chat.thread" && item.commentCount > 10)
-			.map((item) => sourceActivity(world, item)),
-		documentsChanged: touched
-			.filter((item) => item.kind === "docs.document")
-			.map((item) => sourceActivity(world, item)),
-		/** The ids of the work that is new since the moment, for the mark on a row. */
-		newItemIds: touched.filter((item) => item.createdAt >= moment).map((item) => item.id),
-	};
 }
 
 const middle = (values: number[]) => {

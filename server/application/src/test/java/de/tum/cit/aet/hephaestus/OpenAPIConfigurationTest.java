@@ -190,24 +190,23 @@ class OpenAPIConfigurationTest {
         Schema<Object> union = objectWithFields("item");
         union.addRequiredItem("item");
         union.setDiscriminator(new Discriminator().propertyName("status"));
-        union.addOneOfItem(new Schema<>().$ref("#/components/schemas/JudgedScanReportItemDTO"));
+        union.addOneOfItem(new Schema<>().$ref("#/components/schemas/JudgedReportItemDTO"));
         Schema<Object> child = new Schema<>();
-        child.addAllOfItem(new Schema<>().$ref("#/components/schemas/ScanReportItemDTO"));
+        child.addAllOfItem(new Schema<>().$ref("#/components/schemas/ReportItemDTO"));
         Schema<Object> fields = objectWithFields("status", "result");
         Schema<String> status = new Schema<>();
         status.addEnumItemObject("JUDGED");
         fields.addProperty("status", status);
         child.addAllOfItem(fields);
         OpenAPI api = api(
-                new Components().addSchemas("ScanReportItemDTO", union).addSchemas("JudgedScanReportItemDTO", child),
-                responseOperation("ScanReportItemDTO"));
+                new Components().addSchemas("ReportItemDTO", union).addSchemas("JudgedReportItemDTO", child),
+                responseOperation("ReportItemDTO"));
 
         new OpenAPIConfiguration().schemaCustomizer("test").customise(api);
 
         assertThat(union.getOneOf())
                 .singleElement()
-                .satisfies(
-                        branch -> assertThat(branch.get$ref()).isEqualTo("#/components/schemas/JudgedScanReportItem"));
+                .satisfies(branch -> assertThat(branch.get$ref()).isEqualTo("#/components/schemas/JudgedReportItem"));
         assertThat(child.getAllOf()).singleElement().satisfies(branch -> {
             assertThat(branch.get$ref()).isNull();
             Schema<?> concrete = branch;

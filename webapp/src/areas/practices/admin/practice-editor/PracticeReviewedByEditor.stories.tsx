@@ -77,12 +77,12 @@ export const Nobody = meta.story({
 export const SwitchingSaysWhatIsKept = meta.story({
 	args: {
 		value: { ...hephaestus, by: "NOBODY" },
-		kept: ["the read sources", "the repository review settings"],
+		kept: ["the read sources", "the review limits"],
 	},
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				"Hephaestus keeps the read sources and the repository review settings unused while it does not review this practice. Choose Hephaestus again to use them.",
+				"Hephaestus keeps the read sources and the review limits unused while it does not review this practice. Choose Hephaestus again to use them.",
 			),
 		).toBeVisible();
 	},

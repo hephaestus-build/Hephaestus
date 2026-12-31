@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionValidator;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
+import de.tum.cit.aet.hephaestus.practices.version.ShippedWorkflows;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Map;
@@ -20,7 +21,7 @@ public class BundledPracticeCatalogLoader {
     private final BundledPracticeCatalog catalog;
 
     public BundledPracticeCatalogLoader(JsonMapper mapper, PracticeDefinitionValidator validator) {
-        var workflows = ShippedPractices.workflows();
+        var workflows = ShippedWorkflows.bundled();
         catalog = load(
                 new PracticeFiles(mapper, validator), ShippedPractices.index(), ShippedPractices.folders(), workflows);
         checkWorkflows(catalog, new BundledWorkflowCheck(mapper), workflows);

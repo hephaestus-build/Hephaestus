@@ -61,7 +61,6 @@ public class FeedbackTargetResolver {
                 new ItemKind(row.kind()),
                 row.sourceId(),
                 row.parentId(),
-                row.path(),
                 row.connectionId(),
                 row.sourceTool());
         var review = reviews.target(feedback.getWorkspaceId(), feedback.getReviewId())

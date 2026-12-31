@@ -203,21 +203,20 @@ class FeedbackWorkflowLockOrderIntegrationTest extends BaseIntegrationTest {
 
     private static FeedbackDraft draft(long workspace, UUID review, long person, FeedbackBasisInput... basis) {
         return new FeedbackDraft(
-                        UUID.randomUUID(),
-                        workspace,
-                        review,
-                        null,
-                        person,
-                        FeedbackDestination.PRACTICE_PAGE,
-                        FeedbackState.READY,
-                        null,
-                        "Check the failure cause.",
-                        List.of(basis),
-                        List.of(),
-                        Map.of(),
-                        null,
-                        null)
-                .withCopiedPeople(List.of());
+                UUID.randomUUID(),
+                workspace,
+                review,
+                null,
+                person,
+                FeedbackDestination.PRACTICE_PAGE,
+                FeedbackState.READY,
+                null,
+                "Check the failure cause.",
+                List.of(basis),
+                List.of(),
+                Map.of(),
+                null,
+                null);
     }
 
     private void lockBasis(UUID id) {

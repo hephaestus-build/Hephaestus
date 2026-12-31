@@ -7,18 +7,18 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
+import de.tum.cit.aet.hephaestus.reviews.spi.MigratedProofText;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.util.List;
@@ -40,7 +40,8 @@ class ReviewOperationPrivacyDatabaseTest {
         var jdbc = new JdbcTemplate(source);
         jdbc.execute("""
             INSERT INTO account(id,display_name,status) VALUES(979200,'Other operator','ACTIVE');
-            UPDATE review SET requested_by_id=978003,checks='{"private":"Other developer words"}'::jsonb
+            UPDATE review SET requested_by_id=978003,checks='{"private":"Other developer words"}'::jsonb,
+              question='Is the new helper used?',question_sources='[{"id":"diff","digest":"d"}]'::jsonb
             WHERE id='00000000-0000-0000-0000-000000978011';
             INSERT INTO review_batch(id,workspace_id,kind,from_at,to_at,requested_by_account_id,confirmed_by_account_id)
             VALUES('00000000-0000-0000-0000-000000979201',978001,'scm.pull_request',now()-interval '1 day',now(),978003,979200),
@@ -56,7 +57,6 @@ class ReviewOperationPrivacyDatabaseTest {
                 JsonMapper.builder().build(),
                 mock(FeedbackCopyCleanupCustody.class),
                 mock(PersonFeedbackAnswerRedaction.class),
-                mock(PersonConversationReplies.class),
                 mock(FeedbackCopyLocations.class),
                 new PersonBindings(
                         mock(PersonIdentityResolver.class),
@@ -65,8 +65,9 @@ class ReviewOperationPrivacyDatabaseTest {
                         List.of(),
                         mock(BoardReviewRequesters.class),
                         mock(RecordedScmWork.class)),
-                mock(ScanReferenceErasure.class),
                 mock(FeedbackResultErasure.class),
+                mock(MigratedProofText.class),
+                mock(RunningActions.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),
                 mock(OwnerScope.class));
@@ -85,7 +86,7 @@ class ReviewOperationPrivacyDatabaseTest {
             assertThat(store.erase(selection, scope)).isEqualTo(selection.rows().size());
         }
         assertThat(jdbc.queryForObject(
-                        "SELECT requested_by_id IS NULL FROM review WHERE id='00000000-0000-0000-0000-000000978011'",
+                        "SELECT num_nonnulls(requested_by_id,question,question_sources)=0 FROM review WHERE id='00000000-0000-0000-0000-000000978011'",
                         Boolean.class))
                 .isTrue();
         assertThat(jdbc.queryForList("""
@@ -100,5 +101,26 @@ class ReviewOperationPrivacyDatabaseTest {
                         "SELECT checks->>'private' FROM review WHERE id='00000000-0000-0000-0000-000000978011'",
                         String.class))
                 .isEqualTo("Other developer words");
+
+        // The question of a session is about the work of the people of the review, and no person asked it.
+        jdbc.execute("""
+            INSERT INTO review_person(workspace_id,review_id,account_id,role)
+            VALUES(978001,'00000000-0000-0000-0000-000000978011',978003,'AUTHOR') ON CONFLICT DO NOTHING;
+            UPDATE review SET cause_source='SESSION',cause_id='work:5',question='Does the author handle this error?'
+            WHERE id='00000000-0000-0000-0000-000000978011';
+            """);
+        var reviews = stores.stream()
+                .filter(store -> store.store().equals("review"))
+                .findFirst()
+                .orElseThrow();
+        var asked = reviews.select(scope);
+        assertThat(PersonDataBundles.records(reviews, asked, scope))
+                .singleElement()
+                .satisfies(row -> assertThat(row.toString()).contains("Does the author handle this error?"));
+        assertThat(reviews.erase(asked, scope)).isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT question IS NULL FROM review WHERE id='00000000-0000-0000-0000-000000978011'",
+                        Boolean.class))
+                .isTrue();
     }
 }

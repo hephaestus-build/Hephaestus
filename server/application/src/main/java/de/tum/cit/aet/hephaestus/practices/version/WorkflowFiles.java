@@ -81,7 +81,11 @@ class WorkflowFiles {
         checkSize(files);
         var source = files.get(ENTRY);
         if (source == null) throw problem(ENTRY, "", 0, "Add workflow.ts.");
-        var meta = meta(source);
+        if (files.size() == 1) {
+            var shipped = ShippedWorkflows.matching(source);
+            if (shipped != null) return shipped;
+        }
+        var meta = parseMeta(source);
         var phases = meta.phases().stream().map(PhaseDTO::title).collect(Collectors.toSet());
         var frozen = new TreeMap<String, String>();
         files.forEach((path, text) -> checkFile(path, text, files, phases, name -> {
@@ -99,6 +103,11 @@ class WorkflowFiles {
     }
 
     WorkflowMetaDTO meta(String source) {
+        var shipped = ShippedWorkflows.matching(source);
+        return shipped == null ? parseMeta(source) : shipped.meta();
+    }
+
+    private WorkflowMetaDTO parseMeta(String source) {
         var tokens = tokens(source);
         for (int i = 0; i + 4 < tokens.size(); i++) {
             if (!at(tokens, i, "export", "const", "meta")) continue;
@@ -111,6 +120,7 @@ class WorkflowFiles {
                 if (token.text().equals("{")) depth++;
                 if (token.text().equals("}") && --depth == 0) {
                     if (end + 1 < tokens.size()
+                            && !at(tokens, end + 1, "satisfies", "Meta")
                             && !Set.of(
                                             ";",
                                             "export",
@@ -142,6 +152,16 @@ class WorkflowFiles {
             int offset = location == null ? 0 : (int) location.getCharOffset();
             throw problem(
                     ENTRY, source, start + Math.max(0, offset - 1), "Write meta as a literal with distinct fields.");
+        }
+        if (node.has("inputs") && node.path("roles").isObject()) {
+            fields(source, start, node, Set.of("name", "inputs", "roles"));
+            if (!node.path("inputs").isArray()
+                    || node.path("inputs").valueStream().anyMatch(value -> !value.isString()))
+                throw problem(ENTRY, source, start, "List the workflow inputs.");
+            return new WorkflowMetaDTO(
+                    requiredText(source, start, node.path("name"), "name"),
+                    List.of(),
+                    List.copyOf(node.path("roles").propertyNames()));
         }
         fields(source, start, node, Set.of("name", "phases", "models"));
         String name = requiredText(source, start, node.path("name"), "name");

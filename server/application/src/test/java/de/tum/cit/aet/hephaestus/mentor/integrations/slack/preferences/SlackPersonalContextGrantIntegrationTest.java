@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.adapter.SlackPersonal
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -83,7 +84,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 /** The owner's grant of ADR 0161, through the app's routes and the port that the mentor holds it with. */
-class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrationTest implements EmptyMentorHistory {
     private static final AtomicLong TEAMS = new AtomicLong(System.nanoTime() % 1_000_000);
 
     @Autowired

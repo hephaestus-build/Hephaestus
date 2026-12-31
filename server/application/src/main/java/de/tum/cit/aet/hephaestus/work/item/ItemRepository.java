@@ -29,19 +29,6 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     List<Item> findByWorkspaceIdAndIdIn(long workspaceId, List<Long> ids);
 
-    /** The path of each of the workspace's items among {@code ids}, in one read however many there are. */
-    @Query(
-            value = "SELECT id, COALESCE(path, '') AS path FROM item WHERE workspace_id = :workspaceId"
-                    + " AND id = ANY(CAST(:ids AS bigint[]))",
-            nativeQuery = true)
-    List<ItemPath> paths(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
-
-    interface ItemPath {
-        long getId();
-
-        String getPath();
-    }
-
     @Query(value = """
             SELECT i.* FROM item i WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:sourceId
             AND ((i.kind NOT LIKE 'scm.%' AND i.kind<>'docs.document' AND i.connection_id IS NULL)
@@ -115,8 +102,6 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
         long getSourceId();
     }
 
-    Optional<Item> findByWorkspaceIdAndParentIdAndPath(long workspaceId, long parentId, String path);
-
     @WorkspaceAgnostic(
             "Instance-wide repository exclusion finds the workspaces that hold its work; each withdraws under its own lock")
     @Query(value = """
@@ -145,9 +130,9 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     @Modifying
     @Query(value = """
-            INSERT INTO item(workspace_id, connection_id, source_tool, kind, source_id, parent_id, path, created_at)
+            INSERT INTO item(workspace_id, connection_id, source_tool, kind, source_id, parent_id, created_at)
             VALUES (:#{#registration.workspaceId()}, :connectionId, :sourceTool, :#{#registration.kind().value()},
-                    :#{#registration.sourceId()}, :#{#registration.parentId()}, :#{#registration.path()}, :at)
+                    :#{#registration.sourceId()}, :#{#registration.parentId()}, :at)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
     int insertIfAbsent(

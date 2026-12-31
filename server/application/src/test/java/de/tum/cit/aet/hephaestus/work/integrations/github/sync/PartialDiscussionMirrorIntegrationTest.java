@@ -153,6 +153,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -621,6 +622,83 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         assertThat(askedInTransaction).isNotEmpty().containsOnly(false);
     }
 
+    @Test
+    void shouldReadEveryPageOfEachListAndOfALongThread() throws InterruptedException {
+        var pull = openedPullRequest();
+        var later = thread(pageOf(List.of(inlineComment(6))));
+        later.put("id", "thread_later_" + base);
+        answerDiscussion(
+                "GetPullRequestDiscussion",
+                "pullRequest",
+                discussion(
+                        continued(List.of(message(base + 1, "First page", person())), 2, "comments-1"),
+                        pageOf(List.of(review("Ready to merge"))),
+                        continued(
+                                List.of(thread(continued(List.of(inlineComment(3)), 2, "replies-1"))),
+                                2,
+                                "threads-1")));
+        answerThreadComments(pageOf(2, List.of(inlineComment(4))));
+        answerDiscussion(
+                "GetPullRequestDiscussion",
+                "pullRequest",
+                Map.of(
+                        "comments", pageOf(2, List.of(message(base + 7, "Second page", person()))),
+                        "reviewThreads", pageOf(2, List.of(later))));
+
+        var read =
+                discussionReader().read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(pull));
+
+        assertThat(read.outcome()).isEqualTo(Outcome.WHOLE);
+        assertThat(jdbc.queryForList(
+                        "SELECT body FROM issue_comment WHERE issue_id=? ORDER BY native_id",
+                        String.class,
+                        pull.getId()))
+                .containsExactly("First page", "Second page");
+        assertThat(jdbc.queryForList(
+                        "SELECT body FROM pull_request_review_comment WHERE pull_request_id=? ORDER BY native_id",
+                        String.class,
+                        pull.getId()))
+                .containsExactly("Inline comment 3", "Inline comment 4", "Inline comment 6");
+        assertThat(threads.findRecentIdsByPullRequestId(pull.getId(), Pageable.unpaged()))
+                .hasSize(2);
+        var asked = new ArrayList<JsonNode>();
+        for (int i = 0; i < 3; i++)
+            asked.add(JsonMapper.builder()
+                    .build()
+                    .readTree(Objects.requireNonNull(gitHub.takeRequest().getBody())
+                            .utf8())
+                    .path("variables"));
+        assertThat(asked.get(1).path("threadId").asString()).isEqualTo("thread_" + base);
+        assertThat(asked.get(1).path("after").asString()).isEqualTo("replies-1");
+        assertThat(asked.get(2).path("commentsAfter").asString()).isEqualTo("comments-1");
+        assertThat(asked.get(2).path("threadsAfter").asString()).isEqualTo("threads-1");
+        assertThat(asked.get(2).path("withReviews").asBoolean(true)).isFalse();
+        assertThat(jdbc.queryForObject(
+                        "SELECT discussion_read_whole FROM issue WHERE id = ?", Boolean.class, pull.getId()))
+                .isTrue();
+    }
+
+    /** A comment deleted between two pages moves the next one, so GitHub never lists it. The count still agrees. */
+    @Test
+    void shouldNotCertifyAListThatChangedBetweenItsPages() {
+        var pull = openedPullRequest();
+        var none = pageOf(List.of());
+        var first = message(base + 1, "First page", person());
+        answerDiscussion(
+                "GetPullRequestDiscussion",
+                "pullRequest",
+                discussion(continued(List.of(first), 2, "comments-1"), none, none));
+        answerDiscussion("GetPullRequestDiscussion", "pullRequest", Map.of("comments", pageOf(2, List.of(first))));
+
+        assertThat(discussionReader()
+                        .read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(pull))
+                        .outcome())
+                .isEqualTo(Outcome.COUNT_MISMATCH);
+        assertThat(jdbc.queryForObject(
+                        "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, pull.getId()))
+                .isFalse();
+    }
+
     /** A webhook or a sync stored the first comment of the thread before, which says nothing against the read. */
     @Test
     void shouldReadTheDiscussionWholeWhenTheMirrorHoldsAnInlineCommentAlready() {
@@ -703,7 +781,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         message.put("createdAt", AT.toString());
         message.put("updatedAt", AT.toString());
         message.put("author", author);
-        message.put("authorAssociation", "CONTRIBUTOR");
         return message;
     }
 
@@ -732,7 +809,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
     private static Map<String, @Nullable Object> review(String body) {
         var review = message(base + 2, body, person());
-        review.remove("authorAssociation");
         review.put("state", "APPROVED");
         review.put("submittedAt", AT.toString());
         review.put("commit", Map.of("oid", "a".repeat(40)));
@@ -778,8 +854,19 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     private static Map<String, @Nullable Object> pageOf(List<?> nodes) {
-        return new HashMap<>(
-                Map.of("nodes", nodes, "totalCount", nodes.size(), "pageInfo", Map.of("hasNextPage", false)));
+        return pageOf(nodes.size(), nodes);
+    }
+
+    /** The last page of a list with this many entries. */
+    private static Map<String, @Nullable Object> pageOf(int total, List<?> nodes) {
+        return new HashMap<>(Map.of("nodes", nodes, "totalCount", total, "pageInfo", Map.of("hasNextPage", false)));
+    }
+
+    /** A page of a list with this many entries, before the page that this cursor opens. */
+    private static Map<String, @Nullable Object> continued(List<?> nodes, int total, String cursor) {
+        var page = pageOf(total, nodes);
+        page.put("pageInfo", Map.of("hasNextPage", true, "endCursor", cursor));
+        return page;
     }
 
     /** A last page without a comment, under this count. */
@@ -806,6 +893,16 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
      * its mapper decides which Java types the reader sees. Only the address of GitHub differs.
      */
     private void answerOverHttp(String field, Map<String, ?> result) {
+        respond("repository", Map.of(field, result));
+    }
+
+    private void answerThreadComments(Map<String, @Nullable Object> page) {
+        var thread = Map.of("comments", page);
+        assertVendorCouldReturn(GITHUB, "GetThreadComments", "node", thread);
+        respond("node", thread);
+    }
+
+    private void respond(String root, Map<String, ?> result) {
         var body = JsonMapper.builder()
                 .build()
                 .writeValueAsString(Map.of(
@@ -813,8 +910,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         Map.of(
                                 "rateLimit",
                                 Map.of("cost", 1, "limit", 5000, "remaining", 4999, "resetAt", "2025-01-03T11:00:00Z"),
-                                "repository",
-                                Map.of(field, result))));
+                                root,
+                                result)));
         gitHub.enqueue(new MockResponse.Builder()
                 .addHeader("Content-Type", "application/json")
                 .body(body)
@@ -945,6 +1042,12 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         page.put("pageInfo", pageInfo);
         if (more || expected == Outcome.COUNT_MISMATCH) page.put("totalCount", 2);
         answerDiscussion("GetIssueComments", "issue", Map.of("comments", page));
+        // The second answer names the same next page again, so no answer can be the last one.
+        if (more) {
+            var repeated = new HashMap<String, @Nullable Object>(page);
+            repeated.put("nodes", List.of(message(base + 2, "Run them again", person())));
+            answerDiscussion("GetIssueComments", "issue", Map.of("comments", repeated));
+        }
 
         var outcome = discussionReader()
                 .read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(saved))

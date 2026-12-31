@@ -7,7 +7,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultClaimWriter;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -24,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,7 +41,7 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
     ReviewAdmissionData admissions;
 
     @Autowired
-    ResultClaimWriter claims;
+    ResultAdmission admission;
 
     @Autowired
     ResultRepository results;
@@ -69,15 +69,14 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
         var pending =
                 admissions.pending(scenario, Instant.now(), scenario.account().getId());
         var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
-        var result = claims.write(
-                scenario.workspace().getId(),
-                pending.review(),
+        var result = admit(
+                pending,
                 new ResultCandidate(
                         candidate.practiceId(),
                         candidate.practiceVersionId(),
                         candidate.itemId(),
-                        candidate.itemVersion(),
-                        candidate.developerId(),
+                        candidate.revision(),
+                        candidate.about(),
                         candidate.outcome(),
                         candidate.summary(),
                         candidate.explanation(),
@@ -85,10 +84,7 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
                                 ownCitations ? candidate.evidence().citations() : List.of(), null, null, List.of()),
                         candidate.example(),
                         candidate.facts(),
-                        candidate.problems()),
-                Instant.now(),
-                CapturedTextProbe.NONE,
-                null);
+                        candidate.problems()));
         var stored = results.findByIdAndWorkspaceId(result.getId(), result.getWorkspaceId())
                 .orElseThrow();
         when(access.permitsAll(eq(stored.getWorkspaceId()), eq(List.of(stored.facts())), any()))
@@ -112,15 +108,14 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
         var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
         var source = new SourceKind("scm.pull-request.diff");
         // The candidate that the host seals when no Applies when condition matched the changed paths.
-        var result = claims.write(
-                scenario.workspace().getId(),
-                pending.review(),
+        var result = admit(
+                pending,
                 new ResultCandidate(
                         candidate.practiceId(),
                         candidate.practiceVersionId(),
                         candidate.itemId(),
-                        candidate.itemVersion(),
-                        candidate.developerId(),
+                        candidate.revision(),
+                        candidate.about(),
                         ResultOutcome.DOES_NOT_APPLY,
                         "This practice does not apply",
                         "No changed path is under docs/.",
@@ -135,18 +130,15 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
                                 List.of()),
                         null,
                         WorkflowFacts.empty(),
-                        List.of()),
-                Instant.now(),
-                CapturedTextProbe.NONE,
-                null);
+                        List.of()));
         var stored = results.findByIdAndWorkspaceId(result.getId(), result.getWorkspaceId())
                 .orElseThrow();
         when(access.permitsAll(eq(stored.getWorkspaceId()), anyCollection(), any()))
                 .thenReturn(Set.of(stored.getId()));
         var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
 
-        assertThat(Objects.requireNonNull(stored.getEvidence()).path("citations"))
-                .isEmpty();
+        assertThat(evidence.citations(stored.getWorkspaceId(), List.of(stored)))
+                .containsEntry(stored.getId(), List.of());
         assertThat(authorization.permitsAll(stored.getWorkspaceId(), List.of(stored.facts()), purpose))
                 .containsExactly(stored.getId());
 
@@ -160,13 +152,7 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
         var scenario = data.scenario();
         var pending =
                 admissions.pending(scenario, Instant.now(), scenario.account().getId());
-        var result = claims.write(
-                scenario.workspace().getId(),
-                pending.review(),
-                admissions.candidate(pending, ResultOutcome.NOT_MET),
-                Instant.now(),
-                CapturedTextProbe.NONE,
-                null);
+        var result = admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET));
         var stored = results.findByIdAndWorkspaceId(result.getId(), result.getWorkspaceId())
                 .orElseThrow();
         when(access.permitsAll(eq(stored.getWorkspaceId()), anyCollection(), any()))
@@ -178,5 +164,15 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(stored.getId());
         assertThat(refusing(source, purpose).permitsAll(stored.getWorkspaceId(), List.of(stored.facts()), purpose))
                 .isEmpty();
+    }
+
+    private Result admit(ReviewAdmissionData.Pending pending, ResultCandidate candidate) {
+        return admission
+                .admit(
+                        pending.review().getWorkspaceId(),
+                        pending.review(),
+                        new ResultAdmission.Closed(candidate, null, null, null, null, null, CapturedTextProbe.NONE),
+                        Instant.now())
+                .result();
     }
 }

@@ -39,7 +39,7 @@ import org.springframework.web.server.ResponseStatusException;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @Transactional
-class OwnMentoringPlans {
+public class OwnMentoringPlans {
     private final MentoringPlanRepository plans;
     private final MentoringPlanPersonRepository people;
     private final MentoringPlanPersonMilestoneRepository changes;
@@ -50,6 +50,15 @@ class OwnMentoringPlans {
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceJoinDate joinDate;
     private final Clock clock;
+
+    public record Context(String name, String goal) {}
+
+    @Transactional(readOnly = true)
+    public List<Context> forAnswer(long workspaceId, long accountId) {
+        return seen(workspaceId, accountId).stream()
+                .map(own -> new Context(own.plan().name(), own.plan().goal()))
+                .toList();
+    }
 
     /** The plans by their start, their name and their ID. The order depends on nothing that a member does not see. */
     @Transactional(readOnly = true)

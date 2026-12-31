@@ -197,8 +197,8 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                 template.getReviewId());
         jdbc.update(
                 "INSERT INTO"
-                        + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,level)"
-                        + " SELECT ?,practice_id,workspace_id,practice_version_id,status,method,level FROM"
+                        + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method)"
+                        + " SELECT ?,practice_id,workspace_id,practice_version_id,status,method FROM"
                         + " review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?",
                 nextReview,
                 workspace.getId(),
@@ -206,13 +206,11 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                 template.getPracticeId());
         jdbc.update(
                 "INSERT INTO"
-                        + " review_item(review_id,practice_id,item_id,item_kind,item_path,workspace_id,item_version,state)"
-                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
+                        + " review_item(review_id,practice_id,item_id,item_kind,workspace_id,item_version,state)"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
                 nextReview,
                 template.getPracticeId(),
                 nextItem,
-                nextItem,
-                workspace.getId(),
                 nextItem,
                 workspace.getId(),
                 workspace.getId());

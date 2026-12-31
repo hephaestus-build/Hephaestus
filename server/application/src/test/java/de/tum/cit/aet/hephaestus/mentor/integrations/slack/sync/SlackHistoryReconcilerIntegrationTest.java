@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessag
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.SlackConversationInfo;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.status.SlackIntegrationSyncRunner;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
@@ -245,6 +246,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                         messages,
                         mock(ConversationEntryService.class),
                         contextFence,
+                        mock(ToolDisconnects.class),
                         event -> {},
                         (kind, refs) -> {}),
                 true,

@@ -4,13 +4,11 @@ import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CU
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -37,6 +35,8 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 @TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
@@ -65,6 +65,9 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Autowired
     private Clock clock;
@@ -98,11 +101,9 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     void shouldReturnOnlyThisWorkspacesQueueFacts() {
         Instant since = now.minusSeconds(900);
         UUID waiting = waiting(local, since);
-        var held = data.result(data.onOtherWork(local), ResultOutcome.MET, now.minusSeconds(800), ReviewStatus.QUEUED);
-        data.activeJob(held, "QUEUED", AgentRunHold.BUDGET);
         var running =
                 data.result(data.onOtherWork(local), ResultOutcome.MET, now.minusSeconds(700), ReviewStatus.RUNNING);
-        data.activeJob(running, "RUNNING", null);
+        data.run(running.getWorkspaceId(), running.getReviewId(), now.minusSeconds(700), now.minusSeconds(690), null);
         finished(data.onOtherWork(local), 60);
         var foreign = data.inAnotherWorkspace(local);
         waiting(foreign, since.minusSeconds(300));
@@ -115,20 +116,18 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                         "running",
                         "waiting",
                         "oldestWaitingSince",
-                        "heldForBudget",
                         "head",
                         "finishedLastHour",
                         "finishedLastDay",
                         "finishedPerHourLastDay");
         assertThat(queue.path("running").asLong()).isOne();
         assertThat(queue.path("waiting").asLong()).isOne();
-        assertThat(queue.path("heldForBudget").asLong()).isOne();
         assertThat(queue.path("oldestWaitingSince").asString()).isEqualTo(since.toString());
         assertThat(queue.path("finishedLastHour").asLong()).isOne();
         assertThat(queue.path("finishedLastDay").asLong()).isOne();
         assertThat(queue.path("finishedPerHourLastDay").asDouble()).isEqualTo(1 / 24.0);
         JsonNode head = queue.path("head");
-        assertThat(head.size()).isEqualTo(3);
+        assertThat(head.size()).isEqualTo(2);
         JsonNode first = head.path(0);
         assertThat(first.path("reviewId").asString()).isEqualTo(waiting.toString());
         assertThat(first.path("status").asString()).isEqualTo("QUEUED");
@@ -137,15 +136,10 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(Long.toString(local.item().getId()));
         for (JsonNode row : head) {
             assertThat(row.propertyNames())
-                    .containsExactlyInAnyOrder(
-                            "jobId", "reviewId", "status", "heldForBudget", "item", "since", "progress");
+                    .containsExactlyInAnyOrder("jobId", "reviewId", "status", "item", "since", "progress");
             var reference = row.path("item").path("reference");
             assertThat(reference.propertyNames()).containsExactly("availability");
             assertThat(reference.path("availability").asString()).isEqualTo("UNAVAILABLE");
-            assertThat(row.path("heldForBudget").asBoolean())
-                    .isEqualTo(row.path("reviewId")
-                            .asString()
-                            .equals(held.getReviewId().toString()));
         }
     }
 
@@ -182,7 +176,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(timing.path("finished").path("medianSeconds").asDouble()).isEqualTo(60);
         assertThat(timing.path("finished").path("p90Seconds").asDouble()).isEqualTo(60);
         assertThat(timing.path("totalShares").isNull()).isTrue();
-        assertThat(timing.path("finishedShares").isNull()).isTrue();
+        assertThat(timing.path("finishedShares").path("runUnsplit").asDouble()).isOne();
         assertThat(timing.path("waitingLong").asLong()).isOne();
         assertThat(timing.path("finishedAfterMerge").asLong()).isZero();
         assertThat(timing.has("read")).isFalse();
@@ -213,7 +207,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
             INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
-            SELECT :id,workspace_id,review_id,item_id,item_kind,person_account_id,:destination,'DELIVERED',:words,recorded_at,recorded_at
+            SELECT :id,workspace_id,review_id,item_id,item_kind,about_account_id,:destination,'DELIVERED',:words,recorded_at,recorded_at
               FROM result WHERE workspace_id=:ws AND id=:result
             """)
                 .param("id", id)
@@ -234,13 +228,13 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     private void bind(Result finding, UUID id, int position) {
         jdbc.sql("""
             INSERT INTO text_source(id,workspace_id,feedback_id,result_id,problem_id,person_account_id,ordinal)
-            SELECT gen_random_uuid(),workspace_id,:feedback,result_id,id,:person,:position FROM problem
-            WHERE workspace_id=:ws AND result_id=:result
+            SELECT gen_random_uuid(),workspace_id,:feedback,result_id,problem_id,:person,:position FROM sighting
+            WHERE workspace_id=:ws AND result_id=:result AND seen
             """)
                 .param("ws", finding.getWorkspaceId())
                 .param("feedback", id)
                 .param("position", position)
-                .param("person", finding.getDeveloperId())
+                .param("person", finding.getAboutAccountId())
                 .param("result", finding.getId())
                 .update();
     }
@@ -256,6 +250,22 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .param("open", open)
                 .param("at", Timestamp.from(at))
                 .update();
+    }
+
+    private void nameCall(Result finding, UUID call) {
+        // A stored quote never changes, and the calls of this review exist only after its result.
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.sql("SET LOCAL session_replication_role=replica").update();
+            assertThat(jdbc.sql("""
+                UPDATE evidence SET call=:call
+                WHERE workspace_id=:ws AND result_id=:result AND problem_id IS NOT NULL
+                """)
+                            .param("ws", finding.getWorkspaceId())
+                            .param("call", call.toString())
+                            .param("result", finding.getId())
+                            .update())
+                    .isPositive();
+        });
     }
 
     private UUID recordedJob(Result finding) {
@@ -293,14 +303,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                         work.practice().getSlug()));
         PostgreSQLTestContainer.ownerJdbc()
                 .update("UPDATE review_step SET evidence_copy_id=? WHERE workspace_id=? AND id=?", copyId, ws, origin);
-        jdbc.sql("""
-            UPDATE problem SET citations=jsonb_set(citations,'{0,call}',to_jsonb(CAST(:origin AS text)))
-            WHERE workspace_id=:ws AND result_id=:result
-            """)
-                .param("ws", ws)
-                .param("origin", origin)
-                .param("result", finding.getId())
-                .update();
+        nameCall(finding, origin);
         var shared = feedback(finding, "ON_WORK", true, "This branch already handles the change.");
         var hidden = feedback(finding, "CONVERSATION", true, "PRIVATE_CONVERSATION");
         String filter = "\"signal\":\"DISAGREE\",\"practiceSlug\":\"%s\""
@@ -337,18 +340,11 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(List.of(matches, counts, feedback, detail, call).toString())
                 .doesNotContain("PRIVATE_CONVERSATION", hidden.toString());
         assertRefused(FEEDBACK, "{\"feedbackId\":\"%s\"}".formatted(hidden));
-        jdbc.sql("""
-            UPDATE problem SET citations=jsonb_set(citations,'{0,call}',to_jsonb(CAST(:origin AS text)))
-            WHERE workspace_id=:ws AND result_id=:result
-            """)
-                .param("ws", ws)
-                .param("origin", otherCopy)
-                .param("result", finding.getId())
-                .update();
+        nameCall(finding, otherCopy);
         assertThat(result(RESULT, details).path("citationCalls").isEmpty()).isTrue();
 
-        long reader = Objects.requireNonNull(finding.getDeveloperId());
-        var readerKey = AfterReview.readerId(finding.getReviewId(), reader, AfterReview.Place.PAGE);
+        long reader = Objects.requireNonNull(finding.getAboutAccountId());
+        var readerKey = ReviewStepFixtures.readerKey(finding.getReviewId(), reader, "PAGE");
         PostgreSQLTestContainer.ownerJdbc().update("""
                     UPDATE review_step SET kind='AGENT', model='STRONG', reader_id=?, reader_key=?, evidence_copy_id=?,
                         content='{"asked":{"prompt":"Private practice page prompt"},"answer":{"nothing":true}}'::jsonb
@@ -425,7 +421,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(result(LIST, "{\"signal\":\"DISAGREE\"}").path("reviews").size())
                 .isOne();
         jdbc.sql("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=:person")
-                .param("person", finding.getDeveloperId())
+                .param("person", finding.getAboutAccountId())
                 .update();
         assertThat(result(FEEDBACK, request).path("response").isNull()).isTrue();
         assertThat(result(LIST, "{\"signal\":\"DISAGREE\"}").path("reviews").isEmpty())
@@ -545,10 +541,10 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         var finding = data.operationalResult(readableWork(), ResultOutcome.MET, now);
         var second = UUID.randomUUID();
         jdbc.sql("""
-            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,
-                   item_version,person_account_id,outcome,evidence,facts,recorded_at)
-            SELECT :id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,
-                   item_version,:other,outcome,evidence,facts,recorded_at
+            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,
+                   revision,about_account_id,about_role,outcome,facts,recorded_at)
+            SELECT :id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,
+                   revision,:other,about_role,outcome,facts,recorded_at
               FROM result WHERE workspace_id=:ws AND id=:first
             """)
                 .param("id", second)
@@ -673,8 +669,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(stall.path("drillDown").asString()).isEqualTo(QUEUE);
         var evidence = stall.path("evidence");
         assertThat(evidence.propertyNames())
-                .containsExactlyInAnyOrder(
-                        "waiting", "oldestWaitSeconds", "finishedLastHour", "queueP90Seconds", "dispatch");
+                .containsExactlyInAnyOrder("waiting", "oldestWaitSeconds", "finishedLastHour", "queueP90Seconds");
         assertThat(evidence.path("waiting").asLong()).isOne();
         assertThat(evidence.path("oldestWaitSeconds").asDouble()).isBetween(2400.0, 2500.0);
         assertThat(evidence.path("finishedLastHour").asLong()).isZero();
@@ -763,8 +758,8 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                         .path("enum");
                 assertThat(codes.valueStream().map(JsonNode::asString).toList())
                         .containsExactlyInAnyOrder(
+                                "RUN_STALLED",
                                 "QUEUE_STALLED",
-                                "QUEUE_HELD_FOR_BUDGET",
                                 "REVIEWS_OFF",
                                 "AUTOMATIC_REVIEWS_OFF",
                                 "NO_MODEL",
@@ -786,7 +781,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private UUID waiting(Scenario scenario, Instant since) {
         var review = data.result(scenario, ResultOutcome.MET, since, ReviewStatus.QUEUED);
-        availableAt(data.activeJob(review, "QUEUED", null), since);
+        data.run(review.getWorkspaceId(), review.getReviewId(), since, null, null);
         return review.getReviewId();
     }
 
@@ -794,14 +789,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         Instant at = now.minusSeconds(60);
         Instant since = at.minusSeconds(elapsedSeconds);
         var review = data.result(scenario, ResultOutcome.MET, since, at);
-        data.job(review);
-    }
-
-    private void availableAt(UUID job, Instant at) {
-        jdbc.sql("UPDATE agent_run SET available_at=:at WHERE id=(SELECT run_id FROM review_job WHERE" + " id=:job)")
-                .param("at", Timestamp.from(at))
-                .param("job", job)
-                .update();
+        data.run(review.getWorkspaceId(), review.getReviewId(), since, since, at);
     }
 
     private static void assertWindow(JsonNode timing, int days) {

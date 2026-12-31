@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.review;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.DeliveredWorkFeedbackDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -27,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class DeliveredWorkFeedbackController {
     private final DeliveredWorkFeedbackService feedback;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(

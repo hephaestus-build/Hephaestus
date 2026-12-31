@@ -72,8 +72,6 @@
 		"mentoring-evaluation",
 		"---Agent runtime---",
 		"unified-pi-runtime",
-		"agent-runs",
-		"./agent/agent-workspace-abi",
 		"llm-cost-vocabulary",
 		"---CI and releases---",
 		"ci-cd",

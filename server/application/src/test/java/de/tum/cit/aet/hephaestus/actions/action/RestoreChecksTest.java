@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -59,7 +60,7 @@ class RestoreChecksTest extends BaseUnitTest {
         var adapter = new ActionAdapter() {
             @Override
             public ActionKind kind() {
-                return ActionKind.SLACK_JOIN;
+                return SlackChannelJoinActions.KIND;
             }
 
             @Override
@@ -95,7 +96,7 @@ class RestoreChecksTest extends BaseUnitTest {
         return new RestoreCheckStore.CheckClaim(
                 ID,
                 42L,
-                ActionKind.SLACK_JOIN,
+                SlackChannelJoinActions.KIND,
                 "slack_join:42:11:1",
                 "slack_join:42:11:1",
                 "{}",

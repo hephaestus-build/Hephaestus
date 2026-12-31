@@ -8,6 +8,7 @@ import type { ResultList } from "@/api/types.gen";
 import { ObservationFeedback } from "@/areas/mentor/feedback/ObservationFeedback";
 import type { PracticeGroupDetail } from "@/areas/mentor/hooks/use-practice-group-detail";
 import { prefillConversationDraft } from "@/areas/mentor/lib/composer-drafts";
+import { chooseSubject, subjectAt } from "@/areas/mentor/lib/question-subject";
 import { observationLinkFilter } from "@/areas/reviews/practice-profile/observation-filter";
 import {
 	ProblemFollowUp,
@@ -23,6 +24,8 @@ import { PracticeLead } from "@/components/practice-vocabulary/PracticeLead";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { EvidenceReaderContext } from "@/hooks/use-evidence";
+import { refText } from "@/integrations/items/ladder";
+import { isAvailableReference, type Visible } from "@/lib/item-reference";
 import { readRetry } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -88,13 +91,23 @@ export function OwnObservationDetail({
 			</p>
 		);
 	}
-	function askAboutObservation() {
-		prefillConversationDraft(workspaceSlug, `What can I learn from my observation ${resultId}?`);
+	const observation = result.data;
+	const { item } = observation;
+	const { reference } = item;
+	function askAboutObservation(open: Visible) {
+		prefillConversationDraft(workspaceSlug, "What can I learn from this observation?");
+		chooseSubject(workspaceSlug, {
+			about: subjectAt(item.id, { part: `result:${resultId}` }),
+			label: `an observation on ${refText(open, "named")}`,
+		});
 		void navigate({ to: "/w/$workspaceSlug/conversation", params: { workspaceSlug } });
 	}
 	return (
 		<ReviewResultDetails
-			onAsk={canAsk ? askAboutObservation : undefined}
+			// A question about work that the person cannot open is refused.
+			onAsk={
+				canAsk && isAvailableReference(reference) ? () => askAboutObservation(reference) : undefined
+			}
 			followUp={
 				audience?.workspaceSlug === workspaceSlug
 					? (problem) =>

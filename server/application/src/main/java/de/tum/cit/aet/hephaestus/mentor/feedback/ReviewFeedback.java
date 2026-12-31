@@ -21,8 +21,7 @@ import org.jspecify.annotations.Nullable;
  * the reason for silence. It holds no text and names none: the texts are the review's {@link Feedback} rows for the same
  * audience, and for a board its board feedback.
  *
- * <p>No row means that the review has not ended, that it ended before this record existed, or that it was a trial or a
- * repository review. A person also has none after an erasure or retention, or when the review never took them up.
+ * <p>No row means that the review has not ended, that it ended before this record existed, or that it was a trial. A person also has none after an erasure or retention, or when the review never took them up.
  */
 @Entity
 @Table(

@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 /** The locks of each write to an admin's saved cases and comparisons, in their order. */
 @Component
+@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class CaseHold {
@@ -29,6 +30,12 @@ class CaseHold {
         long owner = owners.fromPrincipal(act);
         holdWorkspace(ws, owner);
         return owner;
+    }
+
+    void trial(long ws, long owner) {
+        fence.holdForCapture();
+        owners.ofWorkspaceJob(ws);
+        holdWorkspace(ws, owner);
     }
 
     void holdWorkspace(long ws, long owner) {

@@ -19,6 +19,7 @@ export function entry(
 	seq += 1;
 	return {
 		conversationId: CONVERSATION_ID,
+		position: seq,
 		seq,
 		surface: "APP",
 		createdAt: minutesBefore(30),
@@ -62,6 +63,7 @@ export const SLACK_QUESTION = entry({
 		replyCount: 3,
 		// An age whose phrase, "about 1 hour ago", holds while a story run lasts.
 		lastReplyAt: minutesBefore(50),
+		position: 1,
 		latestSeq: 3,
 	},
 });
@@ -114,6 +116,7 @@ export const ANSWER_WITH_FEEDBACK = entry({
 			id: "3f0c2b4e-8a1d-4c6e-9b7f-2d5e8a1c4b6f",
 			kind: "PROBLEM",
 			available: true,
+			itemUnavailable: false,
 			text: "Your description names **the decision**, a five-minute cache, but not why it beat invalidating on write.",
 			practiceSlug: "explain-decisions",
 			itemId: 421,
@@ -122,6 +125,7 @@ export const ANSWER_WITH_FEEDBACK = entry({
 			id: "8b2e4d6f-1a3c-4e5b-9d7f-0c2e4a6b8d1f",
 			kind: "FEEDBACK",
 			available: true,
+			itemUnavailable: false,
 			text: "Before you merge, add one line on why the cache beats invalidating on write.",
 			itemId: 433,
 		},
@@ -129,6 +133,7 @@ export const ANSWER_WITH_FEEDBACK = entry({
 			id: EARLIER_RESULT_ID,
 			kind: "RESULT",
 			available: true,
+			itemUnavailable: false,
 			text: "Your earlier pull request explained its decision well.",
 		},
 	],
@@ -164,6 +169,7 @@ export function turn(
 		createdAt: minutesBefore(1),
 		attempt: overrides.status === "QUEUED" ? 0 : 1,
 		maxAttempts: 2,
+		position: 1,
 		scopeEpoch: 0,
 		...overrides,
 	};

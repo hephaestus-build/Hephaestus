@@ -408,13 +408,12 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, two, shared.getNameWithOwner(), shared.getNativeId()));
         var root = index.importRoot(
-                new ItemRegistration(
-                        space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(shared.getId()), null, null),
+                new ItemRegistration(space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(shared.getId()), null),
                 two);
         long work = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT source_id FROM item WHERE workspace_id=? AND id=?", Long.class, space, Long.parseLong(first)));
-        String second = Long.toString(
-                index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work, root.itemId(), null))
+        String second =
+                Long.toString(index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work, root.itemId()))
                         .itemId());
         assertThat(Long.parseLong(second)).isGreaterThan(Long.parseLong(first));
 
@@ -786,8 +785,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             Consumer<PullRequest> facts) {
         long space = Objects.requireNonNull(workspace.getId());
         var root = index.importRoot(
-                new ItemRegistration(
-                        space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.getId()), null, null),
+                new ItemRegistration(space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.getId()), null),
                 WorkspaceTestFixtures.sourceId(space));
         var work = new PullRequest();
         work.setNativeId(nativeIds.incrementAndGet());
@@ -801,8 +799,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         work.setUpdatedAt(Instant.parse(opened).plusSeconds(86_400));
         facts.accept(work);
         var stored = pulls.saveAndFlush(work);
-        var item = index.upsert(
-                new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, stored.getId(), root.itemId(), null));
+        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, stored.getId(), root.itemId()));
         return Long.toString(item.itemId());
     }
 

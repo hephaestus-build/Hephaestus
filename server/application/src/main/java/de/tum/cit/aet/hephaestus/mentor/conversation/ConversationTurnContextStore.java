@@ -18,25 +18,12 @@ import tools.jackson.databind.JsonNode;
 public class ConversationTurnContextStore {
     private final ConversationTurnService turns;
     private final ConversationBasis basis;
-    private final ConversationRepository conversations;
-    private final PersonalContextGrant personalContextGrant;
     private final RecordedScmWork work;
 
     /** Checks whether the person granted this turn's audience access to personal context. */
     public interface PersonalContextGrant {
         boolean allowsPersonalContext(
                 long workspaceId, long accountId, String requestId, ConversationAudience audience);
-    }
-
-    @Transactional
-    public boolean hasPersonalContextGrant(long workspaceId, UUID turnId) {
-        var turn = turns.require(workspaceId, turnId);
-        long accountId = turn.getAccountId();
-        return conversations
-                .findMainAudience(workspaceId, accountId)
-                .map(audience -> personalContextGrant.allowsPersonalContext(
-                        workspaceId, accountId, turn.getRequestId(), audience))
-                .orElse(false);
     }
 
     public @Nullable JsonNode admission(long workspaceId, UUID turnId) {

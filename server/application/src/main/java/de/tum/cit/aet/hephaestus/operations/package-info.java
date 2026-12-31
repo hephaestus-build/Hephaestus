@@ -11,7 +11,6 @@
             "accounts::person-data",
             "agentruns::contract",
             "aimodels::contract",
-            "aimodels::draft-calls",
             "aimodels::drafts",
             "connections::github",
             "connections::integrations",

@@ -21,10 +21,8 @@ Each switch stops one kind of work:
 | --- | --- | --- |
 | Silent mode, in **Instance administration → Instance settings** | New writes to GitHub, GitLab and Slack, and all email. This includes comments, edits, approvals, reactions, Hephaestus replies, their retries, GitLab token rotation, and the revocation of a GitLab token after a disconnect. | Reviews, model calls, sync, feedback in the web app, sign-in, webhook registration and GitHub redelivery |
 | A budget of $0, or a connection turned off | Model calls that the budget pays for or that go through the connection, also the calls of running reviews | Sync, provider writes, and other budgets and connections |
-| `sandbox.enabled: false` | Practice reviews and conversation turns. The chart sets `AGENT_ENABLED` from this value. | The API, sync and provider deliveries |
-| `sandbox.conversationTurns: 0` | New conversation turns | Practice reviews |
 | `config.slack.enabled: false` | Slack deliveries, conversations in Slack, channel reading and Slack messages | GitHub, GitLab and Outline |
-| `server.stopped: true` | The server: the API, provider deliveries, reviews and every write | The web app and PostgreSQL |
+| `server.stopped: true` | The server and the workflow runtime: the API, provider deliveries, reviews, conversations and every write | The web app and PostgreSQL |
 
 For one workspace, a workspace admin can pause sending or set the feedback mode to **Off**, as [Feedback mode, review scope and delivery](/user/practice-reviews#feedback-mode) describes.
 Silent mode does not stop model calls or spending.
@@ -50,7 +48,7 @@ A script can turn on silent mode with `PATCH /api/admin/settings/silent-mode` an
 ## Stop model spend
 
 A budget stops the model calls of one workspace.
-The model proxy also refuses the next call of a review that already runs.
+The server also refuses the next model call of a review that already runs.
 
 1. For the shared models of a workspace, open **Instance administration → AI usage**.
    In the row of the workspace, select **Choose budget** or **Change budget**, and set the budget to $0.
@@ -61,23 +59,29 @@ The model proxy also refuses the next call of a review that already runs.
 4. To stop the reviews of a workspace, a workspace admin turns off **Review settings → Automated review → Start practice reviews**.
    No new review starts. A running review ends before its next source read or model call.
 
-To stop all model calls at once, stop reviews and conversations, as the next section describes.
+To stop all model calls, stop the reviews and conversations, as the next section describes.
 
 ## Stop reviews and conversations
 
-Stop the server and its sandboxes first.
-`sandbox.enabled: false` also removes the network policies of the sandbox namespace, so no sandbox may run when you apply it.
+Reviews and conversations need a model.
+No single switch stops both and keeps the server running.
+There are two ways to stop them:
 
-1. In your site values, set `server.stopped: true`.
-2. Run `helm upgrade` with your site values.
-3. Remove the sandboxes that still run, as step 4 of [Planned node maintenance](./maintenance#planned-node-maintenance) describes.
-4. Wait until no server Pod and no sandbox Pod runs.
-5. In your site values, set `sandbox.enabled: false` and `server.stopped: false`.
-6. Run `helm upgrade` with your site values.
+- Turn off each provider, as the steps below describe.
+  This stops new model calls. A call that already runs can finish.
+  Sync, provider deliveries, writes of feedback that is already prepared, and the web app continue.
+- [Stop the server](#stop-the-server) with `server.stopped: true`.
+  This also stops the API, sign-in, sync, provider deliveries and every write.
+  Only the web app and PostgreSQL keep running, and the web app cannot load data.
 
-   The server starts again and runs no review and no conversation turn.
+To turn off each provider:
 
-To stop only conversations, set `sandbox.conversationTurns: 0` and run `helm upgrade`.
+1. Open **Instance administration → AI models**.
+2. For each provider, turn off **Active** and select **Turn off provider**.
+3. If a workspace uses its own provider, ask its admin to turn off that provider.
+   The switch is on the AI models page of the workspace.
+
+If you cannot turn off each provider, stop the server.
 To stop only Slack, set `config.slack.enabled: false` and run `helm upgrade`.
 
 ## Stop the server
@@ -141,8 +145,8 @@ Record the action in your incident record.
    The **Silent mode** card shows **On**.
 2. If you set a budget of $0, open **Instance administration → AI usage**.
    The row of the workspace shows **Paused**.
-3. If you stopped reviews, run `kubectl --namespace <sandbox namespace> get pods`.
-   The command lists no Pod.
+3. If you turned off providers, open **Instance administration → AI models**.
+   Each provider shows that it is off.
 4. If you stopped the server, run `kubectl --namespace <release namespace> get deployment <release>-server`.
    The Deployment shows `0/0` ready replicas.
 5. If you ended every session, sign in again.
@@ -161,7 +165,7 @@ Record the action in your incident record.
    [Product reports](./product-feedback) that waited then go to GitHub.
 
 6. Restore the budgets, provider caps, connections and review settings that you changed.
-7. In your site values, restore `sandbox.enabled`, `sandbox.conversationTurns`, `config.slack.enabled` and `server.stopped`.
+7. In your site values, restore `config.slack.enabled` and `server.stopped`.
 8. Run `helm upgrade` with your site values.
 
 After you restore the affected workspace's delivery controls, a new eligible review follows its [feedback mode](/user/practice-reviews#feedback-mode).

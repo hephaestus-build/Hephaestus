@@ -148,12 +148,19 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 // The App transport that files product feedback; it defers a write that the guard refuses.
                 .orShould()
                 .haveFullyQualifiedName(PRODUCT_FEEDBACK_API)
+                // The calls of the declared actions in each tool. Package-private, so named by their full names.
+                .orShould()
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.actions.integrations.github.GitHubReviewThreadCalls")
+                .orShould()
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.actions.integrations.gitlab.GitLabThreadCalls")
+                .orShould()
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.actions.integrations.outline.OutlineCommentCalls")
                 .orShould()
                 .haveFullyQualifiedName(SlackMessageService.class.getName())
                 .orShould()
                 .haveFullyQualifiedName(EmailAdapter.class.getName())
                 .because(
-                        "gateway status is limited to the reviewed SPI, GitLab notes, product feedback, Slack and email client surfaces");
+                        "gateway status is limited to the reviewed SPI, GitLab notes, product feedback, declared action, Slack and email client surfaces");
 
         rule.check(classes);
     }

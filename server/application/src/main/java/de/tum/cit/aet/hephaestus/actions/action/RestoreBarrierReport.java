@@ -35,6 +35,7 @@ public class RestoreBarrierReport {
     public static final int PAGE = 200;
 
     private final RestoreBarrierRepository barrier;
+    private final ActionKinds registry;
     private final Workspaces workspaces;
     private final ObjectMapper mapper;
 
@@ -68,7 +69,12 @@ public class RestoreBarrierReport {
     /** One send that the barrier marked. A personal workspace shows no slug: its slug can name its person. */
     public record RestoreSendDTO(
             @NonNull UUID id,
-            @NonNull ActionKind kind,
+
+            @Schema(
+                    description =
+                            "The name of the kind of send, as its integration declares it. A release can add a name: show an unknown one as it is.")
+            @NonNull
+            String kind,
 
             @Schema(description = "What a send of the kind WORK_COMMENT does. The other kinds have none.") @Nullable
             FeedbackSendAction operation,
@@ -119,7 +125,7 @@ public class RestoreBarrierReport {
         if (row == null || heldSince == null)
             return new RestoreBarrierDTO(State.NONE, null, null, List.of(), null, false, CursorPageDTO.empty());
         Map<Outcome, Long> current = new EnumMap<>(Outcome.class);
-        for (var count : barrier.countMarked(heldSince, ActionKind.names()))
+        for (var count : barrier.countMarked(heldSince, registry.names()))
             current.put(Outcome.valueOf(count.getOutcome()), count.getSends());
         @Nullable String liftJson = row.getLiftCounts();
         @Nullable Map<Outcome, Long> lifted = liftJson == null ? null : liftCounts(liftJson);
@@ -159,7 +165,7 @@ public class RestoreBarrierReport {
     private CursorPageDTO<RestoreSendDTO> sends(Instant heldSince, @Nullable TimeUuidCursor after, int size) {
         var rows = barrier.findMarked(
                 heldSince,
-                ActionKind.names(),
+                registry.names(),
                 after == null ? null : after.at(),
                 after == null ? null : after.id(),
                 size + 1);
@@ -175,7 +181,7 @@ public class RestoreBarrierReport {
                     String operation = send.getOperation();
                     return new RestoreSendDTO(
                             send.getId(),
-                            ActionKind.valueOf(send.getKind()),
+                            send.getKind(),
                             operation == null ? null : FeedbackSendAction.valueOf(operation),
                             Outcome.valueOf(send.getOutcome()),
                             send.getReason(),

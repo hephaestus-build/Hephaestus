@@ -1,4 +1,4 @@
-/** TEST ONLY. Record one isolated-release admission step. Never changes the shared installation. */
+/** TEST ONLY. Record one isolated-release conversation step. Never changes the shared installation. */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
@@ -14,20 +14,14 @@ const { values } = parseArgs({
 	options: {
 		label: { type: "string" },
 		users: { type: "string" },
-		admission: { type: "string" },
 		"operator-state": { type: "string" },
 	},
 });
 const label = asString(values.label, "--label");
 const users = Number(values.users);
-const admission = Number(values.admission);
 const operatorStatePath = asString(values["operator-state"], "--operator-state");
-if (
-	!/^[a-z0-9-]+$/u.test(label) ||
-	![40, 80, 120].includes(users) ||
-	![8, 16, 32, 48].includes(admission)
-) {
-	throw new Error("Supply --label, --users 40|80|120, --admission 8|16|32|48 and --operator-state");
+if (!/^[a-z0-9-]+$/u.test(label) || ![40, 80, 120].includes(users)) {
+	throw new Error("Supply --label, --users 40|80|120 and --operator-state");
 }
 async function operatorCheck() {
 	const state = asRecord(parseJson(await readFile(operatorStatePath, "utf8")), "operator state");
@@ -118,7 +112,6 @@ async function queueCheck() {
 		toolMode: "none",
 		driver: "typed-typescript-sse",
 		users,
-		admission,
 	};
 }
 const before = await queueCheck();
@@ -143,9 +136,7 @@ if (
 			sample.status !== 200,
 	)
 ) {
-	throw new Error(
-		"Admission sweep requires the 3 s / 500 token / 50 token-per-second / zero-429 replay",
-	);
+	throw new Error("The step requires the 3 s / 500 token / 50 token-per-second / zero-429 replay");
 }
 await writeFile(`${directory}/provider-replay.json`, JSON.stringify(providerReplay, null, 2));
 const fake = asRecord(
@@ -161,26 +152,7 @@ const fakeCommand = asArray(
 );
 const toolFlag = fakeCommand.indexOf("--tool-mode");
 if (toolFlag === -1 || fakeCommand[toolFlag + 1] !== "none") {
-	throw new Error("Admission sweep requires --tool-mode none on the fake");
-}
-const server = asRecord(
-	parseJson(
-		await remote("sudo -n kubectl get deploy bench-server -n capacity-bench-20261030 -o json"),
-	),
-	"server",
-);
-const serverContainers = asArray(
-	asRecord(asRecord(asRecord(server.spec, "spec").template, "template").spec, "pod").containers,
-	"containers",
-);
-const serverEnv = asArray(asRecord(serverContainers[0], "server container").env, "server env").map(
-	(row) => asRecord(row, "variable"),
-);
-if (
-	serverEnv.find((row) => row.name === "HEPHAESTUS_CONVERSATION_TURN_CAPACITY")?.value !==
-	String(admission)
-) {
-	throw new Error("Server admission does not match requested measurement");
+	throw new Error("The step requires --tool-mode none on the fake");
 }
 await writeFile(`${directory}/queue-before.json`, JSON.stringify(before, null, 2));
 const preflight = await collect(
@@ -205,6 +177,7 @@ await writeFile(
 		`sudo -n kubectl exec -i -n capacity-bench-20261030 bench-postgresql-0 -- sh -c 'exec psql -X --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -At -v ON_ERROR_STOP=1' <<'SQL'\n${resetSql}\nSQL`,
 	),
 );
+await remote(`${driver} node /bench/scripts/capacity-bench-stop.ts --reset`);
 // Setup can take time. Recheck the operator and queue after the fake rollout and fixture reset.
 await queueCheck();
 const encoded = Buffer.from(JSON.stringify(before)).toString("base64");
@@ -343,10 +316,10 @@ try {
 	if (state.stopRequested || state.headroomStop || state.samplerFailed) {
 		throw new Error("Guard stopped the run before load");
 	}
-	process.stdout.write(`${label}: starting ${users} users × 3 turns, admission ${admission}\n`);
+	process.stdout.write(`${label}: starting ${users} users × 3 turns\n`);
 	const started = new Date().toISOString();
 	const result = await remote(
-		`${driver} env CAPACITY_STOP_AT=${quote(String(before.operatorState.stopAt))} COURSE_SSE=1 COURSE_USERS=${users} COURSE_TURNS=3 CAPACITY_TURN_ADMISSION=${admission} CAPACITY_TOOL_MODE=none CAPACITY_PROVIDER_PROVENANCE=${providerReplay.provenance} node /bench/scripts/capacity-bench-run.ts --label ${label} --mode recorded --quiet-window /bench/quiet-${label}.json`,
+		`${driver} env CAPACITY_STOP_AT=${quote(String(before.operatorState.stopAt))} COURSE_SSE=1 COURSE_USERS=${users} COURSE_TURNS=3 CAPACITY_TOOL_MODE=none CAPACITY_PROVIDER_PROVENANCE=${providerReplay.provenance} node /bench/scripts/capacity-bench-run.ts --label ${label} --mode recorded --quiet-window /bench/quiet-${label}.json`,
 	).catch((error: unknown) => {
 		if (error instanceof Error) {
 			return error.message.split("\n")[0] ?? "load failed";
@@ -426,10 +399,10 @@ const runStart = typeof run.startedAt === "string" ? Date.parse(run.startedAt) :
 const startTimestamp = new Date(
 	Number.isFinite(runStart) ? runStart : Date.parse(before.checkedAt),
 ).toISOString();
-const sql = `SELECT json_build_object('requestId',request_id,'turnId',id,'createdAt',created_at,'startedAt',started_at,'finishedAt',finished_at,'status',status,'calls',(SELECT count(*) FROM llm_usage_event u WHERE u.workspace_id=t.workspace_id AND u.source_type='CONVERSATION_TURN' AND u.source_id=t.id),'attempt',attempt) FROM conversation_turn t WHERE workspace_id=986600 AND created_at >= '${startTimestamp}'::timestamptz ORDER BY created_at;`;
+const sql = `SELECT json_build_object('sourceId',source_id,'startedAt',started_at,'dispatchedAt',dispatched_at,'finishedAt',ended_at,'status',call_state) FROM llm_usage_event WHERE workspace_id=986600 AND job_type='RUNTIME_SESSION' AND runtime_attempt->>'role'='mentor' AND occurred_at >= '${startTimestamp}'::timestamptz ORDER BY occurred_at;`;
 await Promise.all([
 	collect(
-		"turns.jsonl",
+		"calls.jsonl",
 		`sudo -n kubectl exec -i -n capacity-bench-20261030 bench-postgresql-0 -- sh -c 'exec psql -X --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -At -v ON_ERROR_STOP=1' <<'SQL'\nBEGIN READ ONLY;\n${sql}\nCOMMIT;\nSQL`,
 	),
 	collect(
@@ -441,23 +414,10 @@ await Promise.all([
 		`sudo -n kubectl logs -n capacity-bench-20261030 deploy/bench-server -c server --since-time=${startTimestamp}`,
 	),
 	collect("pods-app.json", "sudo -n kubectl get pods -n capacity-bench-20261030 -o json"),
-	collect(
-		"pods-sandbox.json",
-		"sudo -n kubectl get pods -n capacity-bench-20261030-sandboxes -o json",
-	),
-	collect(
-		"events-after.json",
-		"sudo -n kubectl get events -n capacity-bench-20261030-sandboxes -o json",
-	),
 	collect("events-app-after.json", "sudo -n kubectl get events -n capacity-bench-20261030 -o json"),
 ]);
-const podLists = await Promise.all([
-	readArtifact("pods-app.json"),
-	readArtifact("pods-sandbox.json"),
-]);
-const owned = podLists.flatMap((pods) =>
-	asArray(pods.items ?? [], "items").map((p) => asRecord(p, "pod")),
-);
+const pods = await readArtifact("pods-app.json");
+const owned = asArray(pods.items ?? [], "items").map((p) => asRecord(p, "pod"));
 await writeFile(
 	`${directory}/pods-after.json`,
 	JSON.stringify(

@@ -40,10 +40,14 @@ final class OpportunityBundler {
         return opportunities(results, cutoff, false);
     }
 
+    /**
+     * The opportunities of results that no newer result replaced. Nothing on a view says whether one did, so the caller
+     * leaves a replaced result out. A result of migrated history is no opportunity.
+     */
     static List<EvidenceOpportunity> opportunities(List<ResultView> results, Instant cutoff, boolean selfSelected) {
         return byItem(
                 results.stream()
-                        .filter(v -> v.result().endedAt() == null && !v.result().migratedHistory())
+                        .filter(v -> !v.result().migratedHistory())
                         .filter(v -> (v.review().getOrigin() == ReviewOrigin.REQUEST
                                         || v.review().getOrigin() == ReviewOrigin.BACKFILL)
                                 == selfSelected)
@@ -52,9 +56,9 @@ final class OpportunityBundler {
     }
 
     /**
-     * The opportunities of rows a standing reader already selected, without the current-claim and proof filters of
-     * {@link #opportunities}: a live run that a requested review replaced, or an outcome recorded before the current
-     * result model. Only the standing reads these. Feedback resolution keeps {@link #opportunities}.
+     * The opportunities of rows a standing reader already selected, without the filters of {@link #opportunities}: a
+     * live run that the result of a requested review replaced, or an outcome recorded before the current result model.
+     * Only the standing reads these. Feedback resolution keeps {@link #opportunities}.
      */
     static List<EvidenceOpportunity> selectedOpportunities(List<ResultView> selected, Instant cutoff) {
         return byItem(selected, cutoff);

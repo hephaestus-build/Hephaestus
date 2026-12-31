@@ -1,7 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
+import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -29,7 +34,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class FeedbackCardController {
 
     private final FeedbackCardService cards;
+    private final ResultReaders readers;
+    private final CurrentDeveloperLookup currentDeveloper;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{feedbackId}/card")
     @Operation(
             operationId = "getFeedbackCard",
@@ -41,6 +49,11 @@ public class FeedbackCardController {
             description = "No practice feedback of yours with a copy on the work has this ID",
             content = @Content(schema = @Schema(hidden = true)))
     public ResponseEntity<FeedbackCardDTO> getFeedbackCard(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
-        return ResponseEntity.ok(cards.card(workspace.id(), feedbackId));
+        return ResponseEntity.ok(readers.withQuotes(
+                workspace.id(),
+                currentDeveloper
+                        .currentDeveloperId()
+                        .orElseThrow(() -> new EntityNotFoundException("Feedback", feedbackId.toString())),
+                access -> cards.card(workspace.id(), feedbackId, access)));
     }
 }

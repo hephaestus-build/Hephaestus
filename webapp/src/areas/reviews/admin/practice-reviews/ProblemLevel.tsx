@@ -20,12 +20,12 @@ import { DrawerBody } from "@/components/ui/drawer";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
+import { citationLocation, ResultEvidence } from "@/areas/reviews/vocabulary/ResultEvidence";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import { SheetSection } from "./RecordSheet";
-import { citationLocation, ResultEvidence } from "./ResultEvidence";
 import { resultLevel } from "./review-levels";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 

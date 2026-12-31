@@ -39,8 +39,6 @@ import org.springframework.test.context.TestPropertySource;
             "HEPHAESTUS_AUTH_ISSUER=https://hephaestus.example.org",
             "HEPHAESTUS_AUTH_STATE_COOKIE_KEY=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
             "HEPHAESTUS_TRUSTED_PROXIES=127\\.0\\.0\\.1",
-            "hephaestus.agent.image.reference=ghcr.io/hephaestus-build/agent@sha256:"
-                    + "0000000000000000000000000000000000000000000000000000000000000000",
             // The test container has no TLS, and the first test context migrates its database.
             "hephaestus.database.allow-insecure-remote=true",
             "spring.liquibase.enabled=true",

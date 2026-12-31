@@ -14,7 +14,7 @@ import org.springframework.data.repository.Repository;
 public interface ProfileOverviewRepository extends Repository<Result, UUID> {
     @Query(value = """
         SELECT r.practice_id AS "practiceId",min(r.recorded_at) AS "recordedAt" FROM result r
-        WHERE r.workspace_id=:ws AND r.person_account_id=:account AND\s""" + BoardAudience.RESULT + """
+        WHERE r.workspace_id=:ws AND r.about_account_id=:account AND\s""" + BoardAudience.RESULT + """
         GROUP BY r.practice_id
         """, nativeQuery = true)
     List<FirstOpportunity> firstOpportunities(long ws, long account);
@@ -33,7 +33,7 @@ public interface ProfileOverviewRepository extends Repository<Result, UUID> {
     String WITHOUT_RESULT = """
         WHERE q.workspace_id=:ws AND q.kind='ITEM' AND\s""" + BoardAudience.REVIEW_Q + """
           AND NOT EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id
-            AND r.person_account_id=:account)
+            AND r.about_account_id=:account)
         """;
 
     @Query(value = ATTEMPT + WITHOUT_RESULT + """

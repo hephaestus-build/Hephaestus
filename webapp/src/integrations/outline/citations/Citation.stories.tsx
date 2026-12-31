@@ -3,7 +3,6 @@ import preview from "#.storybook/preview";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import * as d from "@/integrations/outline/foundations/day";
 import { examples } from "@/integrations/outline/foundations/examples";
-import { PartStage } from "@/integrations/outline/foundations/PartStage";
 import { referenceExample } from "@/integrations/outline/foundations/reference-example";
 import { NativeEvidence } from "@/integrations/outline/items/document/Preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -11,11 +10,6 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 const meta = preview.meta({
 	component: NativeEvidence,
 	args: examples.Evidence,
-	render: (args) => (
-		<PartStage name="Evidence">
-			<NativeEvidence {...args} />
-		</PartStage>
-	),
 });
 
 const renderReference = () => (
@@ -43,7 +37,7 @@ export const Phone = meta.story({
 export const InOutline = meta.story();
 
 export const Comment = meta.story({
-	args: { facts: { evidence: { kind: "comment", text: d.question.root.text } } },
+	args: { facts: { evidence: { kind: "comment", text: d.question } } },
 });
 export const NoExcerpt = meta.story({ args: { facts: undefined } });
 export const Quoted = meta.story({

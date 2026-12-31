@@ -46,7 +46,6 @@ class OutlineAccess {
                     DocumentEvents.DOCUMENT,
                     row.documentId(),
                     null,
-                    null,
                     server.connectionId(),
                     IntegrationKind.OUTLINE.name());
         }

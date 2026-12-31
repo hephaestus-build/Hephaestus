@@ -1,0 +1,490 @@
+package de.tum.cit.aet.hephaestus.reviews.runtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
+import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultDetails;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.trace.OwnItemTraceQueryService;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEvent;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.PayloadApplicationEvent;
+import org.springframework.context.event.ApplicationEventMulticaster;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Run with node test/review.ts from runtime. Its workers and this JVM share a fresh service token. */
+@EnabledIfEnvironmentVariable(named = "HEPHAESTUS_REVIEW_TEST", matches = "true")
+class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+    // A fixed answer for the public change in hephaestus-build/Hephaestus#6891. No model evaluates the diff.
+    private record Change(String base, String head, String title, Map<String, String> diffs) {}
+
+    private static final String WORKFLOW = """
+        export const meta = {name: "Check the change", inputs: ["change"], roles: {}};
+        export default async ({targets, each, read, log}) => each("check", targets, async target => {
+          if (target.practice.key === "second-check") {
+            log("failure", "The second check stopped before it could read the change.");
+            throw new Error("failed branch");
+          }
+          const {pages} = await read("change", {op: "source", scope: "change"});
+          log("status", "Read the change to scripts/check-story-plays.ts and its test.");
+          const cite = (path, line, count) => {
+            const {source, revision, text} = pages.find(page => page.path === path);
+            const lines = text.split("\\n");
+            const start = lines.findIndex(row => row.startsWith(line + "\\t+"));
+            return {source, revision, from: start + 1, to: start + count,
+              quote: lines.slice(start, start + count).join("\\n")};
+          };
+          return {kind: "result", judgment: {
+            outcome: "MET", summary: "The change includes a test for a late read.",
+            evidence: [{kind: "observed", statement: "The test checks that a settled read still decides the story.",
+              quotes: [cite("scripts/check-story-plays.ts", 355, 1),
+                cite("scripts/check-story-plays.test.ts", 386, 2)]}]
+          }};
+        });
+        """;
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private MonitoredPullRequestData monitored;
+
+    @Autowired
+    private PracticeVersionService versions;
+
+    @Autowired
+    private PracticeRepository practices;
+
+    @Autowired
+    private ReviewService service;
+
+    @Autowired
+    private RuntimeStarts starts;
+
+    @Autowired
+    private ReviewRequestTransactions transactions;
+
+    @Autowired
+    private ReviewRunRepository runs;
+
+    @Autowired
+    private ReviewTargetRepository targets;
+
+    @Autowired
+    private ReviewRepository reviews;
+
+    @Autowired
+    private ResultRepository results;
+
+    @Autowired
+    private EvidenceRepository evidence;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private SharedEventRecorder events;
+
+    @Autowired
+    private ApplicationEventMulticaster multicaster;
+
+    @Autowired
+    private SourceOperations sources;
+
+    @Test
+    void shouldRefuseACallbackWhenTheWorkerCredentialIsMissing(@Value("${hephaestus.runtime.port}") int callback) {
+        WebTestClient.bindToServer()
+                .baseUrl("http://127.0.0.1:" + callback)
+                .build()
+                .post()
+                .uri("/internal/runtime/record")
+                .bodyValue(Map.of())
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+    }
+
+    @Autowired
+    private ApplicationEventPublisher publisher;
+
+    @Autowired
+    private RuntimeClient runtimeClient;
+
+    @Autowired
+    private ReviewResultDetails resultDetails;
+
+    @Autowired
+    private RunHistory history;
+
+    @Autowired
+    private ReviewDetailQueryService details;
+
+    @Autowired
+    private OwnItemTraceQueryService own;
+
+    @Autowired
+    private JsonMapper json;
+
+    @Autowired
+    private BundledPracticeCatalogLoader catalog;
+
+    @Test
+    void shouldAcceptTheCitedResultWhenTheOtherPracticeFails() throws IOException {
+        exercise(ReviewAudience.PERSONAL);
+    }
+
+    @Test
+    void shouldOpenTheOperationalReviewWhenTheOtherPracticeFails() throws IOException {
+        exercise(ReviewAudience.OPERATIONAL);
+    }
+
+    private void exercise(ReviewAudience audience) throws IOException {
+        var change = json.readValue(new ClassPathResource("reviews/6891.json").getContentAsByteArray(), Change.class);
+        var practice = catalog.catalog().practices().stream()
+                .filter(entry -> entry.slug().equals("ships-tests-with-the-change"))
+                .findFirst()
+                .orElseThrow()
+                .definition();
+        var scenario = monitored.of(data.scenario(practice.definition()));
+        jdbc.update(
+                "UPDATE issue SET base_ref_oid=?, head_ref_oid=?, title=?, body='' WHERE id=?",
+                change.base(),
+                change.head(),
+                change.title(),
+                scenario.item().getSourceId());
+        long workspace = scenario.workspace().getId();
+        long author = Objects.requireNonNull(scenario.account().getId());
+        long item = scenario.item().getId();
+        var first = scenario.practice();
+        first.setFeedbackMode(FeedbackMode.AUTOMATIC);
+        practices.saveAndFlush(first);
+        var second = versions.create(new PracticeVersionService.NewPractice(
+                workspace, "second-check", first.getKind(), DefinitionTestFixtures.definition(), null, 1, author));
+        second.setFeedbackMode(FeedbackMode.AUTOMATIC);
+        practices.saveAndFlush(second);
+        jdbc.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", author);
+        var graph = publish(workspace, author);
+        when(budget.canRequest(workspace)).thenReturn(true);
+        when(models.models(eq(workspace), anyList()))
+                .thenReturn(List.of(new BoundModelSlot(
+                        "review",
+                        ModelKind.CHAT,
+                        new FrozenModel("instance:1", "OPENAI_COMPLETIONS", "test", null, Map.of()))));
+        var review = service.request(ReviewRequest.builder()
+                .workspaceId(workspace)
+                .itemId(item)
+                .origin(ReviewOrigin.REQUEST)
+                .kind(ReviewKind.ITEM)
+                .audience(audience)
+                .requestedById(author)
+                .practiceIds(List.of(first.getId(), second.getId()))
+                .build());
+        var assignments =
+                transactions.writeOfWorkspace(workspace, () -> runs.findByWorkspaceIdAndReviewId(workspace, review));
+        assertThat(assignments).hasSize(1);
+        var run = assignments.getFirst().getRunId();
+        var permitted = supplyDiff(workspace, author, item, review, run, change, audience);
+
+        // The result was flushed by the writer. Its inserting transaction must also publish the event.
+        var atomic = new AtomicBoolean();
+        ApplicationListener<ApplicationEvent> publication = message -> {
+            if (message instanceof PayloadApplicationEvent<?> payload
+                    && payload.getPayload() instanceof ResultAccepted event
+                    && event.reviewId().equals(review)) {
+                atomic.set(Boolean.TRUE.equals(
+                        jdbc.queryForObject("""
+                            SELECT xmin = pg_current_xact_id()::xid FROM result
+                            WHERE workspace_id=? AND review_id=? AND id=?
+                            """, Boolean.class, workspace, review, event.resultId())));
+            }
+        };
+        multicaster.addApplicationListener(publication);
+        try {
+            starts.start(workspace, run);
+            await().atMost(Duration.ofSeconds(30))
+                    .until(() -> transactions.writeOfWorkspace(
+                            workspace,
+                            () -> runs.findByWorkspaceIdAndRunId(workspace, run)
+                                            .orElseThrow()
+                                            .getEndedAt()
+                                    != null));
+        } finally {
+            multicaster.removeApplicationListener(publication);
+        }
+        transactions.writeOfWorkspace(workspace, () -> {
+            var assignment = runs.findByWorkspaceIdAndRunId(workspace, run).orElseThrow();
+            assertThat(assignment.getStartAckAt()).isNotNull();
+            assertThat(jdbc.queryForObject(
+                            "SELECT event->>'kind' FROM run_event WHERE workspace_id=? AND run_id=? AND position=?",
+                            String.class,
+                            workspace,
+                            run,
+                            assignment.getLastPosition()))
+                    .isEqualTo("end");
+            assertThat(reviews.findByIdAndWorkspaceId(review, workspace)
+                            .orElseThrow()
+                            .getStatus())
+                    .isEqualTo(ReviewStatus.PARTIAL);
+            var closed = targets.findByWorkspaceIdAndReviewIdOrderById(workspace, review);
+            assertThat(closed)
+                    .extracting(ReviewTarget::getPracticeId)
+                    .containsExactlyInAnyOrder(first.getId(), second.getId());
+            assertThat(closed)
+                    .allSatisfy(target -> assertThat(target.getClosedAt()).isNotNull());
+            var failed = closed.stream()
+                    .filter(t -> t.getPracticeId() == second.getId())
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(failed.getResultId()).isNull();
+            assertThat(failed.getReason()).isEqualTo("WORKFLOW_FAILED");
+            var accepted = closed.stream()
+                    .filter(t -> t.getPracticeId() == first.getId())
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(accepted.getReason()).isNull();
+            assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(workspace, review))
+                    .singleElement()
+                    .satisfies(result -> {
+                        assertThat(result.getId()).isEqualTo(accepted.getResultId());
+                        assertThat(result.getPracticeId()).isEqualTo(first.getId());
+                        assertThat(result.getAboutAccountId()).isEqualTo(author);
+                        assertThat(result.getItemId()).isEqualTo(item);
+                        assertThat(result.getOutcome()).isEqualTo(ResultOutcome.MET);
+                        var quotes = evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(
+                                workspace, List.of(result.getId()));
+                        assertThat(quotes)
+                                .extracting(Evidence::getQuote)
+                                .containsExactlyInAnyOrder(
+                                        "355\t+\t\tif (snapshot === TIMED_OUT) {",
+                                        "386\t+\tconst settled = await awaitOutcome(lateRead([rendered, finished]),"
+                                                + " STORY, 20, 5);\n"
+                                                + "387\t+\tassert.equal(settled.outcome, \"passed\");");
+                        assertThat(quotes).allSatisfy(quote -> {
+                            assertThat(quote.getRevision()).isEqualTo(change.head());
+                            assertThat(quote.getSourceDigest())
+                                    .as("the source that the quote was verified in")
+                                    .isNotNull();
+                        });
+                        if (audience == ReviewAudience.PERSONAL)
+                            assertThat(events.of(ResultAccepted.class, ResultAccepted::reviewId, review))
+                                    .containsExactly(new ResultAccepted(workspace, review, result.getId(), author));
+                    });
+            if (audience == ReviewAudience.PERSONAL)
+                assertThat(atomic)
+                        .as("The transaction that wrote the result also published ResultAccepted")
+                        .isTrue();
+            return true;
+        });
+        if (audience == ReviewAudience.OPERATIONAL) {
+            var reader = new RunHistory.Reader(workspace, author, null, () -> true);
+            assertThat(details.detailForRequester(workspace, review, author).runs())
+                    .isEmpty();
+            assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
+            jdbc.update(
+                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(),"
+                            + " public_observation_at=now(), "
+                            + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
+                    workspace);
+            var previous = SecurityContextHolder.getContext();
+            var actor = SecurityContextHolder.createEmptyContext();
+            actor.setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("test")
+                    .header("alg", "none")
+                    .subject(Long.toString(author))
+                    .build()));
+            SecurityContextHolder.setContext(actor);
+            UUID result;
+            try {
+                result = ReviewRunFixture.export(
+                        json, details, resultDetails, history, workspace, author, review, run, graph);
+                permitted.set(false);
+                var hidden = resultDetails.result(workspace, result, author);
+                assertThat(hidden.evidenceHidden()).isTrue();
+                assertThat(hidden.summary()).isNull();
+                assertThat(hidden.evidence()).isNull();
+                permitted.set(true);
+                assertThat(resultDetails.result(workspace, result, author).evidenceHidden())
+                        .isFalse();
+            } finally {
+                SecurityContextHolder.setContext(previous);
+            }
+            var step = history.events(reader, run, null, 100).content().stream()
+                    .map(RunEventDTO::detailId)
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElseThrow();
+            var target = details.detailForRequester(workspace, review, author)
+                    .outcomes()
+                    .getFirst()
+                    .target();
+            transactions.writeOfWorkspace(workspace, () -> {
+                publisher.publishEvent(new SourceErased(workspace, "diff/" + item));
+                return true;
+            });
+            assertThat(details.detailForRequester(workspace, review, author).outcomes())
+                    .isEmpty();
+            assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
+            assertThat(history.step(reader, run, step)).isEqualTo(new RunDetailDTO("deleted", null));
+            assertThatThrownBy(() -> resultDetails.result(workspace, result, author))
+                    .isInstanceOf(EntityNotFoundException.class);
+            assertThat(history.evidence(reader, run, target)).isEqualTo(new RunDetailDTO("deleted", null));
+        } else {
+            var detail = details.detailForRequester(workspace, review, author);
+            assertThat(detail.outcomes()).isEmpty();
+            assertThat(detail.runs()).isEmpty();
+            jdbc.update(
+                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(),"
+                            + " public_observation_at=now(), "
+                            + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
+                    workspace);
+            var previous = SecurityContextHolder.getContext();
+            var actor = SecurityContextHolder.createEmptyContext();
+            actor.setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("test")
+                    .header("alg", "none")
+                    .subject(Long.toString(author))
+                    .build()));
+            SecurityContextHolder.setContext(actor);
+            try {
+                var mine = own.followed(workspace, review);
+                assertThat(mine.runs()).extracting(RunSummaryDTO::run).containsExactly(run);
+                assertThat(mine.outcomes())
+                        .extracting(RunOutcomeDTO::state)
+                        .containsExactlyInAnyOrder("result", "unchecked");
+                assertThat(mine.outcomes())
+                        .allSatisfy(row -> assertThat(row.practiceName()).isNotBlank());
+                assertThat(mine.results()).hasSize(1);
+                var reader = new RunHistory.Reader(workspace, author, review, () -> false);
+                var step = history.events(reader, run, null, 100).content().stream()
+                        .map(RunEventDTO::detailId)
+                        .filter(Objects::nonNull)
+                        .findFirst()
+                        .orElseThrow();
+                assertThat(history.step(reader, run, step).state()).isEqualTo("available");
+                assertThatThrownBy(() ->
+                                history.step(new RunHistory.Reader(workspace, author, null, () -> true), run, step))
+                        .isInstanceOf(EntityNotFoundException.class);
+            } finally {
+                SecurityContextHolder.setContext(previous);
+            }
+        }
+    }
+
+    private JsonNode publish(long workspace, long author) {
+        var compiled = runtimeClient.compile(workspace, author, "default", WORKFLOW);
+        var digest = CanonicalDigest.sha256Hex(compiled.required("source").asString());
+        transactions.writeOfWorkspace(
+                workspace,
+                () -> jdbc.update("""
+                    WITH published AS (
+                        INSERT INTO workflow_version(workspace_id, workflow_key, version, digest, files, runtime_package, created_at)
+                        SELECT ?, 'default', COALESCE(MAX(version), 0) + 1, ?, jsonb_build_object('workflow.ts', ?::text),
+                            ?::jsonb, now()
+                        FROM workflow_version WHERE workspace_id=? AND workflow_key='default'
+                        RETURNING workspace_id, workflow_key, id
+                    )
+                    INSERT INTO workflow_head(workspace_id, workflow_key, active_version_id, setting_revision)
+                    SELECT workspace_id, workflow_key, id, 1 FROM published
+                    ON CONFLICT (workspace_id, workflow_key) DO UPDATE
+                    SET active_version_id=EXCLUDED.active_version_id, setting_revision=workflow_head.setting_revision + 1
+                    """, workspace, digest, WORKFLOW, json.writeValueAsString(compiled), workspace));
+        return compiled.required("graph");
+    }
+
+    private AtomicBoolean supplyDiff(
+            long workspace, long author, long item, UUID review, UUID run, Change change, ReviewAudience audience) {
+        var owner = new SourceOperations.Access(workspace, author, "review", review.toString(), 1, audience.name());
+        var reader = new SourceOperations.Access(workspace, author, "run", run.toString(), 1, audience.name());
+        String work = Long.toString(item);
+        var dependencies = List.of("diff/" + work);
+        var entries = change.diffs().entrySet().stream()
+                .map(diff -> new SourceOperations.Entry(
+                        diff.getKey(),
+                        change.head(),
+                        diff.getKey(),
+                        diff.getValue(),
+                        null,
+                        change.base(),
+                        null,
+                        List.of(),
+                        new SourceKind("scm.pull-request.diff"),
+                        CitationSide.NEW,
+                        List.of()))
+                .toList();
+        when(sources.capture(eq(owner), eq(work), anyString())).thenAnswer(call -> {
+            String revision = call.getArgument(2);
+            var now = Instant.now();
+            return Optional.of(new SourceOperations.Snapshot(
+                    revision,
+                    now,
+                    now.plusSeconds(600),
+                    dependencies,
+                    List.of(author),
+                    List.of(new SourceOperations.Section("change", "complete", entries, List.of())),
+                    "receipt"));
+        });
+        var permitted = new AtomicBoolean(true);
+        when(sources.permits(any(), eq(work), anyString(), eq(dependencies)))
+                .thenAnswer(call -> permitted.get() && List.of(owner, reader).contains(call.getArgument(0)));
+        return permitted;
+    }
+}

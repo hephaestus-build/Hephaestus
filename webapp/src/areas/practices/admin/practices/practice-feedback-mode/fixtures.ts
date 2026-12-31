@@ -80,7 +80,6 @@ function practiceOf(spec: PracticeSpec, slug: string, groupSlug: string | null, 
 		reviewedBy: reviewedByOf(spec.reviewedBy ?? "HEPHAESTUS"),
 		criteria: `## ${spec.name}\n\nWhat a review looks for.`,
 		script: null,
-		scan: null,
 		lineNotes: true,
 		guidance: {
 			whyItMatters: spec.whyItMatters ?? null,

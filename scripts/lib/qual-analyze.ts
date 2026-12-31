@@ -89,7 +89,6 @@ export function podsSeen(lines: Line[]): Record<string, PodSeen & { firstRestart
 		for (const [name, value] of Object.entries(rec(line.sample))) {
 			const pod: PodSeen = {
 				component: str(path2(value, ["component"])),
-				sandboxKind: str(path2(value, ["sandboxKind"])),
 				uid: str(path2(value, ["uid"])),
 				node: str(path2(value, ["node"])),
 				phase: str(path2(value, ["phase"])),
@@ -230,61 +229,6 @@ export function metricSeries(
 			},
 		]),
 	);
-}
-
-/** One Pod's cumulative bucket counts of a histogram in one scrape, by upper bound. */
-function bucketsOf(
-	value: unknown,
-	name: string,
-	match: (labels: Record<string, string>) => boolean,
-): Map<string, number> {
-	const buckets = new Map<string, number>();
-	if (!Array.isArray(value)) {
-		return buckets;
-	}
-	for (const sample of samplesOf(value)) {
-		if (sample.name === `${name}_bucket` && match(sample.labels)) {
-			const le = sample.labels.le ?? "+Inf";
-			buckets.set(le, (buckets.get(le) ?? 0) + sample.value);
-		}
-	}
-	return buckets;
-}
-
-/** A quantile of a Prometheus histogram over the window, from the bucket deltas summed over Pods. */
-export function histogramQuantile(
-	lines: Line[],
-	name: string,
-	q: number,
-	match: (labels: Record<string, string>) => boolean = () => true,
-): { value: number | null; count: number } {
-	const first = new Map<string, number>();
-	const last = new Map<string, number>();
-	for (const line of lines) {
-		for (const [pod, value] of Object.entries(rec(line.sample))) {
-			for (const [le, count] of bucketsOf(value, name, match)) {
-				const key = `${pod}|${le}`;
-				if (!first.has(key)) {
-					first.set(key, count);
-				}
-				last.set(key, count);
-			}
-		}
-	}
-	const byLe = new Map<number, number>();
-	for (const [key, count] of last) {
-		const le = key.split("|")[1] ?? "+Inf";
-		const bound = le === "+Inf" ? Number.POSITIVE_INFINITY : Number(le);
-		byLe.set(bound, (byLe.get(bound) ?? 0) + count - (first.get(key) ?? 0));
-	}
-	const sorted = [...byLe.entries()].toSorted((a, b) => a[0] - b[0]);
-	const total = sorted.at(-1)?.[1] ?? 0;
-	if (total <= 0) {
-		return { value: null, count: 0 };
-	}
-	const rank = q * total;
-	const hit = sorted.find(([, count]) => count >= rank);
-	return { value: hit === undefined ? null : hit[0], count: total };
 }
 
 /** The highest value of one field over the SQL samples. */

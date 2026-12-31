@@ -19,7 +19,6 @@ const scm = {
 	organization: "Organization",
 	accountName: "account",
 	afterReconnect: "Then add each repository to monitor again, and Hephaestus syncs its work again.",
-	keepsStoppedWork: false,
 	checksExpiry: false,
 } as const;
 const common = {

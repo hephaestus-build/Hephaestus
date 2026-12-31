@@ -21,19 +21,14 @@ public record ReviewBatchDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         UUID scheduleId,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        Instant from,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant from,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        Instant to,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant to,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewBatchStatus status,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ReviewBatchPauseReason pauseReason,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        String budgetUsd,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int estimatedItems,
 

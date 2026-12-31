@@ -7,14 +7,12 @@
  *   node scripts/update-kubernetes-schemas.ts
  *
  * A kind without a schema fails the check. The directory's NOTICE.md names the sources and their licenses.
- * `crd-schemas.ts` writes the schemas of the agent-sandbox kinds in CI, because no public catalog has them.
  */
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { parseAllDocuments } from "yaml";
 
-import { crdSchemas } from "./crd-schemas.ts";
 import { render } from "./kubernetes-cluster.ts";
 import { asString, isRecord, parseJson } from "./lib/json.ts";
 
@@ -82,7 +80,6 @@ async function update() {
 		await render(),
 		await readFile(path.join(platform, "hephaestus-cluster-admin.yaml"), "utf8"),
 	].join("\n---\n");
-	const own = crdSchemas(await readFile(path.join(platform, "k3s-agent-sandbox.yaml"), "utf8"));
 	const kinds = new Map<string, { apiVersion: string; kind: string }>();
 	for (const document of parseAllDocuments(manifests)) {
 		const resource: unknown = document.toJS();
@@ -98,9 +95,6 @@ async function update() {
 	for (const { apiVersion, kind } of kinds.values()) {
 		const [group = "", version = ""] = apiVersion.split("/");
 		const definition = `${group}/${kind.toLowerCase()}_${version}.json`;
-		if (own.has(definition)) {
-			continue;
-		}
 		const file = schemaFile(apiVersion, kind);
 		for (const release of VERSIONS) {
 			const strict = await find(`${KUBERNETES}/v${release}-standalone-strict/${file}`);

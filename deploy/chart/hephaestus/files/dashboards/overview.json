@@ -6,16 +6,16 @@
 			"title": "Is the release up, and which version runs?",
 			"panels": [
 				{
-					"title": "Roles that answer the scrape",
-					"description": "Each role of the release. A gap is a role that the store could not read.",
+					"title": "Servers that answer the scrape",
+					"description": "The runtime Pod has no management port. Check its availability with kube-state-metrics.",
 					"expr": ["sum by (runtime_role) (up{job=\"hephaestus\"})"],
 					"alias": ["{{runtime_role}}"],
 					"showLegend": true,
 					"width": 6
 				},
 				{
-					"title": "Version of each role",
-					"description": "The series of each role carries its version.",
+					"title": "Server version",
+					"description": "The version reported by each server.",
 					"expr": ["max by (runtime_role, version) (application_build_info{job=\"hephaestus\"})"],
 					"alias": ["{{runtime_role}} {{version}}"],
 					"showLegend": true,
@@ -35,18 +35,7 @@
 					"alias": ["within 30 min"],
 					"unit": "share",
 					"showLegend": true,
-					"width": 4
-				},
-				{
-					"title": "Conversation first token within 10 seconds",
-					"description": "The share of turns over 1 hour.",
-					"expr": [
-						"sum(increase(agent_run_first_token_seconds_bucket{job=\"hephaestus\",kind=\"turn\",le=\"10.0\"}[1h])) / sum(increase(agent_run_first_token_seconds_count{job=\"hephaestus\",kind=\"turn\"}[1h]))"
-					],
-					"alias": ["within 10 s"],
-					"unit": "share",
-					"showLegend": true,
-					"width": 4
+					"width": 6
 				},
 				{
 					"title": "Activity page p95",
@@ -57,7 +46,7 @@
 					"alias": ["p95"],
 					"unit": "s",
 					"showLegend": true,
-					"width": 4
+					"width": 6
 				}
 			]
 		},
@@ -124,24 +113,26 @@
 			]
 		},
 		{
-			"title": "Agent work: what waits to start",
+			"title": "Do review checks and runs make progress?",
 			"panels": [
 				{
-					"title": "Oldest due run",
-					"description": "Work that is ready to start and has not started, per kind and band.",
-					"expr": ["max by (kind, band) (agent_run_oldest_due_age_seconds{job=\"hephaestus\"})"],
-					"alias": ["{{kind}} {{band}}"],
+					"title": "Oldest due check",
+					"description": "Time since an event or source check became due.",
+					"expr": [
+						"max by (namespace) (practice_review_wake_age_seconds{job=\"hephaestus\",runtime_role=\"server\"})"
+					],
+					"alias": ["{{namespace}}"],
 					"unit": "s",
 					"showLegend": true,
 					"width": 6
 				},
 				{
-					"title": "Claim wait p95",
-					"description": "How long the work had waited at each claim, per kind and band. A claim that puts the work back also counts. A wait of more than one hour shows as one hour. Work that no claim takes shows only in the oldest due run.",
+					"title": "Longest delay of an active run",
+					"description": "Time since the last progress or scheduled wake, whichever is later.",
 					"expr": [
-						"histogram_quantile(0.95, sum by (le, kind, band) (rate(agent_run_claim_wait_seconds_bucket{job=\"hephaestus\"}[1h])))"
+						"max by (namespace) (practice_review_run_age_seconds{job=\"hephaestus\",runtime_role=\"server\"})"
 					],
-					"alias": ["{{kind}} {{band}}"],
+					"alias": ["{{namespace}}"],
 					"unit": "s",
 					"showLegend": true,
 					"width": 6

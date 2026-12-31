@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -35,7 +34,7 @@ public class UnattributedResults {
     private final ResultRepository results;
     private final ReviewItemRepository assignments;
     private final ReviewItemCustody custodies;
-    private final ProblemRepository problems;
+    private final EvidenceRepository evidence;
     private final ResultWorkRefusals refusals;
 
     /** Migrated history is not among them: an erasure clears its text and keeps the rest. */
@@ -72,14 +71,13 @@ public class UnattributedResults {
         var facts = results.ordered(workspaceId, ids).stream()
                 .map(result -> result.facts())
                 .toList();
-        Map<UUID, List<Problem>> children =
-                problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(workspaceId, ids).stream()
-                        .collect(Collectors.groupingBy(Problem::getResultId));
+        Map<UUID, List<EvidenceRepository.ProblemQuote>> quotes = evidence.findProblemQuotes(workspaceId, ids).stream()
+                .collect(Collectors.groupingBy(EvidenceRepository.ProblemQuote::resultId));
         var declared = refusals.declaredSources(workspaceId, versions(facts));
         var reads = new ResultWorkRefusals.SourceReads() {
             @Override
-            public List<Problem> problems(ResultFacts result) {
-                return children.getOrDefault(result.id(), List.of());
+            public List<EvidenceRepository.ProblemQuote> problemQuotes(ResultFacts result) {
+                return quotes.getOrDefault(result.id(), List.of());
             }
 
             @Override

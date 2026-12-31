@@ -4,8 +4,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
+import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { connectionsOf } from "@/test/connections";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 const PAGES = "/w/acme/admin/integrations";
@@ -14,7 +16,7 @@ const STILL_ERASING = /^Hephaestus is still erasing the data/u;
 
 beforeAll(async () => loadRouteCode(PAGES), ROUTE_RENDER_WAIT.timeout);
 
-function erasing(kind: string, displayName: string): IntegrationCatalogEntry {
+function erasing(kind: string, displayName: string): Wire<IntegrationCatalogEntry> {
 	return {
 		kind,
 		reference: exampleReference({ provider: kind, kind: "tool", id: "7", title: displayName }),
@@ -29,7 +31,7 @@ function erasing(kind: string, displayName: string): IntegrationCatalogEntry {
 	};
 }
 
-function serve(readEntry: () => IntegrationCatalogEntry) {
+function serve(readEntry: () => Wire<IntegrationCatalogEntry>) {
 	const listed = workspaceListItem("acme");
 	const workspace = {
 		...listed,
@@ -48,7 +50,10 @@ function serve(readEntry: () => IntegrationCatalogEntry) {
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/connections", () =>
+			// The list names ended connections too.
+			HttpResponse.json(connectionsOf([readEntry()])),
+		),
 		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
 			HttpResponse.json([readEntry()]),

@@ -72,6 +72,7 @@ function quoted(citation: Partial<EvidenceCitation>): EvidenceCitation {
 		quote: null,
 		side: null,
 		sourceKind: "scm.pull-request.comments",
+		hidden: null,
 		sourcePath: null,
 		startLine: 1,
 		piece: null,
@@ -96,6 +97,7 @@ function resultWithOtherPerson(id: string): ResultDetail {
 								...first.citations,
 								quoted({
 									sourceKind: "scm.pull-request.diff",
+									hidden: null,
 									path: "src/config.ts",
 									side: "NEW",
 									quote: `const token = "${OTHER_PERSON.secret}";`,

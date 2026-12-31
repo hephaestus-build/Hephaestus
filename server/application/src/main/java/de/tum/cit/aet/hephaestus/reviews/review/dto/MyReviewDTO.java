@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 
-/** One link to the reader's trace. A scan can have one link per file. */
+/** One link to the reader's trace. */
 public record MyReviewDTO(
         @NonNull UUID reviewId,
         @NonNull String itemId,

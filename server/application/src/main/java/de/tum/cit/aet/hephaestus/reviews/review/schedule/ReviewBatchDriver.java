@@ -5,17 +5,11 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseRetention;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Clock;
-import java.util.List;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,9 +32,6 @@ public class ReviewBatchDriver {
     private final RunModelRoutes models;
     private final ReviewBatchProperties properties;
     private final Clock clock;
-    private final ReviewRepository reviews;
-    private final ReviewBatchSpend spend;
-    private final ScanScopes scanScopes;
     private final CaseRetention cases;
 
     @Scheduled(fixedDelay = 120000, initialDelay = 120000)
@@ -74,27 +65,9 @@ public class ReviewBatchDriver {
                 && batch.getPauseReason() != ReviewBatchPauseReason.PAUSED_BY_ADMIN;
         if (batch.getStatus() != ReviewBatchStatus.RUNNING && !automaticallyPaused) return;
         var workspace = workspaces.findById(batch.getWorkspaceId()).orElse(null);
-        boolean scan = scanScopes.contains(batch.getKind());
-        if (scan
-                && workspace != null
-                && workspace.active()
-                && reviews.existsByWorkspaceIdAndKindAndStatusIn(
-                        batch.getWorkspaceId(), ReviewKind.SCAN, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING))) {
-            batch.setUpdatedAt(clock.instant());
-            batches.save(batch);
-            return;
-        }
-        var ids = scope.next(
-                batch.getWorkspaceId(), batch.getId(), batch.getCursorItemId(), scan ? 1 : properties.batchSize());
+        var ids = scope.next(batch.getWorkspaceId(), batch.getId(), batch.getCursorItemId(), properties.batchSize());
         if (ids.isEmpty()) {
             batch.complete(clock.instant());
-            batch.setUpdatedAt(clock.instant());
-            batches.save(batch);
-            return;
-        }
-        var remaining = spend.remaining(batch);
-        if (batch.getOrigin() == ReviewBatchOrigin.SCHEDULE && remaining.verified() && remaining.exhausted()) {
-            batch.exhaustBudget(clock.instant());
             batch.setUpdatedAt(clock.instant());
             batches.save(batch);
             return;
@@ -103,13 +76,7 @@ public class ReviewBatchDriver {
                 ? ReviewBatchPauseReason.WORKSPACE_UNAVAILABLE
                 : !models.hasReadyModel(batch.getWorkspaceId(), RunModelUse.PRACTICE_REVIEW)
                         ? ReviewBatchPauseReason.REVIEW_MODEL_UNBOUND
-                        : remaining.exhausted()
-                                        || !budget.canRequest(
-                                                batch.getWorkspaceId(),
-                                                scan ? ReviewKind.SCAN : ReviewKind.ITEM,
-                                                remaining.remainingUsd())
-                                ? ReviewBatchPauseReason.BUDGET_EXHAUSTED
-                                : null;
+                        : !budget.canRequest(batch.getWorkspaceId()) ? ReviewBatchPauseReason.BUDGET_EXHAUSTED : null;
         if (reason != null) {
             batch.pause(reason);
             batch.setUpdatedAt(clock.instant());
@@ -119,7 +86,7 @@ public class ReviewBatchDriver {
         batch.resume();
         for (long itemId : ids) {
             try {
-                switch (submitter.offer(batch, itemId, remaining.remainingUsd())) {
+                switch (submitter.offer(batch, itemId)) {
                     case ReviewBatchSubmitter.SubmissionOutcome.Submitted ignored ->
                         batch.setSubmittedCount(batch.getSubmittedCount() + 1);
                     case ReviewBatchSubmitter.SubmissionOutcome.Skipped skipped -> batch.recordSkip(skipped.reason());

@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
 /**
- * Where a review's job stands in the queue now, as the queue counts it: waiting for a server,
- * held for budget, or running.
+ * Where a review stands in the queue now, as the queue counts it: waiting or running.
  */
 public enum ReviewQueueState {
     WAITING,
-    HELD,
     RUNNING;
 }

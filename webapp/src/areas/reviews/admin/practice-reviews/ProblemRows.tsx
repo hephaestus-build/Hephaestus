@@ -24,9 +24,9 @@ import { TableCell } from "@/components/ui/table";
 import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 
+import { citationLocation, citationSide } from "@/areas/reviews/vocabulary/ResultEvidence";
 import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
-import { citationLocation, citationSide } from "./ResultEvidence";
 import { ResultExceptions } from "./ResultRows";
 import { problemLevel } from "./review-levels";
 import { ReviewPracticeName } from "./ReviewPracticeLink";

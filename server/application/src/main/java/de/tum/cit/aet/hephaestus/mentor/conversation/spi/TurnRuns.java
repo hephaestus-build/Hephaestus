@@ -41,13 +41,4 @@ public interface TurnRuns {
 
     /** Ends the runs in turn lock order, with no grace for their holders to store answers. */
     void cancel(long workspaceId, List<UUID> runIds);
-
-    /**
-     * Moves the queued runs of one conversation's turns to another conversation, whose turns they become: they then
-     * wait behind its turns. A stopped turn whose holder may still end it keeps its run where it is.
-     */
-    void moveQueued(long workspaceId, UUID fromConversationId, UUID toConversationId);
-
-    /** Returns a running turn's run to the queue without spending a retry, for the turn to start again. */
-    void requeue(long workspaceId, UUID turnId, UUID runId, int epoch);
 }

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
@@ -167,18 +166,16 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
     }
 
     /**
-     * The Slack replies of the selected copies that name one message, which Hephaestus can delete itself (#5447 C1). The
-     * erasure freezes them in their own store, so a later change of the conversation rows does not change them.
+     * The Slack messages to delete and the possible earlier writes to freeze for the administrator.
      */
-    List<ExternalDelivery> deletableSlackReplies(PersonDataSelection selection) {
-        var deletable = new ArrayList<ExternalDelivery>();
+    List<ExternalDelivery> slackReplies(PersonDataSelection selection) {
+        var replies = new ArrayList<ExternalDelivery>();
         copyIds(selection)
                 .forEach((workspace, copies) -> locations.of(workspace, copies).values().stream()
-                        .map(FeedbackCopyLocations.Place::slackReply)
-                        .filter(reply -> reply != null && SlackReplyDeletion.namesMessage(reply))
-                        .forEach(reply ->
-                                deletable.add(new ExternalDelivery(workspace, Objects.requireNonNull(reply)))));
-        return deletable.stream().distinct().toList();
+                        .filter(FeedbackCopyLocations.Place::settledAnswer)
+                        .flatMap(place -> place.locators().stream())
+                        .forEach(reply -> replies.add(new ExternalDelivery(workspace, reply))));
+        return replies;
     }
 
     /**
@@ -204,10 +201,10 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
                     && !row.path("writeStartedAt").isNull()
                     && row.path("postedAt").isNull();
             var place = places.get(UUID.fromString(row.path("id").asString()));
-            String locator = place == null ? null : place.locator();
-            if (locator != null)
+            var locators = place == null ? List.<String>of() : place.locators();
+            for (String locator : locators)
                 deliveries.add(new ExternalDelivery(row.path("workspaceId").asLong(), locator));
-            else if (uncertain && (place == null || !place.settledAnswer())) {
+            if (locators.isEmpty() && uncertain && (place == null || !place.settledAnswer())) {
                 var unresolvedCopy = unresolved(row);
                 // The reason names a copy that can still settle, if there is one.
                 if (refusal == null || (!refusal.settles() && unresolvedCopy.settles())) refusal = unresolvedCopy;

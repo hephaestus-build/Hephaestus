@@ -421,8 +421,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
                 var thread = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
                                 ws, team, "C1", ts)
                         .orElseThrow();
-                page.add(items.importRoot(
-                        new ItemRegistration(ws, ThreadEvents.THREAD, thread.getId(), null, null), source));
+                page.add(items.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, thread.getId(), null), source));
             }
         });
         when(slack.standing(grant, "U1")).thenReturn(SlackMessageService.Standing.MEMBER);
