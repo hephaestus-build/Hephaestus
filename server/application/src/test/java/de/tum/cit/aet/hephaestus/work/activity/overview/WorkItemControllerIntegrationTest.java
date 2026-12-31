@@ -1027,6 +1027,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         provider = ensureGitHubProvider();
         User reader = persistUser("testuser");
         User peer = persistUser("peer");
+        // They acted only where the reader may not read, so no answer may name them.
+        User unseen = persistUser("unseen");
         Workspace workspace =
                 createWorkspace("work-activity", "Work activity", "work-activity", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
@@ -1041,7 +1043,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         listed(workspace, closed);
         String first = pull(workspace, open, reader, 1, "First", "2026-12-14T09:00:00Z", Map.of());
         String second = pull(workspace, open, peer, 2, "Second", "2026-12-22T09:00:00Z", Map.of());
-        pull(workspace, closed, peer, 3, "Unreadable", "2026-12-22T09:00:00Z", Map.of());
+        pull(workspace, closed, unseen, 3, "Unreadable", "2026-12-22T09:00:00Z", Map.of());
 
         var counted =
                 body(workspace, "/counts?of=activity&type=github.pull_request&from=2026-12-21&to=2026-12-28&by=type");
@@ -1143,6 +1145,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(asMap(asList(people.get("groups")).getLast())).doesNotContainKeys("count", "viewer");
         assertThat(asMap(asMap(asList(people.get("groups")).getLast()).get("person")))
                 .containsEntry("key", "github.account." + peer.getId());
+
+        String unseenActs = "/counts?of=activity&from=2026-12-14&to=2026-12-28&person=github.account." + unseen.getId();
+        assertThat(body(workspace, unseenActs)).doesNotContainKey("total");
 
         // Of a hidden person nothing is told, not even zero. A hidden reader still has their own work.
         String ofPerson = "/counts?of=activity&type=github.pull_request&from=2026-12-14&to=2026-12-28&person=";
