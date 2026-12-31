@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.spi.AccountSettings;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -27,6 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional(propagation = Propagation.NEVER)
 public class PeopleAdministration {
     private final PeopleService people;
+    private final PersonCollector collected;
     private final MembershipService memberships;
     private final List<AccountSettings> settings;
 
@@ -35,6 +37,12 @@ public class PeopleAdministration {
         if (person.isHidden() == hidden) return;
         if (person.member() != null) {
             memberships.updateMemberVisibility(workspaceId, PeopleService.accountId(person.member()), hidden);
+            return;
+        }
+        // The flag is the person's, so each account that they linked can take it back, also one that no tool can hide.
+        var outside = hidden ? Optional.<Long>empty() : collected.hiddenOutside(workspaceId, personKey);
+        if (outside.isPresent()) {
+            settings.forEach(tool -> tool.showPerson(workspaceId, outside.get()));
         } else if (!set(tool -> tool.hideAccount(workspaceId, personKey, hidden))) {
             throw new InvalidInputException("This account cannot be hidden.");
         }
