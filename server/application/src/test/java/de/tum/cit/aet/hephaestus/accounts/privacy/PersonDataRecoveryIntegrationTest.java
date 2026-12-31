@@ -69,7 +69,6 @@ import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -459,7 +458,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReplaceARestoredGitLabReviewIdWhenItReplaysTheAuthorErasure() throws Exception {
+    void shouldRemoveOnlyTheRestoredGitLabApprovalOfThePersonWhenItReplaysTheirErasure() throws Exception {
         var administrator = new Account("Recovery administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
@@ -470,30 +469,17 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long providerId = Objects.requireNonNull(provider.getId());
         var author = beans.getBean(UserRepository.class)
                 .saveAndFlush(TestUserFactory.createUser(4242L, "restored-reviewer", provider));
-        long pullId = 996960L;
-        long reviewId = 996961L;
-        long nativeId = GitLabMergeRequestReadiness.generateApprovalNativeId(777L, author.getNativeId());
+        var colleague = beans.getBean(UserRepository.class)
+                .saveAndFlush(TestUserFactory.createUser(4243L, "restored-colleague", provider));
+        long project = 996959L;
+        long change = 996960L;
         var rows = new SchemaRowSeeder(jdbc);
+        rows.insert("gitlab.project", Map.of("id", project, "native_id", 776L, "provider_id", providerId));
         rows.insert(
-                "issue",
-                Map.of("id", pullId, "issue_type", "PULL_REQUEST", "native_id", 777L, "provider_id", providerId));
-        rows.insert(
-                "pull_request_review",
-                Map.of(
-                        "id",
-                        reviewId,
-                        "pull_request_id",
-                        pullId,
-                        "provider_id",
-                        providerId,
-                        "author_id",
-                        Objects.requireNonNull(author.getId()),
-                        "native_id",
-                        nativeId,
-                        "state",
-                        "APPROVED",
-                        "body",
-                        "Restored review words"));
+                "gitlab.merge_request",
+                Map.of("id", change, "native_id", 777L, "provider_id", providerId, "project_id", project));
+        for (var approver : List.of(author, colleague))
+            rows.insert("gitlab.approval", Map.of("merge_request_id", change, "user_id", approver.getId()));
         Path manifest = factsManifest(administratorId, """
                 {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITLAB",
                  "serverUrl":"%s","subject":"4242"}],"externalCopiesRemoved":false}}
@@ -504,9 +490,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(processing).isTrue();
         }
 
-        assertThat(jdbc.queryForObject("""
-                SELECT native_id FROM pull_request_review WHERE id=? AND author_id IS NULL AND body IS NULL
-                """, Long.class, reviewId)).isEqualTo(-reviewId);
+        assertThat(jdbc.queryForList(
+                        "SELECT user_id FROM gitlab.approval WHERE merge_request_id=?", Long.class, change))
+                .containsExactly(colleague.getId());
     }
 
     /** #4968 B1: a delivered copy waits for an administrator, as a live erasure does, and startup goes on. */
