@@ -130,9 +130,6 @@ class MentorTimeline {
 
     private static ObjectNode shown(ObjectNode row) {
         row.remove("room");
-        return row.put(
-                "surface",
-                ConversationEntryDTO.Surface.ofSession(row.required("surface").asString())
-                        .name());
+        return row;
     }
 }

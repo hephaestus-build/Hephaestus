@@ -85,7 +85,7 @@ describe("timelineRows", () => {
 			entries: [
 				entry("e1", { kind: "USER", createdAt: new Date(`${DAY}T09:00:00`) }),
 				entry("e2", { kind: "USER", createdAt: new Date(`${DAY}T09:04:00`) }),
-				entry("e3", { kind: "USER", createdAt: new Date(`${DAY}T09:04:30`), surface: "SLACK" }),
+				entry("e3", { kind: "USER", createdAt: new Date(`${DAY}T09:04:30`), surface: "TOOL" }),
 				entry("e4", { kind: "ANSWER", createdAt: new Date(`${DAY}T09:05:00`) }),
 				entry("e5", { kind: "ANSWER", createdAt: new Date(`${DAY}T09:11:00`) }),
 				entry("e6", { kind: "ANSWER", createdAt: new Date("2026-10-09T09:12:00") }),
@@ -258,11 +258,11 @@ describe("timelineRows", () => {
 	it("says under a Slack question's last answer that the answer did not fully reach Slack", () => {
 		const rows = timelineRows({
 			entries: [
-				entry("e1", { kind: "USER", surface: "SLACK", turnId: "t1", slackDelivery: "FAILED" }),
-				entry("e2", { kind: "ANSWER", surface: "SLACK", turnId: "t1" }),
-				entry("e3", { kind: "ANSWER", surface: "SLACK", turnId: "t1" }),
-				entry("e4", { kind: "USER", surface: "SLACK", turnId: "t2", slackDelivery: "UNCERTAIN" }),
-				entry("e5", { kind: "ANSWER", surface: "SLACK", turnId: "t2" }),
+				entry("e1", { kind: "USER", surface: "TOOL", turnId: "t1", slackDelivery: "FAILED" }),
+				entry("e2", { kind: "ANSWER", surface: "TOOL", turnId: "t1" }),
+				entry("e3", { kind: "ANSWER", surface: "TOOL", turnId: "t1" }),
+				entry("e4", { kind: "USER", surface: "TOOL", turnId: "t2", slackDelivery: "UNCERTAIN" }),
+				entry("e5", { kind: "ANSWER", surface: "TOOL", turnId: "t2" }),
 			],
 			pending: [],
 			turns: [],
