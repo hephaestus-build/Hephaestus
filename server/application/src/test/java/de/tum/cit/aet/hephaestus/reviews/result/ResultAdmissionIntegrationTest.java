@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -761,6 +762,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @Test
     void shouldPlanTheFeedbackOfAResultAndCloseItWhenALaterReviewFindsTheProblemGone() {
+        PracticeSettingsFixtures.automaticWithWorkCopy(scenario.workspace().getId());
         setFeedbackMode(FeedbackMode.AUTOMATIC);
         admitted("v1", 20, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
 
