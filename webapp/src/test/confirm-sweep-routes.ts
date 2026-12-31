@@ -285,7 +285,7 @@ export const MEMBER_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/my-reviews": {
 		url: "/w/acme/my-reviews",
-		heading: "Work",
+		heading: "My reviews",
 	},
 	"/_authenticated/w/$workspaceSlug/onboarding": {
 		url: "/w/acme/onboarding",
