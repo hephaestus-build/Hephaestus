@@ -371,7 +371,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var stored = mock(StoredWorkReader.class);
         var items = new ScmItemAccess(
                 index,
-                mock(ScmItemQueryRepository.class),
+                mock(ScmItemRows.class),
                 stored,
                 ScmLabelFixtures.manifests(),
                 ScmLabelFixtures.descriptors());
@@ -381,7 +381,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var sources = mock(SourceSuppressions.class);
         var identities = mock(PersonIdentityResolver.class);
         var accounts = mock(People.class);
-        var repository = new StoredRepository(3L, 7L, 3L, "owner/repo", null);
+        var repository = new StoredRepository(3L, 7L, 3L, "owner/repo", null, null);
         lenient()
                 .when(index.find(ROOT.workspaceId(), ROOT.itemId()))
                 .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, false, GRANT.connectionId())));

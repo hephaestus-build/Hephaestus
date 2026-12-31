@@ -10,10 +10,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops.StoppedProjects;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemRows;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,7 +43,7 @@ public class GitLabStoppedProjectService {
     private final ConnectionLocks locks;
     private final ActiveGitLabStops stops;
     private final AuditLog audit;
-    private final ScmItemQueryRepository items;
+    private final ScmItemRows items;
     private final UnusedRepositories unusedRepositories;
     private final ApplicationEventPublisher eventPublisher;
     private final PrivacyJournal journal;
@@ -122,20 +122,15 @@ public class GitLabStoppedProjectService {
     private List<StoppedProject> stoppedProjects(long workspaceId, StoppedProjects stopped) {
         Optional<String> origin = ScmOrigin.of(stopped.serverUrl());
         if (origin.isEmpty()) return List.of();
-        return items
-                .unmonitored(
-                        workspaceId,
-                        stopped.connectionId(),
-                        ScmItemEvents.REPOSITORY.value(),
-                        IntegrationKind.GITLAB.name())
-                .stream()
-                .filter(row -> origin.equals(ScmOrigin.of(row.getServerUrl())))
-                .flatMap(row -> stopped.receipt(row.getNativeId()).stream()
+        return items.unmonitored(workspaceId, stopped.connectionId()).stream()
+                .filter(row -> origin.equals(ScmOrigin.of(row.provider().serverUrl())))
+                .sorted(Comparator.comparing(row -> row.repository().path()))
+                .flatMap(row -> stopped.receipt(row.repository().nativeId()).stream()
                         .map(receipt -> new StoppedProject(
-                                row.getItemId(),
-                                row.getRepositoryId(),
-                                row.getNativeId(),
-                                row.getNameWithOwner(),
+                                row.item().getId(),
+                                row.repository().id(),
+                                row.repository().nativeId(),
+                                row.repository().path(),
                                 receipt)))
                 .toList();
     }

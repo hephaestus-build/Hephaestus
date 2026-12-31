@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -42,6 +43,7 @@ public class SharedToolStoredWork implements ToolStoredWork, ToolStoredRepositor
     private final ErasedGitLabReviews erased;
     private final RepositoryRepository repositories;
     private final IdentityProviderLookup providers;
+    private final SharedStoredSourceRepository sources;
 
     @Override
     public Optional<StoredRevision> revision(long id) {
@@ -112,6 +114,24 @@ public class SharedToolStoredWork implements ToolStoredWork, ToolStoredRepositor
         return available
                 ? repositories.isMonitoredOnConnection(workspaceId, connectionId, repositoryId)
                 : repositories.monitors(workspaceId, connectionId, repositoryId);
+    }
+
+    @Override
+    public List<Monitored> monitored(long workspaceId) {
+        var rows = sources.findMonitored(workspaceId);
+        var byId = repositories(rows.stream()
+                        .map(SharedStoredSourceRepository.MonitoredRow::getRepositoryId)
+                        .distinct()
+                        .toList())
+                .stream()
+                .collect(Collectors.toMap(StoredRepository::id, Function.identity()));
+        return rows.stream()
+                .map(row -> new Monitored(
+                        row.getMonitorId(),
+                        row.getConnectionId(),
+                        row.getPath(),
+                        Objects.requireNonNull(byId.get(row.getRepositoryId()))))
+                .toList();
     }
 
     StoredReview stored(PullRequestReview review) {
@@ -209,6 +229,7 @@ public class SharedToolStoredWork implements ToolStoredWork, ToolStoredRepositor
                 repository.getProviderId(),
                 repository.getNativeId(),
                 repository.getNameWithOwner(),
-                repository.getHtmlUrl());
+                repository.getHtmlUrl(),
+                repository.getUpdatedAt() != null ? repository.getUpdatedAt() : repository.getCreatedAt());
     }
 }

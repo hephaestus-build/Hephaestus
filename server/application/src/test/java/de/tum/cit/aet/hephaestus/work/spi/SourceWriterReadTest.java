@@ -82,7 +82,7 @@ class SourceWriterReadTest extends BaseUnitTest {
         store(PULL);
         store(ROOT);
         when(items.parent(PULL, ScmItemEvents.REPOSITORY)).thenReturn(ROOT);
-        when(stored.repository(3L)).thenReturn(Optional.of(new StoredRepository(3L, 7L, 3L, "owner/repo", null)));
+        when(stored.repository(3L)).thenReturn(Optional.of(new StoredRepository(3L, 7L, 3L, "owner/repo", null, null)));
         when(stored.monitors(1L, CONNECTION_ID, 3L, false)).thenReturn(true);
         var origin = "https://github.com";
         when(origins.findById(7L))

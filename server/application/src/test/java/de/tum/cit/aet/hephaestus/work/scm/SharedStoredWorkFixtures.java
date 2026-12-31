@@ -54,7 +54,7 @@ public final class SharedStoredWorkFixtures {
                 .orElseGet(() -> defaultProviders());
         var erased = new ErasedGitLabReviews(reviews, providers);
         var work = new SharedToolStoredWork(
-                issues, pullRequests, reviews, erased, pick(RepositoryRepository.class, given), providers);
+                issues, pullRequests, reviews, erased, pick(RepositoryRepository.class, given), providers, pick(SharedStoredSourceRepository.class, given));
         var discussions = new SharedToolStoredDiscussions(
                 issues,
                 pullRequests,
@@ -66,7 +66,8 @@ public final class SharedStoredWorkFixtures {
                 pick(SharedDiscussionEntryRepository.class, given),
                 providers,
                 work);
-        return new StoredWorkReader(List.of(work), List.of(discussions), List.of(work));
+        var sources = new SharedToolStoredSources(pick(SharedStoredSourceRepository.class, given));
+        return new StoredWorkReader(List.of(work), List.of(discussions), List.of(work), List.of(sources));
     }
 
     private static IdentityProviderLookup defaultProviders() {

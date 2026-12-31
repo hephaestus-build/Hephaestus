@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.stored;
 
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,7 @@ public class StoredWorkReader {
     private final List<ToolStoredWork> tools;
     private final List<ToolStoredDiscussions> discussions;
     private final List<ToolStoredRepositories> repositories;
+    private final List<ToolStoredSources> sources;
 
     public Optional<StoredRevision> revision(long id) {
         return one(tools, tool -> tool.revision(id));
@@ -66,6 +68,26 @@ public class StoredWorkReader {
     public boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available) {
         return repositories.stream()
                 .anyMatch(tool -> tool.monitors(workspaceId, connectionId, repositoryId, available));
+    }
+
+    public List<ToolStoredRepositories.Monitored> monitored(long workspaceId) {
+        return all(repositories, tool -> tool.monitored(workspaceId));
+    }
+
+    public List<StoredSource> sources(Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : all(sources, tool -> tool.sources(ids));
+    }
+
+    public Optional<Long> numbered(long repositoryId, ItemKind kind, int number) {
+        return one(sources, tool -> tool.numbered(repositoryId, kind, number));
+    }
+
+    public List<Long> live(long repositoryId, ItemKind kind) {
+        return all(sources, tool -> tool.live(repositoryId, kind));
+    }
+
+    public List<ToolStoredSources.Closing> closings(Collection<Long> workIds) {
+        return workIds.isEmpty() ? List.of() : all(sources, tool -> tool.closings(workIds));
     }
 
     public Optional<StoredDiscussion> discussion(long workId) {

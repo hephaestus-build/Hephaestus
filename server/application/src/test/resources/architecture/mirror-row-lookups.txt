@@ -62,7 +62,6 @@ work.scm.domain.item.ScmWorkLookup#missingDiscussion -> StoredWorkReader#discuss
 work.scm.domain.item.ScmWorkLookup#reviews -> StoredWorkReader#reviews | HELD the source ids come from items of the workspace
 work.integrations.gitlab.GitLabChanges#read -> PullRequestRepository#findById | HELD the origin query over the workspace returned the merge request
 work.integrations.github.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
-work.integrations.scm.CommentErasure#erase -> ScmItemSourceQuery#commentItems | NO_REQUEST the provider deletion event names the repository and native comment
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#deleteFileChanges | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#findByShaAndRepositoryId | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#isAuthoredTextErased | NO_REQUEST a sync or webhook writes the row that the provider named
@@ -110,8 +109,7 @@ work.scm.domain.issue.DeletedIssues#findIssues -> IssueRepository#findIssuesToPr
 work.scm.domain.issue.DeletedIssues#findPullRequests -> IssueRepository#findPullRequestsToProve | NO_REQUEST the deletion sweep of a sync names the repository
 work.scm.domain.issue.IssueWriter#write -> IssueRepository#findByRepositoryIdAndNumber | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.issue.IssueWriter#write -> IssueRepository#upsertCore | NO_REQUEST a sync or webhook writes the row that the provider named
-work.scm.domain.item.DeletedComments#mark -> ScmItemSourceQuery#commentItems | NO_REQUEST the provider event or the GitLab check names the parent of the deleted comment, and each item carries its workspace
-work.scm.domain.item.DeliveredCommentLookupService#findForIssue -> ScmItemSourceQuery#issueItems | HELD the issue comes from an admitted workspace item or from the provider event, including a deletion
+work.scm.domain.item.ScmItemRows#commented -> ScmItemSourceQuery#pullRequest | NO_REQUEST the provider event names the repository and the pull request of the comment, and each item carries its workspace
 work.scm.domain.item.ScmItemEventRecorder#claim -> RepositoryRepository#claimForIndex | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmItemEventRecorder#claim -> RepositoryRepository#findById | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmItemEventRecorder#onDeleted -> IssueRepository#findByIdWithRepository | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own

@@ -2,14 +2,23 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredLineComment;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PostedComments;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,17 +27,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class DeliveredCommentLookupService implements DeliveredIssueCommentLookup, DeliveredPullRequestCommentLookup {
     private final PostedComments posted;
-    private final ScmItemSourceQuery sources;
     private final ScmItemQueryRepository items;
+    private final StoredWorkReader stored;
     private final List<CommentReferences> tools;
 
     @Override
     @WorkspaceAgnostic("Provider-ingest provenance for the same native issue across its monitoring workspaces")
     public Set<Long> findForIssue(long issueId, ItemKind kind) {
-        var matches = sources.issueItems(kind.value(), issueId);
-        if (matches.isEmpty()) return Set.of();
-        var ids = matches.stream().map(ScmItemSourceQuery.IssueItem::id).toList();
-        return references(matches.getFirst().tool()).issueIds(posted.issueSummaries(ids));
+        var tools = new HashMap<String, List<Long>>();
+        for (var item : items.inEachWorkspace(issueId)) {
+            String tool = item.getTool();
+            if (item.getKind().equals(kind.value()) && tool != null)
+                tools.computeIfAbsent(tool, ignored -> new ArrayList<>()).add(item.getId());
+        }
+        var comments = new HashSet<Long>();
+        tools.forEach((tool, ids) -> comments.addAll(references(tool).issueIds(posted.issueSummaries(ids))));
+        return Set.copyOf(comments);
     }
 
     private CommentReferences references(String kind) {
@@ -45,39 +59,37 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
         var inline = new HashSet<Long>();
         var inlineFeedback = new HashSet<Long>();
         var reviews = new HashSet<Long>();
-        for (var item : items.pullRequestItems(workspaceId, kind.value(), pullRequestId)) {
-            var receipts = posted.onPullRequest(workspaceId, item.getId());
-            var ids = references(item.getTool()).ids(receipts);
-            var comments = items.pullRequestComments(
-                    workspaceId,
-                    item.getId(),
-                    item.getProviderId(),
-                    WorkspaceScmProjection.HEPHAESTUS_MARKER,
-                    ids.reviews().toArray(Long[]::new));
+        for (var item : items.inEachWorkspace(pullRequestId)) {
+            String tool = item.getTool();
+            if (item.getWorkspaceId() != workspaceId || !item.getKind().equals(kind.value()) || tool == null) continue;
+            var ids = references(tool).ids(posted.onPullRequest(workspaceId, item.getId()));
+            var general = stored.messages(pullRequestId);
+            var onLines = stored.lineComments(pullRequestId, Integer.MAX_VALUE);
             var answer = posted.commandAnswers(
                     workspaceId,
-                    item.getTool(),
-                    comments.stream()
-                            .filter(comment -> !comment.getKind().equals("review"))
-                            .map(ScmItemQueryRepository.PullRequestComment::getNativeId)
+                    tool,
+                    Stream.concat(
+                                    general.stream().map(StoredMessage::nativeId),
+                                    onLines.stream().map(StoredLineComment::nativeId))
                             .toList());
-            for (var comment : comments) {
-                long id = comment.getNativeId();
-                String body = comment.getBody();
-                boolean reply = body != null && answer.test(body);
-                switch (comment.getKind()) {
-                    case "general" -> {
-                        if (ids.general().contains(id) || reply) regular.add(id);
-                    }
-                    case "inline" -> {
-                        if (ids.inline().contains(id)) inlineFeedback.add(id);
-                        if (ids.inline().contains(id) || reply) inline.add(id);
-                    }
-                    case "review" -> reviews.add(id);
-                    default -> throw new IllegalStateException("Unknown delivered comment kind");
-                }
+            for (var comment : general) {
+                long id = comment.nativeId();
+                if (ids.general().contains(id) || isAnswer(answer, comment.body())) regular.add(id);
             }
+            for (var comment : onLines) {
+                long id = comment.nativeId();
+                if (ids.inline().contains(id)) inlineFeedback.add(id);
+                if (ids.inline().contains(id) || isAnswer(answer, comment.body())) inline.add(id);
+            }
+            stored.reviewsOf(pullRequestId).stream()
+                    .map(StoredReview::nativeId)
+                    .filter(ids.reviews()::contains)
+                    .forEach(reviews::add);
         }
         return new CommentIds(Set.copyOf(regular), Set.copyOf(inline), Set.copyOf(reviews), Set.copyOf(inlineFeedback));
+    }
+
+    private static boolean isAnswer(Predicate<String> answer, @Nullable String body) {
+        return body != null && body.contains(WorkspaceScmProjection.HEPHAESTUS_MARKER) && answer.test(body);
     }
 }

@@ -27,12 +27,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ScmItemAccess {
     private final ItemIndexService items;
-    public static final ScmItemQueryRepository.KindNames KINDS = new ScmItemQueryRepository.KindNames(
-            ScmItemEvents.REPOSITORY.value(),
-            ScmItemEvents.PULL_REQUEST_REVIEW.value(),
-            ScmItemEvents.PULL_REQUEST.value(),
-            ScmItemEvents.ISSUE.value());
-    private final ScmItemQueryRepository queries;
+    private final ScmItemRows rows;
     private final StoredWorkReader stored;
     private final IntegrationManifestRegistry manifests;
     private final ItemDescriptorRegistry descriptors;
@@ -121,23 +116,28 @@ public class ScmItemAccess {
 
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<Long> ids) {
         if (ids.isEmpty()) return Map.of();
-        var providers = manifests.registeredKinds().stream()
-                .filter(kind -> ScmManifest.find(manifests, kind).isPresent())
-                .map(IntegrationKind::name)
-                .toList();
-        if (providers.isEmpty()) return Map.of();
         Map<Long, ItemLabel> labels = new HashMap<>();
-        for (var row : queries.labels(workspaceId, List.copyOf(ids), KINDS, providers)) {
+        for (var row : rows.find(workspaceId, List.copyOf(ids))) {
+            var tool = IntegrationKind.fromName(row.provider().type().name());
+            var kind = new ItemKind(row.item().getKind());
+            var manifest = ScmManifest.find(manifests, tool);
+            if (manifest.isEmpty() || !rows.isConnected(workspaceId, row)) continue;
+            var work = row.work();
+            String path = row.repository().path();
+            boolean gone = row.item().getRemoved() || (work != null && work.deleted());
+            String title = path;
+            if (work != null)
+                title = work.title() != null ? work.title() : manifest.get().nativeNumber(kind, work.number());
             labels.put(
-                    row.getId(),
+                    row.item().getId(),
                     label(
-                            row.getId(),
-                            IntegrationKind.fromName(row.getProviderType()),
-                            new ItemKind(row.getKind()),
-                            row.getNumber(),
-                            row.getTitle(),
-                            row.getContainer(),
-                            row.getUrl()));
+                            row.item().getId(),
+                            tool,
+                            kind,
+                            work == null ? null : work.number(),
+                            title,
+                            path,
+                            gone ? null : work == null ? row.repository().url() : work.url()));
         }
         return Map.copyOf(labels);
     }
