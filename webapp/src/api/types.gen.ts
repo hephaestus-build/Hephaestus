@@ -36239,15 +36239,15 @@ export type ListOutlineDocumentsData = {
 		/**
 		 * the first UTC day with a publication or a saved revision that the reader may see
 		 */
-		from?: Date;
+		from?: string;
 		/**
 		 * the UTC day after the last one
 		 */
-		to?: Date;
+		to?: string;
 		/**
 		 * documents without an edit since the start of this UTC day
 		 */
-		quietSince?: Date;
+		quietSince?: string;
 		/**
 		 * whether it has an unresolved comment
 		 */
@@ -36382,15 +36382,15 @@ export type GetOutlineInsightsData = {
 		/**
 		 * the first UTC day with a publication or a saved revision that the reader may see
 		 */
-		from?: Date;
+		from?: string;
 		/**
 		 * the UTC day after the last one
 		 */
-		to?: Date;
+		to?: string;
 		/**
 		 * documents without an edit since the start of this UTC day
 		 */
-		quietSince?: Date;
+		quietSince?: string;
 		/**
 		 * whether it has an unresolved comment
 		 */

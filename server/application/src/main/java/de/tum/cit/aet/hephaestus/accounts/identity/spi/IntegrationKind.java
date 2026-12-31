@@ -74,12 +74,21 @@ public final class IntegrationKind implements Comparable<IntegrationKind>, Provi
         };
     }
 
-    /** A key read from a row or a message does not establish that the tool is installed. */
+    /**
+     * A key read from a row or a message does not establish that the tool is installed. It keeps a name to show: its own,
+     * as a word.
+     */
     @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
     public static IntegrationKind fromName(String name) {
         return linked().filter(kind -> kind.name.equals(name))
                 .findFirst()
-                .orElseGet(() -> new IntegrationKind(name, null, "Integration", null));
+                .orElseGet(() -> new IntegrationKind(name, null, word(name), null));
+    }
+
+    private static String word(String name) {
+        return name.isEmpty()
+                ? name
+                : name.charAt(0) + name.substring(1).toLowerCase(Locale.ROOT).replace('_', ' ');
     }
 
     public IdentityProviderType scmProviderType() {

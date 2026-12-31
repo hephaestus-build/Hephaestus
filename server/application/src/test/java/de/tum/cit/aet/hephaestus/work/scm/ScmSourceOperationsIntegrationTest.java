@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
@@ -29,10 +28,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -66,7 +65,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
     private PullRequestRepository pulls;
 
     @Autowired
-    private RepositorySyncTargets sync;
+    private SyncTargetProvider sync;
 
     @Autowired
     private RepositoryReadAccess readers;
@@ -161,7 +160,6 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         reply.setAuthor(author);
         reply.setBody("The reload test covers this.");
         reply.setHtmlUrl(later.getHtmlUrl() + "#note_872007");
-        reply.setAuthorAssociation(AuthorAssociation.NONE);
         reply.setCreatedAt(finished);
         generalComments.saveAndFlush(reply);
         list(monitor, Set.of(author.getNativeId()));

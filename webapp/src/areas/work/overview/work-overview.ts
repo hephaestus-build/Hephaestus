@@ -141,15 +141,15 @@ export interface OverviewPlaceTable {
 	query: string;
 }
 
-/** The code reviews of one tool as a fact about the team. It names no reviewer. */
+/** The code reviews of one type of request as a fact about the team. It names no reviewer. */
 export interface OverviewReviewing {
 	key: string;
 	provider: string;
 	noun: Noun;
-	/** Merged requests of the period, and how many of them a person other than the author reviewed. */
-	merged: { count: number; query: string; byPeople: { count: number; query: string } };
-	/** How many people reviewed, and how few of them did at least half of it. Never a name. */
-	distribution?: { reviewers: number; halfBy: number };
+	/** The requests that merged in the period. */
+	merged: { count: number; query: string };
+	/** Those of them that a person other than the author reviewed. */
+	reviewed: { count: number; query: string };
 }
 
 export interface OverviewNewcomer {
@@ -206,7 +206,7 @@ export interface WorkOverviewData {
 	flows?: readonly OverviewFlow[];
 	/** What else was counted in the period and is not in a flow: issues closed, messages, documents. */
 	measures?: readonly OverviewMeasure[];
-	/** Code reviews, one entry per tool. Two tools never add up. */
+	/** Code reviews, one entry per type of request. Two types never add up. */
 	reviewing?: readonly OverviewReviewing[];
 	newcomers?: { rows: readonly OverviewNewcomer[]; total?: { count: number; period: string } };
 	/** The last year, one calendar per type of one tool. */

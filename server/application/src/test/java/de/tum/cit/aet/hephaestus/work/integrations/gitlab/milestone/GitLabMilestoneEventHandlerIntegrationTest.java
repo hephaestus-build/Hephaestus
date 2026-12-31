@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
@@ -26,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -107,15 +105,11 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @Autowired
-    private SharedEventRecorder eventListener;
-
     private Repository savedRepo;
 
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        eventListener.clear();
         setupTestData();
     }
 
@@ -153,16 +147,12 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(milestone.getDueOn()).isEqualTo(Instant.parse(FIXTURE_DUE_DATE + "T00:00:00Z"));
             assertThat(milestone.getHtmlUrl()).isEqualTo(FIXTURE_MILESTONE_HTML_URL);
             assertThat(milestone.getRepository().getId()).isEqualTo(savedRepo.getId());
-
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneCreated.class, savedRepo.getId()))
-                    .hasSize(1);
         }
 
         @Test
         void shouldCloseMilestoneOnCloseEvent() throws Exception {
             // Create first
             handleOnRoute(loadPayload("milestone.create"));
-            eventListener.clear();
 
             // Close
             handleOnRoute(loadPayload("milestone.close"));
@@ -173,9 +163,6 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(milestone).isNotNull();
             assertThat(milestone.getState()).isEqualTo(Milestone.State.CLOSED);
             assertThat(milestone.getClosedAt()).isNotNull();
-
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneUpdated.class, savedRepo.getId()))
-                    .hasSize(1);
         }
 
         @Test
@@ -183,7 +170,6 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
             // Create and close
             handleOnRoute(loadPayload("milestone.create"));
             handleOnRoute(loadPayload("milestone.close"));
-            eventListener.clear();
 
             // Reopen
             handleOnRoute(loadPayload("milestone.reopen"));
@@ -194,9 +180,6 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(milestone).isNotNull();
             assertThat(milestone.getState()).isEqualTo(Milestone.State.OPEN);
             assertThat(milestone.getClosedAt()).isNull();
-
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneUpdated.class, savedRepo.getId()))
-                    .hasSize(1);
         }
     }
 
@@ -289,7 +272,6 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setDefaultBranch("main");
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setPushedAt(Instant.now());
         repo.setOrganization(org);
         repo.setProviderId(Objects.requireNonNull(provider.getId()));
         savedRepo = repositoryRepository.save(repo);

@@ -116,8 +116,7 @@ class PinnedTextProbeTest {
         return quoted(MAIN, CitationSide.NEW, quote, 2, 2);
     }
 
-    private static EvidenceCitation quoted(
-            String path, @Nullable CitationSide side, String quote, int from, int to) {
+    private static EvidenceCitation quoted(String path, @Nullable CitationSide side, String quote, int from, int to) {
         return new EvidenceCitation(
                 DIFF, path, path, side, "r1", from, to, quote, null, null, null, null, null, null, null);
     }

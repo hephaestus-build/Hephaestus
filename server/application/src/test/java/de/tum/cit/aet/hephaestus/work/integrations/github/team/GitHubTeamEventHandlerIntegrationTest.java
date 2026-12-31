@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubReaderRemovals;
@@ -37,8 +36,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermissionRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -64,9 +62,6 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private RepositoryObservationStore observations;
-
-    @Autowired
-    private SharedEventRecorder events;
 
     private GitHubTeamEventHandler handler;
     private Long workspaceId;
@@ -112,7 +107,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     // The handler checks GitHub before its write transaction. A plain mock answers for GitHub.
     private final GitHubAccessReader accessReader = mock(GitHubAccessReader.class);
-    private final RepositorySyncScope readers = mock(RepositorySyncScope.class);
+    private final SyncTargetProvider readers = mock(SyncTargetProvider.class);
 
     @Autowired
     private IdentityProviderLookup providerLookup;
@@ -174,7 +169,6 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setDefaultBranch("main");
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setPushedAt(Instant.now());
         repo.setOrganization(testOrganization);
         repositoryRepository.save(repo);
 
@@ -214,11 +208,6 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
                             .isEqualTo(required(event.team().id()));
                     assertThat(team.getName()).isEqualTo(event.team().name());
                     assertThat(team.getDescription()).isEqualTo(event.team().description());
-                    assertThat(events.of(
-                                    ScmDomainEvent.TeamCreated.class, ScmDomainEvent.TeamCreated::teamId, team.getId()))
-                            .singleElement()
-                            .satisfies(created ->
-                                    assertThat(created.context().scopeId()).isEqualTo(workspaceId));
                 });
     }
 
@@ -309,11 +298,6 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .satisfies(team -> {
                     assertThat(team.getName()).isEqualTo(editEvent.team().name());
                     assertThat(team.getDescription()).isEqualTo(editEvent.team().description());
-                    assertThat(events.of(
-                                    ScmDomainEvent.TeamUpdated.class, ScmDomainEvent.TeamUpdated::teamId, team.getId()))
-                            .singleElement()
-                            .satisfies(updated ->
-                                    assertThat(updated.context().scopeId()).isEqualTo(workspaceId));
                 });
     }
 

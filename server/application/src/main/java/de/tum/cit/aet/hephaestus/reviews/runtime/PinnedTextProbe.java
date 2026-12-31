@@ -45,8 +45,8 @@ final class PinnedTextProbe implements CapturedTextProbe {
                 .toList();
         var patches = ofKind.stream().filter(Held::patch).toList();
         if (!patches.stream().allMatch(Held::whole)
-                || patches.stream()
-                        .noneMatch(patch -> patch.entry().path().equals(cited.path()))) return Presence.UNKNOWN;
+                || patches.stream().noneMatch(patch -> patch.entry().path().equals(cited.path())))
+            return Presence.UNKNOWN;
         var files = ofKind.stream()
                 .filter(each -> !each.patch())
                 .map(Held::entry)
@@ -56,8 +56,8 @@ final class PinnedTextProbe implements CapturedTextProbe {
         if (!patches.stream()
                 .map(Held::entry)
                 .filter(patch -> patch.side() == CitationSide.NEW)
-                .allMatch(patch ->
-                        files.stream().anyMatch(file -> file.path().equals(patch.path())))) return Presence.UNKNOWN;
+                .allMatch(patch -> files.stream().anyMatch(file -> file.path().equals(patch.path()))))
+            return Presence.UNKNOWN;
         var quote = trimmed(cited.quote());
         // The quote of an added line can come from the patch, with its sign.
         var added = trimmed(cited.quote()

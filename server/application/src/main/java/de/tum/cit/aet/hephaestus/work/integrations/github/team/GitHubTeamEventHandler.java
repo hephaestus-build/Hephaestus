@@ -14,19 +14,15 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborato
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.dto.GitHubTeamEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermissionRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -220,19 +216,9 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
             log.debug("Skipped team event: reason=noAssociatedScope, organizationNativeId={}", organizationNativeId);
             return;
         }
-        EventContext context = new EventContext(
-                UUID.randomUUID(),
-                Instant.now(),
-                scopeId,
-                null,
-                DataSource.WEBHOOK,
-                event.action(),
-                UUID.randomUUID().toString(),
-                IdentityProviderType.GITHUB);
 
         switch (event.actionType()) {
-            case GitHubEventAction.Team.DELETED ->
-                once.accept(() -> teamProcessor.delete(teamId, gitHubProviderId(), context));
+            case GitHubEventAction.Team.DELETED -> once.accept(() -> teamProcessor.delete(teamId, gitHubProviderId()));
             case GitHubEventAction.Team.CREATED, GitHubEventAction.Team.EDITED -> {
                 SourceGrant grant =
                         sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
@@ -244,7 +230,7 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
                         teamProcessor
                                 .findOrganization(organizationNativeId, gitHubProviderId())
                                 .ifPresentOrElse(
-                                        organization -> teamProcessor.process(teamDto, organization, context),
+                                        organization -> teamProcessor.process(teamDto, organization),
                                         () -> log.info(
                                                 "Left team change to reconciliation: reason=organizationNotStored,"
                                                         + " organizationNativeId={}",

@@ -1,0 +1,144 @@
+import type { ReactElement } from "react";
+
+import type { OutlineDocumentRow, WorkCount } from "@/api/types.gen";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { LoadMore } from "@/components/patterns/results/LoadMore";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { InlineLink } from "@/components/ui/inline-link";
+import { LoadingRegion } from "@/components/ui/loading-region";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/components/ui/table";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { WorkReference } from "@/integrations/items/WorkRow";
+import { isAvailableReference } from "@/lib/item-reference";
+import { formatNumber } from "@/lib/numbers";
+import type { PanelState } from "@/lib/panel-state";
+import { firstNonBlank } from "@/lib/text";
+import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
+
+export interface DocumentTableProps {
+	state: PanelState<{ documents: readonly OutlineDocumentRow[]; total?: WorkCount } & MorePages>;
+	/** The list is of documents as they are now, not of those that a period names. */
+	current?: boolean;
+	itemLink: (id: string, type?: string) => ReactElement;
+	/** The documents of one collection. */
+	collectionLink: (collectionId: string) => ReactElement;
+}
+
+/** Outline documents, the last edited first, with what Outline knows of each. */
+export function DocumentTable({
+	state,
+	current = false,
+	itemLink,
+	collectionLink,
+}: DocumentTableProps) {
+	if (state.status === "loading") {
+		return (
+			<LoadingRegion label="Loading documents…">
+				<div className="space-y-2">
+					<Skeleton className="h-12 w-full" />
+					<Skeleton className="h-12 w-full" />
+				</div>
+			</LoadingRegion>
+		);
+	}
+	if (state.status === "error") {
+		return <QueryErrorAlert title="We could not load the documents" {...state} />;
+	}
+	const { documents, total, refreshFailure, ...more } = state;
+	return (
+		<div data-agent-hidden className="min-w-0 space-y-2">
+			{refreshFailure && (
+				<QueryErrorAlert title="We could not refresh the documents" {...refreshFailure} />
+			)}
+			{documents.length === 0 && !more.hasMore ? (
+				<EmptyState
+					variant="plain"
+					title={current ? "No documents here" : "No documents in this period"}
+				/>
+			) : (
+				<>
+					{total && (
+						<p role="status" className="text-sm text-muted-foreground">
+							{formatNumber(total.count)} {total.count === 1 ? "document" : "documents"}
+						</p>
+					)}
+					<ItemScope items={documents.map(({ reference }) => reference)}>
+						<Table aria-label="Documents" stacked>
+							<TableHeader>
+								<TableRow variant="static">
+									<TableHead className="w-full">Document</TableHead>
+									<TableHead>Collection</TableHead>
+									<TableHead>Last edited</TableHead>
+									<TableHead numeric>Revisions</TableHead>
+									<TableHead numeric>Unresolved comments</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{documents.map((document) => (
+									<DocumentLine
+										key={document.id}
+										document={document}
+										itemLink={itemLink}
+										collectionLink={collectionLink}
+									/>
+								))}
+							</TableBody>
+						</Table>
+					</ItemScope>
+				</>
+			)}
+			<LoadMore {...more} items="more documents" loadOnPress />
+		</div>
+	);
+}
+
+function DocumentLine({
+	document,
+	itemLink,
+	collectionLink,
+}: { document: OutlineDocumentRow } & Pick<DocumentTableProps, "itemLink" | "collectionLink">) {
+	const { id, reference, collectionId, lastEditedAt, lastEditedBy } = document;
+	const { place } = reference;
+	const collection = isAvailableReference(place)
+		? firstNonBlank(place.title, place.nativeLabel, place.path)
+		: undefined;
+	return (
+		<TableRow>
+			<TableCell className="min-w-56 whitespace-normal">
+				<WorkReference item={reference} itemId={id} itemLink={itemLink} />
+			</TableCell>
+			<TableCell label="Collection" className="max-w-48 whitespace-normal">
+				{collection !== undefined && (
+					<InlineLink tone="inherit" render={collectionLink(collectionId)}>
+						<bdi className="wrap-anywhere">{collection}</bdi>
+					</InlineLink>
+				)}
+			</TableCell>
+			<TableCell label="Last edited">
+				<span className="flex flex-wrap items-center gap-x-2">
+					<RelativeTime value={lastEditedAt} />
+					{lastEditedBy && (
+						<span className="inline-flex items-center gap-1 text-muted-foreground">
+							by <ItemReference to={lastEditedBy} level="named" quiet />
+						</span>
+					)}
+				</span>
+			</TableCell>
+			<TableCell numeric label="Revisions">
+				{formatNumber(document.revisions)}
+			</TableCell>
+			<TableCell numeric label="Unresolved comments">
+				{formatNumber(document.unresolvedComments)}
+			</TableCell>
+		</TableRow>
+	);
+}

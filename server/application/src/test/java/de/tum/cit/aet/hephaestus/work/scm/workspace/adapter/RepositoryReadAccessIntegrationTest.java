@@ -27,12 +27,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
-import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -60,10 +59,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     private RepositoryReadAccess access;
 
     @Autowired
-    private RepositorySyncTargets syncTargets;
-
-    @Autowired
-    private RepositorySyncScope syncScope;
+    private SyncTargetProvider syncTargets;
 
     @Autowired
     private RepositoryRepository repositories;
@@ -143,7 +139,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         listed(workspace, left, reader);
         listed(workspace, kept, reader);
 
-        syncScope.recordReaderRemoved(
+        syncTargets.recordReaderRemoved(
                 Objects.requireNonNull(provider.getId()), reader.getNativeId(), List.of(left.getNativeId()));
 
         assertThat(confirmed()).containsExactly(kept.getId());

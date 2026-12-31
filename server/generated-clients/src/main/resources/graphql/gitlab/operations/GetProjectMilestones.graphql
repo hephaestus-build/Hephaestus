@@ -17,10 +17,6 @@ query GetProjectMilestones($fullPath: ID!, $first: Int!, $after: String) {
         createdAt
         updatedAt
         groupMilestone
-        stats {
-          closedIssuesCount
-          totalIssuesCount
-        }
       }
     }
   }

@@ -47,6 +47,18 @@ export default defineConfig({
 		],
 	},
 	parser: {
+		patch: {
+			// The client writes a `Date` in a query as an instant, which the server refuses for a day. So a
+			// day in a query is its text, `2026-12-28`.
+			operations: (_method, _path, { parameters = [] }) => {
+				for (const parameter of parameters) {
+					const schema = "schema" in parameter ? parameter.schema : undefined;
+					if (schema && "format" in schema && schema.format === "date") {
+						delete schema.format;
+					}
+				}
+			},
+		},
 		hooks: {
 			symbols: {
 				getFilePath: (symbol) => operationModule(symbol)?.file,

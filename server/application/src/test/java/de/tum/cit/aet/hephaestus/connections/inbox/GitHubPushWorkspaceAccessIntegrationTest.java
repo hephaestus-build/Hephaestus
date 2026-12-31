@@ -46,7 +46,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -158,7 +157,6 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
         row.setHtmlUrl("https://github.com/" + REPOSITORY);
         row.setVisibility(Repository.Visibility.PRIVATE);
         row.setDefaultBranch("main");
-        row.setPushedAt(Instant.parse("2026-10-01T09:00:00Z"));
         repositoryId = Objects.requireNonNull(repositories.saveAndFlush(row).getId());
 
         when(git.isEnabled()).thenReturn(true);
@@ -186,7 +184,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
         verify(appTokens).installationToken(INSTALLATION);
         assertThat(jdbc.queryForList("""
                 SELECT workspace_id FROM connection_activity
-                WHERE workspace_id IN (?, ?) AND last_event_type = 'repository.push' AND last_event_at IS NOT NULL
+                WHERE workspace_id IN (?, ?) AND last_event_at IS NOT NULL
                 """, Long.class, installed.getId(), personal.getId()))
                 .containsExactlyInAnyOrder(installed.getId(), personal.getId());
     }

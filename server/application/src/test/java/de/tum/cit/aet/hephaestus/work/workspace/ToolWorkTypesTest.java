@@ -7,7 +7,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup.WorkspaceSources;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup.WorkspaceSources.Source;
@@ -16,7 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
-import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -26,15 +24,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.manifest.OutlineManif
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.work.integrations.slack.manifest.SlackManifest;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.BoardReviewChoices;
-import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
-import de.tum.cit.aet.hephaestus.work.spi.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -182,11 +177,6 @@ class ToolWorkTypesTest extends BaseUnitTest {
         var editor = new Quillroom();
         var outline = new OutlineManifest();
         var descriptors = new ItemDescriptorRegistry(List.of(new DocumentItemDescriptor()));
-        var handlers = List.of(
-                handler(QUILLROOM, "publication"), handler(QUILLROOM, "revision"), handler(outline.kind(), "document"));
-        var validator = new ReviewContractValidator(descriptors, handlers);
-        assertThat(validator.validateContribution(editor)).isEmpty();
-        assertThat(validator.validateContribution(outline)).isEmpty();
 
         var types = new ToolWorkTypes(descriptors);
         var chapter = types.of(editor).getFirst();
@@ -240,22 +230,10 @@ class ToolWorkTypesTest extends BaseUnitTest {
         return new SyncConnections.Source(workspace, connection, kind, state, null, 1L, null);
     }
 
-    private static EventHandler handler(IntegrationKind tool, String eventName) {
-        var handler = mock(EventHandler.class);
-        when(handler.tool()).thenReturn(tool.path());
-        when(handler.eventName()).thenReturn(eventName);
-        return handler;
-    }
-
     private static final class Quillroom implements IntegrationManifest {
         @Override
         public IntegrationKind kind() {
             return QUILLROOM;
-        }
-
-        @Override
-        public Capabilities capabilities() {
-            return CapabilitiesFixture.declaring(Set.of(Capability.WEBHOOK_INGEST));
         }
 
         @Override
@@ -272,7 +250,7 @@ class ToolWorkTypesTest extends BaseUnitTest {
         public ReviewContribution reviewContribution() {
             return new ReviewContribution(
                     Set.of(DocumentEvents.DOCUMENT),
-                    Map.of(DocumentEvents.PUBLISHED, Set.of("publication"), DocumentEvents.UPDATED, Set.of("revision")),
+                    Set.of(DocumentEvents.PUBLISHED, DocumentEvents.UPDATED),
                     Map.of());
         }
     }

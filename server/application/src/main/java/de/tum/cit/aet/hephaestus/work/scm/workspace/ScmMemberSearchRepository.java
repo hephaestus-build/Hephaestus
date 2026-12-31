@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import jakarta.persistence.EntityManager;
@@ -32,13 +33,12 @@ class ScmMemberSearchRepository implements MembershipSearch {
           AND (:query IS NULL OR (a.status NOT IN ('DELETING','DELETED')
             AND (strpos(lower(a.display_name),lower(:query))>0 OR strpos(lower(u.login),lower(:query))>0
                 OR strpos(lower(u.name),lower(:query))>0)))
-          AND (:teamId IS NULL
-            OR EXISTS (SELECT 1 FROM team_membership tm WHERE tm.user_id=u.id AND tm.team_id=:teamId)
-            OR EXISTS (SELECT 1 FROM team_inherited_member h WHERE h.user_id=u.id AND h.team_id=:teamId))
+          AND (CAST(:teamMembers AS bigint[]) IS NULL OR u.id = ANY(CAST(:teamMembers AS bigint[])))
         """;
 
     private final WorkspaceMirror mirror;
     private final ConnectedProvider providers;
+    private final TeamMembershipRepository teamMemberships;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -52,24 +52,29 @@ class ScmMemberSearchRepository implements MembershipSearch {
                         .map(Team::getProviderId)
                         .orElse(null);
         if (teamId != null && providerId == null) return Page.empty(page);
-        var ids = query("SELECT m.account_id " + MEMBERS + orderBy(order), filter, providerId)
+        Long[] teamMembers = teamId == null
+                ? null
+                : teamMemberships.findMembersWithInherited(teamId).toArray(Long[]::new);
+        var ids = query("SELECT m.account_id " + MEMBERS + orderBy(order), filter, providerId, teamMembers)
                 .setFirstResult(PageableUtils.getOffsetAsInteger(page))
                 .setMaxResults(page.getPageSize())
                 .getResultList();
         return PageableExecutionUtils.getPage(
                 ids,
                 page,
-                () -> query("SELECT count(*) " + MEMBERS, filter, providerId).getSingleResult());
+                () -> query("SELECT count(*) " + MEMBERS, filter, providerId, teamMembers)
+                        .getSingleResult());
     }
 
-    private NativeQuery<Long> query(String sql, Filter filter, @Nullable Long providerId) {
+    private NativeQuery<Long> query(
+            String sql, Filter filter, @Nullable Long providerId, Long @Nullable [] teamMembers) {
         return Objects.requireNonNull(entityManager)
                 .unwrap(Session.class)
                 .createNativeQuery(sql, Long.class)
                 .setParameter("workspaceId", filter.workspaceId())
                 .setParameter("providerId", providerId, Long.class)
                 .setParameter("query", filter.query(), String.class)
-                .setParameter("teamId", filter.teamId(), Long.class)
+                .setParameter("teamMembers", teamMembers, Long[].class)
                 .setParameter("activeOnly", filter.activeOnly());
     }
 
