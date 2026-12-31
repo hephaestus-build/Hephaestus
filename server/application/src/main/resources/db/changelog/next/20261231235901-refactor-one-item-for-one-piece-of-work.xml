@@ -115,7 +115,7 @@ BEGIN
     WHERE i.parent_id = CASE WHEN TG_OP = 'DELETE' THEN OLD.item_id ELSE NEW.item_id END AND i.removed_at IS NULL AND f.doubtful ON CONFLICT DO NOTHING;
     RETURN NULL;
 END $$;
-REVOKE ALL ON FUNCTION public.item_stale_import() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.item_stale_import() FROM PUBLIC, hephaestus_app;
 CREATE TRIGGER item_watch_import AFTER INSERT OR DELETE OR UPDATE OF ended_at ON public.item_connection FOR EACH ROW EXECUTE FUNCTION public.item_stale_import();
 ALTER TABLE public.item_connection ENABLE ALWAYS TRIGGER item_watch_import;
 
