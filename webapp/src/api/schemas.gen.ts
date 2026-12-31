@@ -1668,6 +1668,37 @@ export const AvailableLlmModelSchema = {
 	],
 } as const;
 
+export const AvailableRepositoriesSchema = {
+	type: "object",
+	description:
+		"The repository with the full name of the search, if the connection can read it and does not include it",
+	properties: {
+		repositories: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AvailableRepository",
+			},
+		},
+	},
+	required: ["repositories"],
+} as const;
+
+export const AvailableRepositorySchema = {
+	type: "object",
+	description: "A repository that an admin can include",
+	properties: {
+		name: {
+			type: "string",
+			description: "Full name, with the owner",
+		},
+		nativeId: {
+			type: "string",
+			description: "ID of the repository in GitHub",
+		},
+	},
+	required: ["name", "nativeId"],
+} as const;
+
 export const AvailableWorkspaceProviderSchema = {
 	type: "object",
 	description: "A provider that a new workspace can start with",
@@ -3440,6 +3471,97 @@ export const ConnectionProgressWorkSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["INITIAL", "RECONCILIATION", "BACKFILL"],
+} as const;
+
+export const ConnectionRepositorySchema = {
+	type: "object",
+	description: "A repository that a GitHub connection includes",
+	properties: {
+		acting: {
+			type: "boolean",
+			description:
+				"Whether Hephaestus reviews work and writes in the repository through this connection. Of the connections that read it, exactly one does",
+		},
+		alsoReadBy: {
+			type: "array",
+			description: "IDs of the other active connections of this workspace that read the repository",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
+		},
+		can: {
+			type: "array",
+			description: "What an admin can do with the repository now",
+			items: {
+				$ref: "#/components/schemas/GitHubRepositoryAction",
+			},
+		},
+		name: {
+			type: "string",
+			description: "Full name, with the owner",
+		},
+		nativeId: {
+			type: "string",
+			description: "ID of the repository in GitHub",
+		},
+		reason: {
+			type: "string",
+			description: "One sentence about the state; absent if the state says enough",
+		},
+		repositoryId: {
+			type: "string",
+			description: "ID of the repository in Hephaestus; absent until its first import",
+		},
+		state: {
+			$ref: "#/components/schemas/GitHubRepositoryReading",
+		},
+		updatedAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"Its issues and pull requests are read up to this time; absent until both are read once",
+		},
+		version: {
+			type: "string",
+			description:
+				"Send it back to end the repository. It changes when the repository is included again",
+		},
+	},
+	required: ["acting", "alsoReadBy", "can", "name", "nativeId", "state", "version"],
+} as const;
+
+export const ConnectionRepositoryDetailSchema = {
+	type: "object",
+	description: "One repository of a GitHub connection, and what its end does",
+	properties: {
+		ending: {
+			$ref: "#/components/schemas/RepositoryEnding",
+		},
+		repository: {
+			$ref: "#/components/schemas/ConnectionRepository",
+		},
+	},
+	required: ["ending", "repository"],
+} as const;
+
+export const ConnectionRepositoryListSchema = {
+	type: "object",
+	description: "The repositories that a GitHub connection includes",
+	properties: {
+		chosenInGitHub: {
+			type: "boolean",
+			description:
+				"Whether the repositories are chosen in GitHub, because the connection uses the GitHub App. Then none can be included or ended here",
+		},
+		repositories: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ConnectionRepository",
+			},
+		},
+	},
+	required: ["chosenInGitHub", "repositories"],
 } as const;
 
 export const ConnectionStateSchema = {
@@ -8181,6 +8303,16 @@ export const GitHubRepositorySchema = {
 	required: ["complete", "id", "name", "server", "teamIds"],
 } as const;
 
+export const GitHubRepositoryActionSchema = {
+	type: "string",
+	enum: ["act", "end"],
+} as const;
+
+export const GitHubRepositoryReadingSchema = {
+	type: "string",
+	enum: ["importing", "reading", "archived", "failed", "not_found"],
+} as const;
+
 export const GitHubTeamSchema = {
 	type: "object",
 	properties: {
@@ -9356,6 +9488,22 @@ export const IncludeCollectionsRequestSchema = {
 	required: ["collections"],
 } as const;
 
+export const IncludeRepositoriesRequestSchema = {
+	type: "object",
+	description: "The repositories to include in what a GitHub connection reads",
+	properties: {
+		repositories: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/RepositoryToInclude",
+			},
+			maxItems: 20,
+			minItems: 1,
+		},
+	},
+	required: ["repositories"],
+} as const;
+
 export const IncludedCollectionSchema = {
 	type: "object",
 	description: "One collection of the request, included or refused",
@@ -9418,6 +9566,41 @@ export const IncludedProgressSchema = {
 		},
 	},
 	required: ["errored", "pending", "stale", "total"],
+} as const;
+
+export const IncludedRepositoriesSchema = {
+	type: "object",
+	description:
+		"What happened to each repository of a request to include some, in the order of the request",
+	properties: {
+		results: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/IncludedRepository",
+			},
+		},
+	},
+	required: ["results"],
+} as const;
+
+export const IncludedRepositorySchema = {
+	type: "object",
+	description: "One repository of the request, included or refused",
+	properties: {
+		nativeId: {
+			type: "string",
+			description: "ID of the repository in GitHub",
+		},
+		refusal: {
+			type: "string",
+			description: "Why it was refused, in one sentence; absent if it is included",
+		},
+		repository: {
+			$ref: "#/components/schemas/ConnectionRepository",
+			description: "The included repository; absent if it was refused",
+		},
+	},
+	required: ["nativeId"],
 } as const;
 
 export const InstallationUsageSchema = {
@@ -17645,6 +17828,28 @@ export const ReplaceConnectionTokenRequestSchema = {
 	required: ["token"],
 } as const;
 
+export const RepositoryEndingSchema = {
+	type: "object",
+	description: "What the end of a repository removes and keeps",
+	properties: {
+		keeps: {
+			type: "array",
+			description: "What stays, in sentences",
+			items: {
+				type: "string",
+			},
+		},
+		removes: {
+			type: "array",
+			description: "Codes of the types of work that are removed from Hephaestus",
+			items: {
+				type: "string",
+			},
+		},
+	},
+	required: ["keeps", "removes"],
+} as const;
+
 export const RepositoryInfoSchema = {
 	type: "object",
 	description: "Information about a git repository",
@@ -17682,6 +17887,26 @@ export const RepositoryReviewRequestSchema = {
 export const RepositorySelectionSchema = {
 	type: "string",
 	enum: ["ALL", "SELECTED"],
+} as const;
+
+export const RepositoryToIncludeSchema = {
+	type: "object",
+	description: "One repository to include. It is refused if its name now names another repository",
+	properties: {
+		name: {
+			type: "string",
+			description: "Full name, with the owner",
+			maxLength: 200,
+			minLength: 0,
+		},
+		nativeId: {
+			type: "string",
+			description: "ID of the repository in GitHub",
+			maxLength: 20,
+			minLength: 0,
+		},
+	},
+	required: ["name", "nativeId"],
 } as const;
 
 export const ResearchConsentSchema = {
@@ -25330,6 +25555,19 @@ export const UpdateConnectionMembersRequestSchema = {
 		},
 	},
 	required: ["enabled"],
+} as const;
+
+export const UpdateConnectionRepositoryRequestSchema = {
+	type: "object",
+	description: "Makes this connection the one that reviews and writes in the repository",
+	properties: {
+		acting: {
+			type: "boolean",
+			description:
+				"Always true. To take it back, send it to another connection that reads the repository",
+		},
+	},
+	required: ["acting"],
 } as const;
 
 export const UpdateFeedbackSettingsRequestSchema = {

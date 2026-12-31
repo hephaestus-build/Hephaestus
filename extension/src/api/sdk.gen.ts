@@ -407,6 +407,9 @@ import type {
 	EndConnectionCollectionData,
 	EndConnectionCollectionErrors,
 	EndConnectionCollectionResponses,
+	EndConnectionRepositoryData,
+	EndConnectionRepositoryErrors,
+	EndConnectionRepositoryResponses,
 	ExchangeClientSignInData,
 	ExchangeClientSignInErrors,
 	ExchangeClientSignInResponses,
@@ -476,6 +479,9 @@ import type {
 	GetConnectionMembersData,
 	GetConnectionMembersErrors,
 	GetConnectionMembersResponses,
+	GetConnectionRepositoryData,
+	GetConnectionRepositoryErrors,
+	GetConnectionRepositoryResponses,
 	GetConnectionSyncStatusData,
 	GetConnectionSyncStatusErrors,
 	GetConnectionSyncStatusResponses,
@@ -821,6 +827,9 @@ import type {
 	IncludeConnectionCollectionsData,
 	IncludeConnectionCollectionsErrors,
 	IncludeConnectionCollectionsResponses,
+	IncludeConnectionRepositoriesData,
+	IncludeConnectionRepositoriesErrors,
+	IncludeConnectionRepositoriesResponses,
 	JoinWorkspaceData,
 	JoinWorkspaceErrors,
 	JoinWorkspaceResponses,
@@ -839,12 +848,18 @@ import type {
 	ListAvailableConnectionCollectionsData,
 	ListAvailableConnectionCollectionsErrors,
 	ListAvailableConnectionCollectionsResponses,
+	ListAvailableConnectionRepositoriesData,
+	ListAvailableConnectionRepositoriesErrors,
+	ListAvailableConnectionRepositoriesResponses,
 	ListConnectionCollectionsData,
 	ListConnectionCollectionsErrors,
 	ListConnectionCollectionsResponses,
 	ListConnectionProviderResourceCleanupsData,
 	ListConnectionProviderResourceCleanupsErrors,
 	ListConnectionProviderResourceCleanupsResponses,
+	ListConnectionRepositoriesData,
+	ListConnectionRepositoriesErrors,
+	ListConnectionRepositoriesResponses,
 	ListConnectionSyncJobsData,
 	ListConnectionSyncJobsErrors,
 	ListConnectionSyncJobsResponses,
@@ -1403,6 +1418,9 @@ import type {
 	UpdateConnectionMembersData,
 	UpdateConnectionMembersErrors,
 	UpdateConnectionMembersResponses,
+	UpdateConnectionRepositoryData,
+	UpdateConnectionRepositoryErrors,
+	UpdateConnectionRepositoryResponses,
 	UpdateConnectionSyncJobData,
 	UpdateConnectionSyncJobErrors,
 	UpdateConnectionSyncJobResponses,
@@ -7483,6 +7501,164 @@ export const releaseConnectionProviderResourceCleanup = <ThrowOnError extends bo
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup/{cleanupId}/release",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * List the repositories of a GitHub connection
+ */
+export const listConnectionRepositories = <ThrowOnError extends boolean = false>(
+	options: Options<ListConnectionRepositoriesData, ThrowOnError>,
+): RequestResult<
+	ListConnectionRepositoriesResponses,
+	ListConnectionRepositoriesErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListConnectionRepositoriesResponses,
+		ListConnectionRepositoriesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories",
+		...options,
+	});
+
+/**
+ * Include repositories in what a GitHub connection reads
+ */
+export const includeConnectionRepositories = <ThrowOnError extends boolean = false>(
+	options: Options<IncludeConnectionRepositoriesData, ThrowOnError>,
+): RequestResult<
+	IncludeConnectionRepositoriesResponses,
+	IncludeConnectionRepositoriesErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).post<
+		IncludeConnectionRepositoriesResponses,
+		IncludeConnectionRepositoriesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Ask GitHub for the repository with this full name, if the connection can read it and does not include it
+ */
+export const listAvailableConnectionRepositories = <ThrowOnError extends boolean = false>(
+	options: Options<ListAvailableConnectionRepositoriesData, ThrowOnError>,
+): RequestResult<
+	ListAvailableConnectionRepositoriesResponses,
+	ListAvailableConnectionRepositoriesErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListAvailableConnectionRepositoriesResponses,
+		ListAvailableConnectionRepositoriesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/available",
+		...options,
+	});
+
+/**
+ * End a repository and remove its work from Hephaestus
+ */
+export const endConnectionRepository = <ThrowOnError extends boolean = false>(
+	options: Options<EndConnectionRepositoryData, ThrowOnError>,
+): RequestResult<EndConnectionRepositoryResponses, EndConnectionRepositoryErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		EndConnectionRepositoryResponses,
+		EndConnectionRepositoryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}",
+		...options,
+	});
+
+/**
+ * Read one repository of a GitHub connection, and what its end removes
+ */
+export const getConnectionRepository = <ThrowOnError extends boolean = false>(
+	options: Options<GetConnectionRepositoryData, ThrowOnError>,
+): RequestResult<GetConnectionRepositoryResponses, GetConnectionRepositoryErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetConnectionRepositoryResponses,
+		GetConnectionRepositoryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}",
+		...options,
+	});
+
+/**
+ * Choose this connection to review and write in a repository that several connections read
+ *
+ * A review that started keeps its connection.
+ */
+export const updateConnectionRepository = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateConnectionRepositoryData, ThrowOnError>,
+): RequestResult<
+	UpdateConnectionRepositoryResponses,
+	UpdateConnectionRepositoryErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).patch<
+		UpdateConnectionRepositoryResponses,
+		UpdateConnectionRepositoryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

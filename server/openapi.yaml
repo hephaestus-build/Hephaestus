@@ -56,6 +56,8 @@ tags:
   name: Feedback Settings
 - description: "Organizations, teams and repositories of GitHub"
   name: GitHub
+- description: The repositories that a GitHub connection reads
+  name: GitHub repositories
 - description: Groups and projects of GitLab
   name: GitLab
 - description: "An editor host's calls, with its session token (ADR 0175). The routes\
@@ -11356,6 +11358,421 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - provider-resource-cleanup
+  /workspaces/{workspaceSlug}/connections/{connectionId}/repositories:
+    get:
+      operationId: listConnectionRepositories
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionRepositoryList"
+          description: "Each included repository, also one that GitHub does not show\
+            \ anymore"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the repositories of a GitHub connection
+      tags:
+      - GitHub repositories
+    post:
+      operationId: includeConnectionRepositories
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IncludeRepositoriesRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncludedRepositories"
+          description: "Each repository of the request, included or refused"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request names no repository, too many, or one without\
+            \ an ID or a name"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, or its repositories are chosen\
+            \ in GitHub"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Include repositories in what a GitHub connection reads
+      tags:
+      - GitHub repositories
+  /workspaces/{workspaceSlug}/connections/{connectionId}/repositories/available:
+    get:
+      operationId: listAvailableConnectionRepositories
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: q
+        required: true
+        schema:
+          type: string
+          maxLength: 200
+          minLength: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvailableRepositories"
+          description: "The repository, or none. The answer is not cached"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The full name is absent or too long
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, or its repositories are chosen\
+            \ in GitHub"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Ask GitHub for the repository with this full name, if the connection\
+        \ can read it and does not include it"
+      tags:
+      - GitHub repositories
+  /workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}:
+    delete:
+      operationId: endConnectionRepository
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: version
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+          minLength: 0
+      responses:
+        "204":
+          description: The connection does not include the repository anymore
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The version is absent
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, its repositories are chosen\
+            \ in GitHub, or the repository was included again since"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: End a repository and remove its work from Hephaestus
+      tags:
+      - GitHub repositories
+    get:
+      operationId: getConnectionRepository
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionRepositoryDetail"
+          description: The repository
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Read one repository of a GitHub connection, and what its end removes"
+      tags:
+      - GitHub repositories
+    patch:
+      description: A review that started keeps its connection.
+      operationId: updateConnectionRepository
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConnectionRepositoryRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionRepository"
+          description: The repository after the change
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The request does not say that the connection acts
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, or it does not reach the repository\
+            \ now"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Choose this connection to review and write in a repository that several
+        connections read
+      tags:
+      - GitHub repositories
   /workspaces/{workspaceSlug}/connections/{connectionId}/sync:
     get:
       operationId: getConnectionSyncStatus
@@ -26701,6 +27118,30 @@ components:
       - id
       - pricingMode
       - scope
+    AvailableRepositories:
+      type: object
+      description: "The repository with the full name of the search, if the connection\
+        \ can read it and does not include it"
+      properties:
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvailableRepository"
+      required:
+      - repositories
+    AvailableRepository:
+      type: object
+      description: A repository that an admin can include
+      properties:
+        name:
+          type: string
+          description: "Full name, with the owner"
+        nativeId:
+          type: string
+          description: ID of the repository in GitHub
+      required:
+      - name
+      - nativeId
     AvailableWorkspaceProvider:
       type: object
       description: A provider that a new workspace can start with
@@ -28172,6 +28613,85 @@ components:
       - INITIAL
       - RECONCILIATION
       - BACKFILL
+    ConnectionRepository:
+      type: object
+      description: A repository that a GitHub connection includes
+      properties:
+        acting:
+          type: boolean
+          description: "Whether Hephaestus reviews work and writes in the repository\
+            \ through this connection. Of the connections that read it, exactly one\
+            \ does"
+        alsoReadBy:
+          type: array
+          description: IDs of the other active connections of this workspace that
+            read the repository
+          items:
+            type: integer
+            format: int64
+        can:
+          type: array
+          description: What an admin can do with the repository now
+          items:
+            $ref: "#/components/schemas/GitHubRepositoryAction"
+        name:
+          type: string
+          description: "Full name, with the owner"
+        nativeId:
+          type: string
+          description: ID of the repository in GitHub
+        reason:
+          type: string
+          description: One sentence about the state; absent if the state says enough
+        repositoryId:
+          type: string
+          description: ID of the repository in Hephaestus; absent until its first
+            import
+        state:
+          $ref: "#/components/schemas/GitHubRepositoryReading"
+        updatedAt:
+          type: string
+          format: date-time
+          description: Its issues and pull requests are read up to this time; absent
+            until both are read once
+        version:
+          type: string
+          description: Send it back to end the repository. It changes when the repository
+            is included again
+      required:
+      - acting
+      - alsoReadBy
+      - can
+      - name
+      - nativeId
+      - state
+      - version
+    ConnectionRepositoryDetail:
+      type: object
+      description: "One repository of a GitHub connection, and what its end does"
+      properties:
+        ending:
+          $ref: "#/components/schemas/RepositoryEnding"
+        repository:
+          $ref: "#/components/schemas/ConnectionRepository"
+      required:
+      - ending
+      - repository
+    ConnectionRepositoryList:
+      type: object
+      description: The repositories that a GitHub connection includes
+      properties:
+        chosenInGitHub:
+          type: boolean
+          description: "Whether the repositories are chosen in GitHub, because the\
+            \ connection uses the GitHub App. Then none can be included or ended here"
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConnectionRepository"
+      required:
+      - chosenInGitHub
+      - repositories
     ConnectionState:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -32130,6 +32650,19 @@ components:
       - name
       - server
       - teamIds
+    GitHubRepositoryAction:
+      type: string
+      enum:
+      - act
+      - end
+    GitHubRepositoryReading:
+      type: string
+      enum:
+      - importing
+      - reading
+      - archived
+      - failed
+      - not_found
     GitHubTeam:
       type: object
       properties:
@@ -33138,6 +33671,18 @@ components:
           minItems: 1
       required:
       - collections
+    IncludeRepositoriesRequest:
+      type: object
+      description: The repositories to include in what a GitHub connection reads
+      properties:
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepositoryToInclude"
+          maxItems: 20
+          minItems: 1
+      required:
+      - repositories
     IncludedCollection:
       type: object
       description: "One collection of the request, included or refused"
@@ -33190,6 +33735,32 @@ components:
       - pending
       - stale
       - total
+    IncludedRepositories:
+      type: object
+      description: "What happened to each repository of a request to include some,\
+        \ in the order of the request"
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/IncludedRepository"
+      required:
+      - results
+    IncludedRepository:
+      type: object
+      description: "One repository of the request, included or refused"
+      properties:
+        nativeId:
+          type: string
+          description: ID of the repository in GitHub
+        refusal:
+          type: string
+          description: "Why it was refused, in one sentence; absent if it is included"
+        repository:
+          $ref: "#/components/schemas/ConnectionRepository"
+          description: The included repository; absent if it was refused
+      required:
+      - nativeId
     InstallationUsage:
       type: object
       description: The current choice and the selected month's spend on instance model
@@ -39945,6 +40516,23 @@ components:
           minLength: 1
       required:
       - token
+    RepositoryEnding:
+      type: object
+      description: What the end of a repository removes and keeps
+      properties:
+        keeps:
+          type: array
+          description: "What stays, in sentences"
+          items:
+            type: string
+        removes:
+          type: array
+          description: Codes of the types of work that are removed from Hephaestus
+          items:
+            type: string
+      required:
+      - keeps
+      - removes
     RepositoryInfo:
       type: object
       description: Information about a git repository
@@ -39977,6 +40565,24 @@ components:
       enum:
       - ALL
       - SELECTED
+    RepositoryToInclude:
+      type: object
+      description: One repository to include. It is refused if its name now names
+        another repository
+      properties:
+        name:
+          type: string
+          description: "Full name, with the owner"
+          maxLength: 200
+          minLength: 0
+        nativeId:
+          type: string
+          description: ID of the repository in GitHub
+          maxLength: 20
+          minLength: 0
+      required:
+      - name
+      - nativeId
     ResearchConsent:
       type: object
       properties:
@@ -46244,6 +46850,16 @@ components:
           type: boolean
       required:
       - enabled
+    UpdateConnectionRepositoryRequest:
+      type: object
+      description: Makes this connection the one that reviews and writes in the repository
+      properties:
+        acting:
+          type: boolean
+          description: "Always true. To take it back, send it to another connection\
+            \ that reads the repository"
+      required:
+      - acting
     UpdateFeedbackSettingsRequest:
       type: object
       description: Update what a workspace sets for the sending of its feedback. Null
