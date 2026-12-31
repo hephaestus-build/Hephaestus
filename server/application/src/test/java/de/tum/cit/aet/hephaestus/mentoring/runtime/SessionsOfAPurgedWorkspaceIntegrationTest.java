@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -121,8 +122,18 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
         verify(runtime, never()).post(eq("event"), anyLong(), anyString(), anyString(), anyString(), any());
 
         // A turn that runs until its engine hears of the erasure can still ask Java.
-        assertThatThrownBy(() -> mentors.invoke(asMentor(), "together", request("say")))
-                .isInstanceOf(SecurityException.class);
+        for (var late : Map.of(
+                        "together", request("say"),
+                        "reply", json.createObjectNode(),
+                        "profile", json.readTree("""
+                                {"key":"late","change":{"op":"goal","goal":{"words":"Write tests","state":"active"}}}
+                                """))
+                .entrySet())
+            assertThatThrownBy(() -> mentors.invoke(asMentor(), late.getKey(), late.getValue()))
+                    .as(late.getKey())
+                    .isInstanceOf(SecurityException.class);
+        assertThat(owner.queryForObject("SELECT count(*) FROM learning_goal WHERE account_id=?", Long.class, person))
+                .isZero();
         assertThatThrownBy(() -> works.invoke(asWork(), "together", request("say")))
                 .isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> mentors.pay(asMentor(), "reserve", route -> {

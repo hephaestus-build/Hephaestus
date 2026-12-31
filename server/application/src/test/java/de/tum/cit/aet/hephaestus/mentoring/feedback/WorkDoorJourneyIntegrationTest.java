@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
@@ -30,6 +31,8 @@ import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -57,6 +60,9 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private OnWork door;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
 
     @Autowired
     private ProvenanceVerifier provenance;
@@ -195,6 +201,44 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(tool.writes).hasValue(0);
         assertThat(intent("w1").state()).isEqualTo(Intent.State.NOT_ATTEMPTED);
         assertThat(entry()).extracting(Entry::state, Entry::held).containsExactly(Entry.State.PLANNED, null);
+    }
+
+    @Test
+    void shouldRefuseAPurgeUntilTheOutcomeOfAStartedWriteIsKnown() {
+        tool.losesAnswer = true;
+        say("w1");
+        assertThat(run()).containsInstanceOf(ActionResult.Reread.class);
+
+        assertThatThrownBy(() -> lifecycle.purgeWorkspace("door"))
+                .isInstanceOf(WorkspacePurgeBlockedException.class)
+                .hasMessageContaining("is writing to a connected tool");
+        assertThat(intent("w1").state()).isEqualTo(Intent.State.ATTEMPTING);
+
+        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
+        lifecycle.purgeWorkspace("door");
+
+        assertThat(actionsLeft()).isZero();
+        assertThat(tool.writes).hasValue(1);
+    }
+
+    @Test
+    void shouldDeleteAWaitingSendWithTheWorkspaceAndNeverSendIt() {
+        say("w1");
+
+        lifecycle.purgeWorkspace("door");
+
+        assertThat(actionsLeft()).isZero();
+        assertThat(run()).isEmpty();
+        assertThat(tool.writes).hasValue(0);
+    }
+
+    private long actionsLeft() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT (SELECT count(*) FROM agent_action WHERE workspace_id=?)"
+                        + " + (SELECT count(*) FROM tool_action WHERE workspace_id=?)",
+                Long.class,
+                ws,
+                ws));
     }
 
     private Answer<Intent> say(String key) {

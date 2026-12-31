@@ -103,6 +103,12 @@ public class AgentActions {
         return store.writeStarted(workspaceId, attempt.id(), attempt.epoch());
     }
 
+    /** Whether an action whose key starts with the prefix started its write and has not ended. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean anyWriteUnderWay(long workspaceId, String prefix) {
+        return store.anyWriteUnderWay(workspaceId, prefix);
+    }
+
     /** The newest action of one owner, when multiple owners share an execution lane. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {

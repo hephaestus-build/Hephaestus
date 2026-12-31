@@ -411,6 +411,10 @@ class ActionStore {
         return actions.writeStarted(workspaceId, id, epoch);
     }
 
+    boolean anyWriteUnderWay(long workspaceId, String prefix) {
+        return actions.anyWriteUnderWay(workspaceId, prefix);
+    }
+
     Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {
         return actions.newestWithKeyPrefix(workspaceId, prefix).map(this::lane);
     }
