@@ -435,6 +435,10 @@ export {
 	getFeedbackModeRollupQueryKey,
 } from "./react-query/getFeedbackModeRollup.gen.js";
 export {
+	getFeedbackPlanOptions,
+	getFeedbackPlanQueryKey,
+} from "./react-query/getFeedbackPlan.gen.js";
+export {
 	getFeedbackSettingsOptions,
 	getFeedbackSettingsQueryKey,
 } from "./react-query/getFeedbackSettings.gen.js";
@@ -1305,6 +1309,7 @@ export { setPracticeFeedbackModeMutation } from "./react-query/setPracticeFeedba
 export { setPracticeStateMutation } from "./react-query/setPracticeState.gen.js";
 export { setReviewScheduleEnabledMutation } from "./react-query/setReviewScheduleEnabled.gen.js";
 export { setTestCaseExpectationMutation } from "./react-query/setTestCaseExpectation.gen.js";
+export { settleFeedbackSendMutation } from "./react-query/settleFeedbackSend.gen.js";
 export { signInWithPasskeyMutation } from "./react-query/signInWithPasskey.gen.js";
 export { startPracticeComparisonMutation } from "./react-query/startPracticeComparison.gen.js";
 export { startPracticeTrialMutation } from "./react-query/startPracticeTrial.gen.js";

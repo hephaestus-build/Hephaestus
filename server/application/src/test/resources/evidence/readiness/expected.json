@@ -1,7 +1,7 @@
 {
 	"NOT_FOUND": {
-		"contractVersion": "3.4.0",
-		"catalogDigest": "726e2ad27379c4df033da5dfc35bc1622729303e941f67c1246039f86faee8f8",
+		"contractVersion": "3.5.0",
+		"catalogDigest": "5ea1099143bd5798012b70f91fe701f54e484164d18a64a3abd3f2ac98d65ee0",
 		"itemKind": "scm.pull_request",
 		"manifestCapturedAt": "2026-01-01T00:00:00Z",
 		"decidedAt": "2026-01-01T00:00:00Z",
@@ -14,7 +14,7 @@
 				"sourceChecks": [
 					{
 						"sourceKind": "scm.pull-request.diff",
-						"sourceContractVersion": "3.4.0",
+						"sourceContractVersion": "3.5.0",
 						"checkedAt": "2026-01-01T00:00:00Z",
 						"temporalAnchor": "2026-01-01T00:00:00Z",
 						"meetsRequirements": true,
@@ -38,8 +38,8 @@
 		}
 	},
 	"FOUND": {
-		"contractVersion": "3.4.0",
-		"catalogDigest": "726e2ad27379c4df033da5dfc35bc1622729303e941f67c1246039f86faee8f8",
+		"contractVersion": "3.5.0",
+		"catalogDigest": "5ea1099143bd5798012b70f91fe701f54e484164d18a64a3abd3f2ac98d65ee0",
 		"itemKind": "scm.pull_request",
 		"manifestCapturedAt": "2026-01-01T00:00:00Z",
 		"decidedAt": "2026-01-01T00:00:00Z",
@@ -52,7 +52,7 @@
 				"sourceChecks": [
 					{
 						"sourceKind": "scm.pull-request.diff",
-						"sourceContractVersion": "3.4.0",
+						"sourceContractVersion": "3.5.0",
 						"checkedAt": "2026-01-01T00:00:00Z",
 						"temporalAnchor": "2026-01-01T00:00:00Z",
 						"meetsRequirements": true,
@@ -76,8 +76,8 @@
 		}
 	},
 	"UNDECIDABLE": {
-		"contractVersion": "3.4.0",
-		"catalogDigest": "726e2ad27379c4df033da5dfc35bc1622729303e941f67c1246039f86faee8f8",
+		"contractVersion": "3.5.0",
+		"catalogDigest": "5ea1099143bd5798012b70f91fe701f54e484164d18a64a3abd3f2ac98d65ee0",
 		"itemKind": "scm.pull_request",
 		"manifestCapturedAt": "2026-01-01T00:00:00Z",
 		"decidedAt": "2026-01-01T00:00:00Z",
@@ -90,7 +90,7 @@
 				"sourceChecks": [
 					{
 						"sourceKind": "scm.pull-request.diff",
-						"sourceContractVersion": "3.4.0",
+						"sourceContractVersion": "3.5.0",
 						"checkedAt": "2026-01-01T00:00:00Z",
 						"temporalAnchor": "2026-01-01T00:00:00Z",
 						"meetsRequirements": true,

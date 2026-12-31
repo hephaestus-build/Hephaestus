@@ -56,6 +56,8 @@ tags:
   name: Feedback Response
 - description: What a workspace sets for the sending of its feedback
   name: Feedback Settings
+- description: What Hephaestus says on a piece of work
+  name: Feedback plan
 - description: "Organizations, teams and repositories of GitHub"
   name: GitHub
 - description: The repositories that a GitHub connection reads
@@ -19492,6 +19494,131 @@ paths:
       summary: Get current facts about an item
       tags:
       - item
+  /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan:
+    get:
+      description: "What is planned, sent or left out on the work itself. What a Mentor\
+        \ tells a person in private is not part of it."
+      operationId: getFeedbackPlan
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackPlan"
+          description: The plan
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: You are neither the author of the work nor an admin of the
+            workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no such work
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read what Hephaestus says on a piece of work
+      tags:
+      - Feedback plan
+  /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted:
+    put:
+      description: Hephaestus never repeats a comment that it could not confirm. Your
+        answer ends the wait. The first answer stays.
+      operationId: settleFeedbackSend
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      - in: path
+        name: sendKey
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettleFeedbackSendRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackPlan"
+          description: The plan after your answer
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: You are neither the author of the work nor an admin of the
+            workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such work, or the work has no such comment"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Say whether an unconfirmed comment is on the work
+      tags:
+      - Feedback plan
   /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace:
     get:
       operationId: getOwnItemTrace
@@ -33074,6 +33201,68 @@ components:
       - REJECTED
       - REPLACED
       - FAILED
+    FeedbackPlan:
+      type: object
+      description: "What Hephaestus plans to say on a piece of work, and what it said\
+        \ there."
+      properties:
+        canDecide:
+          type: boolean
+          description: Whether you can say if a comment that nobody could confirm
+            is on the work
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeedbackPlanEntry"
+        "n":
+          type: integer
+          format: int64
+          description: The number of the plan. It grows with each piece of news
+      required:
+      - canDecide
+      - entries
+      - "n"
+    FeedbackPlanEntry:
+      type: object
+      properties:
+        decidedAt:
+          type: string
+          format: date-time
+          description: When they said it
+        decidedBy:
+          type: string
+          description: Who said last whether an unconfirmed comment is on the work
+        person:
+          type: integer
+          format: int64
+          description: The account of the person whom the feedback is for. Absent
+            for a tool account that no person has claimed
+        problemId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          description: "Why Hephaestus did not say it, or did not say it yet"
+        sendKey:
+          type: string
+          description: The key of the comment that Hephaestus sends now or that nobody
+            could confirm
+        state:
+          $ref: "#/components/schemas/FeedbackPlanEntryState"
+        unsure:
+          type: boolean
+          description: Whether nobody could confirm that the comment is on the work
+      required:
+      - problemId
+      - state
+      - unsure
+    FeedbackPlanEntryState:
+      type: string
+      enum:
+      - PLANNED
+      - SAYING
+      - SAID
+      - CLOSED
     FeedbackPreference:
       type: object
       properties:
@@ -46889,6 +47078,16 @@ components:
       - requireRepair
       - revision
       - workflow
+    SettleFeedbackSendRequest:
+      type: object
+      description: What a person saw on the work.
+      properties:
+        posted:
+          type: boolean
+          description: "Whether the comment is on the work. If it is not, Hephaestus\
+            \ may write it again"
+      required:
+      - posted
     Severity:
       type: string
       enum:
