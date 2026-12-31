@@ -307,7 +307,7 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 });
 
 /** The page of a review with one comment that nobody could confirm. */
-function commentPage(answer: () => Response) {
+function commentPage(answer: () => Response, canDecide = true) {
 	const sent: unknown[] = [];
 	server.use(
 		http.get("*/workspaces/acme/practices/reviews/:id", () =>
@@ -315,7 +315,7 @@ function commentPage(answer: () => Response) {
 		),
 		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/practices/items/:item/feedback-plan", () =>
-			HttpResponse.json({ n: 1, entries: [unconfirmed], canDecide: true }),
+			HttpResponse.json({ n: 1, entries: [unconfirmed], canDecide }),
 		),
 		http.put(
 			"*/workspaces/acme/practices/items/:item/feedback-plan/sends/:key/posted",
@@ -376,6 +376,14 @@ it("asks an admin to confirm access before they answer for the work of somebody 
 	await userEvent.click(await screen.findByRole("button", { name: "Yes" }, ROUTE_RENDER_WAIT));
 	await screen.findByRole("dialog", { name: "Confirm access" });
 	expect(screen.queryByText("We could not save your answer. Try again.")).toBeNull();
+});
+
+it("asks nothing of a reader who may not answer", async () => {
+	commentPage(() => HttpResponse.json({ status: 403 }, { status: 403 }), false);
+	await screen.findByText("Comment not confirmed yet", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByText("Is this comment on the work?")).toBeNull();
+	expect(screen.queryByRole("button", { name: "Yes" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "No" })).toBeNull();
 });
 
 it("shows nothing about the comments to a reader who may not see them", async () => {
