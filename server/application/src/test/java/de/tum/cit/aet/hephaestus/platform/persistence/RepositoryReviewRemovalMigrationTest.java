@@ -94,7 +94,7 @@ class RepositoryReviewRemovalMigrationTest {
         try (var logs = new LogCapture(RepositoryPracticeRemovalCounts.class)) {
             assertStops(
                     owner,
-                    "other data needs them (calibration_capture: 1, feedback: 1, result_mark: 1). It deleted nothing.");
+                    "other data needs them (calibration_capture: 1, feedback: 1, result_mark: 1). The upgrade stopped before it removed the earlier engine.");
             assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
             execute(owner, """
                 DELETE FROM feedback WHERE id='00000000-0000-4000-8000-000000974471';
@@ -113,7 +113,7 @@ class RepositoryReviewRemovalMigrationTest {
                 """);
 
             // The record of whose words a review copied fits into its row, or nothing changes.
-            assertStops(owner, "limit: 8192). It changed nothing.");
+            assertStops(owner, "limit: 8192). The upgrade stopped before it removed the earlier engine.");
             execute(owner, """
                 UPDATE review_item SET job_id=NULL WHERE item_id=974452;
                 DELETE FROM person_evidence_copy WHERE job_id='00000000-0000-4000-8000-000000974474';
@@ -223,7 +223,7 @@ class RepositoryReviewRemovalMigrationTest {
                 owner,
                 "other data needs them (board_feedback: 1, conversation_turn: 1, item: 1, problem_lineage: 1, result: 1,"
                         + " review: 1, review_batch: 1, review_item: 1, review_job: 1, review_practice: 1, text_source: 1)."
-                        + " It deleted nothing.");
+                        + " The upgrade stopped before it removed the earlier engine.");
     }
 
     @Test
@@ -240,7 +240,7 @@ class RepositoryReviewRemovalMigrationTest {
             UPDATE review SET status='FAILED',stop_reason='USAGE_UNVERIFIABLE' WHERE id='00000000-0000-4000-8000-000000974462';
             RESET session_replication_role;
             """);
-        assertStops(owner, "(USAGE_UNVERIFIABLE: 1). It changed nothing.");
+        assertStops(owner, "(USAGE_UNVERIFIABLE: 1). The upgrade stopped before it removed the earlier engine.");
     }
 
     private static void assertStops(PostgreSQLTestContainer.TestDatabase owner, String reason) {
