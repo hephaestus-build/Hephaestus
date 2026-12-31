@@ -196,9 +196,10 @@ export async function teamWorkspace(
 	const project = `${slug}/project`;
 	const mirrored = await insert(
 		`INSERT INTO repository (created_at, updated_at, html_url, is_archived, is_disabled, is_private, name,
-			name_with_owner, visibility, native_id, provider_id, issues_access, merge_requests_access, repository_access, feature_access_read_at)
-		VALUES (now(), now(), $1, false, false, true, 'project', $2, 'PRIVATE', $3, $4, 'ENABLED', 'ENABLED', 'ENABLED', now())`,
-		[`${gitlab}/${project}`, project, native, providerId],
+			name_with_owner, visibility, native_id, provider_id, issues_access, merge_requests_access, repository_access, feature_access_read_at,
+			organization_id)
+		VALUES (now(), now(), $1, false, false, true, 'project', $2, 'PRIVATE', $3, $4, 'ENABLED', 'ENABLED', 'ENABLED', now(), $5)`,
+		[`${gitlab}/${project}`, project, native, providerId, group],
 	);
 	await query(
 		`INSERT INTO repository_to_monitor (name_with_owner, workspace_id, connection_id, provider_id, native_id, generated_paths)
