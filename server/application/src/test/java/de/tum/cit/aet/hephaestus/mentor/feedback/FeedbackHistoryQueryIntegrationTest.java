@@ -482,7 +482,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                         .filter(link -> link.kind() == ConversationLinkDTO.Kind.FEEDBACK)
                         .toList())
                 .containsExactly(new ConversationLinkDTO(
-                        ConversationLinkDTO.Kind.FEEDBACK, shown.getId(), false, null, null, null, false));
+                        ConversationLinkDTO.Kind.FEEDBACK, shown.getId(), false, null, null, null, null, false));
         authorize(proof);
 
         // B29: once the developer cannot read a source, its link keeps only its kind and id: no former words or path.
@@ -498,9 +498,16 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                         .toList())
                 .containsExactly(
                         new ConversationLinkDTO(
-                                ConversationLinkDTO.Kind.PROBLEM, problemId, false, null, null, null, false),
+                                ConversationLinkDTO.Kind.PROBLEM, problemId, false, null, null, null, null, false),
                         new ConversationLinkDTO(
-                                ConversationLinkDTO.Kind.FEEDBACK, shown.getId(), false, null, null, null, false));
+                                ConversationLinkDTO.Kind.FEEDBACK,
+                                shown.getId(),
+                                false,
+                                null,
+                                null,
+                                null,
+                                null,
+                                false));
 
         // Each read checks each source again: once the developer can read them again, their words come back.
         when(permission.findOfProblem(

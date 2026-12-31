@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.util.UUID;
@@ -41,6 +42,9 @@ public record ConversationLinkDTO(
         @Nullable
         Long itemId,
 
+        @Schema(description = "The name of that item in its tool; absent when itemId is absent")
+        ProviderReference.@Nullable Visible itemReference,
+
         @Schema(
                 description = "Whether it is about an item that the developer cannot open now, so itemId is absent",
                 requiredMode = RequiredMode.REQUIRED)
@@ -49,12 +53,12 @@ public record ConversationLinkDTO(
     /** A link whose row the developer can read: Hephaestus's words, and the practice and item when it names them. */
     static ConversationLinkDTO available(
             Kind kind, UUID id, String text, @Nullable String practiceSlug, @Nullable Long itemId) {
-        return new ConversationLinkDTO(kind, id, true, text, practiceSlug, itemId, false);
+        return new ConversationLinkDTO(kind, id, true, text, practiceSlug, itemId, null, false);
     }
 
     /** A link whose row is gone or that the developer can no longer read: its kind and id only. */
     static ConversationLinkDTO unavailable(Kind kind, UUID id) {
-        return new ConversationLinkDTO(kind, id, false, null, null, null, false);
+        return new ConversationLinkDTO(kind, id, false, null, null, null, null, false);
     }
 
     /** Which link tool showed it: {@code link_result}, {@code link_problem} or {@code show_feedback}. */

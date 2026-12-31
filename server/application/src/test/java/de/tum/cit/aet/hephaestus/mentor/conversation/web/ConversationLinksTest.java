@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Observation;
@@ -74,13 +75,22 @@ class ConversationLinksTest extends BaseUnitTest {
         when(assessments.observation(WORKSPACE, READER, OPEN)).thenReturn(Optional.of(open));
         when(assessments.observation(WORKSPACE, READER, CLOSED)).thenReturn(Optional.of(closed));
         when(assessments.observation(WORKSPACE, READER, GONE)).thenReturn(Optional.empty());
-        when(work.shown(eq(WORKSPACE), any(), eq(List.of(42L, 43L))))
-                .thenReturn(Map.of(42L, mock(AdmittedWorkItemDTO.class)));
+        var reference = mock(ProviderReference.Visible.class);
+        var item = mock(AdmittedWorkItemDTO.class);
+        when(item.reference()).thenReturn(reference);
+        when(work.shown(eq(WORKSPACE), any(), eq(List.of(42L, 43L)))).thenReturn(Map.of(42L, item));
 
         assertThat(links.shown(WORKSPACE, stored(OPEN, CLOSED, GONE)))
                 .containsExactly(
                         new ConversationLinkDTO(
-                                ConversationLinkDTO.Kind.RESULT, OPEN, true, "Words of " + OPEN, "tests", 42L, false),
+                                ConversationLinkDTO.Kind.RESULT,
+                                OPEN,
+                                true,
+                                "Words of " + OPEN,
+                                "tests",
+                                42L,
+                                reference,
+                                false),
                         new ConversationLinkDTO(
                                 ConversationLinkDTO.Kind.RESULT,
                                 CLOSED,
@@ -88,8 +98,10 @@ class ConversationLinksTest extends BaseUnitTest {
                                 "Words of " + CLOSED,
                                 "tests",
                                 null,
+                                null,
                                 true),
-                        new ConversationLinkDTO(ConversationLinkDTO.Kind.RESULT, GONE, false, null, null, null, false));
+                        new ConversationLinkDTO(
+                                ConversationLinkDTO.Kind.RESULT, GONE, false, null, null, null, null, false));
     }
 
     @Test
