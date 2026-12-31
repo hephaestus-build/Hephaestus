@@ -66,9 +66,28 @@ public class RuntimePayments {
     private final EmergencyStop stop;
     private final JsonMapper json;
 
-    /** @param workspace {@code null} for a report draft, whose {@code run} is the id of the report */
+    /**
+     * @param workspace {@code null} for a report draft, whose {@code run} is the id of the report
+     * @param sessionAccount the person of the session that makes the call, or {@code null} when it has none
+     */
     public record Attempt(
-            @Nullable Long workspace, @Nullable UUID review, UUID run, String call, int attempt, String inputDigest) {
+            @Nullable Long workspace,
+            @Nullable UUID review,
+            UUID run,
+            String call,
+            int attempt,
+            String inputDigest,
+            @Nullable Long sessionAccount) {
+        public Attempt(
+                @Nullable Long workspace,
+                @Nullable UUID review,
+                UUID run,
+                String call,
+                int attempt,
+                String inputDigest) {
+            this(workspace, review, run, call, attempt, inputDigest, null);
+        }
+
         UsageSourceType source() {
             if (workspace == null) return UsageSourceType.PRODUCT_FEEDBACK_DRAFT;
             return review == null ? UsageSourceType.CONVERSATION_TURN : UsageSourceType.REVIEW_JOB;
@@ -227,6 +246,7 @@ public class RuntimePayments {
         row.setRuntimeAttempt(request);
         row.setRuntimeCall(attempt.call());
         row.setRuntimePoolId(pool);
+        row.setSessionAccountId(attempt.sessionAccount());
         row.setRuntimeExpiresAt(ledger.databaseClock().plusSeconds(60).truncatedTo(ChronoUnit.MILLIS));
         return grant(row, request);
     }
@@ -329,7 +349,7 @@ public class RuntimePayments {
 
     private LlmUsageEvent leased(Attempt attempt, String lease) {
         var row = existing(attempt, attempt.attempt());
-        if (row == null && attempt.workspace() == null) row = detached(attempt, UUID.fromString(lease));
+        if (row == null && attempt.review() == null) row = detached(attempt, UUID.fromString(lease));
         if (row == null || !row.getId().toString().equals(lease)) throw new IllegalArgumentException("denied");
         check(
                 Objects.requireNonNull(row.getRuntimeAttempt())
@@ -341,9 +361,12 @@ public class RuntimePayments {
         return row;
     }
 
-    /** The erasure of a report takes the report from the charge. A late answer finds its charge by the lease. */
+    /**
+     * The erasure of a report takes the report from the charge, and the erasure of a person takes their session. A late
+     * answer finds its charge by the lease.
+     */
     private @Nullable LlmUsageEvent detached(Attempt attempt, UUID lease) {
-        return ledger.lockCall(lease, null)
+        return ledger.lockCall(lease, attempt.workspace())
                 .filter(row ->
                         attempt.call().equals(row.getRuntimeCall()) && row.getSourceAttempt() == attempt.attempt())
                 .orElse(null);
@@ -390,9 +413,9 @@ public class RuntimePayments {
         var state = (ObjectNode) Objects.requireNonNull(row.getRuntimeAttempt()).deepCopy();
         var recorded = json.createObjectNode().put("recorded", true);
         if (digest.equals(state.path("settlement").asString(""))) return recorded;
-        // An erasure and the deadline settle the call of a report draft at its bound. Its measurement still replaces
-        // that.
-        boolean late = attempt.workspace() == null && row.getCallState() == UsageCallState.SETTLED;
+        // An erasure settles the call of a report draft or of a session at its bound, and the deadline that of a draft.
+        // Its measurement still replaces that.
+        boolean late = attempt.review() == null && row.getCallState() == UsageCallState.SETTLED;
         String end = body.required("end").asString();
         boolean dispatched = row.getDispatchedAt() != null;
         // The runtime sends nothing to the provider before the dispatch. It can be uncertain because it got no answer

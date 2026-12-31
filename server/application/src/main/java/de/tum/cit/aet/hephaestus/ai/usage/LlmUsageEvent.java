@@ -152,6 +152,13 @@ public class LlmUsageEvent {
     @Column(name = "payer_account_id")
     private Long payerAccountId;
 
+    /**
+     * The person whose session with the Mentor or whose calibration made the call. {@code null} for every other call, also
+     * for one of a work session, and after the erasure of the person.
+     */
+    @Column(name = "session_account_id")
+    private @Nullable Long sessionAccountId;
+
     /** The practice that the call served. */
     @Nullable
     @Column(name = "practice_id", updatable = false)
