@@ -4,7 +4,7 @@
 // depends on it, with the fixture its assertion reads.
 export const unansweredRequestDebt: ReadonlySet<string> = new Set([
 	"src/areas/connections/admin/integrations/OutlineIntegration.test.tsx",
-	"src/areas/mentor/hooks/conversation-cache.test.ts",
+	"src/areas/mentoring/hooks/conversation-cache.test.ts",
 	"src/areas/practices/hooks/use-practice-catalog-mutations.test.tsx",
 	"src/routes/-chrome-route.test.tsx",
 	"src/routes/-consent-route.test.tsx",

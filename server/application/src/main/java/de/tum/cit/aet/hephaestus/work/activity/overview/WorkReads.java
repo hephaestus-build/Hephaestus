@@ -253,8 +253,7 @@ public class WorkReads {
         var known = new HashMap<String, Boolean>();
         Predicate<String> knows = key -> known.computeIfAbsent(key, ignored -> {
             var type = types.require(key);
-            return answered.contains(type.tool())
-                    && (type.stored() ? rows.offered(workspaceId, accountId, type.code(), query) : !query.placed());
+            return answered.contains(type.tool()) && offers(workspaceId, accountId, type, query);
         });
         var compared = new HashMap<IntegrationKind, Boolean>();
         var since = start(earlier == null ? query : earlier);
@@ -620,9 +619,9 @@ public class WorkReads {
                 query.changesOnly() || by.contains("stage"));
     }
 
-    /** Whether zero can be said of this type: the reader may read such work somewhere. */
-    public boolean offers(long workspaceId, long accountId, WorkTypes.Type type) {
-        return !type.stored() || rows.offered(workspaceId, accountId, type.code());
+    /** Whether zero can be said of this type: the reader may read such work in the places of the question. */
+    public boolean offers(long workspaceId, long accountId, WorkTypes.Type type, WorkItemQuery query) {
+        return type.stored() ? rows.offered(workspaceId, accountId, type.code(), query) : !query.placed();
     }
 
     /** A person of the question whom this reader cannot see answers like one who is not there. */

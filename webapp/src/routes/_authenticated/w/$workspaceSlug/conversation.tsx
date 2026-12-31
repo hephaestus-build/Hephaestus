@@ -3,17 +3,17 @@ import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { createInputController } from "@ui-sdk/core/input";
 // oxlint-disable-next-line no-restricted-imports -- React detaches and reattaches a ref callback whose identity changes. The observer must survive a render.
 import { useCallback, useState } from "react";
-import { conversationSearchSchema } from "@/areas/mentor/lib/conversation-search";
+import { conversationSearchSchema } from "@/areas/mentoring/lib/conversation-search";
 import { InlineLink } from "@/components/ui/inline-link";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
-import { ConversationMenu } from "@/areas/mentor/conversation/ConversationMenu";
-import { ConversationTopLine } from "@/areas/mentor/conversation/ConversationTopLine";
-import { pixelsPerRem, ThreadPanel } from "@/areas/mentor/conversation/ThreadPanel";
-import { useDeleteConversation } from "@/areas/mentor/hooks/use-conversation";
-import { useConversationLive } from "@/areas/mentor/hooks/use-conversation-live";
-import { useAskedSubject } from "@/areas/mentor/lib/question-subject";
+import { ConversationMenu } from "@/areas/mentoring/conversation/ConversationMenu";
+import { ConversationTopLine } from "@/areas/mentoring/conversation/ConversationTopLine";
+import { pixelsPerRem, ThreadPanel } from "@/areas/mentoring/conversation/ThreadPanel";
+import { useDeleteConversation } from "@/areas/mentoring/hooks/use-conversation";
+import { useConversationLive } from "@/areas/mentoring/hooks/use-conversation-live";
+import { useAskedSubject } from "@/areas/mentoring/lib/question-subject";
 import { WorkspaceConversationNotice } from "@/areas/workspaces/onboarding/WorkspaceConversationNotice";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";

@@ -1304,6 +1304,52 @@ describe("Workspace activity", () => {
 		await waitFor(() => expect(router.state.location.search.person).toBeUndefined());
 	});
 
+	it("shows the work of a GitHub repository, without the charts of all of them", async () => {
+		serveGitHubRequests();
+		const web = { id: "19", name: "web", server: "github.com", teamIds: [], complete: true };
+		server.use(
+			http.get("*/workspaces/acme/work/github/repositories", ({ request }) => {
+				record(request);
+				return HttpResponse.json([{ ...web, url: "https://github.com/atlas/web" }]);
+			}),
+		);
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme/work?view=workspace&tool=github&from=2026-09-01&to=2026-09-30",
+		);
+		const repository = await screen.findByRole(
+			"combobox",
+			{ name: "Repository" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(screen.queryByRole("combobox", { name: "Project" })).toBeNull();
+		expect(readsOf("/work/github/repositories")).toStrictEqual([]);
+
+		await user.click(repository);
+		await user.click(await screen.findByRole("option", { name: /^web/u }));
+		await user.keyboard("{Escape}");
+		await waitFor(() =>
+			expect(lastQuestionOf(readsOf("/work/counts"))).toBe(
+				"by=type&from=2026-09-01&repository=19&to=2026-10-01&tool=github",
+			),
+		);
+		expect(screen.queryByRole("region", { name: "Overview" })).toBeNull();
+		await waitFor(() => expect(router.state.location.search).toHaveProperty("repository", "19"));
+	});
+
+	it("keeps a project that it cannot name in the bar, and lets the reader remove it", async () => {
+		server.use(
+			http.get("*/workspaces/acme/work/gitlab/projects", () => HttpResponse.json([])),
+			http.get("*/workspaces/acme/work/counts", () => HttpResponse.json(NO_COUNT)),
+		);
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme/work?view=workspace&tool=gitlab&project=404",
+		);
+		await screen.findByText("Unknown project", undefined, ROUTE_RENDER_WAIT);
+		await userEvent.setup().click(screen.getByRole("button", { name: "Clear project" }));
+		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("project"));
+	});
+
 	it("groups the work of one type by the statuses of its tool", async () => {
 		serveGitHubRequests();
 		server.use(

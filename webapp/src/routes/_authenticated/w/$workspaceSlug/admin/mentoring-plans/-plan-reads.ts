@@ -13,8 +13,8 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { previewMentoringPlan } from "@/api/sdk.gen";
 import type { MentoringPlan } from "@/api/types.gen";
-import type { PlanAudienceDialogProps } from "@/areas/mentor/admin/plans/PlanAudienceDialog";
-import type { PlanPreviewState } from "@/areas/mentor/admin/plans/PlanPreview";
+import type { PlanAudienceDialogProps } from "@/areas/mentoring/admin/plans/PlanAudienceDialog";
+import type { PlanPreviewState } from "@/areas/mentoring/admin/plans/PlanPreview";
 import { accountName } from "@/lib/account-name";
 import { combineReadFailures, panelState, readRetry } from "@/lib/panel-state";
 

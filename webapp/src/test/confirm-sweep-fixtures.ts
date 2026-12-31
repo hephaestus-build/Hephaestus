@@ -37,15 +37,15 @@ import type {
 	WorkCounts,
 	WorkItemRow,
 } from "@/api/types.gen";
-import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
-import { mockAvailableModels, servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
+import { adminUsageReport, usageReport } from "@/areas/ai/admin/usage/fixtures";
+import { mockAvailableModels, servedAlone } from "@/areas/ai/admin/workspace-llm/fixtures";
 import {
 	DRAFT_PLAN,
 	PLAN_SUMMARIES,
 	TIMELINES,
 	VERSIONS,
-} from "@/areas/mentor/admin/plans/fixtures";
-import { OWN_PLAN } from "@/areas/mentor/plans/fixtures";
+} from "@/areas/mentoring/admin/plans/fixtures";
+import { OWN_PLAN } from "@/areas/mentoring/plans/fixtures";
 import { myReports } from "@/areas/operations/product-feedback/fixtures";
 import {
 	catalogGroup,

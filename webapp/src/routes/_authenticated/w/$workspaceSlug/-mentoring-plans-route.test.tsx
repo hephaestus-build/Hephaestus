@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { OwnMentoringPlan, SetOwnMilestoneRequest } from "@/api/types.gen";
-import { OWN_PLAN, ownPlanWith } from "@/areas/mentor/plans/fixtures";
+import { OWN_PLAN, ownPlanWith } from "@/areas/mentoring/plans/fixtures";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
