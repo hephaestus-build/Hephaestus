@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import { listGitHubTeamsQueryKey, listToolsQueryKey } from "@/api/@tanstack/react-query.gen";
+import { listToolsQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { CursorPageDtoPerson, GitHubTeam, Tool, WorkspaceGitLabGroup } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -389,6 +389,21 @@ it("keeps the team in the address as the reader wrote it when the page writes th
 	expect(new URLSearchParams(router.state.location.searchStr).get("team")).toBe("42");
 });
 
+it("asks for the tools once, through the workspace layout", async () => {
+	member();
+	github();
+	const tools = vi.fn(() => HttpResponse.json([GITHUB]));
+	server.use(
+		http.get("*/workspaces/acme/tools", tools),
+		http.get("*/workspaces/acme/people", () => HttpResponse.json(directory("Jane Doe"))),
+	);
+	renderRouteAtWithRouter("/w/acme/people");
+	await screen.findByRole("link", { name: /^Jane Doe/u }, ROUTE_RENDER_WAIT);
+	// The filter is there, so the lists of the tool were read from that one answer.
+	await screen.findByRole("navigation", { name: "Filters" });
+	expect(tools).toHaveBeenCalledOnce();
+});
+
 it("keeps the directory during a tools outage and hides it when the retry is refused", async () => {
 	member();
 	const user = userEvent.setup();
@@ -406,56 +421,35 @@ it("keeps the directory during a tools outage and hides it when the retry is ref
 	await user.click(screen.getByRole("button", { name: "Retry" }));
 	await screen.findByText("You do not have access to filters");
 	expect(screen.queryByRole("link", { name: /^Jane Doe/u })).toBeNull();
-	await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
 });
 
-it("does not read everybody during preload when the address names a team", async () => {
+it("reads nothing ahead when the address names a team", async () => {
 	const read = vi.fn(() => HttpResponse.json(directory("Jane Doe")));
+	const teams = vi.fn(() => HttpResponse.json([PLATFORM]));
 	github();
-	server.use(http.get("*/workspaces/acme/people", read));
-	const client = testQueryClient();
-	await preloadPeople(client, "acme", true);
+	server.use(
+		http.get("*/workspaces/acme/people", read),
+		http.get("*/workspaces/acme/work/github/teams", teams),
+	);
+	await preloadPeople(testQueryClient(), "acme", true);
 	expect(read).not.toHaveBeenCalled();
-	expect(
-		client.getQueryData(listGitHubTeamsQueryKey({ path: { workspaceSlug: "acme" } })),
-	).toStrictEqual([PLATFORM]);
+	// The lists of a tool wait for the page, which has the tools from the workspace layout.
+	expect(teams).not.toHaveBeenCalled();
 });
 
-it("discards refused people, teams and tools even when the preload has no mounted page", async () => {
+it("discards refused people even when the preload has no mounted page", async () => {
 	const client = testQueryClient({ staleTime: 0 });
-	const tools = listToolsQueryKey({ path: { workspaceSlug: "acme" } });
-	const refused = [
-		listGitHubTeamsQueryKey({ path: { workspaceSlug: "acme" } }),
-		peopleRead("acme").queryKey,
-	];
-	const keys = [tools, ...refused];
-	github();
+	const people = peopleRead("acme").queryKey;
 	server.use(http.get("*/workspaces/acme/people", () => HttpResponse.json(directory("Jane Doe"))));
 	await preloadPeople(client, "acme", false);
-	for (const key of keys) {
-		expect(client.getQueryData(key)).toBeDefined();
-	}
+	expect(client.getQueryData(people)).toBeDefined();
 	for (const status of [403, 503]) {
-		// The tools still answer: without them the preload would not ask for the teams.
 		server.use(
-			http.get("*/workspaces/acme/work/github/teams", () =>
-				HttpResponse.json({ status }, { status }),
-			),
 			http.get("*/workspaces/acme/people", () => HttpResponse.json({ status }, { status })),
 		);
 		await preloadPeople(client, "acme", false);
-		for (const key of refused) {
-			expect(client.getQueryState(key)?.error).toMatchObject({ status });
-			expect(client.getQueryData(key)).toBeUndefined();
-		}
-	}
-	for (const status of [403, 503]) {
-		server.use(
-			http.get("*/workspaces/acme/tools", () => HttpResponse.json({ status }, { status })),
-		);
-		await preloadPeople(client, "acme", false);
-		expect(client.getQueryState(tools)?.error).toMatchObject({ status });
-		expect(client.getQueryData(tools)).toBeUndefined();
+		expect(client.getQueryState(people)?.error).toMatchObject({ status });
+		expect(client.getQueryData(people)).toBeUndefined();
 	}
 });
 
