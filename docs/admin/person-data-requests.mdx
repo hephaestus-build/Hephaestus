@@ -631,12 +631,11 @@ SELECT q.store, q.workspace_id, q.result_id, q.recorded_at, count(*) AS match_co
 FROM quoted q
 JOIN item i ON i.id = q.item_id AND i.workspace_id = q.workspace_id
 LEFT JOIN item parent ON parent.id = i.parent_id AND parent.workspace_id = i.workspace_id
-LEFT JOIN issue pr ON pr.id = CASE WHEN i.kind = 'scm.pull_request' THEN i.source_id ELSE parent.source_id END
-LEFT JOIN identity_provider p ON p.id = pr.provider_id
-WHERE (p.type = 'GITLAB' OR p.type IS NULL)
-  AND NOT EXISTS (
-    SELECT 1 FROM pull_request_review v
-    WHERE v.native_id = q.native_id AND (pr.provider_id IS NULL OR v.provider_id = pr.provider_id))
+CROSS JOIN LATERAL (
+  SELECT CASE WHEN i.kind = 'scm.pull_request' THEN i.source_id ELSE parent.source_id END AS id) work
+WHERE NOT EXISTS (SELECT 1 FROM github.pull_request g WHERE g.id = work.id)
+  AND NOT EXISTS (SELECT 1 FROM gitlab.approval a WHERE a.id = q.native_id)
+  AND NOT EXISTS (SELECT 1 FROM gitlab.note n WHERE n.native_id = q.native_id)
 GROUP BY q.store, q.workspace_id, q.result_id, q.recorded_at
 ORDER BY 1, 2, 4;
 ```
@@ -644,10 +643,11 @@ ORDER BY 1, 2, 4;
 The query omits the review IDs because they can identify a person.
 Read `match_count` and `recorded_at` by store.
 
-- For `result` and `problem`, the count includes each occurrence of a review ID absent from the mirror.
+- For `result` and `problem`, the count includes each occurrence of an ID that no stored GitLab approval or comment has.
   The time shows when Hephaestus recorded the result.
   The query includes GitLab results and results whose provider it cannot identify.
-  An ID can belong to an erased reviewer or to a review that GitLab removed.
+  An ID can belong to an erased reviewer, or to a review or a comment that GitLab removed.
+  An ID from before the upgrade to 1.0.0 also counts, because approvals got new IDs then.
 
 **Check:** Compare the result dates with the upgrade date and the retention periods in the map.
 After the server deletes a result, the query no longer lists its ID under `result` or `problem`.

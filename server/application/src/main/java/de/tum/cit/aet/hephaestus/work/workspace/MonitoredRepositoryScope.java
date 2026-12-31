@@ -5,7 +5,7 @@ import org.hibernate.boot.model.FunctionContributor;
 import org.hibernate.type.StandardBasicTypes;
 
 /**
- * Whether a workspace's {@code repository_to_monitor} row covers a {@code repository} row. The
+ * Whether a workspace's {@code github.connected_repository} row covers a {@code github.repository} row. The
  * provider and the provider's id identify the repository. A path can move before both rows record it.
  *
  * <p>A monitor covers a repository only when:
@@ -45,8 +45,8 @@ public final class MonitoredRepositoryScope implements FunctionContributor {
     public static final String RETAINED_RTM_R = "(rtm.native_id = r.native_id AND rtm.provider_id = r.provider_id)";
 
     /**
-     * {@link #PATTERN} for native SQL that aliases {@code repository_to_monitor} as {@code rtm} and
-     * {@code repository} as {@code r}. A unit test keeps it equal to the pattern.
+     * {@link #PATTERN} for native SQL that aliases {@code github.connected_repository} as {@code rtm} and
+     * {@code github.repository} as {@code r}. A unit test keeps it equal to the pattern.
      */
     public static final String NATIVE_RTM_R =
             "(rtm.native_id = r.native_id AND rtm.provider_id = r.provider_id AND EXISTS (SELECT 1"

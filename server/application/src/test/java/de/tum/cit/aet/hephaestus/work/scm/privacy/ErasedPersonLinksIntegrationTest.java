@@ -53,6 +53,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -85,13 +86,14 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     /** The erasure's stores of the person's mirror row and their links to issues and pull requests. */
     private static final Set<String> LINK_STORES = Set.of(
             "user",
-            "issue_assignee",
-            "pull_request_requested_reviewers",
-            "issue_merger",
-            "issue_closer",
-            "requested_reviewer_requester",
-            "requested_team_requester",
-            "team_inherited_member");
+            "github.issue_assignee",
+            "github.pull_request_assignee",
+            "github.requested_reviewer",
+            "github.pull_request_merger",
+            "github.issue_closer",
+            "github.pull_request_closer",
+            "github.reviewer_requester",
+            "github.team_requester");
 
     @Autowired
     private GitHubIssueProcessor issues;
@@ -654,6 +656,10 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         return ProcessingContext.forSync(workspace.getId(), repository, IdentityProviderType.GITHUB);
     }
 
+    private Stream<PersonDataContributor> stores() {
+        return Stream.concat(tools.stream().flatMap(tool -> tool.stores().stream()), catalog.contributors().stream());
+    }
+
     // Installs the restriction an admitted erasure writes, then runs the erasure's own SCM link and user stores.
     private void erase(long userId) {
         var identity = new PersonIdentity(Objects.requireNonNull(gitHub.getId()), Long.toString(ERASED_ID), null);
@@ -665,8 +671,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                     UUID.randomUUID(),
                     gitHub.getId(),
                     Long.toString(ERASED_ID));
-            List<PersonDataContributor> stores = catalog.contributors().stream()
-                    .filter(store -> LINK_STORES.contains(store.store()))
+            List<PersonDataContributor> stores = stores().filter(store -> LINK_STORES.contains(store.store()))
                     .toList();
             assertThat(stores).hasSize(LINK_STORES.size());
             for (PersonDataContributor store : stores) {
@@ -850,8 +855,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         seedLinks(960_004L, List.of(erased));
         var identity = new PersonIdentity(Objects.requireNonNull(gitHub.getId()), Long.toString(ERASED_ID), null);
         var scope = new PersonScope(null, List.of(identity), List.of(erased));
-        PersonDataContributor merger = catalog.contributors().stream()
-                .filter(store -> store.store().equals("issue_merger"))
+        PersonDataContributor merger = stores().filter(store -> store.store().equals("github.pull_request_merger"))
                 .findFirst()
                 .orElseThrow();
 

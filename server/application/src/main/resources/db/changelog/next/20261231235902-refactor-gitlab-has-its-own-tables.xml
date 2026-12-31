@@ -23,13 +23,12 @@ END $$;
 DROP TABLE public.activity_event;
 -- An open request about a person must name no store that is gone. It selects no other person without it, so the finished data exports stay.
 ALTER TABLE public.person_data_request DISABLE TRIGGER trg_person_data_request_reselected_exports;
-UPDATE public.person_data_request SET selections_json = (CAST(selections_json AS jsonb) - 'activity_event')::text
-WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND jsonb_exists(CAST(selections_json AS jsonb), 'activity_event');
+DO $$ DECLARE gone CONSTANT text[] := '{activity_event,organization_membership,team_membership,team_inherited_member,repository_collaborator,issue_assignee,pull_request_requested_reviewers,organization,team,team_repository_permission,repository,milestone,issue_comment,pull_request_review,pull_request_review_comment,issue,pull_request_review_thread,issue_merger,issue_closer,requested_reviewer_requester,requested_team_requester,resource_reader}'; BEGIN
+    UPDATE public.person_data_request SET selections_json = (CAST(selections_json AS jsonb) - gone)::text WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND jsonb_exists_any(CAST(selections_json AS jsonb), gone);
+    UPDATE public.person_data_request SET counts_json = (CAST(counts_json AS jsonb) - gone)::text WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND jsonb_exists_any(CAST(counts_json AS jsonb), gone);
+    UPDATE public.person_data_request SET completed_json = (CAST(completed_json AS jsonb) - gone)::text WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND jsonb_exists_any(CAST(completed_json AS jsonb), gone);
+END $$;
 ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_reselected_exports;
-UPDATE public.person_data_request SET counts_json = (CAST(counts_json AS jsonb) - 'activity_event')::text
-WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND jsonb_exists(CAST(counts_json AS jsonb), 'activity_event');
-UPDATE public.person_data_request SET completed_json = (CAST(completed_json AS jsonb) - 'activity_event')::text
-WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND jsonb_exists(CAST(completed_json AS jsonb), 'activity_event');
 
 CREATE SCHEMA github;
 CREATE SCHEMA gitlab;

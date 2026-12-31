@@ -45,10 +45,8 @@ public class WorkspaceScopedTables {
             "github.installation",
             "user",
             // Synced upstream identity (workspace linked separately via FK)
-            "organization",
             "github.organization",
             "identity_provider",
-            "issue_type",
             "github.issue_type",
             // accounts.auth (ADR 0017) — identity is user/system-scoped, not workspace-scoped.
             // Account ↔ Workspace association lives on membership, not these tables.
@@ -162,8 +160,6 @@ public class WorkspaceScopedTables {
             "commit_contributor",
             "commit_file_change",
             "commit_identity_resolution",
-            "commit_pull_request",
-            "deleted_item",
             "git_commit",
             "github.comment",
             "github.deleted_item",
@@ -208,27 +204,7 @@ public class WorkspaceScopedTables {
             "gitlab.note",
             "gitlab.project",
             "gitlab.project_member",
-            "gitlab.reviewer",
-            "issue",
-            "issue_assignee",
-            "issue_blocking",
-            "issue_comment",
-            "issue_label",
-            "label",
-            "milestone",
-            "organization_membership",
-            "pull_request_closing_issue",
-            "pull_request_requested_reviewers",
-            "pull_request_requested_team",
-            "pull_request_review",
-            "pull_request_review_comment",
-            "pull_request_review_thread",
-            "repository",
-            "repository_collaborator",
-            "team",
-            "team_inherited_member",
-            "team_membership",
-            "team_repository_permission");
+            "gitlab.reviewer");
 
     private volatile Set<String> scopedTables = Set.of();
     private volatile Set<String> manyToManyJoinTables = Set.of();

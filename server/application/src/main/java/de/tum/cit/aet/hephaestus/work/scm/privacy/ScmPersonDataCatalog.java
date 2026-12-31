@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitEmailErasure;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -24,33 +25,12 @@ import tools.jackson.databind.ObjectMapper;
 @PersonDataStores({
     "git_repository_history",
     "user",
-    "organization_membership",
-    "team_membership",
-    "team_inherited_member",
-    "repository_collaborator",
-    "issue_assignee",
-    "pull_request_requested_reviewers",
-    "organization",
-    "team",
-    "team_repository_permission",
-    "repository",
-    "milestone",
-    "issue_comment",
-    "pull_request_review",
-    "pull_request_review_comment",
-    "issue",
-    "pull_request_review_thread",
     "git_commit",
     "commit_contributor",
     "commit_identity_change",
     "commit_file_change",
     "git_commit_authored_content",
-    "git_commit_committer",
-    "issue_merger",
-    "issue_closer",
-    "requested_reviewer_requester",
-    "requested_team_requester",
-    "resource_reader"
+    "git_commit_committer"
 })
 public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
     /** Starts the stand-in for the login of an erased person. No provider login holds a colon. */
@@ -65,12 +45,12 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final CommitEmailErasure commitEmails;
+    private final StoredWorkReader stored;
 
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
-                new GitRepositoryHistoryPersonDataStore(jdbc, mapper),
-                new RepositoryReadersPersonDataStore(jdbc, mapper),
+                new GitRepositoryHistoryPersonDataStore(jdbc, mapper, stored),
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -84,165 +64,6 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         // The step keeps the emptied row, because the team's work still names its author by it.
                         "t.login<>'" + ERASED_LOGIN + "'||t.id::text OR t.name IS NOT NULL"
                                 + " OR t.email IS NOT NULL OR t.avatar_url<>'' OR t.html_url<>''"),
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "organization_membership",
-                        "organization_membership",
-                        "t.user_id = ANY(:users)",
-                        "organization_id,user_id,role,native_role,membership_origin,granted_by_group_id,expires_at",
-                        "organization_id,user_id",
-                        ""),
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "team_membership",
-                        "team_membership",
-                        "t.user_id = ANY(:users)",
-                        "role,user_id,team_id,native_role,membership_origin,granted_by_group_id,expires_at",
-                        "user_id,team_id",
-                        ""),
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "team_inherited_member",
-                        "team_inherited_member",
-                        "t.user_id = ANY(:users)",
-                        "user_id,team_id,native_role,granted_by_group_id,expires_at",
-                        "user_id,team_id",
-                        ""),
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "repository_collaborator",
-                        "repository_collaborator",
-                        "t.user_id = ANY(:users)",
-                        "repository_id,user_id,permission",
-                        "repository_id,user_id",
-                        ""),
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "issue_assignee",
-                        "issue_assignee",
-                        "t.user_id = ANY(:users)",
-                        "issue_id,user_id",
-                        "issue_id,user_id",
-                        ""),
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "pull_request_requested_reviewers",
-                        "pull_request_requested_reviewers",
-                        "t.user_id = ANY(:users)",
-                        "pull_request_id,user_id,review_state",
-                        "pull_request_id,user_id",
-                        ""),
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "organization",
-                        "organization",
-                        "FALSE",
-                        "id,created_at,updated_at,avatar_url,native_id,html_url,login,name,last_sync_at,provider_id",
-                        "id",
-                        ""),
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "team",
-                        "team",
-                        "FALSE",
-                        "id,name,created_at,description,html_url,last_sync_at,organization_id,parent_id,privacy,updated_at,native_id,provider_id,slug",
-                        "id",
-                        ""),
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "team_repository_permission",
-                        "team_repository_permission",
-                        "FALSE",
-                        "permission,repository_id,team_id",
-                        "repository_id,team_id",
-                        ""),
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "repository",
-                        "repository",
-                        "FALSE",
-                        "id,created_at,updated_at,default_branch,description,html_url,is_archived,is_disabled,is_private,name,name_with_owner,visibility,organization_id,last_sync_at,native_id,provider_id",
-                        "id",
-                        ""),
-                // The item text stores mark each row they redact. The mark never clears, and the database gives a
-                // marked row the same redaction on every later write (#6208). Each redaction is idempotent, so it runs
-                // again on a later pass of a request, and the restricted-identity sweep runs it on a racing write.
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "milestone",
-                        "milestone",
-                        "t.creator_id = ANY(:users)",
-                        "id,created_at,updated_at,closed_at,due_on,html_url,number,state,title,creator_id,repository_id,description,last_sync_at,native_id,provider_id",
-                        "id",
-                        "creator_id=NULL,title='Erased work',description=NULL,html_url=NULL,authored_text_erased=TRUE",
-                        true),
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "issue_comment",
-                        "issue_comment",
-                        "t.author_id = ANY(:users)",
-                        "id,created_at,updated_at,html_url,author_id,issue_id,body,native_id,provider_id",
-                        "id",
-                        "author_id=NULL,body=NULL,authored_text_erased=TRUE",
-                        true),
-                // GitLab has no review object, so its sync derives a review's native_id from the reviewer's GitLab user
-                // ID. The review trigger therefore also gives a GitLab review the ID -id when this redaction marks it:
-                // sync IDs are never negative, and the primary key is unique, so the new ID derives from no one and
-                // collides with nothing (#6209). A GitHub review keeps the ID that GitHub issued. The trigger owns the
-                // rule because it reads identity_provider, which the integration core owns.
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "pull_request_review",
-                        "pull_request_review",
-                        "t.author_id = ANY(:users)",
-                        "id,commit_id,html_url,is_dismissed,state,submitted_at,author_id,pull_request_id,body,created_at,"
-                                + "updated_at,native_id,provider_id",
-                        "id",
-                        "author_id=NULL,body=NULL,authored_text_erased=TRUE",
-                        true),
-                // diff_hunk stays: it is the repository code that the comment points at, not the commenter's words.
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "pull_request_review_comment",
-                        "pull_request_review_comment",
-                        "t.author_id = ANY(:users)",
-                        "id,created_at,updated_at,commit_id,html_url,line,original_commit_id,original_line,original_start_line,path,start_line,author_id,pull_request_id,review_id,thread_id,in_reply_to_id,body,diff_hunk,outdated,native_id,provider_id,side,start_side",
-                        "id",
-                        "author_id=NULL,body=NULL,authored_text_erased=TRUE",
-                        true),
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "issue",
-                        "issue",
-                        "t.author_id = ANY(:users)",
-                        "issue_type,id,created_at,updated_at,closed_at,comments_count,html_url,is_locked,number,state,title,additions,changed_files,commits,deletions,is_draft,is_merged,merged_at,author_id,milestone_id,repository_id,merged_by_id,last_sync_at,state_reason,body,parent_issue_id,sub_issues_total,sub_issues_completed,issue_type_id,merge_state_status,mergeable,review_decision,head_ref_name,head_ref_oid,base_ref_name,base_ref_oid,native_id,provider_id,merge_commit_sha,deleted_at,head_check_sha,head_check_state,reviewers_observed_at,head_check_observed_at,discussions_observed_at,read_whole_at,commits_read_head,commits_unlisted_head,head_pipeline_details",
-                        "id",
-                        "author_id=NULL,body=NULL,title='Erased work',html_url=NULL,head_pipeline_details=NULL,authored_text_erased=TRUE",
-                        true),
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "pull_request_review_thread",
-                        "pull_request_review_thread",
-                        "t.resolved_by_id = ANY(:users)",
-                        "id,created_at,updated_at,state,pull_request_id,root_comment_id,node_id,path,line,start_line,side,start_side,outdated,resolved_by_id,native_id,provider_id,commit_sha,resolved_at,resolution_changed_at",
-                        "id",
-                        "resolved_by_id=NULL"),
                 // A commit has a mark for its message, its author and its committer. The marks keep what each redaction
                 // removed out of every later write (#6850). So an author or committer who is another person by now gets
                 // none.
@@ -337,43 +158,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         "id,sha,repository_id,committer_id,committer_email,committed_at",
                         "id",
                         "committer_id=NULL,committer_email=NULL,committer_erased=TRUE",
-                        unlinkedOrTheirs("t.committer_id")),
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "issue_merger",
-                        "issue",
-                        "t.merged_by_id = ANY(:users)",
-                        "id,native_id,provider_id,repository_id,merged_by_id,merged_at",
-                        "id",
-                        "merged_by_id=NULL"),
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "issue_closer",
-                        "issue",
-                        "t.closed_by_id = ANY(:users)",
-                        "id,native_id,provider_id,repository_id,closed_by_id,closed_at",
-                        "id",
-                        "closed_by_id=NULL"),
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "requested_reviewer_requester",
-                        "pull_request_requested_reviewers",
-                        "t.requested_by_id = ANY(:users)",
-                        "pull_request_id,user_id,requested_by_id,requested_at",
-                        "pull_request_id,user_id",
-                        "requested_by_id=NULL"),
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "requested_team_requester",
-                        "pull_request_requested_team",
-                        "t.requested_by_id = ANY(:users)",
-                        "pull_request_id,team_id,requested_by_id,requested_at",
-                        "pull_request_id,team_id",
-                        "requested_by_id=NULL"));
+                        unlinkedOrTheirs("t.committer_id")));
     }
 
     /**

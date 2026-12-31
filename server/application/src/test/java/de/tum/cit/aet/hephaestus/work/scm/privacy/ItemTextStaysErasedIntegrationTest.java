@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -85,7 +86,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     private IssueRepository issueRows;
 
     @Autowired
-    private ScmPersonDataCatalog catalog;
+    private List<ToolPersonRows> tools;
 
     @Autowired
     private ScmRestrictedIdentitySweep sweep;
@@ -234,7 +235,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAnErasedPullRequestRedactedWhenARefreshNamesAnotherPerson() {
         pullRequests.process(pullRequest(22, FIRST, person(ERASED_ID), null), context());
         long id = itemId(22);
-        erase(userId(ERASED_ID), "issue");
+        erase(userId(ERASED_ID), "github.pull_request");
         assertRedacted(id, "the erasure");
 
         pullRequests.process(pullRequest(22, SECOND, person(OTHER_ID), null), context());
@@ -769,7 +770,8 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             restrict(ERASED_ID);
             for (String name : storeNames) {
-                PersonDataContributor store = catalog.contributors().stream()
+                PersonDataContributor store = tools.stream()
+                        .flatMap(tool -> tool.stores().stream())
                         .filter(contributor -> contributor.store().equals(name))
                         .findFirst()
                         .orElseThrow();
