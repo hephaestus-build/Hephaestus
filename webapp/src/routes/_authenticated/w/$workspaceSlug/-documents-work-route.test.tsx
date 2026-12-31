@@ -74,9 +74,7 @@ it("lists every document of a collection for its count, whatever the period", as
 	const user = userEvent.setup();
 	const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=outline");
 	const byCollection = await screen.findByRole("table", { name: "Collections" }, ROUTE_RENDER_WAIT);
-	const [all] = within(byCollection).getAllByRole("link");
-	assert(all);
-	await user.click(all);
+	await user.click(within(byCollection).getByRole("link", { name: "18" }));
 
 	await screen.findByText("Edited: at any time");
 	await waitFor(() => expect(lists.at(-1)?.has("from")).toBe(false));
