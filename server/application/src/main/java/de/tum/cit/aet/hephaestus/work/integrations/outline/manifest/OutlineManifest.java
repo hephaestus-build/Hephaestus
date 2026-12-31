@@ -63,7 +63,7 @@ public class OutlineManifest implements SourceOperationManifest {
                         "REVISED",
                         DocumentEvents.DOCUMENT,
                         "revised",
-                        new ItemDescriptor.Words("revision", "revisions")));
+                        new ItemDescriptor.Words("revised document", "revised documents")));
     }
 
     /**

@@ -10,7 +10,8 @@ import java.util.Set;
  * @param on the kinds of work that it happens on
  * @param measure the count that it belongs to; activities with one measure count each item once together
  * @param did what the person who acted did, for example "merged"
- * @param counted what a count of the measure is called for the person that it is credited to, for example "merged pull requests"
+ * @param counted what a count of the measure is called. A count has items and not events, so the noun is the item: "pull
+ *     requests with comments". A code that happens on two kinds thus has a word for each
  */
 public record ActivityWord(String code, Set<ItemKind> on, String measure, String did, ItemDescriptor.Words counted) {
     public ActivityWord {
@@ -18,11 +19,7 @@ public record ActivityWord(String code, Set<ItemKind> on, String measure, String
     }
 
     /** An activity with a count of its own. */
-    public ActivityWord(String code, Set<ItemKind> on, String did, ItemDescriptor.Words counted) {
-        this(code, on, code, did, counted);
-    }
-
     public ActivityWord(String code, ItemKind on, String did, ItemDescriptor.Words counted) {
-        this(code, Set.of(on), did, counted);
+        this(code, Set.of(on), code, did, counted);
     }
 }

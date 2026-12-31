@@ -53,9 +53,12 @@ public class SlackManifest implements SourceOperationManifest {
                         "CREATED",
                         ThreadEvents.THREAD,
                         "started a thread",
-                        new ItemDescriptor.Words("thread", "threads")),
+                        new ItemDescriptor.Words("started thread", "started threads")),
                 new ActivityWord(
-                        "REPLIED", ThreadEvents.THREAD, "replied", new ItemDescriptor.Words("reply", "replies")));
+                        "REPLIED",
+                        ThreadEvents.THREAD,
+                        "replied",
+                        new ItemDescriptor.Words("thread with replies", "threads with replies")));
     }
 
     /**
