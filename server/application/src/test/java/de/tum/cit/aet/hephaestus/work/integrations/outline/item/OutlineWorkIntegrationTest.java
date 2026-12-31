@@ -704,6 +704,26 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(projection.searchDocuments(space, theirs, "export", 10))
                 .extracting(ProjectedDocument::mirrorId)
                 .containsExactly(inDocs.sourceId());
+
+        // The addresses of the documents answer the same way.
+        read("/documents", true)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[*].id")
+                .value(ids -> assertThat(ids)
+                        .asInstanceOf(LIST)
+                        .containsExactlyInAnyOrder(text(inWiki.itemId()), text(forLead.itemId())));
+        read("/documents", false)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[*].id")
+                .value(ids -> assertThat(ids).asInstanceOf(LIST).containsExactly(text(inDocs.itemId())));
+        read("/documents/" + inWiki.itemId(), true).expectStatus().isOk();
+        read("/documents/" + inDocs.itemId(), true).expectStatus().isNotFound();
+        read("/documents/" + inDocs.itemId(), false).expectStatus().isOk();
+        read("/documents/" + inWiki.itemId(), false).expectStatus().isNotFound();
     }
 
     private ProviderReference.Visible visible(ItemRef item, long account) {

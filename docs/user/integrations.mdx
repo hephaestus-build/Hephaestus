@@ -183,12 +183,15 @@ The documents of each collection appear after its first sync.
 A result about other work that quotes a document stays.
 A collection that Outline no longer shows to the API key stays in the list as **Not found**, until you remove it.
 
-A workspace holds one Outline connection at a time.
-To use another Outline server or team, disconnect the current one first.
-The disconnect erases its mirrored documents, the practice results and feedback that came from them, and the answers from Hephaestus that used them.
+A workspace can hold several Outline connections, one for each Outline workspace.
+Each connection has its own key and its own collections.
+If you connect an Outline workspace again at the same address, Hephaestus keeps the connection and stores the new key.
+A disconnect erases the mirrored documents of that connection only.
+It also erases the practice results and feedback that came from them, and the answers from Hephaestus that used them.
 
 If your Outline has a new address, ask your instance operator to approve it and to keep the old one approved.
-Then disconnect Outline.
+Hephaestus refuses the new address while the old one is connected, because the same documents would appear twice.
+Disconnect the old connection first.
 You can connect there after Hephaestus has tried to remove its webhook from the old address. This can take up to an hour.
 
 Your instance operator approves each Outline address.
