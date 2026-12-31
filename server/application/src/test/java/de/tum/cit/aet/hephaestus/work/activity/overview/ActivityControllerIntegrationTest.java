@@ -2828,8 +2828,11 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** The open work of the one source that the reader has, or of {@code connection}. */
     private OpenWorkDTO openWork(Consumer<HttpHeaders> reader, @Nullable Long connection) {
         var sources = ownSources(reader).stream()
-                .filter(row ->
-                        connection == null || row.source().origin().sourceKey().equals(connection.toString()))
+                .filter(row -> connection == null
+                        || ((ProviderReference.Visible) row.source())
+                                .origin()
+                                .sourceKey()
+                                .equals(connection.toString()))
                 .toList();
         assertThat(sources).hasSizeLessThanOrEqualTo(1);
         var none = new WorkItemListDTO(List.of(), false);
