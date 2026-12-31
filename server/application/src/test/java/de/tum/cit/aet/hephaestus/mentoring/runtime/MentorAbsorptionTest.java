@@ -51,7 +51,7 @@ class MentorAbsorptionTest {
                 mock(OwnerScope.class),
                 events::add,
                 mock(CopyEnds.class),
-                publications);
+                mock(OpenEnds.class));
         when(sessions.copiesGone(7)).thenReturn("");
         assertThatThrownBy(() -> history.sections(7, new JsonMapper())).isInstanceOf(ResponseStatusException.class);
         history.eraseAccount(7);

@@ -7,11 +7,17 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.modulith.events.core.EventSerializer;
 import org.springframework.stereotype.Component;
 
 /**
@@ -27,9 +33,11 @@ public class EventPublicationStore {
     private static final String FAILED = "(status = 'FAILED' OR (status IS NULL AND completion_date IS NULL))";
 
     private final JdbcTemplate jdbc;
+    private final EventSerializer serializer;
 
-    public EventPublicationStore(JdbcTemplate jdbc) {
+    public EventPublicationStore(JdbcTemplate jdbc, EventSerializer serializer) {
         this.jdbc = jdbc;
+        this.serializer = serializer;
     }
 
     /** One stored publication, as its columns hold it. */
@@ -100,19 +108,28 @@ public class EventPublicationStore {
                 """, Boolean.class, event.getName(), Long.toString(workspace), Long.toString(account)));
     }
 
-    /** Whether a listener has yet to finish one of these events. Each has the workspace in a field of the name in this query. */
-    public boolean hasOpen(long workspace, List<Class<?>> events) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
+    /**
+     * What a listener has yet to finish of these events, by the id of its publication. Each has the workspace in a field
+     * of the name in this query.
+     */
+    public Map<UUID, Object> open(long workspace, List<Class<?>> events) {
+        var types = events.stream().collect(Collectors.toMap(Class::getName, Function.identity()));
+        var open = new LinkedHashMap<UUID, Object>();
+        jdbc.query(
                 """
-                SELECT EXISTS (
-                    SELECT 1 FROM event_publication
-                     WHERE event_type = ANY (?) AND completion_date IS NULL
-                       AND serialized_event::jsonb ->> 'workspaceId' = ?
-                )
+                SELECT id, event_type, serialized_event FROM event_publication
+                 WHERE event_type = ANY (?) AND completion_date IS NULL
+                   AND serialized_event::jsonb ->> 'workspaceId' = ?
+                 ORDER BY publication_date, id
                 """,
-                Boolean.class,
-                events.stream().map(Class::getName).toArray(String[]::new),
-                Long.toString(workspace)));
+                (RowCallbackHandler) row -> open.put(
+                        Objects.requireNonNull(row.getObject("id", UUID.class)),
+                        serializer.deserialize(
+                                Objects.requireNonNull(row.getString("serialized_event")),
+                                Objects.requireNonNull(types.get(row.getString("event_type"))))),
+                types.keySet().toArray(String[]::new),
+                Long.toString(workspace));
+        return open;
     }
 
     /** A publication blocks evaluation from its source transaction until its listener finishes. */

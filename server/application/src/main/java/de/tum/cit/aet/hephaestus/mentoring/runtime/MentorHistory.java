@@ -6,18 +6,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentoring.export.MentorAccountErasure;
 import de.tum.cit.aet.hephaestus.mentoring.export.MentorContent;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.DeleteAgain;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetLooks;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetMessage;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
-import de.tum.cit.aet.hephaestus.mentoring.together.SessionSubject;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
-import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
-import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
-import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -45,18 +36,7 @@ public class MentorHistory implements MentorContent, MentorAccountErasure {
     private final OwnerScope owners;
     private final ApplicationEventPublisher events;
     private final CopyEnds copies;
-    private final EventPublicationStore publications;
-
-    /** What a Mentor must still hear. The mark of an end can miss a row that somebody else held. */
-    private static final List<Class<?>> ENDS = List.of(
-            ForgetTool.class,
-            ForgetMessage.class,
-            ForgetLooks.class,
-            DeleteAgain.class,
-            ResultsErased.class,
-            PersonWorkErased.class,
-            ItemsErased.class,
-            SessionSubject.class);
+    private final OpenEnds ends;
 
     /** A person who left a workspace still gets their own conversations there. */
     @Override
@@ -65,8 +45,12 @@ public class MentorHistory implements MentorContent, MentorAccountErasure {
         String gone = sessions.copiesGone(accountId);
         var result = mapper.createArrayNode();
         for (var session : sessions.findByAccountIdOrderByAddress(accountId)) {
+            // A history that is still on its way would arrive after this Mentor was told.
+            absorption.check(session.getWorkspaceId(), accountId);
             copies.beforeExport(session);
+            var told = ends.tell(session);
             export(session.getWorkspaceId(), accountId, result);
+            if (ends.cameAfter(session, told)) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         }
         // An erasure that came while the pages were read can have words in them.
         if (!gone.equals(sessions.copiesGone(accountId)))
@@ -75,7 +59,6 @@ public class MentorHistory implements MentorContent, MentorAccountErasure {
     }
 
     private void export(long workspace, long account, ArrayNode result) {
-        check(workspace, account);
         var client = runtime.requireClient();
         String cursor = null;
         do {
@@ -102,13 +85,7 @@ public class MentorHistory implements MentorContent, MentorAccountErasure {
                 throw new IllegalStateException("Nonadvancing conversation export");
             cursor = next;
         } while (cursor != null);
-        check(workspace, account);
-    }
-
-    /** No export is complete, or free of what was erased, while a Mentor has not heard of it. */
-    private void check(long workspace, long account) {
         absorption.check(workspace, account);
-        if (publications.hasOpen(workspace, ENDS)) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     }
 
     /**

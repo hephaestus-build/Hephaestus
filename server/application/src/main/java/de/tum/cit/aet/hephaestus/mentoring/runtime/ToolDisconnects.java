@@ -29,8 +29,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.databind.node.JsonNodeFactory;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Tells the sessions of a workspace that a source ended. After a tool is disconnected, each Mentor ends what its person
@@ -111,17 +109,12 @@ public class ToolDisconnects {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(DeleteAgain event) {
-        var input =
-                JsonNodeFactory.instance.objectNode().put("kind", "deleted").put("conversation", event.conversation());
-        if (event.message() != null) input.put("message", event.message());
-        tell(
+        each(
                 event.workspaceId(),
                 of -> sessions.findMentors(of).stream()
                         .filter(event.mentor()::equals)
                         .toList(),
-                event.id(),
-                event.through(),
-                input);
+                address -> tell(event.workspaceId(), address, event));
     }
 
     /** Ends what people wrote over a tool that is disconnected now. {@code connection} is the one that messages name. */
@@ -179,11 +172,10 @@ public class ToolDisconnects {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ForgetTool event) {
-        var input = JsonNodeFactory.instance.objectNode().put("kind", "forget").put("connection", event.connection());
         each(event.workspaceId(), sessions::findMentors, address -> {
             // An export that was being built at the end can hold the words. No new one is made while this is open.
             endExports(event.workspaceId(), address);
-            tell(event.workspaceId(), address, event.id().toString(), event.at(), input);
+            tell(event.workspaceId(), address, event);
         });
     }
 
@@ -207,14 +199,9 @@ public class ToolDisconnects {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ForgetMessage event) {
-        var input = JsonNodeFactory.instance.objectNode().put("kind", "unsaid").put("nativeId", event.message());
-        input.putObject("surface")
-                .put("kind", "tool")
-                .put("connection", event.connection())
-                .put("channel", event.channel());
         each(event.workspaceId(), sessions::findMentors, address -> {
             endExports(event.workspaceId(), address);
-            tell(event.workspaceId(), address, event.id().toString(), event.at(), input);
+            tell(event.workspaceId(), address, event);
         });
     }
 
@@ -261,10 +248,6 @@ public class ToolDisconnects {
         words.forget(workspace);
     }
 
-    private void tell(long workspace, LongFunction<List<String>> addresses, UUID id, Instant at, ObjectNode input) {
-        each(workspace, addresses, address -> tell(workspace, address, id.toString(), at, input));
-    }
-
     private void each(long workspace, LongFunction<List<String>> addresses, Consumer<String> act) {
         var done = new HashSet<String>();
         ResponseStatusException open = null;
@@ -297,11 +280,7 @@ public class ToolDisconnects {
         })));
     }
 
-    private void tell(long workspace, String address, String id, Instant at, ObjectNode input) {
-        try {
-            MentorOperations.tell(runtime.requireClient(), workspace, address, id, at, input);
-        } catch (ResponseStatusException failure) {
-            if (!MentorOperations.erased(failure)) throw failure;
-        }
+    private void tell(long workspace, String address, Object event) {
+        SessionEnds.tell(runtime, workspace, address, SessionEnds.of(event, address, copies.until()));
     }
 }
