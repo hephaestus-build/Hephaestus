@@ -138,7 +138,9 @@ class StoredWorkMigrationTest {
     void shouldGiveOnlyAnUnchangedShippedPackageTheReleasedOne() throws Exception {
         var database = stored("people");
         seedPractices(database);
-        String originals = "SELECT to_jsonb(w)::text FROM workflow_version w WHERE runtime_package IS NULL ORDER BY id";
+        // The upgrade adds the column for the released package.
+        String originals = "SELECT (to_jsonb(w) - 'runtime_package')::text FROM workflow_version w"
+                + " WHERE to_jsonb(w)->>'runtime_package' IS NULL ORDER BY id";
         var before = column(database, originals);
         // The earlier schema requires the key, and no practice has it after the upgrade.
         String withScan =

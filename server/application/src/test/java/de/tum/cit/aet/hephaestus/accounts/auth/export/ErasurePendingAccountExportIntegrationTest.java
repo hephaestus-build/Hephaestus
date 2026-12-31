@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -44,11 +45,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -390,12 +389,14 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         var owner = persistUser("export-pending-elsewhere");
         var other = createWorkspace("export-elsewhere", "Elsewhere", "export-elsewhere-org", AccountType.ORG, owner);
         long outsider = member(other, "export-pending-outsider");
+        long withoutMentor = member(workspace, "export-pending-no-mentor");
         sessions.saidNow(workspace.getId(), reader);
         sessions.saidNothingOfASource(workspace.getId(), quiet);
         sessions.saidNow(other.getId(), outsider);
         long ofReader = readyExport(reader);
         long ofQuiet = readyExport(quiet);
         long ofOutsider = readyExport(outsider);
+        long ofNoMentor = readyExport(withoutMentor);
 
         sessions.pause(true);
         admit();
@@ -403,6 +404,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         assertExpired(ofReader, reader);
         assertExpired(ofQuiet, quiet);
         assertThat(read(ofOutsider, outsider).getStatus()).isEqualTo(AccountExport.Status.READY);
+        assertThat(read(ofNoMentor, withoutMentor).getStatus()).isEqualTo(AccountExport.Status.READY);
     }
 
     private long member(Workspace of, String login) {
@@ -422,18 +424,26 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 erased.providerId());
     }
 
-    /** The file, or nothing when the export is refused for now. */
+    /**
+     * The file, or nothing when the export is refused for now. A refusal fails the export. It stays open for a later
+     * delivery when nobody answered.
+     */
     private String currentExport() {
+        long exportId = seedExport(teammate);
         try {
-            return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
-                        ownerScope.ofJob(teammate);
-                        return runner.render(new Current(teammate), null);
-                    }))
-                    .toString();
-        } catch (ResponseStatusException refused) {
-            assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-            return "";
+            worker.generate(exportId, teammate);
+        } catch (RuntimeException unanswered) {
+            assertThat(TransientFailures.isTransient(unanswered)).isTrue();
         }
+        var export = read(exportId, teammate);
+        if (export.getStatus() == AccountExport.Status.READY) return payload(exportId, teammate);
+        assertThat(export.getPayload()).isNull();
+        // An open export would refuse the next one.
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            ownerScope.ofJob(teammate);
+            exports.deleteById(exportId);
+        });
+        return "";
     }
 
     /** The administrator's erasure as the service admits it, without running a step. */

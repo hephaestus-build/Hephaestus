@@ -9,11 +9,11 @@ INSERT INTO review (id, workspace_id, item_id, item_kind, item_version, origin, 
 INSERT INTO review_practice (review_id, practice_id, workspace_id, status, about, practice_version_id, level) VALUES
     ('00000000-0000-4000-8000-0000000097e8', 9851, 9801, 'DONE', 'AUTHOR', 9861, 'ITEM'), ('00000000-0000-4000-8000-0000000097e9', 9851, 9801, 'DONE', 'AUTHOR', 9861, 'ITEM');
 INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_version, person_account_id, outcome, summary,
-    explanation, evidence, evidence_version, recorded_at, source_kinds, item_kind) VALUES
+    explanation, evidence, evidence_version, recorded_at, source_kinds, item_kind, ended_at, end_reason) VALUES
     ('00000000-0000-4000-8000-0000000097a6', 9801, '00000000-0000-4000-8000-0000000097e8', 9851, 9861, 9872, 'r1', 9812, 'NOT_MET', 'Two problems.', 'A look.',
-     '{"citations": []}', 1, '2026-12-14T10:01:00Z', '{scm.pull-request.core}', 'scm.pull_request'),
+     '{"citations": []}', 1, '2026-12-14T10:01:00Z', '{scm.pull-request.core}', 'scm.pull_request', '2026-12-15T10:01:00Z', 'REPLACED'),
     ('00000000-0000-4000-8000-0000000097a7', 9801, '00000000-0000-4000-8000-0000000097e9', 9851, 9861, 9872, 'r2', 9812, 'NOT_MET', 'One problem.', 'A look.',
-     '{"citations": []}', 1, '2026-12-15T10:01:00Z', '{scm.pull-request.core}', 'scm.pull_request');
+     '{"citations": []}', 1, '2026-12-15T10:01:00Z', '{scm.pull-request.core}', 'scm.pull_request', NULL, NULL);
 INSERT INTO result_mark (id, workspace_id, result_id, kind, reason, created_at) VALUES
     ('00000000-0000-4000-8000-0000000097c9', 9801, '00000000-0000-4000-8000-0000000097a7', 'INCORRECT', 'It is not so.', '2026-12-16T10:00:00Z');
 -- Somebody took this mark back, so the result counts again.

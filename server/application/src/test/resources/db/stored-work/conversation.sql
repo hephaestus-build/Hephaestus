@@ -19,7 +19,7 @@ SELECT ('00000000-0000-4000-8000-0d' || seq || '098979898')::uuid, 9801, '000000
     CASE WHEN kind IN ('USER', 'TOOL_RESULT', 'ANSWER') THEN '00000000-0000-4000-8000-0c0098979898'::uuid END,
     now(), CASE WHEN kind IN ('USER', 'ANSWER') THEN '10' || seq || '.1' END, CASE WHEN kind = 'USER' THEN 'T98979898' END,
     CASE WHEN kind = 'USER' THEN 'D98979898' END
-FROM (VALUES (1, 'USER'), (2, 'TOOL_RESULT'), (3, 'ANSWER'), (4, 'SUMMARY'), (5, 'DIGEST'), (6, 'SYSTEM')) e(seq, kind);
+FROM (VALUES (1, 'USER'), (2, 'TOOL_RESULT'), (3, 'ANSWER'), (4, 'SUMMARY'), (5, 'SYSTEM')) e(seq, kind);
 INSERT INTO mentor_check_in (id, account_id, request_id, goal_id, weekday, local_time, time_zone, state, revision, created_at, updated_at)
 VALUES ('00000000-0000-4000-8000-0e0098979898', 9811, gen_random_uuid(), '00000000-0000-4000-8000-000000009811', 'MONDAY', '09:00',
     'Europe/Berlin', 'ACTIVE', 1, now(), now());

@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import java.net.ConnectException;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashSet;
@@ -18,8 +19,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.jspecify.annotations.Nullable;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.client.ResourceAccessException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -93,7 +93,7 @@ public final class SessionStores {
                 .toList();
     }
 
-    /** A paused runtime takes nothing from the server, but it still exports. */
+    /** Nobody answers an event of the server while the runtime is paused, but it still exports. */
     public void pause(boolean pause) {
         paused = pause;
     }
@@ -104,7 +104,8 @@ public final class SessionStores {
     }
 
     private JsonNode forget(String owner, JsonNode envelope) {
-        if (paused) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        if (paused)
+            throw new ResourceAccessException("The runtime is away", new ConnectException("Connection refused"));
         var body = envelope.required("body");
         assertThat(body.required("kind").asString()).isEqualTo("uncopy");
         var from = Instant.parse(body.required("from").asString());
