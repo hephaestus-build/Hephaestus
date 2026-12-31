@@ -213,7 +213,8 @@ Rules for these kinds:
   The next group sync skips the project on that connection.
   If an older fact omits `connectionId`, recovery checks the repository item that `itemId` names.
   The item must belong to the same workspace and repository.
-  Recovery uses the GitLab connection that imported that item, even if another group uses the same server.
+  Recovery uses the GitLab connection that read that item, if no other GitLab connection ever read it.
+  If several connections read the item, add the `connectionId` of the group whose project the admin removed.
   Without that connection ID, recovery checks all GitLab connections that match the project, including those that ended.
   Exactly one must match, and it must be active.
   If the stop remains unresolved, recovery blocks startup or counts a skipped stop.

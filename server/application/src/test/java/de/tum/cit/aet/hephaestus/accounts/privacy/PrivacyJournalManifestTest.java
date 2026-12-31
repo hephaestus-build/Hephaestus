@@ -106,6 +106,17 @@ class PrivacyJournalManifestTest {
     }
 
     @Test
+    void shouldAcceptTheCopyCutoffOfAnErasedChannelInTheFutureButNotItsErasure() {
+        var now = Instant.parse("2026-12-19T13:00:00Z");
+        var kind = PrivacyJournalKind.SLACK_CHANNEL_ERASED;
+        assertThat(PrivacyJournalReferences.hasFutureEvent(
+                        kind, Map.of("erasedAt", now, "copiesErasedThrough", now.plusSeconds(300)), now))
+                .isFalse();
+        assertThat(PrivacyJournalReferences.hasFutureEvent(kind, Map.of("erasedAt", now.plusSeconds(1)), now))
+                .isTrue();
+    }
+
+    @Test
     void shouldReadBackAnAiChoiceThatPermitsLessAndRefuseCloud() {
         var decidedAt = Instant.parse("2026-12-19T13:00:00Z");
         for (String choice : List.of("NO_AI", "IN_HOUSE_ONLY")) {
