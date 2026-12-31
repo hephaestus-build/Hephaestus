@@ -51,6 +51,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuedependency.GitLab
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabDeletionSweepService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabRepositorySync;
@@ -1643,6 +1644,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         var repositorySync = new GitLabRepositorySync(
                 syncTargets,
                 repositories,
+                beans.getBean(ProjectRepository.class),
                 mock(GitLabGraphQlClientProvider.class),
                 beans.getBean(RepositorySources.class),
                 projectSync,

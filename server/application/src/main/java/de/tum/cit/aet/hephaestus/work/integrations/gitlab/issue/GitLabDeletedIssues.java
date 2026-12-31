@@ -13,9 +13,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequ
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItem;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectWriteAccess;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProof;
@@ -62,7 +62,7 @@ public class GitLabDeletedIssues {
     private final GitLabDeletedItems deletedItems;
     private final ApplicationEventPublisher events;
     private final GitLabProjectAdmission admission;
-    private final GitLabOrganizationLinkService organizationLinks;
+    private final GitLabProjectWriteAccess writeAccess;
     private final Clock clock;
 
     /**
@@ -110,7 +110,7 @@ public class GitLabDeletedIssues {
         if (found.issues().isEmpty()) return found;
         boolean erased = admission
                 .write(read, () -> {
-                    if (!organizationLinks.mayWriteRepository(workspaceId, project)) return null;
+                    if (!writeAccess.mayWrite(workspaceId, project)) return null;
                     eraseAll(ProcessingContext.forSync(workspaceId, project).event(), project, kind, found);
                     return true;
                 })

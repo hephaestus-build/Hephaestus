@@ -9,11 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.WorkspaceGroupRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -49,9 +44,6 @@ public class GitLabOrganizationLinkService {
     private final ConnectionLocks locks;
     private final RepositorySourceLocks sourceLocks;
     private final SyncRunFence fence;
-    private final GroupRepository groups;
-    private final WorkspaceGroupRepository workspaceGroups;
-    private final ConnectedProjectRepository connected;
 
     public GitLabOrganizationLinkService(
             WorkspaceRoots workspaces,
@@ -64,10 +56,7 @@ public class GitLabOrganizationLinkService {
             ActiveConnections sources,
             ConnectionLocks locks,
             RepositorySourceLocks sourceLocks,
-            SyncRunFence fence,
-            GroupRepository groups,
-            WorkspaceGroupRepository workspaceGroups,
-            ConnectedProjectRepository connected) {
+            SyncRunFence fence) {
         this.workspaces = workspaces;
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
@@ -79,9 +68,6 @@ public class GitLabOrganizationLinkService {
         this.locks = locks;
         this.sourceLocks = sourceLocks;
         this.fence = fence;
-        this.groups = groups;
-        this.workspaceGroups = workspaceGroups;
-        this.connected = connected;
     }
 
     /**
@@ -165,37 +151,6 @@ public class GitLabOrganizationLinkService {
                 .flatMap(groupPath -> writeProviderId(scopeId, groupPath))
                 .filter(providerId::equals)
                 .isPresent();
-    }
-
-    /** As {@link #mayWriteRepository(long, Repository)}, on GitLab's own tables. */
-    @Transactional(readOnly = true)
-    public boolean mayWriteRepository(long workspaceId, Project project) {
-        long providerId = project.getProviderId();
-        return activeSource(workspaceId)
-                .filter(source -> ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB)
-                        .filter(connectedProvider -> connectedProvider == providerId)
-                        .isPresent())
-                .filter(source -> connected
-                        .findIdCovering(workspaceId, source.connectionId(), project.getId())
-                        .isPresent())
-                .flatMap(source -> writtenGroupPath(workspaceId, source, providerId))
-                .filter(groupPath -> GitLabProjectAdmission.contains(groupPath, project.getPathWithNamespace()))
-                .isPresent();
-    }
-
-    /** The path of the group the workspace holds. Without one, the connected path, unless another workspace holds it. */
-    private Optional<String> writtenGroupPath(long workspaceId, ActiveConnection source, long providerId) {
-        var held = workspaceGroups.findByWorkspaceIdAndConnectionId(workspaceId, source.connectionId());
-        if (held.isPresent()) {
-            return groups.findById(held.get().getGroupId())
-                    .filter(group -> group.getProviderId() == providerId)
-                    .map(Group::getFullPath);
-        }
-        return Optional.ofNullable(source.accountPath())
-                .filter(path -> GroupFacts.groupOf(source)
-                        .flatMap(nativeId -> groups.findByProviderIdAndNativeId(providerId, nativeId))
-                        .flatMap(group -> workspaceGroups.findByGroupId(group.getId()))
-                        .isEmpty());
     }
 
     /**

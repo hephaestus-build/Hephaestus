@@ -95,6 +95,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuetype.GitLabIssueT
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabRepositorySelectionService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabHeadPipeline;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
@@ -2958,6 +2959,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         GitLabRepositorySync repositorySync = new GitLabRepositorySync(
                 syncTargets,
                 repositoryRepository,
+                beans.getBean(ProjectRepository.class),
                 beans.getBean(GitLabGraphQlClientProvider.class),
                 repositorySources,
                 projectSyncService,

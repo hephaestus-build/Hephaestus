@@ -343,7 +343,7 @@ public class GitLabRouteWrites {
             Supplier<Optional<String>> presentGroupPath) {
         if (reportedPath == null || read.originalMonitorsOf(nativeId).isEmpty()) return false;
         String group = presentGroupPath.get().orElse(null);
-        if (group == null || GitLabProjectAdmission.contains(group, reportedPath)) return false;
+        if (group == null || GitLabConnectionReads.contains(group, reportedPath)) return false;
         // The same path before and after the read of the group, so both answers describe one moment.
         return projectSyncService
                 .fetchProjectById(route.workspaceId(), nativeId)

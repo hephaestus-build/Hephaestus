@@ -100,6 +100,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     private ConnectedProjectRepository connected;
 
     private GitLabOrganizationLinkService service;
+    private GitLabProjectWriteAccess writeAccess;
     private Organization group;
     private Repository project;
 
@@ -116,10 +117,8 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
                 sources,
                 locks,
                 sourceLocks,
-                mock(),
-                groups,
-                workspaceGroups,
-                connected);
+                mock());
+        writeAccess = new GitLabProjectWriteAccess(sources, repositorySources, groups, workspaceGroups, connected);
         IdentityProvider gitLab = TestEntities.gitProvider(PROVIDER_ID, IdentityProviderType.GITLAB);
         group = new Organization();
         group.setId(5L);
@@ -193,11 +192,11 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         when(groups.findById(5L)).thenReturn(Optional.of(held));
         when(groups.findByProviderIdAndNativeId(PROVIDER_ID, 42L)).thenReturn(Optional.of(held));
 
-        assertThat(service.mayWriteRepository(OWNER, stored))
+        assertThat(writeAccess.mayWrite(OWNER, stored))
                 .as("a project that the workspace does not connect")
                 .isFalse();
-        assertThat(service.mayWriteRepository(OWNER, stored)).isTrue();
-        assertThat(service.mayWriteRepository(SECOND, stored))
+        assertThat(writeAccess.mayWrite(OWNER, stored)).isTrue();
+        assertThat(writeAccess.mayWrite(SECOND, stored))
                 .as("another workspace holds the group")
                 .isFalse();
     }
@@ -206,13 +205,13 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     void shouldLetAWorkspaceWriteBelowItsConnectedPathWhenNobodyHoldsTheGroup() {
         when(connected.findIdCovering(SECOND, 7L, 701L)).thenReturn(Optional.of(71L));
 
-        assertThat(service.mayWriteRepository(SECOND, storedProject(PROJECT))).isTrue();
-        assertThat(service.mayWriteRepository(SECOND, storedProject(GROUP + "-other/project")))
+        assertThat(writeAccess.mayWrite(SECOND, storedProject(PROJECT))).isTrue();
+        assertThat(writeAccess.mayWrite(SECOND, storedProject(GROUP + "-other/project")))
                 .as("a project outside the group")
                 .isFalse();
         when(repositorySources.providerId(SECOND, IntegrationKind.GITLAB.path()))
                 .thenReturn(Optional.of(PROVIDER_ID + 1));
-        assertThat(service.mayWriteRepository(SECOND, storedProject(PROJECT)))
+        assertThat(writeAccess.mayWrite(SECOND, storedProject(PROJECT)))
                 .as("a project of another GitLab")
                 .isFalse();
     }
