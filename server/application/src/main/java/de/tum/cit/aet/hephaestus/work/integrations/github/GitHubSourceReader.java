@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -174,7 +175,12 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
             record.put("baseBranch", pull.baseBranch());
             record.put("headBranch", pull.headBranch());
             record.put("is_draft", pull.draft());
-            if (pull.mergedAt() != null) record.put("mergedAt", pull.mergedAt().toString());
+            if (pull.mergedAt() != null) {
+                // GitHub's event of a merge says closed. Without this the record would say that the change never
+                // merged.
+                record.put("state", Issue.State.MERGED.name());
+                record.put("mergedAt", pull.mergedAt().toString());
+            }
             if (pull.mergeCommit() != null) record.put("mergeCommit", pull.mergeCommit());
             if (pull.reviewDecision() != null)
                 record.put("review_decision", pull.reviewDecision().name());

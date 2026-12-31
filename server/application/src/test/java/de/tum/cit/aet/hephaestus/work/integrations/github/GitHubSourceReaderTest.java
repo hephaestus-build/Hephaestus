@@ -47,6 +47,7 @@ import java.util.Set;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class GitHubSourceReaderTest extends BaseUnitTest {
@@ -273,6 +274,50 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         assertThat(missing).isPositive();
         assertThat(section.omissions())
                 .containsExactly("The " + missing + " newest comments, beyond the size that one review reads");
+    }
+
+    @Test
+    void saysThatAChangeMergedWhenTheEventOfTheMergeOnlySaysClosed() {
+        var at = Instant.parse("2026-01-02T03:04:05Z");
+        var merged = recordOf(at);
+        assertThat(merged.path("state").asString()).isEqualTo("MERGED");
+        assertThat(merged.path("mergedAt").asString()).isEqualTo(at.toString());
+        var closed = recordOf(null);
+        assertThat(closed.path("state").asString()).isEqualTo("CLOSED");
+        assertThat(closed.has("mergedAt")).isFalse();
+    }
+
+    private JsonNode recordOf(@Nullable Instant mergedAt) {
+        var open = pull("b".repeat(40), null, List.of(), List.of(), ChangeDiscussion.Gaps.NONE);
+        var pull = (GitHubActivity.Pull) open.detail();
+        var ticket =
+                new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.CLOSED, null, null, null, List.of(), null);
+        var closed = new GitHubActivity.Pull(
+                ticket,
+                pull.base(),
+                pull.head(),
+                null,
+                null,
+                false,
+                mergedAt,
+                null,
+                null,
+                null,
+                pull.said(),
+                pull.issues());
+        var current = new GitHubActivity.Snapshot(
+                open.origin(),
+                open.version(),
+                closed,
+                open.grant(),
+                open.connectionEpoch(),
+                Set.of(),
+                List.of(),
+                Set.of(),
+                null,
+                null);
+        return mapper.readTree(
+                section(reader.sections(current), "record").entries().getFirst().text());
     }
 
     private static ChangeSections.Place place(GitHubActivity.Snapshot current) {
