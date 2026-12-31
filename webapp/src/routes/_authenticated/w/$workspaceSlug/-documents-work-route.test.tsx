@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { assert, beforeEach, expect, it, vi } from "vitest";
 
 import type { Tool } from "@/api/types.gen";
+import { documentPage } from "@/integrations/outline/components/work-fixtures";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -116,4 +117,39 @@ it("keeps the filter for a collection when a failed list is read again", async (
 	await user.click(screen.getByRole("button", { name: /^Retry/u }));
 	await screen.findByRole("table", { name: "Documents" });
 	expect(lists.at(-1)?.getAll("collection")).toStrictEqual(["field-notes"]);
+});
+
+it("shows on the page of a document what one revision changed", async () => {
+	serveOutline();
+	const { item } = documentPage.work;
+	const reads: URLSearchParams[] = [];
+	server.use(
+		http.get(`*/workspaces/acme/work/outline/documents/${item.id}`, () =>
+			HttpResponse.json(documentPage),
+		),
+		http.get(`*/workspaces/acme/work/outline/documents/${item.id}/comparison`, ({ request }) => {
+			reads.push(new URL(request.url).searchParams);
+			return HttpResponse.json({ before: "Hide a closed stop.", after: "Keep a closed stop." });
+		}),
+	);
+	const user = userEvent.setup();
+	renderRouteAtWithRouter(`/w/acme/work/items/${item.id}?type=outline.document`);
+
+	// The newest revision is first.
+	const [newest] = await screen.findAllByRole(
+		"button",
+		{ name: "Compare with previous" },
+		ROUTE_RENDER_WAIT,
+	);
+	const { revisions } = documentPage.document;
+	assert(newest);
+	await user.click(newest);
+
+	await screen.findByText("Hide a closed stop.");
+	screen.getByText("Keep a closed stop.");
+	expect(reads.map((read) => [read.get("from"), read.get("to")])).toStrictEqual([
+		[revisions[1]?.id, revisions[2]?.id],
+	]);
+	await user.click(screen.getByRole("button", { name: "Hide comparison" }));
+	await waitFor(() => expect(screen.queryByText("Hide a closed stop.")).toBeNull());
 });

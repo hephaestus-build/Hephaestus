@@ -158,3 +158,69 @@ it("removes the messages of a thread that the reader can no longer open", async 
 	await screen.findByText("We could not find this work");
 	expect(screen.queryByText(/Riders who saved Larch Pass/u)).toBeNull();
 });
+
+const threadAddress = "/w/acme/work/items/7301?type=slack.thread";
+
+it("opens one message of a thread from its time, without the rest of the thread", async () => {
+	serveSlack();
+	server.use(
+		http.get("*/workspaces/acme/work/slack/threads/7301", () => HttpResponse.json(threadPage)),
+	);
+	const user = userEvent.setup();
+	renderRouteAtWithRouter(threadAddress);
+	const messages = await screen.findByRole(
+		"region",
+		{ name: "Thread messages" },
+		ROUTE_RENDER_WAIT,
+	);
+	within(messages).getByText("4 replies");
+	const withFile = threadPage.thread.messages.find(({ extras }) => extras?.files.length === 1);
+	assert(withFile);
+	const time = within(messages)
+		.getAllByRole<HTMLAnchorElement>("link")
+		.find(({ hash }) => hash === `#message:${withFile.id}`);
+	assert(time);
+	await user.click(time);
+
+	await waitFor(() => expect(screen.queryByText(/Riders who saved Larch Pass/u)).toBeNull());
+	await screen.findByText(/I drew the closed state/u, {}, ROUTE_RENDER_WAIT);
+	screen.getByText("Priya Nair");
+	screen.getByText("closed-stop.png");
+	// One message proves no count of replies.
+	expect(screen.queryByText(/\d repl(?:y|ies)/u)).toBeNull();
+});
+
+/** Opens one message of the long thread, and reads the replies before the newest ones. */
+async function openInLongThread(id: string) {
+	serveSlack();
+	server.use(
+		http.get("*/workspaces/acme/work/slack/threads/7301", () =>
+			HttpResponse.json({ ...threadPage, thread: longThread }),
+		),
+		http.get("*/workspaces/acme/work/slack/threads/7301/messages", () =>
+			HttpResponse.json({ content: [...earlierReplies].reverse() }),
+		),
+	);
+	renderRouteAtWithRouter(`${threadAddress}#message:${id}`);
+	const more = await screen.findByRole(
+		"button",
+		{ name: "Show earlier replies" },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(screen.queryByText("This message is not in the thread")).toBeNull();
+	await userEvent.setup().click(more);
+}
+
+it("shows an old message alone when the replies before the newest ones are read", async () => {
+	const [oldest] = earlierReplies;
+	assert(oldest);
+	await openInLongThread(oldest.id);
+	await screen.findByText("Three riders wrote to us about Larch Pass this week.");
+	expect(screen.queryByText("I added their messages to the interview notes.")).toBeNull();
+});
+
+it("says that a message is not in the thread only when the whole thread is read", async () => {
+	await openInLongThread("1.000001");
+	await screen.findByText("This message is not in the thread");
+	expect(screen.queryByRole("button", { name: "Show earlier replies" })).toBeNull();
+});
