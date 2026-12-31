@@ -16,7 +16,6 @@ import {
 	type StepUpChallenge,
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
-import { toast } from "@/lib/toast";
 
 /**
  * What Hephaestus says on a piece of work. Only its author and the workspace admins may read it, so a
@@ -45,12 +44,7 @@ export function useWorkComments(
 			client.setQueryData(getFeedbackPlanQueryKey({ path }), plan);
 		},
 		onError: (error) => {
-			const stepUp = stepUpChallengeOf(error);
-			if (stepUp) {
-				setChallenge(stepUp);
-				return;
-			}
-			toast.error(problemDetailOf(error, "We could not save your answer. Try again."));
+			setChallenge(stepUpChallengeOf(error));
 		},
 	});
 	const plan = query.isError && !problemKeepsLastRead(query.error) ? undefined : query.data;
@@ -64,6 +58,16 @@ export function useWorkComments(
 			plan?.canDecide === true
 				? {
 						pending: settle.isPending ? settle.variables.path.sendKey : undefined,
+						failed:
+							settle.isError && !stepUpChallengeOf(settle.error)
+								? {
+										comment: settle.variables.path.sendKey,
+										message: problemDetailOf(
+											settle.error,
+											"We could not save your answer. Try again.",
+										),
+									}
+								: undefined,
 						run: (sendKey: string, posted: boolean) =>
 							settle.mutate({ path: { ...path, sendKey }, body: { posted } }),
 					}

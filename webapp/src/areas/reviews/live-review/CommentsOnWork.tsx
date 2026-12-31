@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { MessageCircleQuestionIcon } from "lucide-react";
+import { type RefObject, useRef } from "react";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -7,6 +8,7 @@ import { definitionFor, statusToneClass } from "@/components/patterns/status/sta
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { address } from "@/lib/external-address";
 import { isVisibleReference, type ProviderReference } from "@/lib/item-reference";
 import type { WorkComment } from "./live-review";
@@ -16,6 +18,8 @@ import { COMMENT_STATE_DEFS } from "./live-review-defs";
 export interface SettleAction {
 	/** The comment whose answer is on its way. */
 	pending?: string;
+	/** The last answer that was not saved. */
+	failed?: { comment: string; message: string };
 	run: (comment: string, posted: boolean) => void;
 }
 
@@ -39,6 +43,7 @@ export interface CommentsOnWorkProps {
  * could confirm, so a person looks at the work and says whether the comment is there.
  */
 export function CommentsOnWork({ work, comments, failure, settle }: CommentsOnWorkProps) {
+	const heading = useRef<HTMLHeadingElement>(null);
 	const unconfirmed = comments?.filter(({ state }) => state === "unconfirmed") ?? [];
 	const listed = comments?.filter(({ state }) => state !== "unconfirmed") ?? [];
 	const known = unconfirmed.length + listed.length > 0;
@@ -46,7 +51,7 @@ export function CommentsOnWork({ work, comments, failure, settle }: CommentsOnWo
 		return null;
 	}
 	return (
-		<Section title="Comments on the work" level={2}>
+		<Section title="Comments on the work" level={2} headingRef={heading}>
 			{failure && (
 				<QueryErrorAlert
 					title={
@@ -58,7 +63,13 @@ export function CommentsOnWork({ work, comments, failure, settle }: CommentsOnWo
 				/>
 			)}
 			{unconfirmed.map((comment) => (
-				<PostedQuestion key={comment.id} work={work} comment={comment} settle={settle} />
+				<PostedQuestion
+					key={comment.id}
+					work={work}
+					comment={comment}
+					settle={settle}
+					heading={heading}
+				/>
 			))}
 			{listed.length > 0 && (
 				<ul className="grid min-w-0 divide-y rounded-lg border">
@@ -113,12 +124,18 @@ function PostedQuestion({
 	work,
 	comment,
 	settle,
-}: Pick<CommentsOnWorkProps, "work" | "settle"> & { comment: WorkComment }) {
+	heading,
+}: Pick<CommentsOnWorkProps, "work" | "settle"> & {
+	comment: WorkComment;
+	heading: RefObject<HTMLHeadingElement | null>;
+}) {
+	// The answered question leaves the page with the button that had focus.
+	const keepFocus = useFocusOnLeave(heading);
 	const visible = isVisibleReference(work) ? work : undefined;
 	const href = address(visible?.url)?.href;
 	const pending = settle?.pending === comment.id;
 	return (
-		<Alert>
+		<Alert ref={keepFocus}>
 			<MessageCircleQuestionIcon aria-hidden />
 			<AlertTitle>
 				{settle ? "Is this comment on the work?" : "Comment not confirmed yet"}
@@ -136,6 +153,11 @@ function PostedQuestion({
 						<InlineLink tone="prose" href={href} external>
 							Open in {visible.origin.name}
 						</InlineLink>
+					</p>
+				)}
+				{settle?.failed?.comment === comment.id && (
+					<p role="alert" className="text-destructive">
+						{settle.failed.message}
 					</p>
 				)}
 			</AlertDescription>

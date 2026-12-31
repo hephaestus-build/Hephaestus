@@ -1,7 +1,8 @@
-import { expect, fn } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 import { minutesBefore } from "@/stories/story-clock";
-import { CommentsOnWork } from "./CommentsOnWork";
+import { CommentsOnWork, type CommentsOnWorkProps } from "./CommentsOnWork";
 import type { WorkComment } from "./live-review";
 import { exampleReview } from "./live-review-fixtures";
 
@@ -11,6 +12,18 @@ const comment = (state: WorkComment["state"]): WorkComment => ({
 	state,
 	problems: [PROBLEM],
 });
+
+/** Replaces the question after the answer, as the page does with the server's reply. */
+function AnswerOnce(props: CommentsOnWorkProps) {
+	const [comments, setComments] = useState(props.comments);
+	return (
+		<CommentsOnWork
+			{...props}
+			comments={comments}
+			settle={{ run: () => setComments([comment("sent")]) }}
+		/>
+	);
+}
 
 const meta = preview.meta({
 	component: CommentsOnWork,
@@ -65,12 +78,49 @@ export const Answering = meta.story({
 	args: { comments: [comment("unconfirmed")], settle: { pending: "w-3f", run: fn() } },
 });
 
+/** The answer was not saved, so the question stays. */
+export const AnswerRefused = meta.story({
+	args: {
+		comments: [comment("unconfirmed")],
+		settle: {
+			failed: { comment: "w-3f", message: "We could not save your answer. Try again." },
+			run: fn(),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not save your answer.");
+		await expect(canvas.getByRole("button", { name: "Yes" })).toBeEnabled();
+	},
+});
+
 /** A reader who may not answer sees the state and no question. */
 export const NotConfirmedReadOnly = meta.story({
 	args: { comments: [comment("unconfirmed")], settle: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Comment not confirmed yet")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Yes" })).toBeNull();
+	},
+});
+
+/** The question leaves with the button that the reader pressed, so the heading takes the focus. */
+export const AnswerKeepsFocus = meta.story({
+	args: { comments: [comment("unconfirmed")] },
+	render: (args) => <AnswerOnce {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		canvas.getByRole("button", { name: "Yes" }).focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(await canvas.findByText("Sent")).toBeVisible();
+		await waitFor(async () =>
+			expect(canvas.getByRole("heading", { name: "Comments on the work" })).toHaveFocus(),
+		);
+	},
+});
+
+/** No comment is planned or sent, so the page has no section for it. */
+export const NoComments = meta.story({
+	args: { comments: [] },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("heading")).toBeNull();
 	},
 });
 

@@ -3,10 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 import { z } from "zod";
-import type { RunSummary } from "@/api/types.gen";
+import type { FeedbackPlanEntry, RunSummary } from "@/api/types.gen";
 import { reviewDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import closed from "@/areas/reviews/admin/workflows/closed-issue.fixture.json";
 import graph from "@/areas/reviews/admin/workflows/default.fixture.json";
+import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { FakeEventSource } from "@/test/fake-event-source";
@@ -305,41 +306,76 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 	await waitFor(() => expect(stream?.closed).toBe(true));
 });
 
-it("asks whether an unconfirmed comment is on the work and keeps the answer", async () => {
-	const entry = {
-		problemId: "77777777-7777-7777-7777-777777777777",
-		state: "SAYING",
-		unsure: true,
-		sendKey: "send-1",
-	};
-	let sent: unknown;
+/** The page of a review with one comment that nobody could confirm. */
+function commentPage(answer: () => Response) {
+	const sent: unknown[] = [];
 	server.use(
 		http.get("*/workspaces/acme/practices/reviews/:id", () =>
 			HttpResponse.json({ ...review, runs: [summary], outcomes: [] }),
 		),
 		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/practices/items/:item/feedback-plan", () =>
-			HttpResponse.json({ n: 1, entries: [entry], canDecide: true }),
+			HttpResponse.json({ n: 1, entries: [unconfirmed], canDecide: true }),
 		),
 		http.put(
 			"*/workspaces/acme/practices/items/:item/feedback-plan/sends/:key/posted",
 			async ({ request, params }) => {
-				sent = { item: params.item, key: params.key, body: await request.json() };
-				return HttpResponse.json({
-					n: 2,
-					entries: [{ ...entry, state: "PLANNED", unsure: false, sendKey: undefined }],
-					canDecide: true,
-				});
+				sent.push({ item: params.item, key: params.key, body: await request.json() });
+				return answer();
 			},
 		),
 		...reviewHandlers(),
 	);
 	renderRouteAtWithRouter(route);
+	return sent;
+}
+const unconfirmed = {
+	problemId: "77777777-7777-7777-7777-777777777777",
+	state: "SAYING",
+	unsure: true,
+	sendKey: "send-1",
+} satisfies FeedbackPlanEntry;
+
+it("asks whether an unconfirmed comment is on the work and shows who answered", async () => {
+	const sent = commentPage(() =>
+		HttpResponse.json({
+			n: 2,
+			entries: [
+				{
+					problemId: unconfirmed.problemId,
+					state: "PLANNED",
+					unsure: false,
+					decidedBy: "Lena Okafor",
+					decidedAt: end,
+				} satisfies FeedbackPlanEntry,
+			],
+			canDecide: true,
+		}),
+	);
 	await screen.findByText("Is this comment on the work?", undefined, ROUTE_RENDER_WAIT);
 	await userEvent.click(screen.getByRole("button", { name: "No" }));
-	await screen.findByText("Waiting");
+	await screen.findByText(/Waiting · Lena Okafor checked the work/u);
 	expect(screen.queryByText("Is this comment on the work?")).toBeNull();
-	expect(sent).toStrictEqual({ item: review.item.id, key: "send-1", body: { posted: false } });
+	expect(sent).toStrictEqual([{ item: review.item.id, key: "send-1", body: { posted: false } }]);
+});
+
+it("keeps the question when the answer was not saved", async () => {
+	commentPage(() => HttpResponse.json({ status: 500 }, { status: 500 }));
+	await userEvent.click(await screen.findByRole("button", { name: "Yes" }, ROUTE_RENDER_WAIT));
+	await screen.findByText("We could not save your answer. Try again.");
+	screen.getByText("Is this comment on the work?");
+});
+
+it("asks an admin to confirm access before they answer for the work of somebody else", async () => {
+	commentPage(() =>
+		HttpResponse.json(
+			{ status: 403, type: problemType("step-up-required"), maxAgeSeconds: 300 },
+			{ status: 403 },
+		),
+	);
+	await userEvent.click(await screen.findByRole("button", { name: "Yes" }, ROUTE_RENDER_WAIT));
+	await screen.findByRole("dialog", { name: "Confirm access" });
+	expect(screen.queryByText("We could not save your answer. Try again.")).toBeNull();
 });
 
 it("shows nothing about the comments to a reader who may not see them", async () => {
