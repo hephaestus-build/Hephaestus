@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.util.List;
@@ -51,6 +52,7 @@ class SessionCallsTest {
     private final AnotherLook looks = mock(AnotherLook.class);
     private final WorkCallbacks work = new WorkCallbacks(
             members,
+            mock(WorkspaceLocks.class),
             Clock.systemUTC(),
             models,
             new SessionCalls(
