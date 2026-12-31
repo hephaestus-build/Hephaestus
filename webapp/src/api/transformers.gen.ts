@@ -50,6 +50,7 @@ import type {
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
 	ClearPracticeCaseExpectedResponse,
+	ContinueStartedSetupResponse,
 	CreateConnectionResponse,
 	CreateHostPairingResponse,
 	CreateMentoringPlanResponse,
@@ -85,6 +86,7 @@ import type {
 	GetActivityWorkListResponse,
 	GetActivityWorkResponse,
 	GetBoardEvidenceResponse,
+	GetConnectionCollectionResponse,
 	GetConnectionSyncStatusResponse,
 	GetConnectionTokenStateResponse,
 	GetConversationResponse,
@@ -153,7 +155,9 @@ import type {
 	GetWorkspaceMembershipResponse,
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
+	IncludeConnectionCollectionsResponse,
 	KeepMyProductFeedbackPrivateResponse,
+	ListConnectionCollectionsResponse,
 	ListConnectionProviderResourceCleanupsResponse,
 	ListConnectionSyncJobsResponse,
 	ListConnectionSyncResourcesResponse,
@@ -178,7 +182,6 @@ import type {
 	ListMyReviewCallsResponse,
 	ListMyReviewsResponse,
 	ListMyRunEventsResponse,
-	ListOutlineCollectionsResponse,
 	ListOutlineDocumentsResponse,
 	ListOutlineReadableCollectionsResponse,
 	ListOwnGroupReviewsResponse,
@@ -211,6 +214,7 @@ import type {
 	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelsResponse,
 	ListSlackOptOutsResponse,
+	ListStartedSetupsResponse,
 	ListTestCasesResponse,
 	ListWorkItemsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
@@ -231,7 +235,6 @@ import type {
 	RecheckFeedbackDeliveryResponse,
 	RefreshClientSessionResponse,
 	RefreshHostSessionResponse,
-	RegisterOutlineCollectionResponse,
 	RegisterSlackChannelResponse,
 	RemovalCard,
 	RemoveMentoringPlanContactResponse,
@@ -273,11 +276,11 @@ import type {
 	SubmitWorkspaceProductFeedbackResponse,
 	TriggerSyncJobResponse,
 	UpdateAccountAiChoiceResponse,
+	UpdateConnectionCollectionResponse,
 	UpdateConnectionSyncJobResponse,
 	UpdateConversationTurnStatusResponse,
 	UpdatedLaterCard,
 	UpdateFeaturesResponse,
-	UpdateOutlineCollectionStateResponse,
 	UpdatePracticeGroupResponse,
 	UpdatePracticeResponse,
 	UpdateProductFeedbackDestinationsResponse,
@@ -1889,6 +1892,49 @@ const connectionProblemSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const activeSyncSchemaResponseTransformer = (data: any) => {
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
+	return data;
+};
+
+const connectionProgressSchemaResponseTransformer = (data: any) => {
+	if (data.activeJob) {
+		data.activeJob = activeSyncSchemaResponseTransformer(data.activeJob);
+	}
+	if (data.lastSuccessfulSyncAt) {
+		data.lastSuccessfulSyncAt = new Date(data.lastSuccessfulSyncAt);
+	}
+	return data;
+};
+
+const connectionDetailSchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	if (data.eraseAfter) {
+		data.eraseAfter = new Date(data.eraseAfter);
+	}
+	if (data.problem) {
+		data.problem = connectionProblemSchemaResponseTransformer(data.problem);
+	}
+	if (data.progress) {
+		data.progress = connectionProgressSchemaResponseTransformer(data.progress);
+	}
+	if (data.tokenExpiresAt) {
+		data.tokenExpiresAt = new Date(data.tokenExpiresAt);
+	}
+	if (data.tokenExpiryCheckedAt) {
+		data.tokenExpiryCheckedAt = new Date(data.tokenExpiryCheckedAt);
+	}
+	data.updatedAt = new Date(data.updatedAt);
+	return data;
+};
+
+export const listResponseTransformer = async (data: any): Promise<ListResponse> => {
+	data = data.map((item: any) => connectionDetailSchemaResponseTransformer(item));
+	return data;
+};
+
 const connectionSummarySchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	if (data.eraseAfter) {
@@ -1898,11 +1944,6 @@ const connectionSummarySchemaResponseTransformer = (data: any) => {
 		data.problem = connectionProblemSchemaResponseTransformer(data.problem);
 	}
 	data.updatedAt = new Date(data.updatedAt);
-	return data;
-};
-
-export const listResponseTransformer = async (data: any): Promise<ListResponse> => {
-	data = data.map((item: any) => connectionSummarySchemaResponseTransformer(item));
 	return data;
 };
 
@@ -1942,6 +1983,85 @@ export const getIntegrationCatalogResponseTransformer = async (
 	data: any,
 ): Promise<GetIntegrationCatalogResponse> => {
 	data = data.map((item: any) => integrationCatalogEntrySchemaResponseTransformer(item));
+	return data;
+};
+
+const startedSetupSchemaResponseTransformer = (data: any) => {
+	data.expiresAt = new Date(data.expiresAt);
+	data.startedAt = new Date(data.startedAt);
+	return data;
+};
+
+export const listStartedSetupsResponseTransformer = async (
+	data: any,
+): Promise<ListStartedSetupsResponse> => {
+	data = data.map((item: any) => startedSetupSchemaResponseTransformer(item));
+	return data;
+};
+
+export const continueStartedSetupResponseTransformer = async (
+	data: any,
+): Promise<ContinueStartedSetupResponse> => {
+	data = createConnectionResultSchemaResponseTransformer(data);
+	return data;
+};
+
+const connectionCollectionSchemaResponseTransformer = (data: any) => {
+	if (data.updatedAt) {
+		data.updatedAt = new Date(data.updatedAt);
+	}
+	return data;
+};
+
+const connectionCollectionListSchemaResponseTransformer = (data: any) => {
+	data.collections = data.collections.map((item: any) =>
+		connectionCollectionSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const listConnectionCollectionsResponseTransformer = async (
+	data: any,
+): Promise<ListConnectionCollectionsResponse> => {
+	data = connectionCollectionListSchemaResponseTransformer(data);
+	return data;
+};
+
+const includedCollectionSchemaResponseTransformer = (data: any) => {
+	if (data.collection) {
+		data.collection = connectionCollectionSchemaResponseTransformer(data.collection);
+	}
+	return data;
+};
+
+const includedCollectionsSchemaResponseTransformer = (data: any) => {
+	data.results = data.results.map((item: any) => includedCollectionSchemaResponseTransformer(item));
+	return data;
+};
+
+export const includeConnectionCollectionsResponseTransformer = async (
+	data: any,
+): Promise<IncludeConnectionCollectionsResponse> => {
+	data = includedCollectionsSchemaResponseTransformer(data);
+	return data;
+};
+
+const connectionCollectionDetailSchemaResponseTransformer = (data: any) => {
+	data.collection = connectionCollectionSchemaResponseTransformer(data.collection);
+	return data;
+};
+
+export const getConnectionCollectionResponseTransformer = async (
+	data: any,
+): Promise<GetConnectionCollectionResponse> => {
+	data = connectionCollectionDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+export const updateConnectionCollectionResponseTransformer = async (
+	data: any,
+): Promise<UpdateConnectionCollectionResponse> => {
+	data = connectionCollectionSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2068,21 +2188,6 @@ export const getConnectionTokenStateResponseTransformer = async (
 	data: any,
 ): Promise<GetConnectionTokenStateResponse> => {
 	data = connectionTokenStateSchemaResponseTransformer(data);
-	return data;
-};
-
-const connectionDetailSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	if (data.problem) {
-		data.problem = connectionProblemSchemaResponseTransformer(data.problem);
-	}
-	if (data.tokenExpiresAt) {
-		data.tokenExpiresAt = new Date(data.tokenExpiresAt);
-	}
-	if (data.tokenExpiryCheckedAt) {
-		data.tokenExpiryCheckedAt = new Date(data.tokenExpiryCheckedAt);
-	}
-	data.updatedAt = new Date(data.updatedAt);
 	return data;
 };
 
@@ -3600,35 +3705,6 @@ export const listWorkspaceNoticesResponseTransformer = async (
 	data: any,
 ): Promise<ListWorkspaceNoticesResponse> => {
 	data = data.map((item: any) => workspaceNoticeSchemaResponseTransformer(item));
-	return data;
-};
-
-const outlineCollectionSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	if (data.lastSyncedAt) {
-		data.lastSyncedAt = new Date(data.lastSyncedAt);
-	}
-	return data;
-};
-
-export const listOutlineCollectionsResponseTransformer = async (
-	data: any,
-): Promise<ListOutlineCollectionsResponse> => {
-	data = data.map((item: any) => outlineCollectionSchemaResponseTransformer(item));
-	return data;
-};
-
-export const registerOutlineCollectionResponseTransformer = async (
-	data: any,
-): Promise<RegisterOutlineCollectionResponse> => {
-	data = outlineCollectionSchemaResponseTransformer(data);
-	return data;
-};
-
-export const updateOutlineCollectionStateResponseTransformer = async (
-	data: any,
-): Promise<UpdateOutlineCollectionStateResponse> => {
-	data = outlineCollectionSchemaResponseTransformer(data);
 	return data;
 };
 

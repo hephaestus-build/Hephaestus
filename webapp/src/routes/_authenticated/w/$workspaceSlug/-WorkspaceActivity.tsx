@@ -13,6 +13,7 @@ import {
 	type ActivityPeriod,
 	periodFromSearch,
 	periodSearch,
+	periodUtcDays,
 	previousPeriodLabel,
 } from "@/areas/work/activity/activity-period";
 
@@ -57,7 +58,11 @@ import {
 	useActivityWork,
 	useWorkspaceSyncing,
 } from "@/areas/work/hooks/use-activity";
-import { openWorkTypes, useOpenWorkCounts } from "@/areas/work/hooks/use-overview-counts";
+import {
+	countedRequestTypes,
+	useMergeTimes,
+	useOpenWorkCounts,
+} from "@/areas/work/hooks/use-overview-counts";
 import type { OverviewBlock } from "@/areas/work/overview/overview-order";
 import {
 	countsOfSources,
@@ -70,6 +75,7 @@ import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { Button } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useNow } from "@/hooks/use-now";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { itemLevel, listLevel, personLevel, placeLevel } from "@/integrations/levels/level-kinds";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
@@ -165,9 +171,13 @@ export function WorkspaceActivity() {
 	const scope = { workspaceSlug, period, team: search.team, repo: selection.repo };
 	const { people, facets, ready, syncing, groups, timeline, overviewReads } =
 		useWorkspaceActivityReads(scope, selection, search, peopleEnabled, workspace?.displayName);
-	const openWork = useOpenWorkCounts(
+	const requestTypes =
+		pageView(search.list) === "overview" ? countedRequestTypes({ selection, search }) : [];
+	const openWork = useOpenWorkCounts(workspaceSlug, requestTypes);
+	const mergeTimes = useMergeTimes(
 		workspaceSlug,
-		pageView(search.list) === "overview" ? openWorkTypes({ selection, search }) : [],
+		requestTypes,
+		periodUtcDays(period, new Date(useNow())),
 	);
 	// Each tool names its own counts, so the overview takes the words from the tools.
 	const artwork = useArtworks(selection.choices.map((source) => source.provider));
@@ -183,6 +193,7 @@ export function WorkspaceActivity() {
 		sources: cardSources(groups, ready, provider),
 		workType,
 		openWork: openWork.openWork,
+		flows: mergeTimes.flows,
 	});
 	const stackControls = useDetailStack();
 	const candidates = ready ? [...ready.people, ...ready.automation] : [];
@@ -366,6 +377,7 @@ export function WorkspaceActivity() {
 					overviewReads?.summary,
 					overviewReads?.year,
 					...openWork.reads,
+					...mergeTimes.reads,
 				])}
 				{...OVERVIEW_LINKS}
 				itemsOnly={!selection.readCode}

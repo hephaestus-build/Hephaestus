@@ -178,11 +178,7 @@ function Block({ block, overview, trends, links }: BlockProps): ReactNode {
 		case "flows": {
 			return (
 				<Section size="md" level={3} title={<Title block="flows" links={links} />}>
-					<OverviewFlows
-						flows={overview.flows ?? []}
-						previous={overview.period.previous}
-						listLink={listLink}
-					/>
+					<OverviewFlows flows={overview.flows ?? []} listLink={listLink} />
 				</Section>
 			);
 		}

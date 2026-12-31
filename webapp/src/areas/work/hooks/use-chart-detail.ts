@@ -6,19 +6,25 @@ import {
 	type ActivityPeriod,
 	periodLabel,
 	periodQuery,
+	periodUtcDays,
 	previousPeriodLabel,
 } from "@/areas/work/activity/activity-period";
 import type { WorkSearch } from "@/areas/work/activity/activity-search";
 import { pageActivitySelection } from "@/areas/work/activity/activity-source";
 import type { ChartLevel } from "@/areas/work/chart-level";
 import { useActivityPeople } from "@/areas/work/hooks/use-activity";
-import { openWorkTypes, useOpenWorkCounts } from "@/areas/work/hooks/use-overview-counts";
+import {
+	countedRequestTypes,
+	useMergeTimes,
+	useOpenWorkCounts,
+} from "@/areas/work/hooks/use-overview-counts";
 import { chartDetailOf, type ChartDetailData } from "@/areas/work/overview/chart-detail";
 import {
 	countsOfSources,
 	type OverviewReads,
 	overviewFromReads,
 } from "@/areas/work/overview/overview-reads";
+import { useNow } from "@/hooks/use-now";
 import { useArtworks, workType } from "@/integrations/registry";
 import { combineReadFailures, panelState, type PanelState } from "@/lib/panel-state";
 import { capitalise } from "@/lib/text";
@@ -78,18 +84,25 @@ export function useChartDetail({
 		repo: selection.repo,
 		enabled: readsPeople,
 	});
-	// Open work is the workspace's: the reader's own page has no lanes.
+	// The open work and the time to merge are the workspace's: the reader's own page has neither.
 	const readsOpenWork = chart === "openRequests" && !own;
-	const openWork = useOpenWorkCounts(
+	const readsFlows = chart === "flows" && !own;
+	const requestTypes =
+		readsOpenWork || readsFlows ? countedRequestTypes({ selection, search }) : [];
+	const openWork = useOpenWorkCounts(workspaceSlug, readsOpenWork ? requestTypes : []);
+	const mergeTimes = useMergeTimes(
 		workspaceSlug,
-		readsOpenWork ? openWorkTypes({ selection, search }) : [],
+		readsFlows ? requestTypes : [],
+		periodUtcDays(period, new Date(useNow())),
 	);
 	const artwork = useArtworks(selection.choices.map((source) => source.provider));
 
 	if (chart === undefined) {
 		return undefined;
 	}
-	const detailOf = (reads: Pick<OverviewReads, "people" | "summary" | "year" | "openWork">) => {
+	const detailOf = (
+		reads: Pick<OverviewReads, "people" | "summary" | "year" | "openWork" | "flows">,
+	) => {
 		const overview = overviewFromReads({
 			period: {
 				label: periodLabel(period),
@@ -121,14 +134,15 @@ export function useChartDetail({
 	if (readsPeople) {
 		return people.status === "ready" ? detailOf({ people: people.people }) : people;
 	}
-	if (readsOpenWork) {
-		const failure = combineReadFailures(openWork.reads);
+	if (readsOpenWork || readsFlows) {
+		const reads = readsOpenWork ? openWork.reads : mergeTimes.reads;
+		const failure = combineReadFailures(reads);
 		if (failure !== undefined) {
 			return failure;
 		}
-		return openWork.reads.some((read) => read.isPending)
+		return reads.some((read) => read.isPending)
 			? { status: "loading" }
-			: detailOf({ openWork: openWork.openWork });
+			: detailOf(readsOpenWork ? { openWork: openWork.openWork } : { flows: mergeTimes.flows });
 	}
 	return detailOf({});
 }
