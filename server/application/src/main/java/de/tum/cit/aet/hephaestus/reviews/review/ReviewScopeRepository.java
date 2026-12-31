@@ -21,10 +21,7 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "review_scope_repository",
-        indexes =
-                @Index(
-                        name = "idx_review_scope_repository_workspace",
-                        columnList = "workspace_id,repository_monitor_id"))
+        indexes = @Index(name = "idx_review_scope_repository_item", columnList = "item_id,workspace_id"))
 @IdClass(ReviewScopeRepository.Key.class)
 @Getter
 @Setter
@@ -36,16 +33,16 @@ public class ReviewScopeRepository {
     private Long workspaceId;
 
     @Id
-    @Column(name = "repository_monitor_id", nullable = false)
-    private Long repositoryMonitorId;
+    @Column(name = "item_id", nullable = false)
+    private Long itemId;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "base_branches", nullable = false, columnDefinition = "jsonb")
     private List<String> baseBranches = List.of();
 
-    public ReviewScopeRepository(Long workspaceId, Long repositoryMonitorId, List<String> baseBranches) {
+    public ReviewScopeRepository(Long workspaceId, Long itemId, List<String> baseBranches) {
         this.workspaceId = workspaceId;
-        this.repositoryMonitorId = repositoryMonitorId;
+        this.itemId = itemId;
         this.baseBranches = List.copyOf(baseBranches);
     }
 
@@ -61,6 +58,6 @@ public class ReviewScopeRepository {
         private Long workspaceId;
 
         @Nullable
-        private Long repositoryMonitorId;
+        private Long itemId;
     }
 }

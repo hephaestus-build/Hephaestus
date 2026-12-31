@@ -80,7 +80,8 @@ public class PracticeReviewCoverageService {
     }
 
     public WorkspaceReviewScope scope(ReviewWorkspace workspace) {
-        var repositories = targets.indexedTargets(workspace.id(), monitored.itemsByMonitor(workspace.id()));
+        var repositories = targets.among(
+                workspace.id(), monitored.itemsByMonitor(workspace.id()).values());
         List<Long> selected = selections.selectedAccountIds(workspace.id());
         var s = settings.modes(workspace.id()).orElseThrow();
         return new WorkspaceReviewScope(s.repositories(), s.people(), repositories, selected);
@@ -219,15 +220,9 @@ public class PracticeReviewCoverageService {
     @Transactional
     public void replace(ReviewWorkspace workspace, WorkspaceReviewScope requested) {
         validate(workspace.id(), requested);
-        var indexed = monitored.repositories(workspace.id());
         var desired = new HashMap<Long, List<String>>();
         if (requested.repositoryMode() == ReviewScopeMode.SELECTED)
-            requested
-                    .repositories()
-                    .forEach(t -> desired.put(
-                            Objects.requireNonNull(indexed.get(t.repositoryItemId()))
-                                    .monitorId(),
-                            t.baseBranches()));
+            requested.repositories().forEach(t -> desired.put(t.repositoryItemId(), t.baseBranches()));
         targets.replace(workspace.id(), desired);
         selections.replaceSelection(
                 workspace.id(),
