@@ -15,8 +15,6 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @ConditionalOnServerRole
@@ -30,7 +28,6 @@ public class ReviewTimingService {
     private final Clock clock;
 
     /** The timing over the whole UTC days of {@code requested}, floored (ADR 0125 decision 14). */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ReviewTimingDTO timing(long workspaceId, TimeRange requested) {
         var range = requested.utcDays();
         var snapshot = runtime.timing(

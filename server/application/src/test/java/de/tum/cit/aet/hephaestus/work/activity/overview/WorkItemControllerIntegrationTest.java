@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.zaxxer.hikari.HikariDataSource;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -42,6 +44,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -957,6 +960,39 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(paged(workspace, all)).containsExactly("Oldest", "Newest", "Later", "Twin two", "Twin one");
         assertThat(paged(workspace, all + "&sort=openedAt"))
                 .containsExactly("Oldest", "Twin one", "Twin two", "Later", "Newest");
+    }
+
+    /** A read that asks for a second connection while it holds one waits for itself here, until the pool gives up. */
+    @Test
+    void shouldAnswerEachReadOfWorkWithOneDatabaseConnection(@Autowired DataSource pooled) throws SQLException {
+        provider = ensureGitHubProvider();
+        User reader = persistUser("testuser");
+        Workspace workspace = createWorkspace("work-pool", "Work pool", "work-pool", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        Place open = repository();
+        connect(workspace, open);
+        listed(workspace, open, reader);
+        String item = pull(workspace, open, reader, 1, "Only", "2026-12-01T09:00:00Z", Map.of());
+
+        var pool = pooled.unwrap(HikariDataSource.class);
+        int connections = pool.getMaximumPoolSize();
+        pool.setMaximumPoolSize(1);
+        pool.getHikariPoolMXBean().softEvictConnections();
+        try {
+            for (var read : List.of(
+                    "/items/" + item,
+                    "/items?type=github.pull_request",
+                    "/items?type=github.pull_request&of=activity&from=2026-12-01&to=2026-12-31",
+                    "/counts?type=github.pull_request&by=status",
+                    "/overview?from=2026-12-01&to=2026-12-31",
+                    "/sources"))
+                get(workspace, read)
+                        .expectStatus()
+                        .value(status -> assertThat(status).as(read).isEqualTo(200))
+                        .expectBody(Void.class);
+        } finally {
+            pool.setMaximumPoolSize(connections);
+        }
     }
 
     /** The titles of all pages of one item each. */

@@ -81,6 +81,11 @@ public class ReviewedDiff {
     static final int COMMITS = 100;
     static final int COUNTED_COMMITS = 1000;
 
+    /** Whether this server keeps mirrors at all. */
+    public boolean isEnabled() {
+        return git.isEnabled();
+    }
+
     public @Nullable Current current(
             ItemRef item,
             long accountId,

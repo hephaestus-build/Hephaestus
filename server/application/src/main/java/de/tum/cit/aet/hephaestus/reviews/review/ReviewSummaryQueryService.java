@@ -33,14 +33,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -59,6 +64,7 @@ public class ReviewSummaryQueryService {
     private final ReviewReferences pageReferences;
     private final ReviewFeedbackCounts feedbackCounts;
     private final FeedbackOfResults decisions;
+    private final PlatformTransactionManager transactions;
 
     public Review require(long ws, UUID id) {
         return reviews.findByIdAndWorkspaceId(id, ws)
@@ -86,13 +92,24 @@ public class ReviewSummaryQueryService {
     }
 
     /**
-     * The reviews that {@code filter} selects, newest first unless it sorts otherwise.
+     * The reviews that {@code filter} selects, newest first unless it sorts otherwise. Their runs are counted after the
+     * snapshot ended, because that count takes a connection of its own.
      */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
+    @Transactional(propagation = Propagation.SUPPORTS)
     public Page<ReviewSummaryDTO> list(long workspaceId, ReviewFilterParams filter, Pageable page) {
-        var found = reviews.search(workspaceId, filter, page);
-        var summaries = summaries(workspaceId, found.getContent());
-        return found.map(review -> Objects.requireNonNull(summaries.get(review.getId())));
+        var snapshot = new TransactionTemplate(transactions);
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        snapshot.setTimeout(PageReadSnapshot.TIMEOUT_SECONDS);
+        var found = Objects.requireNonNull(snapshot.execute(ignored -> {
+            var selected = reviews.search(workspaceId, filter, page);
+            var summaries = summaries(workspaceId, selected.getContent());
+            return selected.map(
+                    review -> new Uncounted(review.getId(), Objects.requireNonNull(summaries.get(review.getId()))));
+        }));
+        var jobs = runtime.jobCounts(
+                workspaceId, found.stream().map(Uncounted::review).toList());
+        return found.map(summary -> summary.with().apply(jobs.getOrDefault(summary.review(), Map.of())));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
@@ -144,26 +161,40 @@ public class ReviewSummaryQueryService {
                 outcome);
     }
 
+    @Transactional(propagation = Propagation.SUPPORTS)
     public ReviewDTO view(long ws, UUID id) {
-        return json.convertValue(summary(require(ws, id)), ReviewDTO.class);
+        var jobs = jobCounts(ws, id);
+        var read = new TransactionTemplate(transactions);
+        read.setReadOnly(true);
+        var summary = read.execute(ignored -> summary(require(ws, id), jobs));
+        return json.convertValue(summary, ReviewDTO.class);
     }
 
-    public ReviewSummaryDTO summary(Review review) {
-        return Objects.requireNonNull(
-                summaries(review.getWorkspaceId(), List.of(review)).get(review.getId()));
+    /** The runs of a review by status. It takes a connection of its own, so call it outside a transaction. */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public Map<ReviewJobStatus, Long> jobCounts(long ws, UUID id) {
+        return runtime.jobCounts(ws, List.of(id)).getOrDefault(id, Map.of());
     }
+
+    public ReviewSummaryDTO summary(Review review, Map<ReviewJobStatus, Long> jobs) {
+        return Objects.requireNonNull(
+                        summaries(review.getWorkspaceId(), List.of(review)).get(review.getId()))
+                .apply(jobs);
+    }
+
+    /** A summary that only lacks the counts of the review's runs. */
+    private record Uncounted(UUID review, Function<Map<ReviewJobStatus, Long>, ReviewSummaryDTO> with) {}
 
     /**
      * Each review's summary, keyed by review id, with shared reads for each integration and model however many
-     * reviews and practices the page holds.
+     * reviews and practices the page holds. It still needs the counts of the review's runs.
      */
-    public Map<UUID, ReviewSummaryDTO> summaries(long ws, List<Review> page) {
+    private Map<UUID, Function<Map<ReviewJobStatus, Long>, ReviewSummaryDTO>> summaries(long ws, List<Review> page) {
         if (page.isEmpty()) return Map.of();
         var reads = new SummaryReads(ws, page);
-        Map<UUID, ReviewSummaryDTO> summaries = new LinkedHashMap<>();
+        Map<UUID, Function<Map<ReviewJobStatus, Long>, ReviewSummaryDTO>> summaries = new LinkedHashMap<>();
         Map<FrozenModel, String> recordedNames = new HashMap<>();
         for (var review : page) {
-            var jobs = reads.jobCounts.getOrDefault(review.getId(), Map.of());
             var rows = reads.practices.assigned(review);
             var model = rows.stream()
                     .map(ReviewPractice::getMethod)
@@ -185,9 +216,14 @@ public class ReviewSummaryQueryService {
             var feedback = shown
                     ? ReviewFeedbackCountsDTO.from(reads.feedback.get(review.getId()))
                     : ReviewFeedbackCountsDTO.NONE;
+            var results = shown ? reads.resultCounts(review, null) : null;
+            var modelName = shown && model != null
+                    ? recordedNames.computeIfAbsent(
+                            model, key -> modelNames.recordedModelName(ws, key.modelId(), key.providerModelId()))
+                    : null;
             summaries.put(
                     review.getId(),
-                    new ReviewSummaryDTO(
+                    jobs -> new ReviewSummaryDTO(
                             review.getId(),
                             state,
                             review.getKind(),
@@ -203,7 +239,7 @@ public class ReviewSummaryQueryService {
                             hidden ? ReviewContentStates.day(review.getOrderedAt()) : review.getOrderedAt(),
                             review.getStopReason(),
                             shown ? practices : List.of(),
-                            shown ? reads.resultCounts(review, null) : null,
+                            results,
                             feedback,
                             shown ? reads.outcomes.get(review.getId()) : null,
                             Math.toIntExact(jobs.values().stream()
@@ -211,12 +247,7 @@ public class ReviewSummaryQueryService {
                                     .sum()),
                             Math.toIntExact(jobs.getOrDefault(ReviewJobStatus.QUEUED, 0L)
                                     + jobs.getOrDefault(ReviewJobStatus.RUNNING, 0L)),
-                            shown && model != null
-                                    ? recordedNames.computeIfAbsent(
-                                            model,
-                                            key -> modelNames.recordedModelName(
-                                                    ws, key.modelId(), key.providerModelId()))
-                                    : null,
+                            modelName,
                             reads.progress.get(review.getId()),
                             review.getVersionKind(),
                             review.getAudience()));
@@ -226,7 +257,6 @@ public class ReviewSummaryQueryService {
 
     /** Everything a page of summaries reads, each kind of fact in one query for all of its reviews. */
     private final class SummaryReads {
-        final Map<UUID, Map<ReviewJobStatus, Long>> jobCounts;
         final ReviewPracticeSummaries.Reads practices;
         final Map<UUID, Map<Long, ReviewRepository.ResultCounts>> results = new HashMap<>();
         final Map<UUID, ReviewFeedbackCounts.Counts> feedback;
@@ -236,7 +266,6 @@ public class ReviewSummaryQueryService {
 
         SummaryReads(long ws, List<Review> page) {
             var ids = page.stream().map(Review::getId).toList();
-            jobCounts = runtime.jobCounts(ws, ids);
             progress = progressService.progress(
                     ws, page.stream().collect(Collectors.toMap(Review::getId, Review::getStatus)));
             reviews.itemResultCounts(ws, ids).forEach(this::addResults);

@@ -14,7 +14,7 @@ import { inputsOf, type Input, type Operation } from "./api-description.ts";
 import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { found } from "./reviewed-workspace.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
-import { Person } from "./server.ts";
+import { eventually, Person } from "./server.ts";
 import { join, listedReaders } from "./state.ts";
 
 /** The kind of thing that an argument names, by its last name, or by the tool and this name. */
@@ -40,7 +40,8 @@ const NAMES: Readonly<Record<string, string>> = {
 	slug: "practice",
 	trialId: "trial",
 	versionId: "draftVersion",
-	"delete_test_case caseId": "caseRef",
+	// Not the case of `delete_practice_case`: only one of the two would still find it.
+	"delete_test_case caseId": "testCase",
 	"set_expected_answer caseId": "caseRef",
 	"set_workflow_adoption id": "caseRef",
 	"set_expected_answer practiceVersion": "practiceVersion",
@@ -366,7 +367,12 @@ void test("an AI client stays in its workspace", async (t) => {
 			[],
 		);
 		// The queue says when it was read.
-		return answers.map(({ text }) => text.replaceAll(/"asOf":"[^"]*"/gu, "")).join("\n");
+		return Object.fromEntries(
+			answers.map(({ text }, at) => [
+				reads[at]?.name ?? "",
+				text.replaceAll(/"asOf":"[^"]*"/gu, ""),
+			]),
+		);
 	};
 	const marks = {
 		practice: JSON.stringify(other.values.practice),
@@ -376,14 +382,27 @@ void test("an AI client stays in its workspace", async (t) => {
 		review: JSON.stringify(other.values.review),
 		person: JSON.stringify(other.people.colleague.name),
 	};
+	// The server ends the trial on its own, and the comparison below allows no change. The pause saves calls of the owner.
+	await eventually(
+		"the end of all reviews of the other workspace",
+		async () => {
+			const { running, waiting } = await theirs.read("get_review_queue");
+			return running === 0 && waiting === 0 ? true : undefined;
+		},
+		{ pause: 1000 },
+	);
 	const before = await overview(theirs);
-	assert.deepEqual(found(marks, before), Object.keys(marks), "a search would not find all");
+	assert.deepEqual(
+		found(marks, Object.values(before).join("\n")),
+		Object.keys(marks),
+		"a search would not find all",
+	);
 
 	for (const role of ["admin", "member"] as const) {
 		const person = inBoth[role];
 		await t.test(`it finds nothing of a workspace where its person is ${role}`, async () => {
 			const client = await AiClient.of(person, own.workspace);
-			assert.deepEqual(found(marks, await overview(client)), []);
+			assert.deepEqual(found(marks, Object.values(await overview(client)).join("\n")), []);
 			const helper = await AiClient.of(helpers[role], own.workspace);
 			for (const [asker, as, forOne] of [
 				[client, person, true],
@@ -410,7 +429,11 @@ void test("an AI client stays in its workspace", async (t) => {
 				assert.deepEqual(hidden, []);
 				assert.equal(await asker.statusAt(other.workspace), 401);
 			}
-			assert.equal(await overview(theirs), before, "a call changed the other workspace");
+			const after = await overview(theirs);
+			// One tool at a time, because a report cuts long texts and would hide which one changed.
+			for (const [name, text] of Object.entries(before)) {
+				assert.equal(after[name], text, `a call changed what ${name} shows of the other workspace`);
+			}
 		});
 	}
 

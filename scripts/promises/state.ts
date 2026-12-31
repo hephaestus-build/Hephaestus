@@ -277,7 +277,7 @@ export async function slackChannel(
 ): Promise<{ connection: string; channel: string }> {
 	const channel = `C${randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase()}`;
 	const [row] = await query(
-		`INSERT INTO slack_monitored_channel (workspace_id, connection_id, slack_team_id, slack_channel_id, channel_name,
+		`INSERT INTO slack.channel (workspace_id, connection_id, slack_team_id, slack_channel_id, channel_name,
 			consent_state, created_at)
 		SELECT workspace_id, id, $2, $3, 'plans', 'ACTIVE', now() FROM connection
 		WHERE workspace_id = $1 AND kind = 'SLACK' AND state = 'ACTIVE'
@@ -288,7 +288,7 @@ export async function slackChannel(
 		throw new Error("the workspace has no Slack connection");
 	}
 	await query(
-		`INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)
+		`INSERT INTO slack.channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)
 		VALUES ($1, $2, 'ACTIVE', now())`,
 		[workspace.id, channel],
 	);
