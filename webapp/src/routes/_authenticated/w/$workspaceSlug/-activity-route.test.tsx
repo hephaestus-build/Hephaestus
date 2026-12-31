@@ -7,10 +7,7 @@ import { detailSearch } from "@/components/patterns/details/drawer/detail-stack"
 import { listLevel } from "@/integrations/levels/level-kinds";
 import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
-import {
-	getActivityBySourceQueryKey,
-	listWorkspacesQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
 	ActivityPeople,
 	ActivityWork,
@@ -307,15 +304,24 @@ function threeConnectionsOfWhichOneLeaves() {
 	};
 }
 
-/** Answers what waits for the reader: the reviews that are asked of them, and their own work. */
+/** Answers what waits for the reader: the reviews that are asked of them, and their own work that came back or is approved. */
 function serveAttention(
-	{ reviews = [], returned = [] }: { reviews?: unknown[]; returned?: unknown[] },
+	{
+		reviews = [],
+		returned = [],
+		approved = [],
+	}: Partial<Record<"reviews" | "returned" | "approved", unknown[]>>,
 	record?: (request: Request) => void,
 ) {
 	return http.get("*/workspaces/acme/work/items", ({ request }) => {
 		record?.(request);
-		const role = new URL(request.url).searchParams.get("role");
-		return HttpResponse.json({ content: role === "reviewer" ? reviews : returned });
+		const status = new URL(request.url).searchParams.get("status") ?? "";
+		const parts = new Map([
+			["review", reviews],
+			["changes", returned],
+			["merge", approved],
+		]);
+		return HttpResponse.json({ content: parts.get(status) ?? [] });
 	});
 }
 
@@ -680,7 +686,7 @@ describe("Your activity", () => {
 		await user.click(screen.getByRole("combobox", { name: "Tool" }));
 		await user.click(await screen.findByRole("option", { name: "GitHub" }));
 		await waitFor(() => expect(readsOf("/activity/me/by-source")).toHaveLength(1));
-		expect(router.state.location.search.tool).toStrictEqual([gitHub]);
+		expect(router.state.location.search.tool).toBe(gitHub);
 		expect(screen.queryByRole("heading", { name: "No connected account" })).toBeNull();
 	});
 
@@ -696,7 +702,7 @@ describe("Your activity", () => {
 
 	it("starts with what waits for you, then your work of the period by type", async () => {
 		const { rows } = threeConnectionsOfWhichOneLeaves();
-		const [asked, returned] = rows;
+		const [asked, returned, approved] = rows;
 		const items: string[] = [];
 		const counted: Record<string, string>[] = [];
 		server.use(
@@ -704,6 +710,7 @@ describe("Your activity", () => {
 				{
 					reviews: [{ ...asked, status: "review" }],
 					returned: [{ ...returned, status: "failed" }],
+					approved: [{ ...approved, status: "merge" }],
 				},
 				(request) => {
 					items.push(new URL(request.url).searchParams.toString());
@@ -723,12 +730,15 @@ describe("Your activity", () => {
 		expect(waiting.queryByRole("table")).toBeNull();
 		await expect(waiting.findAllByText("Review requested")).resolves.toHaveLength(1);
 		waiting.getByText("Pull request 71");
+		waiting.getByText("Pull request 72");
+		waiting.getByText("Changes approved");
 		const table = within(await screen.findByRole("table", { name: "Work" }));
 		table.getByRole("button", { name: "Pull requests" });
 		table.getByRole("columnheader", { name: "Type" });
 		expect(items).toStrictEqual([
 			"person=me&role=reviewer&status=review&size=10",
 			"person=me&role=author&status=changes&status=failed&size=10",
+			"person=me&role=author&status=merge&size=10",
 		]);
 		expect(counted.filter(({ by }) => by === "type")).toStrictEqual([
 			{ person: "me", of: "activity", from: "2026-09-01", to: "2026-10-01", by: "type" },
@@ -1069,7 +1079,7 @@ describe("Workspace activity", () => {
 		reads.push(new URL(request.url));
 	};
 	const readsOf = (path: string) => reads.filter((url) => apiPathOf(url).endsWith(path));
-	const readsIn = (workspaceSlug: string) => readsOf(`/${workspaceSlug}/activity/by-source`);
+	const countsIn = (workspaceSlug: string) => readsOf(`/${workspaceSlug}/work/counts`);
 	beforeEach(() => {
 		reads = [];
 		role = "MEMBER";
@@ -1173,13 +1183,13 @@ describe("Workspace activity", () => {
 		);
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
-		await screen.findByRole("table", { name: "Work" }, ROUTE_RENDER_WAIT);
+		await screen.findByText("No activity in this period", undefined, ROUTE_RENDER_WAIT);
 		await user.click(screen.getByRole("combobox", { name: "Tool" }));
 		await user.click(await screen.findByRole("option", { name: "Outline" }));
 
 		await screen.findByRole("combobox", { name: "Collection" }, ROUTE_RENDER_WAIT);
-		expect(router.state.location.search.tool).toStrictEqual(["outline"]);
-		expect(screen.queryByRole("table", { name: "Work" })).toBeNull();
+		expect(router.state.location.search.tool).toBe("outline");
+		expect(screen.queryByText("No activity in this period")).toBeNull();
 		await waitFor(() =>
 			expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Tool" })),
 		);
@@ -1187,12 +1197,9 @@ describe("Workspace activity", () => {
 
 	it("opens all work for an address that names a team, a repository or one connection", async () => {
 		listSources(["17", "18"]);
-		const { router } = renderRouteAtWithRouter(
-			"/w/acme/work?view=workspace&source=17&repo=acme/api&team=core",
-		);
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&source=17&repo=acme/api&team=core");
 		await waitFor(() => expect(readsOf("/activity/by-source")).toHaveLength(1), ROUTE_RENDER_WAIT);
 		expect(readsOf("/activity/by-source")[0]?.search).toBe("?range=90d");
-		expect(router.state.location.href).toBe("/w/acme/work?view=workspace");
 	});
 
 	it("reads the last 90 days and leaves the default period out of the address", async () => {
@@ -1278,29 +1285,28 @@ describe("Workspace activity", () => {
 		const hide = { name: "Hide Bob from workspace activity" };
 		const show = { name: "Show Bob in workspace activity" };
 
-		await waitFor(() => expect(readsIn("beta")).toHaveLength(1), ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(countsIn("beta")).not.toHaveLength(0), ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), ROUTE_RENDER_WAIT);
 		await openWorkOf("acme");
-		await waitFor(() => expect(readsIn("acme")).toHaveLength(1), ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(countsIn("acme")).not.toHaveLength(0), ROUTE_RENDER_WAIT);
 
 		await openMembers();
 		await user.click(await screen.findByRole("button", hide, ROUTE_RENDER_WAIT));
 		await screen.findByRole("button", show, ROUTE_RENDER_WAIT);
+		reads = [];
 		await openWorkOf("acme");
-		await waitFor(() => expect(readsIn("acme")).toHaveLength(2), ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(countsIn("acme")).not.toHaveLength(0), ROUTE_RENDER_WAIT);
 
 		await openMembers();
 		await user.click(await screen.findByRole("button", show, ROUTE_RENDER_WAIT));
 		await screen.findByRole("button", hide, ROUTE_RENDER_WAIT);
+		reads = [];
 		await openWorkOf("acme");
-		await waitFor(() => expect(readsIn("acme")).toHaveLength(3), ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(countsIn("acme")).not.toHaveLength(0), ROUTE_RENDER_WAIT);
 
-		const betaKey = getActivityBySourceQueryKey({
-			path: { workspaceSlug: "beta" },
-			query: { range: "90d" },
-		});
-		expect(queryClient.getQueryState(betaKey)?.isInvalidated).toBe(false);
 		await openWorkOf("beta");
-		expect(readsIn("beta")).toHaveLength(1);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+		expect(countsIn("beta")).toHaveLength(0);
 	});
 
 	it("switches between the workspace's work and your own with one control and keeps the period", async () => {

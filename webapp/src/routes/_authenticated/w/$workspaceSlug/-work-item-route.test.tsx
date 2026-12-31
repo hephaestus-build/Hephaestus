@@ -16,7 +16,7 @@ import { documentPage } from "@/integrations/outline/components/work-example";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { mergedPullRequest, peopleOf } from "@/stories/activity-story-data";
+import { mergedPullRequest } from "@/stories/activity-story-data";
 import { pull, issue, thread } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { detailResult } from "@/stories/practice-detail-story-mock-data";
@@ -99,10 +99,6 @@ beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 	server.use(
 		http.get(resultPath, () => HttpResponse.json({ status: 404 }, { status: 404 })),
-		http.get("*/workspaces/acme/activity/people", () => HttpResponse.json(peopleOf([]))),
-		http.get("*/workspaces/acme/activity/facets", () =>
-			HttpResponse.json({ teams: [], repositories: [] }),
-		),
 		http.get("*/workspaces/acme/conversation", () =>
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 		),

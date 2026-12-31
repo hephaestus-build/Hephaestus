@@ -11,10 +11,6 @@ import { toDayParam } from "@/lib/date-range-search";
 
 import { ACTIVITY_PRESETS, DEFAULT_ACTIVITY_PRESET, EARLIEST_CUSTOM_DAY } from "./activity-period";
 
-export const ACTIVITY_CATEGORIES = ["pull-requests", "reviews", "comments", "issues"] as const;
-
-export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
-
 /** Both tabs open the work of a query (`list:type=github.pull_request`), an item and a part of it. */
 export const WORK_STACK_KINDS = ["list", "item", "part"] as const;
 
