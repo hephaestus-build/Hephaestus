@@ -3,7 +3,10 @@
 every controller <- ReviewScopeControllerAdvice -2147483648, WebhookReceiverBusyAdvice -2147483648, WorkspaceControllerAdvice -2147483647, CredentialUnreadableProblemAdvice 2147483646, ItemCaptureProblemAdvice 2147483646, GlobalControllerAdvice 2147483647, ProblemRequestIdAdvice 2147483647
 CatalogAdminController <- PracticesControllerAdvice -2147483648
 CatalogAdoptionController <- PracticesControllerAdvice -2147483648
+ConnectionChannelController <- SlackChannelControllerAdvice -2147483648
 ConnectionCollectionController <- OutlineCollectionControllerAdvice -2147483648
+ConnectionOptOutController <- SlackChannelControllerAdvice -2147483648
+ConnectionReadersNoticeController <- SlackChannelControllerAdvice -2147483648
 InstanceLlmSettingsController <- ModelControllerAdvice -2147483648
 LlmCallPoolAdminController <- ModelControllerAdvice -2147483648
 LlmConnectionAdminController <- ModelControllerAdvice -2147483648

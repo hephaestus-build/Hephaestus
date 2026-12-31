@@ -205,6 +205,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"PUT /calibration/test-cases/{caseId}/expectation revision",
 		"replacesId",
 		"DELETE /admin/mentoring-plans/{planId} revision",
+		"DELETE /connections/{connectionId}/channels/{nativeId} version",
 		"DELETE /connections/{connectionId}/collections/{nativeId} version",
 		"DELETE /connections/{connectionId}/repositories/{nativeId} version",
 		"DELETE /admin/mentoring-plans/{planId}/contact revision",
@@ -258,7 +259,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"GET /work/outline/documents/{itemId}/comparison from",
 		"GET /work/outline/documents/{itemId}/comparison to",
 	],
-	"No test connects a Slack channel yet.": ["slackChannelId", "slackChannelIds"],
+	"No test connects a Slack channel yet.": ["nativeIds", "slackChannelId", "slackChannelIds"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",
 	],
